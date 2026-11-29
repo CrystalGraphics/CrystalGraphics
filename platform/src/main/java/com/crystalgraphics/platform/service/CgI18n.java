@@ -3,15 +3,17 @@ package com.crystalgraphics.platform.service;
 import com.crystalgraphics.platform.CgPlatform;
 import com.crystalgraphics.platform.CgService;
 
+import java.util.IllegalFormatException;
 import java.util.Locale;
 
 /**
- * Text in the player's language: a translation key read through the host's language files ({@code I18n} in Minecraft).
+ * Text in the player's language: a translation key read from the host's language files.
  * What a Minecraft sound event's subtitle key, or any key a resource pack carries, reads as on screen.
  *
  * <pre>{@code
  * String text = CgI18n.translate("subtitles.entity.generic.explode");     // "Explosion", or null
  * String label = CgI18n.translate("mymod.move.kamehameha", "Kamehameha"); // a fallback where the host has none
+ * String moved = String.format(CgI18n.translate("mymod.moved", "Moved %s"), 30);   // its %s is the caller's to fill
  * Locale locale = CgI18n.locale();
  *
  * // a host, once, on a client
@@ -21,6 +23,8 @@ import java.util.Locale;
  * <ul>
  *   <li>{@link #translate(String)} is null where the host has no text for the key, never the key itself; the harness
  *       and a server have none.</li>
+ *   <li>A text taking values ({@code %s}) comes back as it is written. One taking none reads as on screen: {@code 50%%}
+ *       is {@code 50%}, so never format it again.</li>
  *   <li>Client only; render thread, as the host's language is.</li>
  * </ul>
  */
@@ -29,7 +33,7 @@ public final class CgI18n {
     /** What a host answers. One class per era, {@code HostI18n<Era>}. */
     public interface Host {
 
-        /** The text for {@code key}; null where the host has none. */
+        /** The text for {@code key} as its language file writes it, nothing formatted; null where the host has none. */
         String translate(String key);
 
         /** The player's language as the host names it, a locale ({@code en_us}, {@code ja_jp}); {@code en_us} where it has none. */
@@ -52,7 +56,13 @@ public final class CgI18n {
 
     /** {@code key}'s text in the player's language; null where the host has none. */
     public static String translate(String key) {
-        return host().translate(key);
+        String text = host().translate(key);
+        if (text == null || text.indexOf('%') < 0) return text;
+        try {
+            return String.format(text);
+        } catch (IllegalFormatException takesValues) {
+            return text;
+        }
     }
 
     /** {@code key}'s text in the player's language, or {@code fallback} where the host has none. */
