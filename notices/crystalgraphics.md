@@ -1,12 +1,12 @@
 # Third-party notices — `crystalgraphics.jar`
 
 This file ships **inside** `crystalgraphics-<version>.jar` as `META-INF/NOTICE.md`, because MIT, BSD,
-Apache 2.0 and the FreeType License all require their notices to travel with the distribution rather
+Apache 2.0, the SIL OFL and the FreeType License all require their notices to travel with the distribution rather
 than with the source repository. `checkSingleJar` asserts it is present. The repository-level index,
 with the reasoning behind each entry, is [`THIRD-PARTY.md`](../THIRD-PARTY.md).
 
-CrystalGraphics itself — `com/crystalgraphics/**` outside the rows below, and every shader and asset
-under `assets/crystalgraphics/` — is licensed LGPL-3.0-or-later. The licence texts are beside this file: `META-INF/COPYING.LESSER` (LGPL-3.0) and `META-INF/COPYING` (the GPL-3.0 it builds on).
+CrystalGraphics itself — `com/crystalgraphics/**` and every shader and asset under
+`assets/crystalgraphics/`, outside the rows below — is licensed LGPL-3.0-or-later. The licence texts are beside this file: `META-INF/COPYING.LESSER` (LGPL-3.0) and `META-INF/COPYING` (the GPL-3.0 it builds on).
 
 **`META-INF/LICENSE` and `META-INF/NOTICE` in this jar are Jackson's** (Apache 2.0), carried as that
 licence requires; they are not CrystalGraphics' licence.
@@ -37,6 +37,7 @@ JOML is **not** in this jar. It ships in `crystalgraphics-joml-<version>.jar`, w
 | **Inigo Quilez** filtered checkerboard | `assets/crystalgraphics/shaders/paint/grid.glsl` (`cg_grid_checker`) | MIT — © 2017 Inigo Quilez | Ported source. Licence below |
 | **Pristine grid** (Brandon Jones's WebGPU port of Ben Golus's technique) | `assets/crystalgraphics/shaders/paint/grid.glsl` (`cg_grid_lines`) | MIT — © 2023 Brandon Jones | Ported source. Licence below |
 | **Mantaflow** wavelet noise, inflow and UV grids | `com/crystalgraphics/noise/CgNoiseVolumes`, `assets/crystalgraphics/shaders/noise/bake.compute`, `assets/crystalgraphics/shaders/lib/vfx/wavelet.glsl`, `com/crystalgraphics/vfx/fluid/` | Apache 2.0 — © 2011 Tobias Pfaff, Nils Thuerey | Ported source, modified. Licence text: `META-INF/LICENSE` |
+| **Minecraft-Font** | `assets/crystalgraphics/fonts/Minecraft.otf` | SIL OFL 1.1 — © 2022 Idrees Hassan | **Modified**: Minecraft's spacing, scale and line metrics. Licence: `Minecraft-OFL.txt`, beside it |
 
 ## FreeType
 

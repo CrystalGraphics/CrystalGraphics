@@ -183,7 +183,7 @@ show through it. A text component's glyphs are kept on the GPU, a matrix a frame
 
 `CgDebugDraw` is Unreal's `DrawDebugLine` family: `line`, `point`, `box`, `sphere`, `arrow`, `text`, each for one
 frame, a duration, or `FOREVER` until `clear()`; `foreground()` draws over everything. Text needs a font given once,
-`CgDebugDraw.font(font)`: the engine ships none. Collision's debug drawing goes through the same batches.
+`CgDebugDraw.font(font)`: it has no default. Collision's debug drawing goes through the same batches.
 
 ```java
 // A primitive whose rows each view asks for each frame
@@ -1079,7 +1079,7 @@ mine.end();
 - **Canonical docs**: `docs/font/README.md` (entry point) · `docs/font/api-guide.md` (usage) · `docs/font/architecture.md` (package boundaries)
 - **Public entry points**: `api/font/` · `api/text/`
 - **Internal**: `text/layout/` · `text/cache/` · `text/atlas/` · `text/msdf/` · `text/render/` · `text/font/` (font files without natives: `.ttc` faces, names, coverage; the per-script fallback tables)
-- **This jar ships no fonts.** Text a caller's own fonts cannot draw falls back to the installed ones through `CgSystemFonts` / `CgFontFamily.withFallback`; tests read `core/src/test/resources/fonts/`.
+- **This jar ships one font**, `crystalgraphics:fonts/Minecraft.otf`, Minecraft's letters at its own spacing, sharp at multiples of 10 px. Nothing uses it unless asked. Text a caller's own fonts cannot draw falls back to the installed ones through `CgSystemFonts` / `CgFontFamily.withFallback`; tests read `core/src/test/resources/fonts/`.
 
 Do not rely on older font/text notes outside the `docs/font/` set — that is the current source of truth.
 

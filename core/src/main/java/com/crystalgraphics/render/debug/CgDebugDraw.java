@@ -32,7 +32,7 @@ import com.crystalgraphics.util.trace.CgChannels;
  * CgDebugDraw.foreground().line(x, y, z, tx, ty, tz, 0xFFFFFFFF);
  * }</pre>
  *
- * <p>Text, in a font of yours given once: the engine ships none.</p>
+ * <p>Text, in a font given once: there is no default.</p>
  *
  * <pre>{@code
  * CgDebugDraw.font(font);
@@ -247,7 +247,7 @@ public final class CgDebugDraw {
     public synchronized CgDebugDraw drawText(double x, double y, double z, String text, int argb, float height,
                                              float seconds) {
         Objects.requireNonNull(text, "text");
-        if (font == null) throw new IllegalStateException("CgDebugDraw.font(...) first: the engine ships no font");
+        if (font == null) throw new IllegalStateException("CgDebugDraw.font(...) first: there is no default font");
         if (textCount == texts.length) {
             int n = textCount * 2;
             texts = Arrays.copyOf(texts, n);
