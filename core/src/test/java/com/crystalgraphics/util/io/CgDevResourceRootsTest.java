@@ -57,6 +57,32 @@ public class CgDevResourceRootsTest {
     }
 
     @Test
+    public void aModWithNoSourceFolderFoundIsReadWhereItLoadsAfterEverySource() throws IOException {
+        File dragon = project("dragon");
+        File other = new File(tmp.newFolder("other"), "build/resources/bank");      // its source is laid out another way
+        assertTrue(new File(other, "assets/bank").mkdirs());
+        Map<String, String> env = Collections.singletonMap("MOD_CLASSES", list("bank%%" + other,
+                "dragonforge%%" + new File(dragon, "build/resources/main")));
+
+        List<File> roots = CgDevResourceRoots.discover(k -> null, env::get);
+        assertEquals(2, roots.size());
+        assertEquals(new File(dragon, "src/main/resources").getCanonicalFile(), roots.get(0));
+        assertEquals(other.getCanonicalFile(), roots.get(1));
+    }
+
+    @Test
+    public void anotherBuiltCopyOfASourcesAssetsIsNoRoot() throws IOException {
+        File dragon = project("dragon");
+        File copy = new File(dragon, "build/downgraded/classes");
+        assertTrue(new File(copy, "assets/dragon").mkdirs());
+        Map<String, String> env = Collections.singletonMap("MOD_CLASSES", list("dragonforge%%" + copy,
+                "dragonforge%%" + new File(dragon, "build/resources/main")));
+
+        assertEquals(Collections.singletonList(new File(dragon, "src/main/resources").getCanonicalFile()),
+                CgDevResourceRoots.discover(k -> null, env::get));
+    }
+
+    @Test
     public void jarsAndFoldersWithoutAssetsFindNothing() throws IOException {
         File plain = tmp.newFolder("plain");
         assertTrue(new File(plain, "build/resources/main").mkdirs());

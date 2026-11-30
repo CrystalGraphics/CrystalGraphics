@@ -1119,8 +1119,10 @@ Key methods:
 In every dev run, with nothing to set up, an asset edited in its source folder is drawn with at the next frame.
 `CgIO`'s override roots default to the run's own source resource folders: `CgDevResourceRoots` reads the folders the
 launcher passed (ModDevGradle's `fml.modFolders`, Forge's `MOD_CLASSES`, Loom's `fabric.classPathGroups`, the
-classpath) and maps each `build/resources/<set>` to `src/<set>/resources`. A production client loads mods from jars,
-so it has none. `CgHotReload` watches each root's `assets/` and hands each saved file to `CgAssetReloader.changed`.
+classpath), every mod's, and maps each `build/resources/<set>` to `src/<set>/resources`. A folder with no such
+source, holding a namespace none of the sources does, is a root itself, after them: rebuilding that mod's resources
+reloads them. A production client
+loads mods from jars, so it has none. `CgHotReload` watches each root's `assets/` and hands each saved file to `CgAssetReloader.changed`.
 Every loaded asset tracks the files it read (`CgAssetReloader.track`), and a change refreshes the assets that read
 that file and no others.
 

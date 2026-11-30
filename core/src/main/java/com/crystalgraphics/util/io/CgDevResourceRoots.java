@@ -2,6 +2,8 @@ package com.crystalgraphics.util.io;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -9,8 +11,8 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 
 /**
- * The source resource folders of a dev run, found from what its launcher passed: what {@link CgIO} reads ahead of the
- * classpath when {@code crystalgraphics.resourceOverrideDirs} is unset, so an edited asset is seen (and hot reloaded)
+ * The resource folders of every mod in a dev run, found from what its launcher passed: what {@link CgIO} reads ahead
+ * of the classpath, after {@code crystalgraphics.resourceOverrideDirs}, so an edited asset is seen (and hot reloaded)
  * with no setup in the consuming project. A production client loads every mod from a jar, so it finds none.
  *
  * <pre>{@code
@@ -30,7 +32,9 @@ import java.util.regex.Pattern;
  *       an included build's mod, run from its jar</li>
  * </ul>
  *
- * <p>A source folder counts only when it holds {@code assets/}. Class folders and other jars map to nothing.</p>
+ * <p>A folder with {@code assets/} and no such source is a root itself, after every source, when it holds a namespace
+ * none of them does: a mod laid out another way is still read and watched where the game loads it, so rebuilding its
+ * resources reloads them. A build's other copy of a source's assets is none, nor are class folders and other jars.</p>
  */
 public final class CgDevResourceRoots {
 
@@ -39,19 +43,28 @@ public final class CgDevResourceRoots {
 
     private CgDevResourceRoots() {}
 
-    /** The source resource folders holding {@code assets/}, in the order found, each once. */
+    /** The folders holding {@code assets/}, each once: the sources in the order found, then those of mods with none. */
     public static List<File> discover(Function<String, String> properties, Function<String, String> environment) {
         List<String> entries = new ArrayList<>();
         split(properties.apply(PATH_PROPERTIES[0]), entries);
         split(environment.apply("MOD_CLASSES"), entries);
         for (int i = 1; i < PATH_PROPERTIES.length; i++) split(properties.apply(PATH_PROPERTIES[i]), entries);
 
-        Set<File> roots = new LinkedHashSet<>();
+        Set<File> roots = new LinkedHashSet<>(), loaded = new LinkedHashSet<>();
         for (String entry : entries) {
-            File source = sourceOf(new File(entry));
+            File folder = new File(entry), source = sourceOf(folder);
             if (source != null && new File(source, "assets").isDirectory()) roots.add(canonical(source));
+            else if (new File(folder, "assets").isDirectory()) loaded.add(canonical(folder));
         }
+        Set<String> sourced = new LinkedHashSet<>();
+        for (File root : roots) sourced.addAll(namespaces(root));
+        for (File folder : loaded) if (!sourced.containsAll(namespaces(folder))) roots.add(folder);
         return new ArrayList<>(roots);
+    }
+
+    private static List<String> namespaces(File root) {
+        String[] names = new File(root, "assets").list();
+        return names == null ? Collections.emptyList() : Arrays.asList(names);
     }
 
     /** The folder {@code output} was copied from, by its build tool's layout; null when it follows none. */
