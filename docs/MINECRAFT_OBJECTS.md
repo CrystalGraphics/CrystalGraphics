@@ -411,8 +411,11 @@ level.ticking(true);            // the client tickers run: an enchanting table's
   plains; Minecraft's own world neither lights nor shadows it, and the scene's lights do.
 - Changes are applied at the next draw point, on the render thread; a section is meshed again only where a block in
   or beside it changed.
-- A view's first frame at a new size shows the scene without the level: the level is drawn at the draw point, before
-  the view asks for it.
+- A view's first frame shows the scene without the level: the level is drawn at the draw point, before the view asks
+  for it.
+- While its size changes (a window's edge dragged), a view or a `CgLevelPicture` keeps drawing at its last size,
+  stretched, and draws at the new one once that has held for a few frames. Its camera's aspect follows at once, so
+  nothing looks squashed.
 - `pick` answers blocks only; a structure's entities are the scene's components, which `CgView.pick` answers.
 - The outline follows the era's crosshair: a block's shape from 1.13 (a stair's two boxes), its one selection box
   before. `CgPocketLevel.picksByShape()` says which.

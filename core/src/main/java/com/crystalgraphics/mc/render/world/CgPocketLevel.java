@@ -3,6 +3,7 @@ package com.crystalgraphics.mc.render.world;
 import com.crystalgraphics.mc.render.CgHostAllocation;
 import com.crystalgraphics.util.trace.CgChannels;
 import com.crystalgraphics.trace.CgTrace;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -75,8 +76,9 @@ import com.crystalgraphics.render.host.CgHostCopies;
  *       shape the level, as Ponder's do. Without one the level is closed, with a warning; where pocket levels cannot
  *       exist (a dedicated server, 1.7.10), {@code create} throws with the reason.</li>
  *   <li>Never ticked by a server, never sent anywhere: a client's picture of blocks, not a world.</li>
- *   <li>A view's first frame, and its first at a new size, shows the scene without the level: the level is drawn
- *       before the canvas asks for it, from the next frame on.</li>
+ *   <li>A view's first frame shows the scene without the level: the level is drawn before the canvas asks for it, from
+ *       the next frame on. While a view's size changes it draws at its last, stretched, and at the new one once that
+ *       has held for a few frames.</li>
  *   <li>{@code pick} answers blocks; entities placed with it are the scene's components, which {@code CgView.pick}
  *       answers. An editor takes the nearer.</li>
  * </ul>
@@ -108,10 +110,11 @@ public final class CgPocketLevel implements CgHostLevel, AutoCloseable {
         void setBlock(Object level, int x, int y, int z, @Nullable CgBlockState state);
 
         /**
-         * The level drawn for {@code key} (a view) at {@code width} x {@code height}, into a target of the host's own kept
-         * for that key: sections meshed where they changed, under {@code view} (relative to the origin
-         * {@code (ox, oy, oz)}) and {@code projection}, in the host's depth convention. {@code components} draws the
-         * view's scene's host-drawn components: run it after the opaque blocks, with the model-view at identity.
+         * The level drawn for {@code key} (a view at one size) at {@code width} x {@code height}, into a target of the
+         * host's own kept for that key, compared by identity: sections meshed where they changed, under {@code view}
+         * (relative to the origin {@code (ox, oy, oz)}) and {@code projection}, in the host's depth convention.
+         * {@code components} draws the view's scene's host-drawn components: run it after the opaque blocks, with the
+         * model-view at identity.
          */
         Drawn draw(Object level, Object key, int width, int height, Matrix4fc view, double ox, double oy, double oz,
                    Matrix4fc projection, float partialTick, Runnable components);
@@ -131,7 +134,7 @@ public final class CgPocketLevel implements CgHostLevel, AutoCloseable {
         /** One client tick of its block entities' client tickers. */
         void tick(Object level);
 
-        /** {@code key}'s target freed: its view stopped asking. */
+        /** {@code key}'s target freed: its view stopped asking, or is drawn at another size under another key. */
         void forget(Object level, Object key);
 
         /** Everything the level holds freed. */
@@ -190,9 +193,17 @@ public final class CgPocketLevel implements CgHostLevel, AutoCloseable {
     private static final CgHostAllocation ALLOCATION = new CgHostAllocation(CgChannels.PICTURES, "pocket-our-bytes");
     /** Frames a view may go unasked before its target is freed. */
     private static final int FORGET_FRAMES = 4;
+    /** Frames a new size holds before its target is made: one a step of a dragged edge would show none of them. */
+    static final int SETTLED_FRAMES = 8;
+    /** Frames a replaced target is kept: a recording made on another thread may still be waiting to sample it. */
+    static final int REPLACED_FRAMES = 30;
     private static final List<CgPocketLevel> OPEN = new CopyOnWriteArrayList<>();
 
     private record Change(int x, int y, int z, @Nullable CgBlockState state) {
+    }
+
+    /** A target another size replaced, and the frame it was. */
+    private record Replaced(Object target, long frame) {
     }
 
     /**
@@ -203,8 +214,11 @@ public final class CgPocketLevel implements CgHostLevel, AutoCloseable {
         final Object key;
         @Nullable final CgView view;
         @Nullable final CgLevelPicture picture;
-        int width, height;
-        long asked;
+        /** What the host keeps its target by: another for each size, so a replaced target outlives its replacement. */
+        Object target = new Object();
+        /** The size asked for and the frame it was first asked, then the size drawn at. */
+        int width, height, drawnWidth, drawnHeight;
+        long resized, asked;
         @Nullable Drawn drawn;
         long drawnFrame = -1, drawnStamp = -1;
         /** This draw's partial tick, for {@link #components}. */
@@ -230,6 +244,8 @@ public final class CgPocketLevel implements CgHostLevel, AutoCloseable {
     private final Map<Object, Ask> asks = new IdentityHashMap<>();
     /** The same asks, walked by index each draw. */
     private final List<Ask> askList = new ArrayList<>();
+    /** Oldest first. */
+    private final ArrayDeque<Replaced> replaced = new ArrayDeque<>();
     private volatile long changeCount;
     private final Matrix4f projection = new Matrix4f();
     @Nullable private Object level;
@@ -409,9 +425,11 @@ public final class CgPocketLevel implements CgHostLevel, AutoCloseable {
         OPEN.remove(this);
         Host host = CgPlatform.get(HOST);
         if (level != null) {
-            for (Object key : asks.keySet()) host.forget(level, key);
+            for (Ask ask : askList) host.forget(level, ask.target);
+            for (Replaced r : replaced) host.forget(level, r.target());
             host.close(level);
         }
+        replaced.clear();
         asks.clear();
         askList.clear();
         level = null;
@@ -425,7 +443,7 @@ public final class CgPocketLevel implements CgHostLevel, AutoCloseable {
         return ask != null && ask.drawn != null && ask.drawnFrame == CgFrameRing.frame() ? ask.drawn : null;
     }
 
-    /** {@code picture}'s target at its size, the last drawn: nothing draws over a picture's, so it holds. */
+    /** {@code picture}'s target as last drawn, at its last size while a new one settles: nothing draws over it. */
     @Nullable
     Drawn drawnFor(CgLevelPicture picture, int width, int height) {
         Ask ask = ask(picture, null, picture, width, height);
@@ -440,10 +458,10 @@ public final class CgPocketLevel implements CgHostLevel, AutoCloseable {
             asks.put(key, ask = new Ask(key, view, picture));
             askList.add(ask);
         }
-        if (ask.width != width || ask.height != height) ask.drawn = null;
+        ask.asked = CgFrameRing.frame();
+        if (ask.width != width || ask.height != height) ask.resized = ask.asked;
         ask.width = width;
         ask.height = height;
-        ask.asked = CgFrameRing.frame();
         return ask;
     }
 
@@ -487,10 +505,13 @@ public final class CgPocketLevel implements CgHostLevel, AutoCloseable {
         if (drawnFrame == frame) return;
         drawnFrame = frame;
         applyChanges(host);
+        while (!replaced.isEmpty() && frame - replaced.peekFirst().frame() > REPLACED_FRAMES) {
+            host.forget(level, replaced.pollFirst().target());
+        }
         for (int i = askList.size() - 1; i >= 0; i--) {
             Ask ask = askList.get(i);
             if (frame - ask.asked > FORGET_FRAMES) {
-                host.forget(level, ask.key);
+                host.forget(level, ask.target);
                 asks.remove(ask.key);
                 askList.set(i, askList.get(askList.size() - 1));
                 askList.remove(askList.size() - 1);
@@ -498,7 +519,17 @@ public final class CgPocketLevel implements CgHostLevel, AutoCloseable {
             }
             // A view every frame; a picture on a change, or every frame while its block entities animate
             long stamp = ask.picture == null || ticking ? frame : changeCount * 31 + ask.picture.cameraStamp();
-            if (ask.drawn != null && ask.drawnStamp == stamp) continue;
+            boolean resize = (ask.width != ask.drawnWidth || ask.height != ask.drawnHeight)
+                    && (ask.drawn == null || frame - ask.resized >= SETTLED_FRAMES);
+            if (ask.drawn != null && !resize && ask.drawnStamp == stamp) continue;
+            if (resize) {
+                if (ask.drawn != null) {
+                    replaced.addLast(new Replaced(ask.target, frame));
+                    ask.target = new Object();
+                }
+                ask.drawnWidth = ask.width;
+                ask.drawnHeight = ask.height;
+            }
             CgCamera camera = ask.camera();
             hostProjection(camera.projection(), projection);
             Matrix4fc cameraView = camera.view();
@@ -507,8 +538,8 @@ public final class CgPocketLevel implements CgHostLevel, AutoCloseable {
             long zone = CgTrace.begin(CgChannels.PICTURES, "pocket.draw");
             long hostMark = ALLOCATION.hostBegin();
             try {
-                ask.drawn = host.draw(level, ask.key, ask.width, ask.height, cameraView, ox, oy, oz, projection,
-                        partialTick, ask.components);
+                ask.drawn = host.draw(level, ask.target, ask.drawnWidth, ask.drawnHeight, cameraView, ox, oy, oz,
+                        projection, partialTick, ask.components);
             } finally {
                 ALLOCATION.hostEnd(hostMark);
                 CgTrace.end(zone);

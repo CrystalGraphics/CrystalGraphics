@@ -23,8 +23,9 @@ import com.crystalgraphics.render.host.CgHostCopies;
  *
  * <ul>
  *   <li>The camera is copied as it is given: change it by giving it again.</li>
- *   <li>Its first frame at a size shows nothing: the level is drawn at the next draw point and shown from the next
- *       frame on.</li>
+ *   <li>Its first frame shows nothing: the level is drawn at the next draw point and shown from the next frame on.</li>
+ *   <li>While its size changes it shows its last one stretched, drawn from each new camera: give it a camera of the new
+ *       aspect and nothing looks squashed. It is drawn at the new size once that has held for a few frames.</li>
  *   <li>Closing the level ends it: it shows nothing.</li>
  * </ul>
  */
