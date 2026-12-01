@@ -8647,8 +8647,17 @@ com/crystalgraphics/gauntlet/CgGauntlet
 com/crystalgraphics/gauntlet/CgGauntletCapture
   access public,final
   extends java/lang/Object
+  method public,static height ()I
   method public,static pending ()I
+  method public,static pixels (IIIILcom/crystalgraphics/gauntlet/CgGauntletCapture$PixelSink;)V
+  method public,static png ([III)[B
   method public,static request (Ljava/nio/file/Path;)Lcom/crystalgraphics/gauntlet/CgGauntletCapture$Shot;
+  method public,static width ()I
+com/crystalgraphics/gauntlet/CgGauntletCapture$PixelSink
+  access public,abstract,interface
+  extends java/lang/Object
+  method public failed (Ljava/lang/String;)V
+  method public,abstract accept ([I)V
 com/crystalgraphics/gauntlet/CgGauntletCapture$Shot
   access public,final
   extends java/lang/Object

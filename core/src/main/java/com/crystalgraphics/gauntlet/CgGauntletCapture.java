@@ -34,6 +34,15 @@ import com.crystalgraphics.render.stage.CgRenderStage;
  * if (shot.done()) log(shot.written() ? "photographed" : shot.failure());
  * }</pre>
  *
+ * <p>Or part of it into memory, for a test that compares pictures:</p>
+ *
+ * <pre>{@code
+ * CgGauntletCapture.pixels(0, 0, 200, 100, pixels -> {
+ *     same = Arrays.equals(last, pixels);
+ *     last = pixels;                                      // CgGauntletCapture.png(last, 200, 100) is its file
+ * });
+ * }</pre>
+ *
  * <ul>
  *   <li>A controller calls {@code capture(name)} instead, which names the file in the run's folder.</li>
  *   <li>It is taken at the host's frame end, from the target its stages drew into that frame: whatever drew that
@@ -46,8 +55,25 @@ public final class CgGauntletCapture {
 
     private static final Logger LOGGER = LogManager.getLogger("CgGauntlet");
 
+    /** Where a part of the frame goes: render thread. */
+    @FunctionalInterface
+    public interface PixelSink {
+
+        /** The pixels, {@code 0xFFRRGGBB}, rows top first; the receiver's to keep. */
+        void accept(int[] pixels);
+
+        /** They will never arrive, and why. */
+        default void failed(String reason) {
+        }
+    }
+
+    /** Part of a frame asked for, from its top-left. */
+    private record Part(int x, int y, int width, int height, PixelSink sink) {
+    }
+
     /** Shots asked for and not yet read. */
     private static final Queue<Shot> WANTED = new ConcurrentLinkedQueue<>();
+    private static final Queue<Part> PARTS = new ConcurrentLinkedQueue<>();
     /** Shots read or waiting on the GPU. */
     private static final AtomicInteger PENDING = new AtomicInteger();
     private static boolean installed;
@@ -107,6 +133,27 @@ public final class CgGauntletCapture {
         return shot;
     }
 
+    /**
+     * Asks for part of the next frame, in pixels from its top-left; one that isn't wholly on it fails. Any thread; its
+     * sink hears on the render thread, frames later.
+     */
+    public static void pixels(int x, int y, int width, int height, PixelSink sink) {
+        install();
+        PARTS.add(new Part(x, y, width, height, sink));
+    }
+
+    /** The last frame's width in pixels; 0 before one was drawn since the first request. Render thread. */
+    public static int width() {
+        install();
+        return width;
+    }
+
+    /** The last frame's height in pixels, as {@link #width}. Render thread. */
+    public static int height() {
+        install();
+        return height;
+    }
+
     /** Shots asked for and not finished: the run waits for none before it quits. */
     public static int pending() {
         return PENDING.get();
@@ -138,8 +185,13 @@ public final class CgGauntletCapture {
         seen = false;
         boolean withGui = gui;
         gui = false;
-        if (!drawn || WANTED.isEmpty()) return;
+        if (!drawn || WANTED.isEmpty() && PARTS.isEmpty()) return;
         int w = width, h = height;
+        while (!PARTS.isEmpty()) {
+            CgTextureView color = target.color();
+            if (color == null) return;
+            readPart(PARTS.poll(), color, w, h);
+        }
         for (Shot shot; (shot = WANTED.poll()) != null; ) {
             CgTextureView color = target.color();
             if (color == null) return;
@@ -147,12 +199,34 @@ public final class CgGauntletCapture {
         }
     }
 
+    private static void readPart(Part part, CgTextureView color, int w, int h) {
+        if (part.x < 0 || part.y < 0 || part.width <= 0 || part.height <= 0 || part.x + part.width > w
+                || part.y + part.height > h) {
+            part.sink.failed(part + " is not on the " + w + "x" + h + " frame");
+            return;
+        }
+        // The texture's rows are bottom first
+        int bottom = h - part.y - part.height;
+        CgReadback.texture(color.texture(), CgReadback.region(color, part.x, bottom, part.width, part.height),
+                new CgReadback.Sink() {
+                    @Override
+                    public void accept(ByteBuffer data) {
+                        part.sink.accept(argb(data, part.width, part.height));
+                    }
+
+                    @Override
+                    public void failed(String reason) {
+                        part.sink.failed(reason);
+                    }
+                });
+    }
+
     private static CgReadback.Sink writer(Shot shot, int w, int h, boolean gui) {
         return new CgReadback.Sink() {
             @Override
             public void accept(ByteBuffer pixels) {
                 try {
-                    CgAtomicFile.write(shot.file, png(pixels, w, h));
+                    CgAtomicFile.write(shot.file, png(argb(pixels, w, h), w, h));
                     LOGGER.info("gauntlet wrote {}x{} capture to {} ({})", w, h, shot.file.toAbsolutePath(),
                             gui ? "with the GUI" : "the world, the GUI hidden");
                     shot.finish(true, "");
@@ -170,16 +244,23 @@ public final class CgGauntletCapture {
         };
     }
 
-    /** Rows bottom first, RGBA, into a PNG. */
-    private static byte[] png(ByteBuffer pixels, int w, int h) throws IOException {
-        BufferedImage image = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+    /** Rows bottom first, RGBA, as {@code 0xFFRRGGBB}, rows top first. */
+    private static int[] argb(ByteBuffer pixels, int w, int h) {
+        int[] out = new int[w * h];
         for (int y = 0; y < h; y++) {
             for (int x = 0; x < w; x++) {
                 int at = ((h - 1 - y) * w + x) * 4;
-                image.setRGB(x, y, (pixels.get(at) & 0xFF) << 16 | (pixels.get(at + 1) & 0xFF) << 8
-                        | (pixels.get(at + 2) & 0xFF));
+                out[y * w + x] = 0xFF000000 | (pixels.get(at) & 0xFF) << 16 | (pixels.get(at + 1) & 0xFF) << 8
+                        | (pixels.get(at + 2) & 0xFF);
             }
         }
+        return out;
+    }
+
+    /** A PNG of {@code pixels}, rows top first, their alpha ignored. Any thread. */
+    public static byte[] png(int[] pixels, int w, int h) throws IOException {
+        BufferedImage image = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        image.setRGB(0, 0, w, h, pixels, 0, w);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         ImageIO.write(image, "png", out);
         return out.toByteArray();

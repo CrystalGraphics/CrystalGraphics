@@ -11,7 +11,7 @@ with `EndTest`; something outside the game launches it and reads the result.
 | `gauntlet.CgGauntlet` | The run: reads the flags, makes the tests, broadcasts states, ticks, writes the report, quits |
 | `gauntlet.CgGauntletController` | A test: its moments (`onInit`, `onStateChange`, `onTick`, `onEnd`), its checks, `endTest` |
 | `gauntlet.CgGauntletState` | Where the game is: `LOADING`, `TITLE`, `IN_WORLD`, `SERVER`, or a mod's own |
-| `gauntlet.CgGauntletCapture` | A photograph of the frame as the player sees it, read back by the engine on every device |
+| `gauntlet.CgGauntletCapture` | A photograph of the frame as the player sees it, read back by the engine on every device: the whole frame to a file, or part of it into memory |
 | `platform.service.CgGameSession` | What a test asks of the game: ready, in a world, enter one, quit. Its screens are `CgScreens`' (`anyOpen`, `closeFront`, `openChat`), the pointer `CgInput`'s (`grabPointer`, `movePointer`) |
 
 ## 1. Running one
@@ -112,6 +112,37 @@ private CgGauntletCapture.Shot shot;
     }
 }
 ```
+
+A test that compares pictures reads them into memory instead. It asks for a part in pixels from the frame's top-left:
+
+```java
+private int[] last;
+private boolean asked, still;
+
+@Override protected void onTick(float seconds) {
+    if (still) {
+        check("spawn.still", true, "two pictures in a row were the same");
+        endTest();
+    } else if (!asked) {
+        asked = true;
+        CgGauntletCapture.pixels(0, 0, 200, 100, new CgGauntletCapture.PixelSink() {
+            @Override public void accept(int[] pixels) {          // 0xFFRRGGBB, top row first, frames later
+                still = Arrays.equals(last, pixels);
+                last = pixels;                                    // its own array: keep it
+                asked = false;
+            }
+
+            @Override public void failed(String reason) {         // a part that isn't wholly on the frame, for one
+                fail("spawn.pixels", reason);
+                endTest();
+            }
+        });
+    }
+}
+```
+
+`width()` and `height()` are the last frame's size, and 0 until one is drawn after the first request.
+`png(pixels, width, height)` turns what arrived into a file's bytes.
 
 - **Its moments run on the render thread**, or a dedicated server's thread; `check`, `skip`, `info` and `endTest` may
   be called from any thread (a server half, an asynchronous answer).
