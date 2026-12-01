@@ -36,6 +36,7 @@ public final class CgHostFrame {
     private int height;
     /** The host's name for its target, -1 where {@link #target} was given whole. */
     private int framebuffer = -1;
+    /** The target given whole; null where {@link #framebuffer} names it. */
     @Nullable
     private CgExternalTarget target;
     private float guiScale = 1f;
@@ -85,10 +86,13 @@ public final class CgHostFrame {
         return height;
     }
 
-    /** The host's main target, imported: the same object while the host's target and size are the same. */
+    /**
+     * The host's main target, imported: the same object until its name or size changes, or the host remakes its images
+     * ({@link CgExternalTarget#forgetHosts}).
+     */
     public CgExternalTarget target() {
-        if (target == null) target = CgExternalTarget.host(Math.max(framebuffer, 0), width, height);
-        return target;
+        // Asked for each time: one kept here would outlive forgetHosts, its name and size unchanged
+        return target != null ? target : CgExternalTarget.host(Math.max(framebuffer, 0), width, height);
     }
 
     /** The format of the host target's depth, null where it has none. */
@@ -132,11 +136,11 @@ public final class CgHostFrame {
 
     /** This frame's timing and target, by the host's own name for it (a GL framebuffer, 0 the window's). */
     public CgHostFrame set(float partialTick, int width, int height, int mainFramebuffer) {
-        if (mainFramebuffer != framebuffer || width != this.width || height != this.height) target = null;
         this.partialTick = partialTick;
         this.width = width;
         this.height = height;
         this.framebuffer = mainFramebuffer;
+        this.target = null;
         return this;
     }
 

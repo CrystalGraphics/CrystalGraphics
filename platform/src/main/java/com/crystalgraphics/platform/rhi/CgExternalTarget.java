@@ -27,7 +27,8 @@ import java.util.Arrays;
  *   <li>A {@link #host} target is drawn in the host's depth convention ({@code CgGraphicsLifecycle.hostDepth}), every
  *       other in the engine's, reversed; {@link #drawnAsHost} makes one of yours draw as the host's do.</li>
  *   <li>{@link #host} is the one place a framebuffer name becomes a target: the same object for the same name and size
- *       until {@link #forgetHosts}, which a resize calls since a host may remake its targets.</li>
+ *       until {@link #forgetHosts}, called when a host resizes or remakes its targets. Ask again each frame rather
+ *       than keeping one.</li>
  *   <li>Borrowed: nothing here owns or deletes the images.</li>
  *   <li>Render thread.</li>
  * </ul>
@@ -115,7 +116,7 @@ public final class CgExternalTarget {
         }
     }
 
-    /** Every {@link #host} target forgotten, and their imports with them: at a resize, which may remake a host's targets. */
+    /** Every {@link #host} target forgotten, and their imports with them: a host resized or remade its targets. */
     public static void forgetHosts() {
         Arrays.fill(hosts, null);
         hostCount = 0;

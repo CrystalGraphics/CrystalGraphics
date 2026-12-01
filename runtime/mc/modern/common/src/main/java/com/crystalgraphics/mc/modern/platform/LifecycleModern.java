@@ -387,6 +387,29 @@ public final class LifecycleModern {
         CgNetEntities.leftServer(entity);
     }
 
+    //? if <1.14.4 {
+    /*// Forge loads no mixins there, so no targetFreed: the GUI scale's change, which remakes the main target, is watched
+    private static float guiScale;
+    *///?}
+
+    /**
+     * Minecraft is freeing a render target's images. Every {@code RenderTarget.resize} does, to make them again, often
+     * under the same GL names: a GUI scale change remakes the main target's at the same size.
+     *
+     * <pre>{@code
+     * // Each loader's node mixin MainTargetHook, at the head of RenderTarget.destroyBuffers
+     * LifecycleModern.targetFreed(this);
+     * }</pre>
+     *
+     * @param target the {@code RenderTarget}; any but the main one is ignored
+     */
+    public static void targetFreed(Object target) {
+        // The engine first: nothing is imported before it starts, and Minecraft may not have its main target yet
+        if (CgGraphicsLifecycle.isInitialized() && target == CgMinecraftClient.mainTarget(Minecraft.getInstance())) {
+            CgGraphicsLifecycle.onTargetsRemade();
+        }
+    }
+
     /**
      * Minecraft's main target's GL framebuffer, which a stage or a paint names as its current target. Below 1.21.5 it
      * is bound too, through Minecraft, so its cache and the driver agree.
@@ -399,6 +422,13 @@ public final class LifecycleModern {
      * framebuffer of its own: its colour texture keeps one per depth attachment.</p>
      */
     public static int bindMainTarget(Minecraft mc) {
+        //? if <1.14.4 {
+        /*float scale = (float) Windows.of(mc).getGuiScale();
+        if (scale != guiScale) {
+            guiScale = scale;
+            CgGraphicsLifecycle.onTargetsRemade();
+        }
+        *///?}
         //? if >=26.1 {
         /*return mainFbo(CgMinecraftClient.mainTarget(mc));
         *///?} elif >=1.21.5 {

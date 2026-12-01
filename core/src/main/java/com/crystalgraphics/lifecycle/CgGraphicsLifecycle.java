@@ -120,6 +120,9 @@ public final class CgGraphicsLifecycle {
     @Getter
     private static int currentHeight = -1;
 
+    /** {@link #onTargetsRemade} heard off the device's thread: applied at the next {@link #ensureContext}. */
+    private static volatile boolean targetsRemade;
+
     // ── Canonical per-frame tick ────────────────────────────────────────────
     private static final int SETTINGS = CgTrace.name("lifecycle.settings"), CHECK = CgTrace.name("lifecycle.computeCheck"),
             READBACK = CgTrace.name("lifecycle.readback"), UPLOADS = CgTrace.name("lifecycle.uploads"),
@@ -390,7 +393,28 @@ public final class CgGraphicsLifecycle {
         }
     }
 
+    /**
+     * The host is freeing its main target's images to make them again, at any size: each is imported afresh at its next
+     * use. {@link #onResize} covers a change of size; a host often remakes them at the same one, under the same names.
+     *
+     * <pre>{@code
+     * // A mixin at the head of Minecraft's RenderTarget.destroyBuffers, which a GUI scale change reaches
+     * if (target == mainTarget) CgGraphicsLifecycle.onTargetsRemade();
+     * }</pre>
+     *
+     * <ul>
+     *   <li>Any thread. It makes no device call, so it may be called while the host is remaking them.</li>
+     *   <li>Does nothing before the graphics start or after the teardown.</li>
+     * </ul>
+     */
+    public static void onTargetsRemade() {
+        if (destroyed || stoodDown || !initialized) return;
+        if (CgRHI.onDeviceThread()) CgExecutor.forgetHostTargets();
+        else targetsRemade = true;
+    }
+
     private static void resizeTargets(int width, int height) {
+        targetsRemade = false;
         CgExecutor.forgetHostTargets();
 
         currentWidth = width;
@@ -418,7 +442,7 @@ public final class CgGraphicsLifecycle {
         if (!initialized) {
             if (oneStage) startStage(w, h);
             else init(w, h);
-        } else if (w != currentWidth || h != currentHeight) onResize(w, h);
+        } else if (targetsRemade || w != currentWidth || h != currentHeight) onResize(w, h);
     }
 
     /**
