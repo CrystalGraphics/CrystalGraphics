@@ -253,21 +253,24 @@ layer ([`UI.md`](UI.md) § 9) or a widget's retainer box. Chain filters with `th
 
 ```java
 static final CgFilter MUTED = CgFilter.saturate(0.3f).then(CgFilter.brightness(0.8f));
-static final CgFilter LIFTED = CgFilter.dropShadow(0, 4, 12, 0x80000000);
+static final CgFilter LIFTED = CgFilter.dropShadow(0, 4, 12, 0x80000000);  // as soft as box-shadow: 0 4px 12px
+static final CgFilter SOFT = CgFilter.dropShadow(0, 4, 12, 12, 0x80000000); // filter: drop-shadow(0 4px 12px)
 static final CgFilter SMEAR = CgFilter.blur(0f, 6f);                       // down only: a motion smear
 ```
 
 | Filter | Does |
 |---|---|
 | `blur(sigma)`, `blur(sigmaX, sigmaY)` | a Gaussian blur; one axis at 0 blurs along the other only |
-| `dropShadow(dx, dy, blur, argb)` | a shadow of the group's shape under it, `blur` CSS's radius; `dropShadow(dx, dy, sigmaX, sigmaY, argb)` takes sigmas |
+| `dropShadow(dx, dy, blur, argb)` | a shadow of the group's shape under it, `blur` a box shadow's radius; `dropShadow(dx, dy, sigmaX, sigmaY, argb)` takes sigmas, as CSS's `drop-shadow()` does |
 | `brightness`, `contrast`, `saturate`, `grayscale`, `sepia`, `invert`, `hueRotate(degrees)`, `opacity` | CSS's colour filters |
 | `tint(argb)` | a colour laid over |
 | `luminosity(argb, amount)` | brightness pulled toward the colour's (glass only, below) |
 | `matrix(float[20])` | any colour matrix |
 | `material(material, textureParameter)` | a UI material that samples the group's picture |
 
-Colour steps next to each other fold into one matrix, so a long chain of them costs one step.
+Every step's colours are held to 0..1, as CSS holds them: `brightness(2)` then `brightness(0.5)` is not where it
+started. Colour steps next to each other fold into one matrix wherever that changes nothing, so most chains of them
+cost one step. A blur is at most 532 device pixels of sigma (`CgFilter.MAX_SIGMA`, Skia's).
 
 ---
 
@@ -336,8 +339,8 @@ static final CgBackdropFilter LENSED = CgBackdropFilter.of(CgFilter.blur(4f).the
 - **Colours are straight `0xAARRGGBB`.** Never premultiply them yourself; `CgPaint.color(argb, intensity)` brightens
   past white on an HDR target.
 - **A brush's `premultiplied` describes its pixels**, not how you want it drawn.
-- **Two blur scales.** `CgFilter.blur` takes a Gaussian sigma; a `CgShadow`'s blur and a one-blur `dropShadow` take
-  CSS's radius, twice the sigma.
+- **Two blur scales.** `CgFilter.blur` and the two-sigma `dropShadow` take a Gaussian sigma, as CSS's `blur()` and
+  `drop-shadow()` do. A `CgShadow`'s blur and a one-blur `dropShadow` take `box-shadow`'s radius, twice the sigma.
 - **A gradient needs two stops.**
 
 ## Where the code is

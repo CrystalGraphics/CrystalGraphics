@@ -121,8 +121,9 @@ final class CgCanvasSvg {
             // into a cell of the path cache, then drawn from the atlas every icon shares
             float r = filter.reach() * cv.linearScale();
             int px0 = (int) Math.floor(dtx + doc.minX() * da - r), py0 = (int) Math.floor(dty + doc.minY() * dd - r);
-            int pw = ((int) Math.ceil(dtx + doc.maxX() * da + r) - px0 + 3) & ~3;
-            int ph = ((int) Math.ceil(dty + doc.maxY() * dd + r) - py0 + 3) & ~3;
+            int block = CgCanvasLayers.block(filter, cv.a, cv.b, cv.c, cv.d);
+            int pw = ((int) Math.ceil(dtx + doc.maxX() * da + r) - px0 + block - 1) & -block;
+            int ph = ((int) Math.ceil(dty + doc.maxY() * dd + r) - py0 + block - 1) & -block;
             CgPathCache.Entry cell = null;
             if (pw <= SHADOW_CELL_MAX && ph <= SHADOW_CELL_MAX) {
                 CgPathCache.Key key = new CgPathCache.Key(new SvgShadowGroup(tier, i, tint, brush.flat(), override), null,

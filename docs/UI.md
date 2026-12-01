@@ -375,7 +375,11 @@ canvas.restore();                            // the clip's layer composites here
 - **Set a layer up before drawing in it**: its opacity, filter, mask and blend are read as it opens.
 - **Close every layer**; try-with-resources does. A turn that ends with one open drops what it drew and logs it.
 - **A layer is as large as what it can reach**: its rect if you give one, else the clip, grown by how far its filter
-  spreads, cut to the target. Give it a rect when you can: a layer under no clip is the whole screen.
+  spreads, cut to what can show. Give it a rect when you can: a layer under no clip is the whole screen.
+- **A filter's lengths are in the units at its `filter(...)` call**, the transform included: set the transform first.
+  A shadow turns with it, and a blur scales and skews with it.
+- **What is just out of sight is drawn for a filter**: a shadow of something past the screen's edge or the clip shows
+  where it falls inside. `clipBounds` says how far out that is.
 - **Each layer costs a pass and a texture.** Use one when you need a group; to fade a single item, `opacity` on the
   canvas is free.
 - **Not inside a turned or scaled movable node**: its picture's axes would not be the node's, so it is refused.
@@ -403,6 +407,8 @@ The looks (`ACRYLIC`, `MICA`, `LIQUID`, `FROSTED` and the rest) and how to make 
 - **One capture serves many panes**: while nothing is drawn over what a pane samples and no layer opens, the panes
   after it reuse it. A UI that holds still captures once a frame.
 - **Inside a layer**, a pane sees the screen with every open layer over it, as it will look once composited.
+- **Inside a layer with a filter**, a pane sees only what that layer holds: CSS's backdrop root. Where it holds nothing,
+  the pane adds only its tint and its light.
 - **Inside a kept layer (§ 12)** a pane sees what that layer's picture holds under it, never what is behind the layer.
   Where the picture holds nothing it is its `fallback` colour, or see-through if you call `seeThrough(true)`.
 - `CgBackdrop` is the capture and blur alone, for a drawer composing its own effect.

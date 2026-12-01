@@ -26,10 +26,14 @@ import com.crystalgraphics.api.material.CgMaterialInterface;
  *
  * <ul>
  *   <li>Applied in order, each to the result of the one before, as CSS chains its functions.</li>
- *   <li>Blur and shadow lengths are in the units the layer is drawn in; a blur is a Gaussian's sigma, a drop shadow's
- *       blur CSS's radius (two sigma).</li>
- *   <li>Colour adjustments next to each other fold into one matrix, so a chain of them costs one pass.</li>
+ *   <li>Blur and shadow lengths are in the units the layer is drawn in, and turn, scale and skew with them.</li>
+ *   <li>A blur takes a Gaussian's sigma, CSS's {@code blur()} length. So does the last length of CSS's
+ *       {@code drop-shadow()}: that is {@link #dropShadow(float, float, float, float, int)}. The overload with one blur
+ *       takes a box shadow's blur radius, two sigma.</li>
+ *   <li>Every step's colours are held to 0..1, as CSS holds them. Colour adjustments next to each other fold into one
+ *       matrix, one pass, wherever that changes nothing.</li>
  *   <li>A blur or shadow reaches past the layer's bounds by three sigma; the layer grows to hold it.</li>
+ *   <li>A sigma past {@link #MAX_SIGMA} device pixels blurs by that.</li>
  * </ul>
  */
 public final class CgFilter {
@@ -38,7 +42,7 @@ public final class CgFilter {
     public enum Kind {
         /** A Gaussian blur: {@link Op#values()} is sigma across, sigma down. */
         BLUR,
-        /** A blurred, offset, coloured copy of the picture's alpha under it: dx, dy, CSS blur radius, colour as bits. */
+        /** A blurred, offset, coloured copy of the picture's alpha under it: dx, dy, sigma across, sigma down, colour as bits. */
         DROP_SHADOW,
         /** A 4x5 colour matrix, row-major, on straight RGBA in 0..1: twenty values. */
         COLOR_MATRIX,
@@ -99,11 +103,14 @@ public final class CgFilter {
         }
     }
 
+    /** The widest a layer's blur is, device pixels on each axis: Skia's {@code SkBlurImageFilter} limit. */
+    public static final float MAX_SIGMA = 532f;
+
     /** No change: the picture as drawn. */
     public static final CgFilter NONE = new CgFilter(Collections.emptyList());
 
     private final List<Step> steps;
-    /** The steps as they run: colour matrices that meet folded into one. */
+    /** The steps as they run: colour matrices that meet folded into one, where no clamp between them is lost. */
     private final List<Op> ops;
 
     private CgFilter(List<Step> steps) {
@@ -112,7 +119,8 @@ public final class CgFilter {
         for (Step step : steps) {
             Op op = step.op;
             Op last = folded.isEmpty() ? null : folded.get(folded.size() - 1);
-            if (last != null && op.kind == Kind.COLOR_MATRIX && last.kind == Kind.COLOR_MATRIX) {
+            if (last != null && op.kind == Kind.COLOR_MATRIX && last.kind == Kind.COLOR_MATRIX
+                    && staysInRange(last.values)) {
                 folded.set(folded.size() - 1, new Op(Kind.COLOR_MATRIX, compose(op.values, last.values), null, null));
             } else {
                 folded.add(op);
@@ -138,14 +146,23 @@ public final class CgFilter {
         return of(Fn.BLUR, new float[]{sigmaX, sigmaY}, 0, new Op(Kind.BLUR, new float[]{sigmaX, sigmaY}, null, null));
     }
 
-    /** CSS's {@code drop-shadow(dx dy blur colour)}: the picture's shape, offset, blurred and coloured, under it. */
+    /**
+     * The picture's shape, offset, blurred and coloured, under it, {@code blur} a box shadow's blur radius (two sigma).
+     *
+     * <pre>{@code
+     * CgFilter.dropShadow(0, 4, 12, 0x80000000);      // as soft as box-shadow: 0 4px 12px
+     * CgFilter.dropShadow(0, 4, 12, 12, 0x80000000);  // filter: drop-shadow(0 4px 12px), twice as soft
+     * }</pre>
+     */
     public static CgFilter dropShadow(float dx, float dy, float blur, int argb) {
         nonNegative(blur, "blur");
-        // CSS's blur radius is two sigma
         return dropShadow(dx, dy, blur * 0.5f, blur * 0.5f, argb);
     }
 
-    /** A drop shadow blurred by a sigma per axis, as SVG's {@code feDropShadow stdDeviation} gives it. */
+    /**
+     * A drop shadow blurred by a sigma per axis: CSS's {@code drop-shadow()}, whose last length is both, and SVG's
+     * {@code feDropShadow stdDeviation}.
+     */
     public static CgFilter dropShadow(float dx, float dy, float sigmaX, float sigmaY, int argb) {
         nonNegative(sigmaX, "sigmaX");
         nonNegative(sigmaY, "sigmaY");
@@ -181,9 +198,14 @@ public final class CgFilter {
                 0, 0, 0, 1, 0});
     }
 
-    /** CSS's {@code grayscale(amount)}: 1 fully grey. */
+    /** CSS's {@code grayscale(amount)}: 1 fully grey. The spec's weights, finer than {@link #saturate}'s. */
     public static CgFilter grayscale(float amount) {
-        return as(Fn.GRAYSCALE, amount, 0, saturate(1f - clamp01(amount)).ops.get(0).values);
+        float k = 1f - clamp01(amount);
+        return as(Fn.GRAYSCALE, amount, 0, new float[]{
+                0.2126f + 0.7874f * k, 0.7152f - 0.7152f * k, 0.0722f - 0.0722f * k, 0, 0,
+                0.2126f - 0.2126f * k, 0.7152f + 0.2848f * k, 0.0722f - 0.0722f * k, 0, 0,
+                0.2126f - 0.2126f * k, 0.7152f - 0.7152f * k, 0.0722f + 0.9278f * k, 0, 0,
+                0, 0, 0, 1, 0});
     }
 
     /** CSS's {@code sepia(amount)}: 1 fully sepia. */
@@ -260,7 +282,7 @@ public final class CgFilter {
                 Objects.requireNonNull(textureParameter, "textureParameter")));
     }
 
-    /** This chain followed by {@code next}. Colour matrices that meet fold into one. */
+    /** This chain followed by {@code next}. */
     public CgFilter then(CgFilter next) {
         if (next.steps.isEmpty()) return this;
         if (steps.isEmpty()) return next;
@@ -275,7 +297,10 @@ public final class CgFilter {
         return steps;
     }
 
-    /** Its steps as they run, in order: colour matrices that meet folded into one. */
+    /**
+     * Its steps as they run, in order. Colour matrices that meet are one where the first keeps every colour in 0..1;
+     * past that its clamp comes between them, so {@code brightness(2)} then {@code brightness(0.5)} stays two.
+     */
     public List<Op> ops() {
         return ops;
     }
@@ -285,17 +310,70 @@ public final class CgFilter {
         return steps.isEmpty();
     }
 
-    /** How far past the picture's bounds it draws: three sigma of its widest blur or shadow, plus a shadow's offset. */
+    /** How far past the picture's bounds it draws, on the side it draws furthest, in its own units. */
     public float reach() {
-        float reach = 0f;
-        for (Op op : ops) {
-            if (op.kind == Kind.BLUR) reach += 3f * Math.max(op.values[0], op.values[1]);
-            if (op.kind == Kind.DROP_SHADOW) {
-                reach = Math.max(reach, 3f * Math.max(op.values[2], op.values[3])
-                        + Math.max(Math.abs(op.values[0]), Math.abs(op.values[1])));
+        float[] sides = new float[4];
+        reach(1f, 0f, 0f, 1f, sides);
+        return Math.max(Math.max(sides[0], sides[1]), Math.max(sides[2], sides[3]));
+    }
+
+    /**
+     * How far past the picture's bounds it draws on each side, under the transform {@code x' = ax + cy},
+     * {@code y' = bx + dy} into device pixels: {@code left, top, right, bottom} into {@code out}, none below 0. Each step
+     * reaches from the last one's result. Allocates nothing.
+     *
+     * <pre>{@code
+     * float[] sides = new float[4];
+     * CgFilter.dropShadow(10, 0, 2, 2, 0xFF000000).reach(1, 0, 0, 1, sides);    // 0, 6, 16, 6: further right
+     * CgFilter.dropShadow(10, 0, 2, 2, 0xFF000000).reach(0, 1, -1, 0, sides);   // 6, 0, 6, 16: a quarter turn, so down
+     * }</pre>
+     *
+     * <p>What shows in a region is drawn from that region grown the other way: by the right's reach on its left, the
+     * bottom's on its top.</p>
+     */
+    public void reach(float a, float b, float c, float d, float[] out) {
+        float left = 0f, top = 0f, right = 0f, bottom = 0f;
+        for (int i = 0; i < ops.size(); i++) {
+            Op op = ops.get(i);
+            float[] v = op.values;
+            if (op.kind == Kind.BLUR) {
+                float x = 3f * sigma(a * v[0], c * v[1]), y = 3f * sigma(b * v[0], d * v[1]);
+                left += x;
+                top += y;
+                right += x;
+                bottom += y;
+            } else if (op.kind == Kind.DROP_SHADOW) {
+                float x = 3f * sigma(a * v[2], c * v[3]), y = 3f * sigma(b * v[2], d * v[3]);
+                float dx = a * v[0] + c * v[1], dy = b * v[0] + d * v[1];
+                left = Math.max(left, left + x - dx);
+                top = Math.max(top, top + y - dy);
+                right = Math.max(right, right + x + dx);
+                bottom = Math.max(bottom, bottom + y + dy);
             }
         }
-        return reach;
+        out[0] = left;
+        out[1] = top;
+        out[2] = right;
+        out[3] = bottom;
+    }
+
+    /** A transformed Gaussian's sigma along one device axis, from what each of its own axes brings to it. */
+    private static float sigma(float fromX, float fromY) {
+        return Math.min(MAX_SIGMA, (float) Math.sqrt(fromX * fromX + fromY * fromY));
+    }
+
+    /** Whether {@code matrix} takes every colour in 0..1 to one in 0..1: its clamp changes nothing. */
+    private static boolean staysInRange(float[] matrix) {
+        for (int row = 0; row < 20; row += 5) {
+            float low = matrix[row + 4], high = low;
+            for (int k = 0; k < 4; k++) {
+                if (matrix[row + k] < 0f) low += matrix[row + k];
+                else high += matrix[row + k];
+            }
+            // A row of weights adding to 1 may round a hair past it
+            if (low < -1e-5f || high > 1f + 1e-5f) return false;
+        }
+        return true;
     }
 
     private static CgFilter of(Fn fn, float[] args, int color, Op op) {

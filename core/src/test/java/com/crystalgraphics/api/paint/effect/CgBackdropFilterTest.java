@@ -23,10 +23,11 @@ public class CgBackdropFilterTest {
         return out;
     }
 
-    /** {@code plan}'s matrix over an opaque colour is {@code chain}'s own, whatever it does to the alpha it returns. */
+    /** {@code plan}'s matrix over an opaque colour is {@code chain}'s steps in turn, whatever it does to the alpha it returns. */
     private static void assertSameWhenOpaque(CgFilter chain, float[] plan) {
         for (float[] c : new float[][]{{0f, 0f, 0f, 1f}, {1f, 1f, 1f, 1f}, {0.8f, 0.3f, 0.1f, 1f}}) {
-            float[] straight = apply(matrix(chain), c), out = apply(plan, c);
+            float[] straight = c, out = apply(plan, c);
+            for (CgFilter.Op op : chain.ops()) straight = apply(op.values(), straight);
             for (int k = 0; k < 3; k++) assertEquals(straight[k], out[k], 1e-5f);
             assertEquals(1f, out[3], 1e-5f);
         }

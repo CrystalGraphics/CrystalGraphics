@@ -159,6 +159,7 @@ public final class CgCanvas {
         CgCanvasGlass.precache(list);
         list.kernels(() -> {
             CgGpuOps.precacheBlur(CgFormat.RGBA16_FLOAT);
+            CgGpuOps.precacheBlurSkewed();
             CgGpuOps.precacheColorMatrix();
             CgGpuOps.precacheShrink(CgFormat.RGBA16_FLOAT);
         });

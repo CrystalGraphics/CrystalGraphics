@@ -36,6 +36,13 @@ import com.crystalgraphics.render.ui.property.CgSpatialTree;
  */
 final class CgCanvasLayers {
 
+    /** The most device pixels a side a filter's reach makes a picture: past it, what is furthest from showing is left out. */
+    private static final int MAX_SIDE = 8192;
+    /** The largest sigma a blur runs at, in texels: past it the picture is reduced first. Skia's is 4. */
+    private static final float WORKING_SIGMA = 4f;
+    /** The most a blur's own scale-then-blur reduces by ({@link CgGpuOps#blurScaled}); a wider one is shrunk first. */
+    private static final int SCALED = 4;
+
     private final CgCanvas canvas;
     /** The open layers, innermost last, kept for reuse. */
     private CgCanvasLayer[] stack = new CgCanvasLayer[4];
@@ -48,6 +55,8 @@ final class CgCanvasLayers {
     private final CgUiRecorder filters = new CgUiRecorder();
     private final CgCamera filterLens = new CgCamera();
     private final float[] filterRecord = new float[CgUiElements.FLOATS];
+    /** What can show of a layer, in the root's device pixels: x0, y0, x1, y1. */
+    private final float[] shown = new float[4];
     /** Where a mask path's composite stops, in the outer base's units. */
     private float maskX0, maskY0, maskX1, maskY1;
     /** Material filters' instances this turn, reused turn to turn: one a layer, since each holds its picture. */
@@ -100,7 +109,10 @@ final class CgCanvasLayers {
         l.clipY0 = cv.clipY0;
         l.clipX1 = cv.clipX1;
         l.clipY1 = cv.clipY1;
-        l.scale = cv.linearScale();
+        l.cullX0 = cv.cullX0;
+        l.cullY0 = cv.cullY0;
+        l.cullX1 = cv.cullX1;
+        l.cullY1 = cv.cullY1;
         l.outerBase = cv.base;
         owner(l);
         cv.save();
@@ -112,6 +124,30 @@ final class CgCanvasLayers {
         cv.enterLayer(l.node);
         count++;
         return l;
+    }
+
+    /**
+     * {@code l}'s filter given: the transform it is under, its reach there, and the cull and the clip's rect opened by
+     * that reach, as Chromium's pixel-moving filter clips expand. What shows at a point may come from as far as the
+     * reach the other way. The clip itself applies when the layer composites.
+     */
+    void filtered(CgCanvasLayer l, CgFilter filter) {
+        CgCanvas cv = canvas;
+        l.fa = cv.a;
+        l.fb = cv.b;
+        l.fc = cv.c;
+        l.fd = cv.d;
+        float[] reach = l.reach;
+        filter.reach(l.fa, l.fb, l.fc, l.fd, reach);
+        cv.cullX0 = l.cullX0 - reach[2];
+        cv.cullY0 = l.cullY0 - reach[3];
+        cv.cullX1 = l.cullX1 + reach[0];
+        cv.cullY1 = l.cullY1 + reach[1];
+        cv.clipX0 = l.clipX0 - reach[2];
+        cv.clipY0 = l.clipY0 - reach[3];
+        cv.clipX1 = l.clipX1 + reach[0];
+        cv.clipY1 = l.clipY1 + reach[1];
+        if (!Float.isNaN(l.boundX0)) cv.cull(l.boundX0, l.boundY0, l.boundX1, l.boundY1);
     }
 
     /** Where the outer base sits in the root as recorded: a layer's picture is placed there. */
@@ -141,7 +177,35 @@ final class CgCanvasLayers {
         return true;
     }
 
-    /** A layer's picture placed at its first draw: its bounds or the clip, grown by the filter's reach, cut to the target. */
+    /**
+     * What can show of open layer {@code l} into {@link #shown}: the target, or the picture of the layer around it, each
+     * grown by what that layer's filter may bring in from past it.
+     */
+    private void shown(CgCanvasLayer l) {
+        shown[0] = shown[1] = 0f;
+        shown[2] = canvas.camera.width();
+        shown[3] = canvas.camera.height();
+        for (int i = 0; i < count && stack[i] != l; i++) {
+            CgCanvasLayer o = stack[i];
+            if (o.opened) {
+                // Its picture holds what its own reach wants
+                shown[0] = o.ownerX + o.x0;
+                shown[1] = o.ownerY + o.y0;
+                shown[2] = shown[0] + o.w;
+                shown[3] = shown[1] + o.h;
+            } else {
+                shown[0] -= o.reach[2];
+                shown[1] -= o.reach[3];
+                shown[2] += o.reach[0];
+                shown[3] += o.reach[1];
+            }
+        }
+    }
+
+    /**
+     * A layer's picture placed at its first draw: what can show of it grown by what its filter brings in, inside its
+     * bounds grown by how far the filter draws past them.
+     */
     void place(CgCanvasLayer l) {
         if (l.cell != null) {
             l.texture = layerTexture(l.w, l.h);
@@ -150,32 +214,33 @@ final class CgCanvasLayers {
             l.opened = true;
             return;
         }
-        float reach = l.filter.reach() * l.scale;
-        float x0, y0, x1, y1;
-        if (Float.isNaN(l.boundX0)) {
-            x0 = l.clipX0;
-            y0 = l.clipY0;
-            x1 = l.clipX1;
-            y1 = l.clipY1;
-        } else {
-            x0 = Math.max(l.boundX0 - reach, l.clipX0 - reach);
-            y0 = Math.max(l.boundY0 - reach, l.clipY0 - reach);
-            x1 = Math.min(l.boundX1 + reach, l.clipX1 + reach);
-            y1 = Math.min(l.boundY1 + reach, l.clipY1 + reach);
+        // What shows, in the outer base's space, then what feeds it
+        shown(l);
+        float vx0 = Math.max(l.clipX0, shown[0] - l.ownerX), vy0 = Math.max(l.clipY0, shown[1] - l.ownerY);
+        float vx1 = Math.min(l.clipX1, shown[2] - l.ownerX), vy1 = Math.min(l.clipY1, shown[3] - l.ownerY);
+        float[] reach = l.reach;
+        float x0 = vx0 - reach[2], y0 = vy0 - reach[3], x1 = vx1 + reach[0], y1 = vy1 + reach[1];
+        if (!Float.isNaN(l.boundX0)) {
+            x0 = Math.max(x0, l.boundX0 - reach[0]);
+            y0 = Math.max(y0, l.boundY0 - reach[1]);
+            x1 = Math.min(x1, l.boundX1 + reach[2]);
+            y1 = Math.min(y1, l.boundY1 + reach[3]);
         }
-        // The target, in the outer base's space
-        CgCamera camera = canvas.camera;
-        x0 = Math.max(x0, -l.ownerX);
-        y0 = Math.max(y0, -l.ownerY);
-        x1 = Math.min(x1, camera.width() - l.ownerX);
-        y1 = Math.min(y1, camera.height() - l.ownerY);
+        float spareX = Math.max(0f, MAX_SIDE - (vx1 - vx0)) * 0.5f, spareY = Math.max(0f, MAX_SIDE - (vy1 - vy0)) * 0.5f;
+        if (x1 - x0 > MAX_SIDE) {
+            x0 = Math.max(x0, vx0 - spareX);
+            x1 = Math.min(x1, vx1 + spareX);
+        }
+        if (y1 - y0 > MAX_SIDE) {
+            y0 = Math.max(y0, vy0 - spareY);
+            y1 = Math.min(y1, vy1 + spareY);
+        }
         int ix0 = (int) Math.floor(x0), iy0 = (int) Math.floor(y0);
         int w = Math.max(1, (int) Math.ceil(x1) - ix0), h = Math.max(1, (int) Math.ceil(y1) - iy0);
-        if (blurs(l.filter)) {
-            // A blur works at a half or a quarter: the picture a whole number of its texels
-            w = (w + 3) & ~3;
-            h = (h + 3) & ~3;
-        }
+        // A wide blur works on a reduced picture: this one a whole number of its texels
+        int block = block(l.filter, l.fa, l.fb, l.fc, l.fd);
+        w = (w + block - 1) & -block;
+        h = (h + block - 1) & -block;
         l.x0 = ix0;
         l.y0 = iy0;
         l.w = w;
@@ -186,11 +251,33 @@ final class CgCanvasLayers {
         l.opened = true;
     }
 
-    private static boolean blurs(CgFilter filter) {
-        for (CgFilter.Op op : filter.ops()) {
-            if (op.kind() == CgFilter.Kind.BLUR || op.kind() == CgFilter.Kind.DROP_SHADOW) return true;
+    /**
+     * What a picture's sides are whole multiples of to go through {@code filter} under a transform: the most any of its
+     * blurs reduces it, at least 4 where one blurs, else 1.
+     */
+    static int block(CgFilter filter, float a, float b, float c, float d) {
+        int most = 1;
+        List<CgFilter.Op> ops = filter.ops();
+        for (int i = 0; i < ops.size(); i++) {
+            CgFilter.Op op = ops.get(i);
+            if (op.kind() != CgFilter.Kind.BLUR && op.kind() != CgFilter.Kind.DROP_SHADOW) continue;
+            int at = op.kind() == CgFilter.Kind.BLUR ? 0 : 2;
+            float sx = op.values()[at], sy = op.values()[at + 1];
+            float widest = Math.max(hypot(a * sx, c * sy), hypot(b * sx, d * sy));
+            most = Math.max(most, Math.max(SCALED, reduction(Math.min(CgFilter.MAX_SIGMA, widest))));
         }
-        return false;
+        return most;
+    }
+
+    /** How many times smaller a picture blurs by {@code sigma} of its texels at {@link #WORKING_SIGMA} or under. */
+    private static int reduction(float sigma) {
+        int by = 1;
+        while (sigma / by > WORKING_SIGMA) by *= 2;
+        return by;
+    }
+
+    private static float hypot(float x, float y) {
+        return (float) Math.sqrt(x * x + y * y);
     }
 
     /** Masks, filters and composites {@code l}, restoring what its opening saved. */
@@ -259,10 +346,10 @@ final class CgCanvasLayers {
         CgGraphTexture picture = l.texture;
         for (CgFilter.Op op : l.filter.ops()) {
             // Lengths are the canvas's units: device pixels by the transform, then the picture's texels
-            float k = l.scale * picture.getWidth() / (float) l.w;
+            float kx = picture.getWidth() / (float) l.w, ky = picture.getHeight() / (float) l.h;
             float[] v = op.values();
             switch (op.kind()) {
-                case BLUR -> picture = blurred(picture, v[0] * k, v[1] * k);
+                case BLUR -> picture = blurred(l, picture, v[0], v[1], kx, ky);
                 case COLOR_MATRIX -> {
                     int pw = picture.getWidth(), ph = picture.getHeight();
                     CgGraphTexture out = layerTexture(pw, ph);
@@ -272,8 +359,9 @@ final class CgCanvasLayers {
                     picture = out;
                 }
                 case DROP_SHADOW -> {
-                    CgGraphTexture shadow = blurred(picture, v[2] * k, v[3] * k);
-                    picture = composed(picture, shadow, v[0] * k, v[1] * k, Float.floatToRawIntBits(v[4]), null);
+                    CgGraphTexture shadow = blurred(l, picture, v[2], v[3], kx, ky);
+                    picture = composed(picture, shadow, (l.fa * v[0] + l.fc * v[1]) * kx, (l.fb * v[0] + l.fd * v[1]) * ky,
+                            Float.floatToRawIntBits(v[4]), null);
                 }
                 case MATERIAL -> picture = composed(picture, null, 0f, 0f, 0, op);
                 case LUMINOSITY -> throw new IllegalArgumentException(
@@ -283,16 +371,57 @@ final class CgCanvasLayers {
         return picture;
     }
 
-    /** {@code picture} blurred by sigmas in its texels, at a half or a quarter where the blur is wide. */
-    private CgGraphTexture blurred(CgGraphTexture picture, float sigmaX, float sigmaY) {
-        if (Math.max(sigmaX, sigmaY) < 0.25f) return picture;
-        int pw = picture.getWidth(), ph = picture.getHeight();
-        int scale = CgGpuOps.blurScale(Math.max(sigmaX, sigmaY));
-        CgGraphTexture out = layerTexture((pw + scale - 1) / scale, (ph + scale - 1) / scale);
+    /**
+     * {@code picture}, {@code kx} by {@code ky} of its texels a device pixel, blurred by sigmas in the units
+     * {@code l}'s filter was given in. Each axis is reduced by itself first where its blur is wide, as Skia does, so one
+     * blurred along a single axis stays sharp on the other.
+     *
+     * <p>Under the transform the Gaussian's covariance is {@code M diag(sx2, sy2) Mt}: one that leans takes a slanted
+     * pass.</p>
+     */
+    private CgGraphTexture blurred(CgCanvasLayer l, CgGraphTexture picture, float sigmaX, float sigmaY, float kx,
+                                   float ky) {
+        float ax = l.fa * sigmaX, cx = l.fc * sigmaY, bx = l.fb * sigmaX, dx = l.fd * sigmaY;
+        float sx = hypot(ax, cx), sy = hypot(bx, dx);
+        if (Math.max(sx * kx, sy * ky) < 0.25f) return picture;
+        // Each axis held to the widest blur there is, then in the picture's texels
+        kx *= Math.min(1f, CgFilter.MAX_SIGMA / Math.max(sx, 1e-6f));
+        ky *= Math.min(1f, CgFilter.MAX_SIGMA / Math.max(sy, 1e-6f));
+        sx *= kx;
+        sy *= ky;
+        // A render target's row 0 is its bottom, so what leans one way on screen leans the other here
+        float lean = -(ax * bx + cx * dx) * kx * ky;
+        boolean leans = Math.abs(lean) > 0.01f * sx * sy;
+        int fx = reduction(sx), fy = reduction(sy);
+        sx = working(sx, fx);
+        sy = working(sy, fy);
+        int pw = picture.getWidth(), ph = picture.getHeight(), w = pw / fx, h = ph / fy;
+        CgGraphTexture out = layerTexture(w, h);
         CgComputePass pass = canvas.recording.compute("canvas.layer.blur");
-        CgGpuOps.blurScaled(pass, picture, 0, 0, pw, ph, out, Math.max(0f, sigmaX), Math.max(0f, sigmaY), CgGpuOps.Edge.CLAMP);
+        if (!leans && fx == fy && fx <= SCALED) {
+            // It reduces the picture itself, cheaper than a shrink
+            CgGpuOps.blurScaled(pass, picture, 0, 0, pw, ph, out, sx * fx, sy * fy, CgGpuOps.Edge.CLAMP);
+        } else {
+            if (fx > 1 || fy > 1) {
+                CgGraphTexture small = layerTexture(w, h);
+                CgGpuOps.shrink(pass, picture, 0f, 0f, pw, ph, small, 0, 0, w, h);
+                picture = small;
+            }
+            if (leans) CgGpuOps.blurSkewed(pass, picture, out, sx * sx, lean / (fx * fy), sy * sy);
+            else CgGpuOps.blurScaled(pass, picture, 0, 0, w, h, out, sx, sy, CgGpuOps.Edge.CLAMP);
+        }
         pass.end();
         return out;
+    }
+
+    /**
+     * The sigma to blur an axis by once it is {@code by} times smaller, for one of {@code sigma} in all. Reducing and
+     * drawing it back large blur it too: a box {@code by} wide, variance 1/12 of its square, and bilinear's tent, 1/6.
+     */
+    private static float working(float sigma, int by) {
+        float variance = (sigma * sigma - 0.25f * (by * by - 1)) / (by * by);
+        // Next to nothing is left sharp: its Gaussian's weights are too small to divide by
+        return variance < 0.01f ? 0f : (float) Math.sqrt(variance);
     }
 
     /**
@@ -412,10 +541,21 @@ final class CgCanvasLayers {
                 picture, null, cv.base, ex0, ey0, ex1, ey1);
     }
 
-    /** The innermost kept layer being walked here, an index into the open layers: what glass inside filters. -1 for none. */
-    int keptIndex() {
-        for (int i = count - 1; i >= 0; i--) if (stack[i].kept != null) return i;
+    /**
+     * The innermost open layer glass here sees nothing behind, CSS's backdrop root: a kept layer being walked, or one
+     * that is filtered. An index into the open layers; -1 for none.
+     */
+    int backdropRoot() {
+        for (int i = count - 1; i >= 0; i--) if (stack[i].kept != null || !stack[i].filter.isNone()) return i;
         return -1;
+    }
+
+    /** {@code l}'s picture ready to be read, empty if nothing is drawn in it yet. */
+    void readable(CgCanvasLayer l) {
+        if (l.opened) return;
+        place(l);
+        canvas.recording.raster("canvas.layer.clear").color(l.texture, CgLoad.CLEAR).camera(l.lens).end();
+        l.load = CgLoad.load();
     }
 
     /** Forgets open layers: a canvas begun again or abandoned with them open. */

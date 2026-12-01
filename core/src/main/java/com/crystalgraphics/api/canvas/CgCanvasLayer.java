@@ -1,5 +1,6 @@
 package com.crystalgraphics.api.canvas;
 
+import java.util.Arrays;
 import java.util.Objects;
 
 import javax.annotation.Nullable;
@@ -58,8 +59,12 @@ public final class CgCanvasLayer implements AutoCloseable {
     float boundX0, boundY0, boundX1, boundY1;
     /** The clip outside it, device pixels in the same space: what bounds a layer with none, and culls. */
     float clipX0, clipY0, clipX1, clipY1;
-    /** The transform's mean scale at its opening: what a filter's lengths are multiplied by. */
-    float scale;
+    /** What its opening found of the cull rect: what can show of it. */
+    float cullX0, cullY0, cullX1, cullY1;
+    /** The transform its filter was given under: {@code x' = fa x + fc y}, {@code y' = fb x + fd y}. */
+    float fa, fb, fc, fd;
+    /** How far its filter draws past its picture, device pixels: left, top, right, bottom. */
+    final float[] reach = new float[4];
     /** The canvas's save depth after its opening. */
     int saveDepth;
     /** The node its items draw under, and the outer base its picture composites at. */
@@ -87,6 +92,7 @@ public final class CgCanvasLayer implements AutoCloseable {
     void reset() {
         opacity = 1f;
         filter = CgFilter.NONE;
+        Arrays.fill(reach, 0f);
         blend = CgBlendMode.PREMULTIPLIED;
         maskPath = null;
         maskPaint = null;
@@ -108,10 +114,25 @@ public final class CgCanvasLayer implements AutoCloseable {
         return this;
     }
 
-    /** Runs the picture through {@code filter} before it is composited; the region grows by its reach. */
+    /**
+     * Runs the picture through {@code filter} before it is composited, its lengths in the canvas's units as they are
+     * now: a shadow turns with the transform, a blur scales and skews with it. The region grows by its reach, and what
+     * lies just out of sight is drawn, since a filter may bring it in.
+     *
+     * <pre>{@code
+     * canvas.save().rotate(90f);
+     * try (CgCanvasLayer layer = canvas.layer().filter(CgFilter.dropShadow(10, 0, 4, 0xFF000000))) {
+     *     drawCard(canvas);                                             // its shadow falls below it
+     * }
+     * canvas.restore();
+     * }</pre>
+     *
+     * <p>A glass pane inside sees what this layer holds and nothing behind it: CSS's backdrop root.</p>
+     */
     public CgCanvasLayer filter(CgFilter filter) {
         settable();
         this.filter = Objects.requireNonNull(filter, "filter");
+        canvas.layers.filtered(this, filter);
         return this;
     }
 

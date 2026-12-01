@@ -22,8 +22,9 @@ import com.crystalgraphics.render.ui.property.CgSpatialTree;
  * and drawn through the glass material as one element, its corners the box's. One capture serves every pane after it
  * while nothing is painted over what a pane samples and no layer opened, so a settled UI captures once a turn.
  *
- * <p>In a kept layer a pane filters that layer's picture instead, CSS's backdrop root, captured for it alone: only
- * what it reads, so a walk that changed nothing it reads skips its capture and blur ({@link CgKeptLayer}).</p>
+ * <p>In a kept layer, or one with a filter, a pane filters that layer's picture instead, CSS's backdrop root, captured
+ * for it alone: only what it reads, so a kept layer's walk that changed nothing it reads skips its capture and blur
+ * ({@link CgKeptLayer}).</p>
  */
 final class CgCanvasBackdrop {
 
@@ -98,9 +99,9 @@ final class CgCanvasBackdrop {
         float pixels = Math.max(px1 - px0, py1 - py0);
         // Three sigma of blur reach in, and the lens's reach out
         float pad = 3f * f.blur() + glass.reach() * pixels / local + 4f;
-        int kept = cv.layers.keptIndex();
-        if (kept >= 0) {
-            keptPane(box, glass, kept, px0 - pad, py0 - pad, px1 + pad, py1 + pad);
+        int root = cv.layers.backdropRoot();
+        if (root >= 0) {
+            rootedPane(box, glass, root, px0 - pad, py0 - pad, px1 + pad, py1 + pad);
             return;
         }
         int w = Math.max(1, Math.round(cv.camera.width())), h = Math.max(1, Math.round(cv.camera.height()));
@@ -152,20 +153,22 @@ final class CgCanvasBackdrop {
     }
 
     /**
-     * {@code box}'s pane over open layer {@code kept}'s picture and the layers over it. It reads {@code (x0, y0)-(x1, y1)},
-     * the root's device pixels, top-down.
+     * {@code box}'s pane over open layer {@code root}'s picture and the layers over it: where they hold nothing, a kept
+     * layer not see-through shows the look's fallback, and any other only what the look adds. It reads
+     * {@code (x0, y0)-(x1, y1)}, the root's device pixels, top-down.
      */
-    private void keptPane(CgCanvasBox box, CgCanvasGlass glass, int kept, float x0, float y0, float x1, float y1) {
+    private void rootedPane(CgCanvasBox box, CgCanvasGlass glass, int root, float x0, float y0, float x1, float y1) {
         CgCanvas cv = canvas;
         CgCanvasLayers layers = cv.layers;
-        CgCanvasLayer l = layers.at(kept);
-        CgKeptLayer layer = l.kept.layer();
+        CgCanvasLayer l = layers.at(root);
+        CgKeptLayer layer = l.kept == null ? null : l.kept.layer();
+        cv.recorder.end();
+        layers.readable(l);
         // What it reads, in the picture's texels, top-down; the picture is its texture's top-left
         float left = l.ownerX + l.x0, top = l.ownerY + l.y0;
         int tx0 = Math.max(0, (int) Math.floor(x0 - left)), tx1 = Math.min(l.w, (int) Math.ceil(x1 - left));
         int ty0 = Math.max(0, (int) Math.floor(y0 - top)), ty1 = Math.min(l.h, (int) Math.ceil(y1 - top));
         if (tx1 <= tx0 || ty1 <= ty0) return;
-        cv.recorder.end();
         CgRecording rec = cv.recording;
         int from = rec.passCount();
         int w = tx1 - tx0, h = ty1 - ty0;
@@ -179,19 +182,20 @@ final class CgCanvasBackdrop {
         float offsetX = cx - px, offsetY = cy - py;
         if (into != l) {
             // Before it is placed: one just placed holds whatever its storage last held until its first pass clears it
-            layers.drawOver(sharp, kept + 1, cx - tx0 - left, sharp.getHeight() - cy - h - ty0 - top);
+            layers.drawOver(sharp, root + 1, cx - tx0 - left, sharp.getHeight() - cy - h - ty0 - top);
             if (!into.opened) layers.place(into);
             offsetX += into.ownerX + into.x0 - left;
             offsetY += l.texture.getHeight() - (into.ownerY + into.y0 + into.h - top);
         }
         CgGraphTexture blurred = CgBackdrop.blurred(rec, sharp, cx, cy, w, h, box.backdrop.blur());
         // In a layer over the picture its element is drawn whatever the damage, so what it samples is always made
-        layer.glass(tx0, ty0, tx1, ty1, from, into == l ? rec.passCount() : from);
+        if (layer != null) layer.glass(tx0, ty0, tx1, ty1, from, into == l ? rec.passCount() : from);
         glass.backdrop(blurred, sharp, sharp.getWidth(), sharp.getHeight(), offsetX, offsetY, cx, cy, cx + w, cy + h);
-        boolean opaque = !layer.seeThrough && (box.backdrop.fallback() >>> 24) == 0xFF;
+        boolean seeThrough = layer == null || layer.seeThrough;
+        boolean opaque = !seeThrough && (box.backdrop.fallback() >>> 24) == 0xFF;
         cv.pass();
-        if (!opaque) draw(box, glass.erase(layer.seeThrough, cv.opacity), true);
-        draw(box, glass.overPicture(layer.seeThrough), false);
+        if (!opaque) draw(box, glass.erase(seeThrough, cv.opacity), true);
+        draw(box, glass.overPicture(seeThrough), false);
     }
 
     /** The pane's element, drawn by {@code glass}; {@code whole} leaves the canvas's opacity to it. */

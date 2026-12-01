@@ -71,13 +71,38 @@ public class CgPaintValuesTest {
         float[] identity = {1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0};
         assertArrayEquals(identity, CgFilter.saturate(1f).ops().get(0).values(), 1e-6f);
         assertArrayEquals(identity, CgFilter.hueRotate(0f).ops().get(0).values(), 1e-3f);
-        assertArrayEquals(identity, CgFilter.brightness(2f).then(CgFilter.brightness(0.5f)).ops().get(0).values(), 1e-6f);
         assertEquals("three sigma", 6f, CgFilter.blur(2f).reach(), 1e-6f);
         // CSS's shadow blur is two sigma; SVG's stdDeviation is sigma, per axis
         assertArrayEquals(new float[]{3, 4, 2, 2}, Arrays.copyOf(CgFilter.dropShadow(3, 4, 4, 0).ops().get(0).values(), 4), 1e-6f);
-        assertEquals("three sigma past the offset", 3f * 3f + 4f, CgFilter.dropShadow(-4, 1, 1f, 3f, 0).reach(), 1e-6f);
+        assertEquals("three sigma past the offset", 3f * 3f + 1f, CgFilter.dropShadow(-4, 1, 1f, 3f, 0).reach(), 1e-6f);
         assertTrue(CgFilter.NONE.then(CgFilter.NONE).isNone());
         assertSame(chain, chain.then(CgFilter.NONE));
+    }
+
+    @Test
+    public void aStepThatLeavesTheRangeKeepsItsClamp() {
+        // White stays white then halves: folded, it would be unchanged
+        assertEquals(2, CgFilter.brightness(2f).then(CgFilter.brightness(0.5f)).ops().size());
+        assertEquals(1, CgFilter.brightness(0.5f).then(CgFilter.brightness(2f)).ops().size());
+        assertEquals("above the range on one channel", 2, CgFilter.sepia(1f).then(CgFilter.invert(1f)).ops().size());
+        assertEquals("below it", 2, CgFilter.saturate(2f).then(CgFilter.grayscale(1f)).ops().size());
+        assertEquals("inside it", 1, CgFilter.grayscale(1f).then(CgFilter.invert(1f)).then(CgFilter.opacity(0.5f)).ops().size());
+    }
+
+    @Test
+    public void aFilterReachesFromEachStepsResultUnderTheTransform() {
+        float[] sides = new float[4];
+        CgFilter right = CgFilter.dropShadow(10, 0, 2, 2, 0xFF000000);
+        right.reach(1, 0, 0, 1, sides);
+        assertArrayEquals(new float[]{0, 6, 16, 6}, sides, 1e-5f);
+        right.reach(0, 1, -1, 0, sides);
+        assertArrayEquals("a quarter turn", new float[]{6, 0, 6, 16}, sides, 1e-5f);
+        right.then(right).reach(1, 0, 0, 1, sides);
+        assertArrayEquals("the second shadows the first", new float[]{0, 12, 32, 12}, sides, 1e-5f);
+        CgFilter.blur(2f).then(right).reach(2, 0, 0, 3, sides);
+        assertArrayEquals("unequal scales", new float[]{12, 36, 44, 36}, sides, 1e-4f);
+        CgFilter.blur(5000f).reach(1, 0, 0, 1, sides);
+        assertEquals(3f * CgFilter.MAX_SIGMA, sides[0], 0f);
     }
 
     @Test

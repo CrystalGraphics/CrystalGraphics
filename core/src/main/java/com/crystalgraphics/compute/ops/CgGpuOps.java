@@ -476,6 +476,11 @@ public final class CgGpuOps {
         precache(reduceKernel(f));
     }
 
+    /** {@link #precacheSort}, for {@link #blurSkewed}, its straight pass apart ({@link #precacheBlur}). */
+    public static void precacheBlurSkewed() {
+        precache(skewedKernel());
+    }
+
     /** {@link #precacheSort}, for {@link #shrink} over images of {@code type}. */
     public static void precacheShrink(CgFormat type) {
         int f = IMAGE_TYPES.indexOf(type);
@@ -938,6 +943,51 @@ public final class CgGpuOps {
     }
 
     /**
+     * A Gaussian blur of any shape: {@code source}, RGBA16F, into {@code target} of its size, by the covariance
+     * {@code (xx, xy, yy)} in texels squared. {@code xy} is how far it leans: a round blur drawn under a skew, or under a
+     * turn with unequal scales. Where it is 0, {@link #blur} is the same and cheaper.
+     *
+     * <pre>{@code
+     * // A blur of sigma s under x' = ax + cy, y' = bx + dy
+     * CgGpuOps.blurSkewed(pass, picture, blurred, s * s * (a * a + c * c), s * s * (a * b + c * d), s * s * (b * b + d * d));
+     * }</pre>
+     *
+     * <ul>
+     *   <li>{@code xy} is in the texture's own rows. What was drawn into a target has its bottom row first, so a lean
+     *       measured on screen takes a minus here.</li>
+     *   <li>One pass along a slanted line, then one along an axis: Geusebroek, Smeulders and van de Weijer's "Fast
+     *       Anisotropic Gauss Filtering" (2003). A slanted tap steps a whole texel along the wider axis and is
+     *       interpolated on the other alone.</li>
+     *   <li>Taps past the edge read the edge's texel. Past {@link #MAX_BLUR_SIGMA} texels it is cut short: shrink first.</li>
+     * </ul>
+     */
+    public static void blurSkewed(CgComputePass pass, CgGraphTexture source, CgGraphTexture target, float xx, float xy,
+                                  float yy) {
+        if (imageType(source) != 1 || imageType(target) != 1) {
+            throw new IllegalArgumentException("a skewed blur runs on RGBA16F: " + source + ", " + target);
+        }
+        int w = source.getWidth(), h = source.getHeight();
+        if (target.getWidth() != w || target.getHeight() != h) {
+            throw new IllegalArgumentException(source + " and " + target + " are not one size");
+        }
+        boolean across = xx >= yy;
+        float wide = across ? xx : yy;
+        // What the slanted pass leaves for the other axis; a lean past what the covariance allows leaves nothing
+        float rest = (across ? yy : xx) - xy * xy / wide;
+        if (!(wide > 0f) || Float.isInfinite(wide) || Float.isNaN(rest)) {
+            throw new IllegalArgumentException("a covariance of " + xx + ", " + xy + ", " + yy);
+        }
+        float lean = xy / wide, along = (float) Math.sqrt(wide), other = rest < 0.01f ? 0f : (float) Math.sqrt(rest);
+        CgGraphTexture slanted = pass.recording().scratch("ops.blur", scratchSize(w), scratchSize(h), IMAGE_TYPES.get(1));
+        pass.dispatch(skewedKernel(), w, h, 1).texture("_Src", source).image(TARGETS[1], slanted)
+                .set("_Radius", (int) Math.ceil(3 * along)).set("_Sigma", along)
+                .set("_Step", across ? 1f : lean, across ? lean : 1f).set("_Region", 0, 0, w, h);
+        pass.dispatch(blurKernel(1, across, true), w, h, 1).texture("_Src", slanted).set("_Level", 0)
+                .image(TARGETS[1], target).set("_Radius", (int) Math.ceil(3 * other)).set("_Sigma", other)
+                .set("_Region", 0, 0, w, h).set("_Target", 0, 0, 0, 0).set("_Mirror", 0);
+    }
+
+    /**
      * The region {@code (x, y, w, h)} of level 0 of {@code source}, in texels and fractional, shrunk into the rect
      * {@code (tx, ty, tw, th)} of level 0 of {@code target} (its format): each target texel the average of the source
      * area it covers, a texel the area's edge cuts weighted by the part inside. An area resample, Pillow's {@code BOX}
@@ -1016,7 +1066,13 @@ public final class CgGpuOps {
         precache(colorMatrixKernel());
     }
 
-    private static volatile CgKernel colorMatrix;
+    private static volatile CgKernel colorMatrix, skewed;
+
+    private static CgKernel skewedKernel() {
+        CgKernel k = skewed;
+        if (k == null) skewed = k = Files.image().kernel("BlurSkewedRgba16f");
+        return k;
+    }
 
     private static CgKernel colorMatrixKernel() {
         CgKernel k = colorMatrix;

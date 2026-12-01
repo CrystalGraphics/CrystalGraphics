@@ -68,6 +68,8 @@ public final class CgGpuOpsCheck {
     private static final int SENTINEL = 0xC0FFEE11, DRAWN = 1000, SEED = 0x1234567, RESULTS = 16, BINS = 50;
     private static final int[][] IMAGE_SIZES = {{16, 16}, {13, 7}, {1, 9}, {37, 64}};
     private static final float SIGMA = 1.6f, LEVEL_SIGMA = 0.8f, SCALED_SIGMA = 5f;
+    /** Skewed blurs' covariances: wider across, leaning one way, and wider down, leaning the other. */
+    private static final float[][] SKEWS = {{9f, 4f, 6f}, {4f, -3f, 8f}};
     private static boolean ran;
     /** The first run's reads, while they arrive. */
     private static CgReplayedReads requested;
@@ -388,7 +390,7 @@ public final class CgGpuOpsCheck {
     /**
      * One format at one size: a chain per filter, a blur into another texture, level 1 of a chain blurred in place, a
      * region blurred into place with mirrored edges, a region blurred at half size (scale-then-blur), a fractional
-     * region shrunk to a third, and the whole image shrunk to one texel.
+     * region shrunk to a third, the whole image shrunk to one texel, and on RGBA16F a skewed blur each way.
      * Inputs are read back as stored, so an expectation starts from the format's own values.
      */
     private static final class ImageCase {
@@ -399,6 +401,8 @@ public final class CgGpuOpsCheck {
         final double ulp;
         final CgTexture2D[] chains = new CgTexture2D[Filter.values().length];
         final CgTexture2D blurSource, blurTarget, levelBlur, regionTarget, scaledTarget, shrinkTarget, meanTarget;
+        /** A skewed blur's, wider across and wider down; RGBA16F alone, the one format it takes. */
+        final CgTexture2D[] skewTargets = new CgTexture2D[SKEWS.length];
         /** The region the region and scaled blurs read, and where the region blur lands. */
         final int rx, ry, rw, rh, tx, ty;
         /** A shrink's fractional source box, and the rect it lands in at the corner of {@link #shrinkTarget}. */
@@ -425,6 +429,9 @@ public final class CgGpuOpsCheck {
             blurSource = texture(format, 1, data);
             blurTarget = texture(format, 1, data);
             levelBlur = texture(format, full, data);
+            if (type == CgTextureType.RGBA16F) {
+                for (int i = 0; i < SKEWS.length; i++) skewTargets[i] = texture(format, 1, data);
+            }
             regionTarget = texture(format, 1, data);
             scaledTarget = texture(format, 1, data, (w + 1) / 2, (h + 1) / 2);
             rw = Math.max(1, w / 2);
@@ -475,6 +482,11 @@ public final class CgGpuOpsCheck {
                     SIGMA, LEVEL_SIGMA, CgGpuOps.Edge.MIRROR);
             CgGpuOps.blurScaled(pass, source, rx, ry, rw, rh, CgGraphTexture.imported("scaled target", CgTextures.target("scaled target", scaledTarget, null)),
                     SCALED_SIGMA, CgGpuOps.Edge.MIRROR);
+            for (int i = 0; i < SKEWS.length; i++) {
+                if (skewTargets[i] == null) continue;
+                CgGpuOps.blurSkewed(pass, source, CgGraphTexture.imported("skew target", CgTextures.target("skew target", skewTargets[i], null)),
+                        SKEWS[i][0], SKEWS[i][1], SKEWS[i][2]);
+            }
             CgGpuOps.shrink(pass, source, shx, shy, shw, shh, CgGraphTexture.imported("shrink target", CgTextures.target("shrink target", shrinkTarget, null)),
                     1, 1, stw, sth);
             CgGpuOps.shrink(pass, source, 0, 0, w, h, CgGraphTexture.imported("mean target", CgTextures.target("mean target", meanTarget, null)), 0, 0, 1, 1);
@@ -524,10 +536,44 @@ public final class CgGpuOpsCheck {
             compareRegion(failures, "scaled blur", crop(reads.rgba(level(scaledTarget, 0), (w + 1) / 2, (h + 1) / 2, type),
                     (w + 1) / 2, sx, sy, sw, sh), scaled, sw, 2 * ulp + 1.0 / 128);
 
+            for (int i = 0; i < SKEWS.length; i++) {
+                if (skewTargets[i] == null) continue;
+                // Each slanted tap is bilinear, its weights good to about 1/256 of values 8 apart
+                compareRegion(failures, "skewed blur " + i, read(skewTargets[i], 0), skewed(source, SKEWS[i]), w, 1.0 / 32);
+            }
+
             compareRegion(failures, "shrink", crop(reads.rgba(level(shrinkTarget, 0), stw + 1, sth + 1, type), stw + 1,
                     1, 1, stw, sth), shrink(source, shx, shy, shw, shh, stw, sth), stw, 4 * ulp);
             compareRegion(failures, "shrink to one texel", reads.rgba(level(meanTarget, 0), 1, 1, type),
                     shrink(source, 0, 0, w, h, 1, 1), 1, 4 * ulp);
+        }
+
+        /** A Gaussian of covariance {@code xx, xy, yy}: along a slanted line, then along the narrower axis. */
+        float[] skewed(float[] src, float[] covariance) {
+            boolean across = covariance[0] >= covariance[2];
+            double wide = across ? covariance[0] : covariance[2], lean = covariance[1] / wide;
+            double rest = (across ? covariance[2] : covariance[0]) - covariance[1] * lean;
+            int radius = (int) Math.ceil(3 * Math.sqrt(wide));
+            float[] slanted = new float[src.length];
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
+                    for (int c = 0; c < 4; c++) {
+                        double sum = 0, total = 0;
+                        for (int k = -radius; k <= radius; k++) {
+                            double weight = Math.exp(-0.5 * k * k / wide);
+                            double px = Math.max(0, Math.min(w - 1, x + k * (across ? 1 : lean)));
+                            double py = Math.max(0, Math.min(h - 1, y + k * (across ? lean : 1)));
+                            int ix = (int) px, iy = (int) py, jx = Math.min(w - 1, ix + 1), jy = Math.min(h - 1, iy + 1);
+                            double fx = px - ix, fy = py - iy;
+                            sum += weight * ((src[(iy * w + ix) * 4 + c] * (1 - fx) + src[(iy * w + jx) * 4 + c] * fx) * (1 - fy)
+                                    + (src[(jy * w + ix) * 4 + c] * (1 - fx) + src[(jy * w + jx) * 4 + c] * fx) * fy);
+                            total += weight;
+                        }
+                        slanted[(y * w + x) * 4 + c] = (float) (sum / total);
+                    }
+                }
+            }
+            return blur(slanted, 0, (float) Math.sqrt(rest), across);
         }
 
         /** The box {@code (x, y, bw, bh)} of the source area averaged into {@code tw x th}, as image.compute's shrink. */
@@ -692,6 +738,7 @@ public final class CgGpuOpsCheck {
             scaledTarget.release();
             shrinkTarget.release();
             meanTarget.release();
+            for (CgTexture2D skew : skewTargets) if (skew != null) skew.release();
         }
     }
 

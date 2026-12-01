@@ -18,6 +18,7 @@
 #pragma kernel ShrinkR16f 8 8 general
 #pragma kernel ShrinkR32f 8 8 general
 #pragma kernel ColorMatrixRgba16f 8 8 general
+#pragma kernel BlurSkewedRgba16f 8 8 general
 #pragma cg_feature MIN
 #pragma cg_feature MAX
 #pragma cg_feature VERTICAL
@@ -32,6 +33,7 @@ Properties {
     _Mirror ("Blur taps past the region fold back in", int) = 0
     _Scale  ("Source texels a reduced texel averages, each axis", int) = 1
     _Level  ("The level a blur samples", int) = 0
+    _Step   ("A skewed blur's step between taps, in texels", vec2) = (1, 0)
     _MatrixR ("A colour matrix's red row: R G B A weights", vec4) = (1, 0, 0, 0)
     _MatrixG ("Its green row", vec4) = (0, 1, 0, 0)
     _MatrixB ("Its blue row", vec4) = (0, 0, 1, 0)
@@ -207,6 +209,24 @@ vec4 blurAt(ivec2 t) {
 #endif
 }
 
+// A Gaussian along the line through texel t that _Step points: each tap a whole texel further along one axis, so
+// bilinear interpolates the other alone. Taps past the region are held at its edge.
+vec4 skewedAt(ivec2 t) {
+    int radius = min(_Radius, 64);   // CgGpuOps.blurSkewed's 3 sigma, sigma at most 21
+    vec2 size = vec2(textureSize(_Src, 0));
+    vec2 centre = vec2(t) + 0.5, lo = _Region.xy + 0.5, hi = _Region.zw - 0.5;
+    vec4 sum = textureLod(_Src, centre / size, 0.0);
+    float total = 1.0;
+    for (int k = 1; k <= radius; k++) {
+        float w = gaussian(k);
+        vec2 off = float(k) * _Step;
+        sum += (textureLod(_Src, clamp(centre - off, lo, hi) / size, 0.0)
+                + textureLod(_Src, clamp(centre + off, lo, hi) / size, 0.0)) * w;
+        total += 2.0 * w;
+    }
+    return sum / total;
+}
+
 // Target texel t of a region reduced by _Scale (2 or 4): the box over the source block it covers, held inside _Source,
 // as one bilinear fetch at a 2x2 block's corner, or four at a 4x4's.
 vec4 reduceAt(ivec2 t) {
@@ -317,6 +337,11 @@ void ShrinkR16f() {
 void ShrinkR32f() {
     if (!CG_IN_RANGE) return;   // general, for STORE where the region lands: no barriers
     DST_R32F_STORE(CG_TEXEL.xy + ivec2(_Region.xy), shrinkAt(CG_TEXEL.xy));
+}
+
+void BlurSkewedRgba16f() {
+    if (!CG_IN_RANGE) return;   // general, as its neighbours are: no barriers
+    DST_RGBA16F_STORE(CG_TEXEL.xy, skewedAt(CG_TEXEL.xy));
 }
 
 // A premultiplied texel through a 4x5 colour matrix on straight RGBA, clamped, premultiplied again: CSS's filter
