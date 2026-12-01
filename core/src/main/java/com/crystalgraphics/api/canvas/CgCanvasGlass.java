@@ -10,11 +10,15 @@ import com.crystalgraphics.api.paint.effect.CgBackdropFilter;
 import com.crystalgraphics.api.texture.CgTexture;
 import com.crystalgraphics.render.draw.CgInstanceKind;
 import com.crystalgraphics.render.precache.CgPipelineList;
-import com.crystalgraphics.render.ui.backdrop.CgBackdrop;
+
+import javax.annotation.Nullable;
 
 /**
  * A pane's material: the canvas's glass element over a blurred and a sharp copy of what is behind it, its look a
  * {@link CgBackdropFilter}. One per pane drawn in a turn, since each writes its own instance.
+ *
+ * <p>Over a kept picture, which may be see-through, it replaces what it covers: {@link #erase} removes what is there,
+ * as much as {@link #overPicture} drawn over it will not cover.</p>
  */
 final class CgCanvasGlass {
 
@@ -22,12 +26,15 @@ final class CgCanvasGlass {
     private static final String WITH_REFRACTION = "WITH_REFRACTION", WITH_CHROMATIC = "WITH_CHROMATIC",
             WITH_SPECULAR = "WITH_SPECULAR", WITH_NOISE = "WITH_NOISE";
     private static final String[] LAYERS = {WITH_REFRACTION, WITH_CHROMATIC, WITH_SPECULAR, WITH_NOISE};
+    private static final String OVER_PICTURE = "OVER_PICTURE", ERASES = "ERASES";
 
-    private static CgMaterial shared;
+    private static CgMaterial shared, sharedPicture, sharedErase;
 
     /** An instance per set of layers its values switch on. */
     private final CgMaterialInstances instances = new CgMaterialInstances(material());
     private CgMaterialInstance current = instances.of(instances.material());
+    /** The same over a kept picture, and its erase: made by the first pane in one. */
+    @Nullable private CgMaterialInstances pictures, erases;
 
     private CgTexture blurred, sharp;
     private float width, height;
@@ -40,25 +47,45 @@ final class CgCanvasGlass {
     /** The glass shader under its blend, made once: straight alpha over what is there, no depth. */
     private static synchronized CgMaterial material() {
         if (shared == null) {
-            shared = CgMaterial.load(SHADER,
-                    CgMaterialState.builder().blend(CgBlendMode.ALPHA).twoSided().disableDepthTest().build());
+            shared = load(CgBlendMode.ALPHA);
             shared.precache();
         }
         return shared;
     }
 
+    /** Glass over a kept picture, premultiplied over what is there. */
+    private static synchronized CgMaterial pictureMaterial() {
+        if (sharedPicture == null) sharedPicture = load(CgBlendMode.PREMULTIPLIED).keyword(OVER_PICTURE, true);
+        return sharedPicture;
+    }
+
+    /** Its erase, drawn first. */
+    private static synchronized CgMaterial eraseMaterial() {
+        if (sharedErase == null) {
+            sharedErase = load(CgBlendMode.ERASE).keyword(OVER_PICTURE, true).keyword(ERASES, true);
+        }
+        return sharedErase;
+    }
+
+    private static CgMaterial load(CgBlendMode blend) {
+        return CgMaterial.load(SHADER, CgMaterialState.builder().blend(blend).twoSided().disableDepthTest().build());
+    }
+
     /** Glass in every set of its layers: a pane's set follows its look, so each is drawn somewhere. */
     static void precache(CgPipelineList list) {
-        for (int set = 0; set < 1 << LAYERS.length; set++) {
-            CgMaterial m = material();
-            for (int k = 0; k < LAYERS.length; k++) m = m.keyword(LAYERS[k], (set & 1 << k) != 0);
-            list.addPass(m, CgInstanceKind.ELEMENT);
+        CgMaterial[] kinds = {material(), pictureMaterial(), eraseMaterial()};
+        for (CgMaterial kind : kinds) {
+            for (int set = 0; set < 1 << LAYERS.length; set++) {
+                CgMaterial m = kind;
+                for (int k = 0; k < LAYERS.length; k++) m = m.keyword(LAYERS[k], (set & 1 << k) != 0);
+                list.addPass(m, CgInstanceKind.ELEMENT);
+            }
         }
     }
 
-    /** Forgets the shared material, at a context's teardown. */
+    /** Forgets the shared materials, at a context's teardown. */
     static synchronized void release() {
-        shared = null;
+        shared = sharedPicture = sharedErase = null;
     }
 
     /** What its element draws under: the instance {@link #apply} wrote. */
@@ -89,11 +116,12 @@ final class CgCanvasGlass {
      * What is behind it: where the bound target's pixel (0, 0) is in the backdrop's texels, and the rect of them it may
      * sample, bottom-left. A pane in a layer draws into another target than the one captured.
      */
-    CgCanvasGlass backdrop(CgBackdrop backdrop, float offsetX, float offsetY, int x0, int y0, int x1, int y1) {
-        this.blurred = backdrop.blurred();
-        this.sharp = backdrop.sharp();
-        this.gridWidth = Math.max(1, backdrop.gridWidth());
-        this.gridHeight = Math.max(1, backdrop.gridHeight());
+    CgCanvasGlass backdrop(CgTexture blurred, CgTexture sharp, int gridWidth, int gridHeight, float offsetX,
+                           float offsetY, int x0, int y0, int x1, int y1) {
+        this.blurred = blurred;
+        this.sharp = sharp;
+        this.gridWidth = Math.max(1, gridWidth);
+        this.gridHeight = Math.max(1, gridHeight);
         this.offsetX = offsetX;
         this.offsetY = offsetY;
         this.bx0 = x0; this.by0 = y0;
@@ -114,13 +142,41 @@ final class CgCanvasGlass {
 
     /** Writes its values into the instance of the layers they switch on. */
     CgCanvasGlass apply() {
-        if (blurred == null || sharp == null) throw new IllegalStateException("glass without a backdrop");
-        boolean refracts = refracts();
-        current = instances.of(instances.material().keyword(WITH_REFRACTION, refracts)
-                .keyword(WITH_CHROMATIC, refracts && look.lens().chromatic() > 0f)
-                .keyword(WITH_SPECULAR, look.lens().specular() > 0f).keyword(WITH_NOISE, look.lens().grain() > 0f));
+        current = instance(instances);
         write(current);
         return this;
+    }
+
+    /**
+     * Its values over a kept picture, drawn over what {@link #erase} left there. Where the picture holds nothing it is
+     * its look's fallback, or with {@code seeThrough} only what it adds itself: a tint, its light.
+     */
+    CgMaterialInstance overPicture(boolean seeThrough) {
+        if (pictures == null) pictures = new CgMaterialInstances(pictureMaterial());
+        return overPicture(instance(pictures), seeThrough, 1f);
+    }
+
+    /** Its values for the erase before it, {@code opacity} the canvas's, which the element must not apply again. */
+    CgMaterialInstance erase(boolean seeThrough, float opacity) {
+        if (erases == null) erases = new CgMaterialInstances(eraseMaterial());
+        return overPicture(instance(erases), seeThrough, opacity);
+    }
+
+    private CgMaterialInstance overPicture(CgMaterialInstance b, boolean seeThrough, float opacity) {
+        write(b);
+        b.colorARGB("_Empty", look.fallback());
+        b.set1f("_FillsEmpty", seeThrough ? 0f : 1f);
+        b.set1f("_PaneOpacity", opacity);
+        return b;
+    }
+
+    /** {@code from}'s instance for the layers its look switches on. */
+    private CgMaterialInstance instance(CgMaterialInstances from) {
+        if (blurred == null || sharp == null) throw new IllegalStateException("glass without a backdrop");
+        boolean refracts = refracts();
+        return from.of(from.material().keyword(WITH_REFRACTION, refracts)
+                .keyword(WITH_CHROMATIC, refracts && look.lens().chromatic() > 0f)
+                .keyword(WITH_SPECULAR, look.lens().specular() > 0f).keyword(WITH_NOISE, look.lens().grain() > 0f));
     }
 
     private boolean refracts() {

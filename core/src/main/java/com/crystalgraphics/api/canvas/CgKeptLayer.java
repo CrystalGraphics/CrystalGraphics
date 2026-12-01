@@ -6,6 +6,7 @@ import javax.annotation.Nullable;
 
 import com.crystalgraphics.render.graph.CgExecutor;
 import com.crystalgraphics.render.graph.CgGraphTexture;
+import com.crystalgraphics.render.graph.CgRecording;
 
 /**
  * A picture kept across frames: what is drawn in its walk lands in a texture of its own, and a frame that does not
@@ -30,7 +31,10 @@ import com.crystalgraphics.render.graph.CgGraphTexture;
  *   <li><b>Drawn whole</b> the first time, after a resize and after {@link #invalidate}; otherwise only what the walk
  *       damages executes. Draw everything the picture holds on every walk that draws: the damage only limits where
  *       it lands.</li>
- *   <li>Glass inside a walk draws flat ({@code CgBackdropFilter.fallback}): a kept picture of glass would be stale.</li>
+ *   <li>Glass inside a walk filters what this layer's picture holds under it, never what is behind the layer. Damage
+ *       that reaches what a pane reads grows over all of it, so the pane and what is behind it are drawn again together.
+ *       Where the picture holds nothing a pane is its {@code CgBackdropFilter.fallback}, or see-through
+ *       ({@link #seeThrough}).</li>
  *   <li>A canvas frees a layer nobody asked for in 300 frames, unless {@link #keep}; the next ask draws it whole.
  *       {@link #delete} at a context's teardown.</li>
  *   <li>One canvas walks it at a time. Another may composite it meanwhile, on any thread: it draws the last finished
@@ -177,6 +181,7 @@ public final class CgKeptLayer implements CgPicture {
     // Owner's promises
     int reserveWidth, reserveHeight;
     boolean keep;
+    boolean seeThrough;
 
     /** A finished picture: what any canvas composites, while the next is drawn into the same texture. */
     record Shown(CgGraphTexture texture, int width, int height, CgPicture.Image image) {
@@ -211,6 +216,11 @@ public final class CgKeptLayer implements CgPicture {
     private long[] walkVersions = new long[4], heldVersions = new long[4];
     private float[] walkRects = new float[28], heldRects = new float[28];
     private int walkPictureCount, heldPictureCount;
+    /** The panes of glass this walk drew, {@link #GLASS_INTS} each: what one reads, and the passes that read it. */
+    private int[] glass = new int[4 * GLASS_INTS];
+    private int glassCount;
+    /** A pane's texels read, x0, y0, x1, y1 top-down; its first pass, and one past its last. */
+    static final int GLASS_INTS = 6;
     /** Where it lands in a kept layer it is composited into. */
     final Placement placement = new Placement();
 
@@ -235,6 +245,22 @@ public final class CgKeptLayer implements CgPicture {
     /** Whether to keep its picture while nobody draws it: a minimised window whose preview still shows. */
     public CgKeptLayer keep(boolean keep) {
         this.keep = keep;
+        return this;
+    }
+
+    /**
+     * Whether glass over nothing in the picture stays see-through, for a layer always shown over a background of its
+     * own: a window's contents, over the window's. Otherwise it is the filter's {@code fallback} there.
+     *
+     * <pre>{@code
+     * static final CgKeptLayer CONTENTS = new CgKeptLayer().seeThrough(true);
+     * canvas.box(x, y, w, h).fill(0xFF202226).draw();                          // what shows through its glass
+     * try (CgKeptLayer.Walk walk = canvas.kept(CONTENTS, x, y, w, h, revision)) { ... }
+     * }</pre>
+     */
+    public CgKeptLayer seeThrough(boolean seeThrough) {
+        if (this.seeThrough != seeThrough) invalidate();
+        this.seeThrough = seeThrough;
         return this;
     }
 
@@ -315,6 +341,62 @@ public final class CgKeptLayer implements CgPicture {
         damageX1 = damageY1 = -Float.MAX_VALUE;
         visitedCount = 0;
         walkPictureCount = 0;
+        glassCount = 0;
+    }
+
+    /**
+     * Records that this walk drew glass reading texels {@code (x0, y0)-(x1, y1)}, top-down. Passes {@code from} to
+     * {@code to - 1} of the recording are made for this layer's own draws of it alone, none where they are equal.
+     */
+    void glass(int x0, int y0, int x1, int y1, int from, int to) {
+        if ((glassCount + 1) * GLASS_INTS > glass.length) glass = Arrays.copyOf(glass, glass.length * 2);
+        int k = glassCount++ * GLASS_INTS;
+        glass[k] = x0;
+        glass[k + 1] = y0;
+        glass[k + 2] = x1;
+        glass[k + 3] = y1;
+        glass[k + 4] = from;
+        glass[k + 5] = to;
+    }
+
+    /**
+     * Grows {@code damage} (texels x0, y0, x1, y1, top-down) over what each pane this walk drew reads, where they touch,
+     * and has {@code recording} skip the passes of those they do not. Outside the damage a picture holds its last
+     * finished contents, the glass and what is over it included, which a pane must not read.
+     */
+    void damageGlass(int[] damage, CgRecording recording) {
+        growOverGlass(damage, glass, glassCount);
+        for (int i = 0; i < glassCount; i++) {
+            int k = i * GLASS_INTS;
+            if (!touches(damage, glass, k)) recording.skipUndamaged(glass[k + 4], glass[k + 5]);
+        }
+    }
+
+    /**
+     * Chromium's rule for a backdrop filter that moves pixels ({@code cc::DamageTracker}): damage it reads from takes
+     * all it reads. Repeated until nothing grows, since the growth over one pane can reach another.
+     */
+    static void growOverGlass(int[] damage, int[] glass, int count) {
+        for (boolean grew = true; grew; ) {
+            grew = false;
+            for (int i = 0; i < count; i++) {
+                int k = i * GLASS_INTS;
+                if (!touches(damage, glass, k) || glass[k] >= damage[0] && glass[k + 1] >= damage[1]
+                        && glass[k + 2] <= damage[2] && glass[k + 3] <= damage[3]) {
+                    continue;
+                }
+                damage[0] = Math.min(damage[0], glass[k]);
+                damage[1] = Math.min(damage[1], glass[k + 1]);
+                damage[2] = Math.max(damage[2], glass[k + 2]);
+                damage[3] = Math.max(damage[3], glass[k + 3]);
+                grew = true;
+            }
+        }
+    }
+
+    private static boolean touches(int[] damage, int[] glass, int k) {
+        return damage[2] > damage[0] && damage[3] > damage[1] && glass[k] < damage[2] && glass[k + 2] > damage[0]
+                && glass[k + 1] < damage[3] && glass[k + 3] > damage[1];
     }
 
     /**

@@ -1055,7 +1055,7 @@ public final class CgGpuOps {
      * a region that changes size each frame reuses a few pooled textures rather than making one a frame. Each op reads
      * and writes its region only.
      */
-    static int scratchSize(int n) {
+    public static int scratchSize(int n) {
         int size = 64;
         while (size < n) size = (size & (size - 1)) == 0 ? size + size / 2 : size / 3 * 4;
         return size;

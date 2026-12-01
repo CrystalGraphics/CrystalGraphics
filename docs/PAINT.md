@@ -322,7 +322,8 @@ static final CgBackdropFilter LENSED = CgBackdropFilter.of(CgFilter.blur(4f).the
 - **The chain takes** blurs, every colour filter, `tint` and `luminosity`. A drop shadow or a material is a layer's
   filter and is refused here.
 - **It costs** one capture, one blur and one pass: the colour steps fold into the pass that draws the pane.
-- **`fallback(argb)`** is the flat colour a pane draws where it cannot capture: inside a kept layer.
+- **`fallback(argb)`** is the colour a pane in a kept layer is where the layer holds nothing behind it, unless the
+  layer is `seeThrough(true)`.
 - **In the world**, scale the lens to blocks: `CgBackdropFilter.FROSTED.scaled(1 / 32f)`.
 - The same chain written in CSS (`blur(8px) saturate(1.25) tint(...)`) is CrystalGUI's `backdrop-filter`.
 

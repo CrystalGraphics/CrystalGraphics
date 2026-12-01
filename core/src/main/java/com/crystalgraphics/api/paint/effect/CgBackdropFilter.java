@@ -44,7 +44,8 @@ import com.crystalgraphics.api.material.CgMaterialValues;
  *       (its identity where there is none); their withers change that step where it is, or add it where acrylic puts it:
  *       blur first, saturation after the blur, luminosity before the tint, the tint last. The luminosity is toward the
  *       tint's brightness, so a new tint moves it too.</li>
- *   <li>{@link #fallback} is what a pane paints where there is nothing to filter: inside a kept layer.</li>
+ *   <li>{@link #fallback} is what a pane in a kept layer paints where the layer holds nothing behind it
+ *       ({@code CgKeptLayer}).</li>
  * </ul>
  */
 public final class CgBackdropFilter {
@@ -111,7 +112,7 @@ public final class CgBackdropFilter {
         return new CgBackdropFilter(filter, lens, fallback);
     }
 
-    /** This filter painting {@code argb} where there is nothing to filter: inside a kept layer. */
+    /** This filter painting {@code argb} where there is nothing to filter: a kept layer's empty parts. */
     public CgBackdropFilter fallback(int argb) {
         return new CgBackdropFilter(filter, lens, argb);
     }
@@ -241,12 +242,13 @@ public final class CgBackdropFilter {
         values.vec2("_LightDir", length > 0f ? lx / length : 0f, length > 0f ? ly / length : -1f);
     }
 
-    /** A 4x5 matrix's colour rows and offsets: its alpha row has nothing to act on over an opaque backdrop. */
+    /** A 4x5 matrix's rows and offsets. Over an opaque backdrop its alpha row answers 1, and a shader may skip it. */
     private static void matrix(CgMaterialValues values, String name, float[] m) {
         values.vec4(name + "R", m[0], m[1], m[2], m[3]);
         values.vec4(name + "G", m[5], m[6], m[7], m[8]);
         values.vec4(name + "B", m[10], m[11], m[12], m[13]);
-        values.vec4(name + "Off", m[4], m[9], m[14], 0f);
+        values.vec4(name + "A", m[15], m[16], m[17], m[18]);
+        values.vec4(name + "Off", m[4], m[9], m[14], m[19]);
     }
 
     /** How the glass pass draws it: the blur, and the colour steps folded around the luminosity. Engine. */
@@ -375,8 +377,12 @@ public final class CgBackdropFilter {
      * matrix. Colour matrices meet a blur unchanged (both are linear), so a matrix written before the blur folds into
      * the first.
      *
+     * <p>The matrices act on premultiplied colour, so one set serves an opaque backdrop and a see-through one: a colour
+     * function's constant scales with alpha, and alpha is left alone; a tint is laid over the whole pane, so its
+     * constant does not scale, and it raises alpha. Over an opaque backdrop they are the steps as written.</p>
+     *
      * @param blur       the Gaussian sigma, target pixels
-     * @param before     the 4x5 matrix before the luminosity, row-major
+     * @param before     the 4x5 matrix before the luminosity, row-major, on premultiplied RGBA
      * @param luminosity r, g, b of its colour and its amount; amount 0 for none
      * @param after      the 4x5 matrix after it
      */
@@ -388,7 +394,8 @@ public final class CgBackdropFilter {
             double variance = 0.0;
             float[] before = IDENTITY, after = IDENTITY, luminosity = {0f, 0f, 0f, 0f};
             boolean lit = false;
-            for (CgFilter.Op op : filter.ops()) {
+            for (CgFilter.Step step : filter.steps()) {
+                CgFilter.Op op = step.op();
                 float[] v = op.values();
                 switch (op.kind()) {
                     case BLUR -> {
@@ -400,8 +407,9 @@ public final class CgBackdropFilter {
                         variance += (double) v[0] * v[0];
                     }
                     case COLOR_MATRIX -> {
-                        if (lit) after = compose(v, after);
-                        else before = compose(v, before);
+                        float[] m = premultiplied(v, step.function() == CgFilter.Fn.TINT);
+                        if (lit) after = compose(m, after);
+                        else before = compose(m, before);
                     }
                     case LUMINOSITY -> {
                         if (lit) throw new IllegalArgumentException("a backdrop takes one luminosity");
@@ -414,6 +422,22 @@ public final class CgBackdropFilter {
                 }
             }
             return new Plan((float) Math.sqrt(variance), before, luminosity, after);
+        }
+
+        /**
+         * A step's matrix on straight RGBA as one on premultiplied. What it adds scales with alpha, its own alpha row
+         * unread; a {@code tint}'s does not, and alpha goes toward 1 as its colour does.
+         */
+        private static float[] premultiplied(float[] m, boolean tint) {
+            float[] r = new float[20];
+            for (int row = 0; row < 3; row++) {
+                System.arraycopy(m, row * 5, r, row * 5, 3);
+                if (tint) r[row * 5 + 4] = m[row * 5 + 4];
+                else r[row * 5 + 3] = m[row * 5 + 3] + m[row * 5 + 4];
+            }
+            r[18] = tint ? m[0] : 1f;
+            r[19] = tint ? 1f - m[0] : 0f;
+            return r;
         }
 
         /** {@code outer} applied after {@code inner}: outer x [inner; 0 0 0 0 1]. */

@@ -161,6 +161,7 @@ A box lays itself over what is behind it (`PREMULTIPLIED`, normal "over") unless
 | `MODULATE` | multiplies | darkening, tinting what is behind |
 | `SUBTRACT` | subtracts | rare effects |
 | `MASK` | keeps what is behind only where the box is opaque | cutting out |
+| `ERASE` | removes what is behind where the box is opaque | holes in a layer |
 
 The blend belongs to that one box: it costs no extra pass. A box with its own `material(...)` blends as that
 material's state says instead (§ 13).
@@ -402,7 +403,8 @@ The looks (`ACRYLIC`, `MICA`, `LIQUID`, `FROSTED` and the rest) and how to make 
 - **One capture serves many panes**: while nothing is drawn over what a pane samples and no layer opens, the panes
   after it reuse it. A UI that holds still captures once a frame.
 - **Inside a layer**, a pane sees the screen with every open layer over it, as it will look once composited.
-- **Inside a kept layer (§ 12) glass draws flat**, in its `fallback` colour: a kept picture of glass would be stale.
+- **Inside a kept layer (§ 12)** a pane sees what that layer's picture holds under it, never what is behind the layer.
+  Where the picture holds nothing it is its `fallback` colour, or see-through if you call `seeThrough(true)`.
 - `CgBackdrop` is the capture and blur alone, for a drawer composing its own effect.
 - **In the world** a pane is a quad: `scene.quad(w, h, null).radii(r).backdropFilter(f.scaled(1 / 32f))`, the look
   the same with its lens in blocks. It sees the scene and the panes behind it.
@@ -547,7 +549,11 @@ canvas.fill(cx, cy, 2, 18, caretColour);
   it shows changes. A move is held too: the same picture lands at the new place.
 - **Drawn whole** the first time, after a resize and after `invalidate()`; otherwise only the damage executes. Always
   draw everything on a walk that draws: damage limits where drawing lands, not what is recorded.
-- **Glass inside draws flat** (§ 10). Keep live glass outside kept layers.
+- **Glass inside filters the picture itself** (§ 10), so it stays right as the layer moves. Damage that reaches what a
+  pane reads grows over all of it: a caret blinking on a glass card redraws the card and blurs it again, and one clear
+  of the card does not.
+- **`seeThrough(true)`** is for a layer always shown over a background of its own, a window's contents over the
+  window's: glass over nothing in it lets that background show. Without it, that glass is its `fallback` colour.
 - **Its texture** is rounded up to 64 pixels, at least `reserve(w, h)`, at most 4096 a side. A canvas frees a kept
   layer nobody asked for in 300 frames unless `keep(true)`; call `delete()` at a context's teardown.
 

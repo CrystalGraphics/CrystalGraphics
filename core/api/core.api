@@ -2654,6 +2654,7 @@ com/crystalgraphics/api/canvas/CgKeptLayer
   method public pictureHeight ()I
   method public pictureWidth ()I
   method public reserve (II)Lcom/crystalgraphics/api/canvas/CgKeptLayer;
+  method public seeThrough (Z)Lcom/crystalgraphics/api/canvas/CgKeptLayer;
   method public texture ()Lcom/crystalgraphics/render/graph/CgGraphTexture;
   method public thumbnailStale ()Z
   method public version ()J
@@ -3052,6 +3053,7 @@ com/crystalgraphics/api/material/CgBlendMode
   extends java/lang/Enum
   field public,static,final ADDITIVE Lcom/crystalgraphics/api/material/CgBlendMode;
   field public,static,final ALPHA Lcom/crystalgraphics/api/material/CgBlendMode;
+  field public,static,final ERASE Lcom/crystalgraphics/api/material/CgBlendMode;
   field public,static,final MASK Lcom/crystalgraphics/api/material/CgBlendMode;
   field public,static,final MODULATE Lcom/crystalgraphics/api/material/CgBlendMode;
   field public,static,final OPAQUE Lcom/crystalgraphics/api/material/CgBlendMode;
@@ -7294,6 +7296,7 @@ com/crystalgraphics/compute/ops/CgGpuOps
   method public,static readRows (Lcom/crystalgraphics/render/graph/CgRecording;Lcom/crystalgraphics/render/graph/CgGraphBuffer;JILcom/crystalgraphics/compute/ops/CgGpuCount;Lcom/crystalgraphics/compute/ops/CgGpuOps$Rows;)Lcom/crystalgraphics/render/graph/CgRequest;
   method public,static reduce (Lcom/crystalgraphics/render/graph/CgComputePass;Lcom/crystalgraphics/compute/ops/CgGpuOps$Fold;Lcom/crystalgraphics/compute/ops/CgGpuOps$Element;Lcom/crystalgraphics/render/graph/CgGraphBuffer;Lcom/crystalgraphics/compute/ops/CgGpuCount;Lcom/crystalgraphics/render/graph/CgGraphBuffer;I)V
   method public,static scan (Lcom/crystalgraphics/render/graph/CgComputePass;Lcom/crystalgraphics/compute/ops/CgGpuOps$Scan;Lcom/crystalgraphics/compute/ops/CgGpuOps$Fold;Lcom/crystalgraphics/compute/ops/CgGpuOps$Element;Lcom/crystalgraphics/render/graph/CgGraphBuffer;Lcom/crystalgraphics/compute/ops/CgGpuCount;Lcom/crystalgraphics/render/graph/CgGraphBuffer;)V
+  method public,static scratchSize (I)I
   method public,static shrink (Lcom/crystalgraphics/render/graph/CgComputePass;Lcom/crystalgraphics/render/graph/CgGraphTexture;FFFFLcom/crystalgraphics/render/graph/CgGraphTexture;IIII)V
   method public,static sort (Lcom/crystalgraphics/render/graph/CgComputePass;ILcom/crystalgraphics/compute/ops/CgGpuOps$Order;Lcom/crystalgraphics/render/graph/CgGraphBuffer;Lcom/crystalgraphics/render/graph/CgGraphBuffer;Lcom/crystalgraphics/compute/ops/CgGpuCount;)V
   method public,static sort (Lcom/crystalgraphics/render/graph/CgComputePass;Lcom/crystalgraphics/compute/ops/CgGpuOps$Element;Lcom/crystalgraphics/compute/ops/CgGpuOps$Order;Lcom/crystalgraphics/render/graph/CgGraphBuffer;Lcom/crystalgraphics/render/graph/CgGraphBuffer;Lcom/crystalgraphics/compute/ops/CgGpuCount;)V
@@ -13153,6 +13156,7 @@ com/crystalgraphics/render/graph/CgPass
   access public,abstract
   extends java/lang/Object
   method public name ()Ljava/lang/String;
+  method public skippedUndamaged ()Z
   method public target ()Lcom/crystalgraphics/render/graph/CgGraphTexture;
   method public toString ()Ljava/lang/String;
 com/crystalgraphics/render/graph/CgPass$External
@@ -13245,6 +13249,7 @@ com/crystalgraphics/render/graph/CgRecording
   method public scratch (Ljava/lang/String;IILcom/crystalgraphics/platform/rhi/format/CgFormat;)Lcom/crystalgraphics/render/graph/CgGraphTexture;
   method public scratch (Ljava/lang/String;JLcom/crystalgraphics/render/graph/CgBufferUsage;)Lcom/crystalgraphics/render/graph/CgGraphBuffer;
   method public seal ()Lcom/crystalgraphics/render/graph/CgRecording;
+  method public skipUndamaged (II)V
   method public update (Lcom/crystalgraphics/render/graph/CgGraphBuffer;JLjava/nio/ByteBuffer;)V
   method public update (Lcom/crystalgraphics/render/graph/CgGraphBuffer;J[FII)V
   method public update (Lcom/crystalgraphics/render/graph/CgGraphBuffer;J[III)V
@@ -15971,6 +15976,7 @@ com/crystalgraphics/render/ui/backdrop/CgBackdrop
   method public x1 ()I
   method public y0 ()I
   method public y1 ()I
+  method public,static blurred (Lcom/crystalgraphics/render/graph/CgRecording;Lcom/crystalgraphics/render/graph/CgGraphTexture;IIIIF)Lcom/crystalgraphics/render/graph/CgGraphTexture;
   method public,static formatOf (Lcom/crystalgraphics/render/graph/CgGraphTexture;)Lcom/crystalgraphics/platform/rhi/format/CgFormat;
 com/crystalgraphics/render/ui/element/CgQuadRecord
   access public,final

@@ -31,6 +31,22 @@ vec3 cg_glassColor(vec3 c, vec4 br, vec4 bg, vec4 bb, vec4 boff, vec4 lum, vec4 
     return cg_glassMatrix(c, ar, ag, ab, aoff);
 }
 
+// The same steps on a premultiplied colour, see-through or not: the rows on (c.rgb, c.a), with an alpha row of their
+// own (CgBackdropFilter.Plan). Its luminosity is the straight colour's.
+vec4 cg_glassMatrixPremultiplied(vec4 c, vec4 r, vec4 g, vec4 b, vec4 a, vec4 off) {
+    return vec4(dot(r, c), dot(g, c), dot(b, c), dot(a, c)) + off;
+}
+
+vec4 cg_glassColorPremultiplied(vec4 c, vec4 br, vec4 bg, vec4 bb, vec4 ba, vec4 boff, vec4 lum,
+                                vec4 ar, vec4 ag, vec4 ab, vec4 aa, vec4 aoff) {
+    c = cg_glassMatrixPremultiplied(c, br, bg, bb, ba, boff);
+    if (lum.a > 0.0 && c.a > 0.0) {
+        vec3 straight = c.rgb / c.a;
+        c.rgb = mix(straight, cg_setLum(straight, cg_lum(lum.rgb)), lum.a) * c.a;
+    }
+    return cg_glassMatrixPremultiplied(c, ar, ag, ab, aa, aoff);
+}
+
 // The glass's height across the bezel, x = 0 at the edge and 1 where it goes flat: Apple's convex squircle.
 float cg_glassHeight(float x) {
     float t = 1.0 - clamp(x, 0.0, 1.0);

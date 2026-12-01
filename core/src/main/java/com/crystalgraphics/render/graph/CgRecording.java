@@ -829,6 +829,32 @@ public final class CgRecording {
         return passes.size();
     }
 
+    /**
+     * Marks passes {@code from} to {@code to - 1}, counted as {@link #passCount} counts them, as made only for draws
+     * their own passes' {@linkplain CgRasterPass#damage damage} cuts away: a copy and a blur behind glass nothing
+     * changed around. An execution that keeps to the damage skips them; one that draws every pass whole runs them.
+     *
+     * <pre>{@code
+     * int from = rec.passCount();
+     * rec.copy(picture, x, y, w, h, behind, 0, 0, w, h, false);
+     * int to = rec.passCount();
+     * // ... the glass reading it drawn, its pass's damage found to miss all of it ...
+     * rec.skipUndamaged(from, to);
+     * }</pre>
+     *
+     * <ul>
+     *   <li>They write transients alone, read by nothing but those draws: one with any other effect throws.</li>
+     * </ul>
+     */
+    public void skipUndamaged(int from, int to) {
+        requireOpen();
+        for (int i = from; i < to; i++) {
+            CgPass pass = passes.get(i);
+            if (pass.sideEffect()) throw new IllegalStateException(pass + " has an effect beyond the draws that read it");
+            pass.undamaged = true;
+        }
+    }
+
     int releaseCount() {
         return releases.size();
     }

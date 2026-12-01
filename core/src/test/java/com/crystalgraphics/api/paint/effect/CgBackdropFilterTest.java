@@ -13,13 +13,32 @@ public class CgBackdropFilterTest {
         return f.ops().get(0).values();
     }
 
+    /** {@code m} on one colour, {@code r, g, b, a}. */
+    private static float[] apply(float[] m, float... rgba) {
+        float[] out = new float[4];
+        for (int row = 0; row < 4; row++) {
+            out[row] = m[row * 5 + 4];
+            for (int k = 0; k < 4; k++) out[row] += m[row * 5 + k] * rgba[k];
+        }
+        return out;
+    }
+
+    /** {@code plan}'s matrix over an opaque colour is {@code chain}'s own, whatever it does to the alpha it returns. */
+    private static void assertSameWhenOpaque(CgFilter chain, float[] plan) {
+        for (float[] c : new float[][]{{0f, 0f, 0f, 1f}, {1f, 1f, 1f, 1f}, {0.8f, 0.3f, 0.1f, 1f}}) {
+            float[] straight = apply(matrix(chain), c), out = apply(plan, c);
+            for (int k = 0; k < 3; k++) assertEquals(straight[k], out[k], 1e-5f);
+            assertEquals(1f, out[3], 1e-5f);
+        }
+    }
+
     @Test
     public void aCssChainFoldsAroundItsBlur() {
         // backdrop-filter: grayscale(1) contrast(1.2) blur(8px)
         CgBackdropFilter.Plan p = CgBackdropFilter.of(CgFilter.grayscale(1f).then(CgFilter.contrast(1.2f))
                 .then(CgFilter.blur(8f))).plan();
         assertEquals(8f, p.blur(), 0f);
-        assertArrayEquals(matrix(CgFilter.grayscale(1f).then(CgFilter.contrast(1.2f))), p.before(), 1e-6f);
+        assertSameWhenOpaque(CgFilter.grayscale(1f).then(CgFilter.contrast(1.2f)), p.before());
         assertEquals(0f, p.luminosity()[3], 0f);
         assertArrayEquals(CgBackdropFilter.Plan.IDENTITY, p.after(), 0f);
     }
@@ -28,16 +47,39 @@ public class CgBackdropFilterTest {
     public void acrylicIsAMatrixALuminosityAndAMatrix() {
         CgBackdropFilter.Plan p = CgBackdropFilter.ACRYLIC.plan();
         assertEquals(10f, p.blur(), 0f);
-        assertArrayEquals(matrix(CgFilter.saturate(1.5f)), p.before(), 1e-6f);
+        assertSameWhenOpaque(CgFilter.saturate(1.5f), p.before());
         assertArrayEquals(new float[]{0x1F / 255f, 0x1F / 255f, 0x23 / 255f, 0.1f}, p.luminosity(), 1e-6f);
-        assertArrayEquals(matrix(CgFilter.tint(0x401F1F23)), p.after(), 1e-6f);
+        assertSameWhenOpaque(CgFilter.tint(0x401F1F23), p.after());
     }
 
     @Test
     public void withoutALuminosityTheColourStepsAreOneMatrix() {
         CgBackdropFilter.Plan p = CgBackdropFilter.DEFAULT.plan();
-        assertArrayEquals(matrix(CgFilter.saturate(1.35f).then(CgFilter.tint(0x662B2D30))), p.before(), 1e-6f);
+        assertSameWhenOpaque(CgFilter.saturate(1.35f).then(CgFilter.tint(0x662B2D30)), p.before());
         assertArrayEquals(CgBackdropFilter.Plan.IDENTITY, p.after(), 0f);
+    }
+
+    @Test
+    public void overASeeThroughBackdropATintIsLaidOverAndAColourFunctionIsNot() {
+        float a = 0x80 / 255f;
+        // A tint covers even what is empty, as a colour drawn over it would
+        float[] tinted = CgBackdropFilter.of(CgFilter.tint(0x80FF0000)).plan().before();
+        assertArrayEquals(new float[]{a, 0f, 0f, a}, apply(tinted, 0f, 0f, 0f, 0f), 1e-6f);
+        assertArrayEquals(new float[]{a, 0f, (1f - a) * 0.5f, a + (1f - a) * 0.5f},
+                apply(tinted, 0f, 0f, 0.5f, 0.5f), 1e-6f);
+        // A colour function changes the colour there is, as it would opaque, and covers nothing
+        CgFilter chain = CgFilter.contrast(0.5f).then(CgFilter.invert(1f));
+        float[] m = CgBackdropFilter.of(chain).plan().before();
+        assertArrayEquals(new float[4], apply(m, 0f, 0f, 0f, 0f), 1e-6f);
+        float[] opaque = apply(matrix(chain), 0.8f, 0.4f, 0.2f, 1f), half = apply(m, 0.4f, 0.2f, 0.1f, 0.5f);
+        for (int k = 0; k < 3; k++) assertEquals(opaque[k] * 0.5f, half[k], 1e-6f);
+        assertEquals(0.5f, half[3], 1e-6f);
+    }
+
+    @Test
+    public void anOpacityStepChangesNothing() {
+        assertArrayEquals(CgBackdropFilter.Plan.IDENTITY, CgBackdropFilter.of(CgFilter.opacity(0.25f)).plan().before(),
+                0f);
     }
 
     @Test

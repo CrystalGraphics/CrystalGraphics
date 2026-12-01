@@ -6,6 +6,9 @@
 // The refraction comes from a surface height profile across the bezel (height -> normal -> Snell's law -> offset),
 // not from the SDF distance, which gives a bevel rather than a lens. Drawn under ALPHA, straight; the backdrop is a copy
 // of the target, already in its encoding. _MainTex, the element's image, is the blurred backdrop.
+//
+// OVER_PICTURE is a pane in a kept layer, whose picture may be see-through: worked premultiplied, and drawn under
+// PREMULTIPLIED over what an ERASES draw left, so it replaces what it covers rather than adding to it.
 #domain ui
 #include "crystalgraphics:shaders/paint/glass.glsl"
 #include "crystalgraphics:shaders/lib/noise.glsl"
@@ -35,6 +38,12 @@ Properties {
     _AfterG    ("Matrix after, green row",  vec4) = (0.0, 1.0, 0.0, 0.0)
     _AfterB    ("Matrix after, blue row",   vec4) = (0.0, 0.0, 1.0, 0.0)
     _AfterOff  ("Matrix after, offsets",    vec4) = (0.0, 0.0, 0.0, 0.0)
+    // Over a picture: their alpha rows, and what the pane is where the picture holds nothing
+    _BeforeA   ("Matrix before, alpha row", vec4) = (0.0, 0.0, 0.0, 1.0)
+    _AfterA    ("Matrix after, alpha row",  vec4) = (0.0, 0.0, 0.0, 1.0)
+    _Empty       ("The pane where the picture is empty, straight", vec4) = (0.0, 0.0, 0.0, 0.0)
+    _FillsEmpty  ("Paints _Empty there (0 leaves it see-through)", float) = 0.0
+    _PaneOpacity ("An erase: the pane's opacity", float) = 1.0
     _Bezel      ("Bezel width, in the box's units", float) = 8.0
     _Ior        ("Index of refraction",    float) = 1.5
     _Specular   ("Specular strength",      float) = 0.0
@@ -52,11 +61,13 @@ Keywords {
     WITH_CHROMATIC ("Splits the refraction by colour", switched)
     WITH_SPECULAR ("A rim and glow along the light", switched)
     WITH_NOISE ("Grain", switched)
+    OVER_PICTURE ("Over a kept picture, premultiplied", switched)
+    ERASES ("Over a picture: erases what the pane replaces", switched)
 }
 
-// The backdrop's colour at a point in its texels: what shows, its alpha unread (a target's alpha is whatever its
-// owner left). Mirrored once at the sampleable rect, as Chromium extends a backdrop: clamping smeared the edge's
-// last column across the bezel; folding more than once striped it.
+// The backdrop's colour at a point in its texels: what shows, its alpha read over a kept picture alone (another
+// target's is whatever its owner left). Mirrored once at the sampleable rect, as Chromium extends a backdrop:
+// clamping smeared the edge's last column across the bezel; folding more than once striped it.
 vec2 cg_backdropUv(vec2 px) {
     vec2 b = px / _GridSize;
     vec2 lo = _CaptureRect.xy;
@@ -66,9 +77,9 @@ vec2 cg_backdropUv(vec2 px) {
 }
 
 // One lens tap: sharp at the bezel, where the refraction is, blurred in the interior.
-vec3 cg_lensTap(vec2 px, float edge) {
+vec4 cg_lensTap(vec2 px, float edge) {
     vec2 b = cg_backdropUv(px);
-    return mix(texture(_SharpTex, b).rgb, texture(_MainTex, b).rgb, smoothstep(0.0, 1.0, edge));
+    return mix(texture(_SharpTex, b), texture(_MainTex, b), smoothstep(0.0, 1.0, edge));
 }
 
 void surface(in CgUiInput i, inout CgUiSurface s) {
@@ -129,20 +140,28 @@ void surface(in CgUiInput i, inout CgUiSurface s) {
 #ifdef WITH_CHROMATIC
     // Three taps at three displacement scales, one channel each: each wavelength refracts by its own angle. Red
     // bends most, blue least.
-    vec4 c = vec4(cg_lensTap(px + disp * (1.0 + 0.20 * _Chromatic), edge).r,
-                  cg_lensTap(px + disp * (1.0 + 0.10 * _Chromatic), edge).g,
-                  cg_lensTap(px + disp, edge).b, 1.0);
+    vec4 red = cg_lensTap(px + disp * (1.0 + 0.20 * _Chromatic), edge);
+    vec4 green = cg_lensTap(px + disp * (1.0 + 0.10 * _Chromatic), edge);
+    vec4 blue = cg_lensTap(px + disp, edge);
+    vec4 c = vec4(red.r, green.g, blue.b, (red.a + green.a + blue.a) / 3.0);
 #else
-    vec4 c = vec4(cg_lensTap(px + disp, edge), 1.0);
+    vec4 c = cg_lensTap(px + disp, edge);
 #endif
 
+    bool linearScene = CG_LINEAR_SCENE;
+#ifdef OVER_PICTURE
+    float held = clamp(c.a, 0.0, 1.0);
+    if (linearScene) c.rgb = linear_to_srgb(max(c.rgb / max(c.a, 1e-4), vec3(0.0))) * c.a;
+    c = cg_glassColorPremultiplied(c, _BeforeR, _BeforeG, _BeforeB, _BeforeA, _BeforeOff, _Lum,
+                                   _AfterR, _AfterG, _AfterB, _AfterA, _AfterOff);
+#else
     // The colour work in sRGB, as a browser composites, so a look reads the same on the screen and in the linear HDR
     // scene; the blur stays linear. Tinted in linear light, a 12% white pane came out 38% white.
-    bool linearScene = CG_LINEAR_SCENE;
     if (linearScene) c.rgb = linear_to_srgb(max(c.rgb, vec3(0.0)));
 
     // The filter's colour steps: a saturate, contrast or tint is a matrix, Fluent's luminosity between them
     c.rgb = cg_glassColor(c.rgb, _BeforeR, _BeforeG, _BeforeB, _BeforeOff, _Lum, _AfterR, _AfterG, _AfterB, _AfterOff);
+#endif
 
 #ifdef WITH_SPECULAR
     // Symmetric about the light axis, |dot|: light entering one edge leaves through the opposite one. One-sided
@@ -172,8 +191,28 @@ void surface(in CgUiInput i, inout CgUiSurface s) {
     c.rgb *= i.color.rgb;
     // Held to 0..1, as the screen's 8-bit target holds it: saturation above 1 and the highlight pass white, which the
     // HDR scene keeps and the post chain rolls toward white and blooms.
+#ifdef OVER_PICTURE
+    // Where the picture holds nothing, its fallback: the glass by how much is held there
+    if (_FillsEmpty > 0.5) {
+        c = mix(vec4(_Empty.rgb * _Empty.a, _Empty.a), vec4(c.rgb / max(c.a, 1e-4), 1.0), held);
+    }
+    c = clamp(c, 0.0, 1.0);
+    if (linearScene) c.rgb = srgb_to_linear(clamp(c.rgb / max(c.a, 1e-4), 0.0, 1.0)) * c.a;
+#ifdef ERASES
+    // With the pane drawn over it after, what was there is left at 1 - its coverage: nothing to erase where it is opaque
+    float covers = coverage * _PaneOpacity;
+    float over = covers * c.a * i.color.a;
+    s.color = vec4(0.0, 0.0, 0.0, max(covers - over, 0.0) / max(1.0 - over, 1e-4));
+    s.coverage = 1.0;
+#else
+    s.color = c * i.color.a;
+    s.coverage = coverage;
+#endif
+    s.premultiplied = true;
+#else
     if (linearScene) c.rgb = srgb_to_linear(clamp(c.rgb, 0.0, 1.0));
     s.color = vec4(c.rgb, i.color.a);
     s.coverage = coverage;
     s.premultiplied = false;
+#endif
 }

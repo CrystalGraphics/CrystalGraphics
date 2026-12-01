@@ -37,6 +37,8 @@ public abstract sealed class CgPass permits CgRasterPass, CgComputePass, CgPass.
     /** What its execution's CPU time is charged to, or null. */
     @Nullable
     CgCpuMeter meter;
+    /** Made only for draws their passes' damage cuts away. @see CgRecording#skipUndamaged */
+    boolean undamaged;
     /**
      * Frames built with this pass and not yet recycled: a frame reads its passes when it executes, so its recording
      * reuses a pass only once no frame holds it. Any thread: a frame may be recycled on another.
@@ -74,6 +76,11 @@ public abstract sealed class CgPass permits CgRasterPass, CgComputePass, CgPass.
     @Nullable
     public CgGraphTexture target() {
         return target;
+    }
+
+    /** Whether an execution that keeps to its passes' damage skips it. @see CgRecording#skipUndamaged */
+    public boolean skippedUndamaged() {
+        return undamaged;
     }
 
     /** Whether no cull may remove it. */

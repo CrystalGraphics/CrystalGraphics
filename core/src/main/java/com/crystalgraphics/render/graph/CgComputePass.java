@@ -65,6 +65,7 @@ public final class CgComputePass extends CgPass {
         gpuZone = -1;
         budget = null;
         meter = null;
+        undamaged = false;
         dispatches.clear();
         shellsUsed = 0;
         again = false;

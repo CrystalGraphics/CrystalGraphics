@@ -251,13 +251,15 @@ final class CgFrameCompiler {
 
     /**
      * Each step's reads of another texture's depth, sampled in place where the device takes transitions and the depth is
-     * the graph's and not the step's own ({@link CgFrame#depthFromInPlace}), and, executing again, the steps skipped
-     * ({@link CgFrame#skipped}): a step of a simulation, anything writing what outlives the frame, taken once.
+     * the graph's and not the step's own ({@link CgFrame#depthFromInPlace}), and the steps skipped
+     * ({@link CgFrame#skipped}): what only draws outside the damage read, unless every pass draws whole; and, executing
+     * again, a step of a simulation, anything writing what outlives the frame, taken once.
      */
     static void steps(CgFrame frame, boolean takes, boolean again) {
         for (int s = 0; s < frame.stepCount; s++) {
             CgPass pass = frame.steps[s];
-            frame.skipped[s] = again && doneOnce(frame, s, frame.keepRequested);
+            frame.skipped[s] = pass.undamaged && !frame.wholePasses
+                    || again && doneOnce(frame, s, frame.keepRequested);
             CgGraphTexture from = pass instanceof CgRasterPass raster ? raster.depthFrom()
                     : pass instanceof CgComputePass compute ? compute.depthFrom() : null;
             frame.depthFromInPlace[s] = from != null && takes && from.kind() != CgGraphTexture.Kind.EXTERNAL && samplesDepth(from)

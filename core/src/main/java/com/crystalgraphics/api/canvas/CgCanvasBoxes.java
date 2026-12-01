@@ -28,13 +28,10 @@ final class CgCanvasBoxes {
     private static final int MAX_TILES = 4096;
 
     private final CgCanvas canvas;
-    /** Glass drawn flat inside a kept walk. */
-    private final CgCanvasBox flatBox;
     private final Tiles tiles = new Tiles();
 
     CgCanvasBoxes(CgCanvas canvas) {
         this.canvas = canvas;
-        this.flatBox = new CgCanvasBox(canvas);
     }
 
     void draw(CgCanvasBox box) {
@@ -43,14 +40,7 @@ final class CgCanvasBoxes {
         float w = box.w, h = box.h;
         if (!(w > 0f && h > 0f) || cv.opacity <= 0f) return;
         if (box.backdrop != null) {
-            if (cv.layers.insideKept()) {
-                // A kept picture of glass would be stale: flat, its fallback under the box's own paint
-                flatBox.reset(box.x, box.y, box.w, box.h).fill(box.backdrop.fallback());
-                flatBox.radii = box.radii;
-                draw(flatBox);
-            } else {
-                cv.backdrop.pane(box);
-            }
+            cv.backdrop.pane(box);
             // Over the glass, the box's own paint only where it was given one
             if (!box.filled && box.shadow == null
                     && box.borderTop + box.borderRight + box.borderBottom + box.borderLeft <= 0f) {

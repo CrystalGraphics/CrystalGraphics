@@ -32,6 +32,7 @@ final class CgCanvasKeptLayers {
     /** The kept layers this canvas walked, which it frees when idle. */
     private final List<CgKeptLayer> walked = new ArrayList<>();
     private final float[] scratch = new float[4];
+    private final int[] damage = new int[4];
 
     CgCanvasKeptLayers(CgCanvas canvas) {
         this.canvas = canvas;
@@ -190,18 +191,20 @@ final class CgCanvasKeptLayers {
         if (!kept.full && kept.damaged()) {
             CgGraphTexture t = kept.pending;
             int th = t.getHeight();
-            // A pixel either side for edge coverage, then the bottom-left rect a pass takes
-            int x0 = Math.max(0, (int) Math.floor(kept.damageX0) - 1), y0 = Math.max(0, (int) Math.floor(kept.damageY0) - 1);
-            int x1 = Math.min(l.w, (int) Math.ceil(kept.damageX1) + 1);
-            int y1 = Math.min(l.h, (int) Math.ceil(kept.damageY1) + 1);
-            int dx = 0, dy = 0, dw = 0, dh = 0;
-            if (x1 > x0 && y1 > y0) {
-                dx = x0;
-                dy = th - y1;
-                dw = x1 - x0;
-                dh = y1 - y0;
-            }
             CgRecording recording = canvas.recording;
+            // A pixel either side for edge coverage, what glass reads, then the bottom-left rect a pass takes
+            damage[0] = Math.max(0, (int) Math.floor(kept.damageX0) - 1);
+            damage[1] = Math.max(0, (int) Math.floor(kept.damageY0) - 1);
+            damage[2] = Math.min(l.w, (int) Math.ceil(kept.damageX1) + 1);
+            damage[3] = Math.min(l.h, (int) Math.ceil(kept.damageY1) + 1);
+            kept.damageGlass(damage, recording);
+            int dx = 0, dy = 0, dw = 0, dh = 0;
+            if (damage[2] > damage[0] && damage[3] > damage[1]) {
+                dx = damage[0];
+                dy = th - damage[3];
+                dw = damage[2] - damage[0];
+                dh = damage[3] - damage[1];
+            }
             for (int i = l.passMark, n = recording.passCount(); i < n; i++) {
                 if (recording.pass(i) instanceof CgRasterPass raster && raster.target() == t) raster.damage(dx, dy, dw, dh);
             }

@@ -179,6 +179,7 @@ public final class CgRasterPass extends CgPass {
         commandLists.clear();
         ended = false;
         damage = null;
+        undamaged = false;
         scissorCount = 0;
         scissor = INHERIT;
         viewOwner = 0;

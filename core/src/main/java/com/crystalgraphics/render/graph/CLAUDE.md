@@ -482,6 +482,8 @@ empty (`graph.passes.undamaged`). The rect is the target's bottom-left pixels; e
 `CgExecutor.executeAgain(frame, true)` skips every pass into a requested texture -- a surface keeps its picture while
 its node moves (`graph.again.requested-kept`); with `false` they draw whole (`graph.again.requested-drawn`).
 `CgTargetCompare` reads two targets back and names where they differ, for a check mode.
+`CgRecording.skipUndamaged(from, to)` marks passes made only for draws the damage cuts away (the copy and blur behind
+a kept layer's glass): they are skipped, and run only where the frame draws whole. They may write transients alone.
 
 **A copy** (`CgRecording.copy`) blits a region of one 2D texture's slot 0 into another's, scaled when the two differ;
 its source may be `current()`, as it stands after every write recorded before: what is behind a UI, read into a

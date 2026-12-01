@@ -44,7 +44,12 @@ public enum CgBlendMode {
      * {@code Blend ZERO SRC_ALPHA}: what is behind, kept where the source covers it. Porter-Duff's destination-in; a
      * canvas layer's mask. No Unreal mode.
      */
-    MASK(blend(GLC.GL_ZERO, GLC.GL_SRC_ALPHA, GLC.GL_FUNC_ADD));
+    MASK(blend(GLC.GL_ZERO, GLC.GL_SRC_ALPHA, GLC.GL_FUNC_ADD)),
+    /**
+     * {@code Blend ZERO ONE_MINUS_SRC_ALPHA}: what is behind, removed where the source covers it. Porter-Duff's
+     * destination-out; what see-through glass replaces. No Unreal mode.
+     */
+    ERASE(blend(GLC.GL_ZERO, GLC.GL_ONE_MINUS_SRC_ALPHA, GLC.GL_FUNC_ADD));
 
     private final CgBlendState state;
 

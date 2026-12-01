@@ -327,21 +327,35 @@ final class CgCanvasLayers {
      */
     void drawOver(CgGraphTexture capture, boolean behind, int w, int h) {
         filters.begin(canvas.recording, capture, CgLoad.load(), filterLens.screenLens(capture.getWidth(), capture.getHeight()));
+        float top = capture.getHeight() - h;
         if (behind) {
-            float y = capture.getHeight() - h;
-            filterElement(CgUiElements.FILL_TEXTURE, 0xFFFFFFFF, true, 0f, y, w, h);
+            filterElement(CgUiElements.FILL_TEXTURE, 0xFFFFFFFF, true, 0f, top, w, h);
             filters.draw(CgInstanceKind.ELEMENT, CgUiMaterials.element(), null, canvas.target, null, 0, filterRecord, 0, 1,
-                    0f, y, w, y + h);
+                    0f, top, w, top + h);
         }
-        for (int i = 0; i < count; i++) {
+        drawLayers(0, 0f, top);
+        filters.end();
+    }
+
+    /**
+     * Open layers {@code first} on over {@code capture}, whose top-left is {@code (x, y)} of the root's device pixels
+     * carried to it: what a pane sees over the kept layer below them.
+     */
+    void drawOver(CgGraphTexture capture, int first, float x, float y) {
+        filters.begin(canvas.recording, capture, CgLoad.load(), filterLens.screenLens(capture.getWidth(), capture.getHeight()));
+        drawLayers(first, x, y);
+        filters.end();
+    }
+
+    private void drawLayers(int first, float dx, float dy) {
+        for (int i = first; i < count; i++) {
             CgCanvasLayer l = stack[i];
             if (!l.opened) continue;
-            float x = l.ownerX + l.x0, y = capture.getHeight() - h + l.ownerY + l.y0;
+            float x = l.ownerX + l.x0 + dx, y = l.ownerY + l.y0 + dy;
             filterElement(CgUiElements.FILL_TEXTURE, 0xFFFFFFFF, true, x, y, l.w, l.h);
             filters.draw(CgInstanceKind.ELEMENT, CgUiMaterials.element(), null, l.texture, null, 0, filterRecord, 0, 1,
                     x, y, x + l.w, y + l.h);
         }
-        filters.end();
     }
 
     private void filterElement(int fill, int argb, boolean premultiplied, float x, float y, int w, int h) {
@@ -398,10 +412,10 @@ final class CgCanvasLayers {
                 picture, null, cv.base, ex0, ey0, ex1, ey1);
     }
 
-    /** Whether a kept layer is being walked here: glass inside draws flat. */
-    boolean insideKept() {
-        for (int i = 0; i < count; i++) if (stack[i].kept != null) return true;
-        return false;
+    /** The innermost kept layer being walked here, an index into the open layers: what glass inside filters. -1 for none. */
+    int keptIndex() {
+        for (int i = count - 1; i >= 0; i--) if (stack[i].kept != null) return i;
+        return -1;
     }
 
     /** Forgets open layers: a canvas begun again or abandoned with them open. */

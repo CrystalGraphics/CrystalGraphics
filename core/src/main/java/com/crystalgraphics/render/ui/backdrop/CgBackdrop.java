@@ -97,6 +97,28 @@ public class CgBackdrop {
         return blurred = target;
     }
 
+    /**
+     * The region {@code (x, y, w, h)} of {@code capture}, bottom-left, blurred as {@link #blur} blurs, into a transient
+     * of the capture's size over the blur's working scale: for a capture of the caller's own, its sides multiples of 4
+     * ({@link CgGpuOps#scratchSize}). Answers the capture itself where the blur reaches under half a pixel.
+     *
+     * <ul>
+     *   <li>It is worked in blocks of up to 4 from the capture's corner: copy a region to its own place's remainder by
+     *       4 ({@code x & 3, y & 3}), or the blur shifts under what is behind it as the region moves.</li>
+     * </ul>
+     */
+    public static CgGraphTexture blurred(CgRecording rec, CgGraphTexture capture, int x, int y, int w, int h,
+                                         float sigma) {
+        if (sigma * REACH_PER_SIGMA < 0.5f) return capture;
+        int scale = CgGpuOps.blurScale(sigma);
+        CgGraphTexture target = rec.scratch("canvas.backdrop.region.blur", capture.getWidth() / scale,
+                capture.getHeight() / scale, formatOf(capture));
+        CgComputePass pass = rec.compute("canvas.backdrop.region.blur").timed(GPU_BLUR);
+        CgGpuOps.blurScaled(pass, capture, x, y, w, h, target, sigma, CgGpuOps.Edge.MIRROR);
+        pass.end();
+        return target;
+    }
+
     /** The capture: what the glass bends at its bezel. */
     public CgGraphTexture sharp() {
         if (capture == null) throw new IllegalStateException("no capture yet");
