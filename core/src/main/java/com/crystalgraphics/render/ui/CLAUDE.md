@@ -36,7 +36,8 @@ property trees. `CgCanvasPrimitives` holds its path materials (curves and the co
   outer clip or node, a one-frame texture or a new pass refuses the capture (`CgPaintChunk.Refusal`).
 - **A layer's draws blend by their blend's layer form** (`CgUiRecorder.layered`, `CgBlendState.layered`): a straight-
   alpha draw into a picture composited later must leave its coverage in alpha, not its square. A blend that only scales
-  what is there (`MASK`) is its own form; one with none (a multiply) is refused inside a layer.
+  what is there (`MASK`) is its own form; one with none (a multiply) is refused inside a layer. A `PLUS` material keeps
+  its own blend: it shares `ADDITIVE`'s state, whose layer form would drop the coverage it exists to add.
 - **A layer's pass draws at its picture's origin** (`CgUiRecorder.view`, the pass's view origin) under a fresh identity
   node; the outer clip and nodes apply once, at its composite.
 - **A kept walk is a layer over a requested texture** (`api.canvas.CgKeptLayer`): its first pass clears, and on a

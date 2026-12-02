@@ -13,6 +13,7 @@ import java.util.Objects;
 
 import javax.annotation.Nullable;
 
+import com.crystalgraphics.api.material.CgBlendMode;
 import com.crystalgraphics.api.material.CgMaterialInterface;
 import com.crystalgraphics.api.state.CgRenderState;
 import com.crystalgraphics.api.texture.CgSampler;
@@ -101,7 +102,7 @@ public final class CgUiRecorder {
     /**
      * Whether its target is a layer's picture, composited later: every draw then blends by its blend's layer form
      * ({@link CgBlendState#layered}), so a straight-alpha draw leaves its coverage in alpha rather than its square.
-     * Premultiplied draws are unchanged.
+     * Premultiplied and {@code PLUS} draws are unchanged.
      */
     public void layered(boolean layered) {
         this.layered = layered;
@@ -235,7 +236,10 @@ public final class CgUiRecorder {
         CgMaterialProxy proxy = CgMaterialProxy.of(material);
         pipeline = proxy.pipeline(kind);
         if (pipeline != null && state != null) pipeline = pipeline.withState(state);
-        if (pipeline != null && layered) pipeline = layerForm(pipeline);
+        // PLUS adds coverage already: ADDITIVE's state, whose layer form would keep the layer's alpha untouched
+        if (pipeline != null && layered && material.material().state().blend() != CgBlendMode.PLUS) {
+            pipeline = layerForm(pipeline);
+        }
         CgMaterialBindings drawn = proxy.bindings();
         // An element's array is the primitive's second texture; text's atlas, an array, is its first
         int slot = kind == CgInstanceKind.ELEMENT && texture != null && texture.isArray() ? CgUiElements.ARRAY_SLOT
