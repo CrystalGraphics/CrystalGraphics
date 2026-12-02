@@ -157,7 +157,8 @@ A box lays itself over what is behind it (`PREMULTIPLIED`, normal "over") unless
 | Blend | What it does | For |
 |---|---|---|
 | `PREMULTIPLIED` | over, by its alpha | everything, by default |
-| `ADDITIVE` | adds its light | glows, sparks, highlights |
+| `ADDITIVE` | adds its light, covering nothing | glows, sparks, highlights |
+| `PLUS` | adds its colour and its coverage: CSS's `plus-lighter` | two pictures cross-fading, at `1 - t` and `t` |
 | `MODULATE` | multiplies | darkening, tinting what is behind |
 | `SUBTRACT` | subtracts | rare effects |
 | `MASK` | keeps what is behind only where the box is opaque | cutting out |
@@ -362,6 +363,7 @@ try (CgCanvasLayer l = canvas.layer().opacity(0.5f)) {            // the two squ
 | `.mask(roundedPath)` | the group cut to a shape |
 | `.mask(CgGradient.linear(90).stop(0, 0xFFFFFFFF).stop(1, 0))` | the group faded out along a gradient |
 | `canvas.layer(x, y, w, h).blend(CgBlendMode.ADDITIVE)` | the group added as light, its picture bounded to a rect |
+| `canvas.layer(x, y, w, h).opacity(t).blend(CgBlendMode.PLUS)` | the group added, coverage too: over a layer holding another at `1 - t`, a cross-fade |
 
 A clip to any shape is a layer too, closed by the `restore()` that pops it:
 

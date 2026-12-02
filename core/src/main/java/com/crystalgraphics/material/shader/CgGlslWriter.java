@@ -3,6 +3,7 @@ package com.crystalgraphics.material.shader;
 import com.crystalgraphics.render.shader.CgBindless;
 import com.crystalgraphics.material.CgMaterialProperties;
 import com.crystalgraphics.animation.CgBonePalettes;
+import com.crystalgraphics.api.material.CgBlendMode;
 import com.crystalgraphics.api.material.CgMaterialDomain;
 import com.crystalgraphics.api.material.CgRenderPassVariant;
 import com.crystalgraphics.api.shader.CgPreprocessorException;
@@ -250,7 +251,7 @@ public final class CgGlslWriter {
         sb.append("#define CG_FRAGMENT_STAGE 1\n");
         passDefines(sb, spec, pass);
         clip(sb, spec, pass, keywords);
-        sb.append("#define CG_FOG_MODE ").append(fogMode(pass)).append('\n');
+        sb.append("#define CG_FOG_MODE ").append(fogMode(spec, pass)).append('\n');
         directives(sb, pass, extensions);
         sb.append("#include \"").append(ENV_INCLUDE).append("\"\n");
         properties(sb, spec, buffers, block);
@@ -393,7 +394,7 @@ public final class CgGlslWriter {
         // The draw's exposure scales linear light: a Linear colour, an Emissive pass, a merged glow. Never a modulate
         // factor, which is no light (BasePassPixelShader.usf skips PreExposure under MATERIALBLENDING_MODULATE)
         if (!cover && spec.engineBuffers().contains(CgShaderSpec.ROWS)
-                && (emissive || forward && spec.linearLight() && fogMode(pass) != 3)) {
+                && (emissive || forward && spec.linearLight() && fogMode(spec, pass) != 3)) {
             sb.append("  _cg_fragColor.rgb *= _cg_Exposure;\n");
         }
         if (forward && spec.linearLight() && !cover) targetEncode(sb, pass);
@@ -452,8 +453,9 @@ public final class CgGlslWriter {
     }
 
     /** How {@code cg_Fog} treats the pass's output: mixed toward the fog (0), premultiplied (1), added (2), modulated (3). */
-    private static int fogMode(CgShaderPass pass) {
+    private static int fogMode(CgShaderSpec spec, CgShaderPass pass) {
         if (pass.variant() == CgRenderPassVariant.EMISSIVE) return 2;   // added onto the scene by bloom
+        if (spec.blendMode == CgBlendMode.PLUS) return 1;               // its coverage added with its colour
         CgBlendState blend = pass.state().getBlend();
         if (blend == null || !blend.enabled()) return 0;
         if (blend.dstRgb() == GLC.GL_ONE) return 2;

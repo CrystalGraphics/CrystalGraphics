@@ -17,7 +17,7 @@ import com.crystalgraphics.api.state.CgBlendState;
  *   <li>The fragment writes for its mode: straight colour and alpha for {@link #ALPHA}, colour already times its
  *       coverage for {@link #PREMULTIPLIED}, light for {@link #ADDITIVE} and {@link #SUBTRACT}: a
  *       surface material's colour times its opacity, as Unreal's additive output, the target's alpha untouched;
- *       a multiplier for {@link #MODULATE}.</li>
+ *       a multiplier for {@link #MODULATE}; colour and coverage alike, both added, for {@link #PLUS}.</li>
  *   <li>A mode never moves a draw between the opaque and transparent passes: that is the shader's {@code Queue}.</li>
  * </ul>
  */
@@ -30,6 +30,12 @@ public enum CgBlendMode {
     PREMULTIPLIED(blend(GLC.GL_ONE, GLC.GL_ONE_MINUS_SRC_ALPHA, GLC.GL_FUNC_ADD)),
     /** {@code Blend ONE ONE}. Unreal's Additive. */
     ADDITIVE(blend(GLC.GL_ONE, GLC.GL_ONE, GLC.GL_FUNC_ADD)),
+    /**
+     * {@code Blend ONE ONE} over a premultiplied colour, its alpha added too: CSS's {@code plus-lighter}, Porter-Duff's
+     * plus. Two pictures faded to {@code 1 - t} and {@code t} this way sum to one that covers what each covered, as
+     * {@code cross-fade()} wants. No Unreal mode; a ui material's only, refused on any other domain.
+     */
+    PLUS(blend(GLC.GL_ONE, GLC.GL_ONE, GLC.GL_FUNC_ADD)),
     /**
      * {@code Blend DST_COLOR ZERO}: what is behind times the colour. Unreal's Modulate; fogged toward
      * white, as a fogged multiplier is.

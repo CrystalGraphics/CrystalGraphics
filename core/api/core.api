@@ -3057,6 +3057,7 @@ com/crystalgraphics/api/material/CgBlendMode
   field public,static,final MASK Lcom/crystalgraphics/api/material/CgBlendMode;
   field public,static,final MODULATE Lcom/crystalgraphics/api/material/CgBlendMode;
   field public,static,final OPAQUE Lcom/crystalgraphics/api/material/CgBlendMode;
+  field public,static,final PLUS Lcom/crystalgraphics/api/material/CgBlendMode;
   field public,static,final PREMULTIPLIED Lcom/crystalgraphics/api/material/CgBlendMode;
   field public,static,final SUBTRACT Lcom/crystalgraphics/api/material/CgBlendMode;
   method public state ()Lcom/crystalgraphics/api/state/CgBlendState;

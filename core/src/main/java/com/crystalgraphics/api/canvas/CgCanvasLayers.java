@@ -537,7 +537,7 @@ final class CgCanvasLayers {
         CgUiElements.uv(record, 0, (ex0 - l.x0) / l.w, 1f - (ey0 - l.y0) / l.h, (ex1 - l.x0) / l.w, 1f - (ey1 - l.y0) / l.h);
         CgUiElements.rect(record, 0, ex0, ey0, ex1, ey1);
         cv.finish(cv.base, 1f);
-        cv.element(CgUiMaterials.element(l.blend == CgBlendMode.ADDITIVE ? CgBlendMode.ADDITIVE : CgBlendMode.PREMULTIPLIED),
+        cv.element(CgUiMaterials.element(l.blend),
                 picture, null, cv.base, ex0, ey0, ex1, ey1);
     }
 

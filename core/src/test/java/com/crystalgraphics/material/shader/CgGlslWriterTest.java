@@ -3,6 +3,7 @@ package com.crystalgraphics.material.shader;
 import com.crystalgraphics.api.material.CgBlendMode;
 import com.crystalgraphics.api.material.CgMaterialState;
 import com.crystalgraphics.api.material.CgRenderPassVariant;
+import com.crystalgraphics.material.shader.syntax.CgShaderError;
 import org.junit.Test;
 
 import java.util.Collections;
@@ -36,6 +37,18 @@ public class CgGlslWriterTest {
         assertFalse(write(composite).fragment().contains(added));
         CgShaderSpec overridden = composite.withState(CgMaterialState.builder().blend(CgBlendMode.ADDITIVE).build(), "test");
         assertTrue(write(overridden).fragment().contains(added));
+    }
+
+    @Test
+    public void aUiElementUnderPlusAddsItsCoverageAndUnderAdditiveOnlyItsLight() {
+        CgShaderSpec ui = CgShaderSpec.read("#domain ui\nMaterial { Primitive Curve }\n"
+                + "void surface(in CgUiInput i, inout CgUiSurface s) { }\n", "test:u.shader");
+        CgShaderSpec plus = ui.withState(CgMaterialState.builder().blend(CgBlendMode.PLUS).build(), "test");
+        CgShaderSpec additive = ui.withState(CgMaterialState.builder().blend(CgBlendMode.ADDITIVE).build(), "test");
+        assertTrue(write(plus).fragment().contains("#define CG_FOG_MODE 1\n"));
+        assertTrue(write(additive).fragment().contains("#define CG_FOG_MODE 2\n"));
+        assertThrows(CgShaderError.class, () -> surface("", "s.baseColor = vec3(1.0);")
+                .withState(CgMaterialState.builder().blend(CgBlendMode.PLUS).build(), "test"));
     }
 
     @Test

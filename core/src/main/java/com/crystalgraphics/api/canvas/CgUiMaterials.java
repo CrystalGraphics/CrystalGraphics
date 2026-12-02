@@ -34,7 +34,7 @@ import java.util.Objects;
  *   <li>{@link #image(CgTexture)} answers a new instance each call: make it once, and {@code delete()} it when done.</li>
  *   <li>The shared materials ({@link #element}, {@link #image(CgBlendMode)}) are the engine's: take an
  *       {@code instance()} to set values, never set them on the material.</li>
- *   <li>Premultiplied, additive, modulate, subtract, mask and erase: a ui element writes premultiplied, so
+ *   <li>Premultiplied, additive, plus, modulate, subtract, mask and erase: a ui element writes premultiplied, so
  *       {@code ALPHA} and {@code OPAQUE} are refused.</li>
  * </ul>
  */
@@ -45,7 +45,7 @@ public final class CgUiMaterials {
     /** {@code _MainTex}, straight alpha, over the element times its colour. */
     public static final String IMAGE = "crystalgraphics:shaders/ui/image.shader";
 
-    private static final CgBlendMode[] BLENDS = {CgBlendMode.PREMULTIPLIED, CgBlendMode.ADDITIVE,
+    private static final CgBlendMode[] BLENDS = {CgBlendMode.PREMULTIPLIED, CgBlendMode.ADDITIVE, CgBlendMode.PLUS,
             CgBlendMode.MODULATE, CgBlendMode.SUBTRACT, CgBlendMode.MASK, CgBlendMode.ERASE};
 
     private static final Map<CgBlendMode, CgMaterial> ELEMENTS = new EnumMap<>(CgBlendMode.class);
@@ -95,7 +95,7 @@ public final class CgUiMaterials {
     static CgBlendMode require(@Nullable CgBlendMode blend) {
         Objects.requireNonNull(blend, "blend");
         for (CgBlendMode b : BLENDS) if (b == blend) return blend;
-        throw new IllegalArgumentException("a ui element blends premultiplied, additive, modulate, subtract, mask or "
+        throw new IllegalArgumentException("a ui element blends premultiplied, additive, plus, modulate, subtract, mask or "
                 + "erase, not " + blend);
     }
 

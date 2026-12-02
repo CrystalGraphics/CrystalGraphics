@@ -158,11 +158,15 @@ public final class CgCanvasLayer implements AutoCloseable {
         return this;
     }
 
-    /** How the picture lands on what is under it: {@link CgBlendMode#PREMULTIPLIED} (over) by default, ADDITIVE for a glow. */
+    /**
+     * How the picture lands on what is under it: {@link CgBlendMode#PREMULTIPLIED} (over) by default, {@code ADDITIVE}
+     * for a glow, its light added and nothing covered, {@code PLUS} for its colour and coverage both added, as two
+     * pictures cross-fading are.
+     */
     public CgCanvasLayer blend(CgBlendMode blend) {
         settable();
-        if (blend != CgBlendMode.PREMULTIPLIED && blend != CgBlendMode.ADDITIVE) {
-            throw new IllegalArgumentException("a layer composites PREMULTIPLIED or ADDITIVE, not " + blend);
+        if (blend != CgBlendMode.PREMULTIPLIED && blend != CgBlendMode.ADDITIVE && blend != CgBlendMode.PLUS) {
+            throw new IllegalArgumentException("a layer composites PREMULTIPLIED, ADDITIVE or PLUS, not " + blend);
         }
         this.blend = blend;
         return this;

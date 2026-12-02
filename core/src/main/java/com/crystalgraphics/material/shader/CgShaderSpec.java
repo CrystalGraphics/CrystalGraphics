@@ -122,6 +122,8 @@ public final class CgShaderSpec {
     final boolean outputVelocity;
     final boolean templateReadsSceneColor;
     final DepthMode depthMode;
+    /** The blend its material state set, which decides how its fragment writes; null for the shader's own. */
+    @Nullable final CgBlendMode blendMode;
     @Nullable final String maskClip, postLocation;
     @Nullable final Tube tube;
     @Nullable final String previousVertex;
@@ -172,12 +174,13 @@ public final class CgShaderSpec {
         this.bufferStructs = b.bufferStructs;
         this.postTargets = b.postTargets;
         this.depthMode = depthMode;
+        this.blendMode = null;
         this.passes = Collections.unmodifiableList(new ArrayList<>(passes));
         this.emissionMerge = merge();
         this.sceneFolds = emissionMerge != EmissionMerge.NONE && folds();
     }
 
-    private CgShaderSpec(CgShaderSpec of, List<CgShaderPass> passes, DepthMode depthMode) {
+    private CgShaderSpec(CgShaderSpec of, List<CgShaderPass> passes, DepthMode depthMode, @Nullable CgBlendMode blendMode) {
         this.path = of.path;
         this.domain = of.domain;
         this.vertexType = of.vertexType;
@@ -212,6 +215,7 @@ public final class CgShaderSpec {
         this.postTargets = of.postTargets;
         this.identifiers = of.identifiers;
         this.depthMode = depthMode;
+        this.blendMode = blendMode;
         this.passes = Collections.unmodifiableList(new ArrayList<>(passes));
         this.emissionMerge = merge();
         this.sceneFolds = emissionMerge != EmissionMerge.NONE && folds();
@@ -581,6 +585,10 @@ public final class CgShaderSpec {
                         + " may turn the depth test off");
             }
         }
+        if (state.blend() == CgBlendMode.PLUS && domain != CgMaterialDomain.UI) {
+            throw CgShaderError.of(resourcePath, "PLUS adds a premultiplied picture's colour and coverage: a ui material's"
+                    + " blend only, not a " + domain + " material's");
+        }
         if (!state.changesProgram()) return this;
         CgShaderPass firstForward = pass(CgRenderPassVariant.FORWARD);
         CgRenderState authored = firstForward == null ? null : firstForward.state();
@@ -604,7 +612,8 @@ public final class CgShaderSpec {
             }
             out.add(pass.withState(rs));
         }
-        return new CgShaderSpec(this, out, state.clip() ? DepthMode.CLIP : unclip ? DepthMode.NONE : depthMode);
+        return new CgShaderSpec(this, out, state.clip() ? DepthMode.CLIP : unclip ? DepthMode.NONE : depthMode,
+                state.blend());
     }
 
     /**

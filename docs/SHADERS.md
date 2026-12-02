@@ -828,6 +828,7 @@ CgMaterial ink = CgMaterial.load("mymod:shaders/fx/ink.shader",
 | `ADDITIVE` | `BlendMode Additive` |
 | `MODULATE` | `BlendMode Modulate`: what is behind times the colour, fogged toward white |
 | `SUBTRACT` | `BlendMode Subtract`: fogged and decoded as `ADDITIVE`, its glow added |
+| `PLUS` | no `BlendMode`: a `ui` material's only, its colour and its coverage both added (CSS's `plus-lighter`); refused on any other domain |
 
 - **A blend or a clip is a program of its own** (`CgMaterialShaderRegistry.getOrCreate(path, state)`), compiled once,
   on first use. **Cull and depth write are pipeline state** on the shader's own programs (`CgMaterialState.onPass`).

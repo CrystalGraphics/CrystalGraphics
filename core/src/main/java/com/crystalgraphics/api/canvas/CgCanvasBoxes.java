@@ -87,7 +87,11 @@ final class CgCanvasBoxes {
                     CgCanvasTables.of(canvas.recording).gradients().add(gradient));
         } else if (paint instanceof CgGrid grid) {
             CgUiElements.fill(record, 0, CgUiElements.FILL_GRID, grid.lineColor(), Float.intBitsToFloat(grid.secondColor()));
-            CgUiElements.uv(record, 0, grid.cellWidth(), grid.cellHeight(), grid.lineWidth(), grid.lineHeight());
+            // The record's units: device pixels where the transform is baked
+            int at = canvas.spatial();
+            float kx = canvas.kx(at), ky = canvas.ky(at);
+            CgUiElements.uv(record, 0, grid.cellWidth() * kx, grid.cellHeight() * ky, grid.lineWidth() * kx,
+                    grid.lineHeight() * ky);
             CgUiElements.flag(record, 0, CgUiElements.FLAG_CHECKER, grid.checker());
         } else if (paint instanceof CgBrush brush && (!brush.draws() || brush.texture() == null)) {
             // NONE draws nothing; a plain or material brush is its tint over the box, the material's surface on it
