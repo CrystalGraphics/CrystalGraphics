@@ -138,4 +138,46 @@ public class CgColorTest {
         assertThrows(IllegalArgumentException.class, () -> CgColor.css("hsl(10)"));
         assertEquals("the style sheet's parser reads it too", Integer.valueOf(0xFF336699), CgCssColors.parse("hsl(210 50% 40%)"));
     }
+
+    private static void near(String css, int argb) {
+        int got = CgColor.cssArgb(css);
+        for (int shift = 0; shift < 32; shift += 8) {
+            int d = Math.abs((got >>> shift & 0xFF) - (argb >>> shift & 0xFF));
+            assertTrue(css + " is " + CgColor.toHex(got) + ", not " + CgColor.toHex(argb), d <= 1);
+        }
+    }
+
+    @Test
+    public void hwbLabAndLchMatchCss() {
+        near("hwb(0 0% 0%)", 0xFFFF0000);
+        near("hwb(120 0% 50% / 50%)", 0x80008000);
+        near("hwb(0 60% 60%)", 0xFF808080);             // whiteness and blackness past 100%: a grey
+        near("lab(29.2345% 39.3825 20.0664)", 0xFF7D2329); // CSS Color 4's own example
+        near("lch(29.2345% 44.2 27)", 0xFF7D2329);
+        near("lab(100 0 0)", 0xFFFFFFFF);
+        near("hsl(none 0% 50%)", 0xFF808080);          // a missing channel is 0
+    }
+
+    @Test
+    public void colorMixFollowsCss() {
+        near("color-mix(in srgb, red, blue)", 0xFF800080);
+        near("color-mix(in srgb, red 50%, transparent)", 0x80FF0000);   // premultiplied: red, half covered
+        near("color-mix(in srgb, red 30%, blue 30%)", 0x99800080);      // shares under 100% thin the alpha
+        near("color-mix(in hsl, red, blue)", 0xFFFF00FF);               // the shorter way round, through magenta
+        near("color-mix(in hsl longer hue, red, blue)", 0xFF00FF00);    // the longer way, through green
+        near("color-mix(in oklab, white 25%, black)", CgColor.oklab(0.25f, 0f, 0f, 1f).toArgb());
+        near("color-mix(in hsl, hsl(none 100% 50%), hsl(120 100% 50%))", 0xFF00FF00);  // none takes the other's
+        assertThrows(IllegalArgumentException.class, () -> CgColor.css("color-mix(in nope, red, blue)"));
+        assertThrows(IllegalArgumentException.class, () -> CgColor.css("color-mix(red, blue)"));
+    }
+
+    @Test
+    public void relativeColoursReadTheirOrigin() {
+        near("rgb(from #d9a93f r g b / 50%)", 0x80D9A93F);
+        near("hsl(from #ff0000 calc(h + 120) s l)", 0xFF00FF00);
+        near("hsl(from gold h s calc(l * 0.5))", 0xFF806C00);
+        near("oklch(from gold l c h)", 0xFFFFD700);
+        near("rgb(from red b g r)", 0xFF0000FF);
+        assertThrows(IllegalArgumentException.class, () -> CgColor.css("lab(calc(1) 0 0)"));
+    }
 }

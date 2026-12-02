@@ -48,7 +48,8 @@ canvas.fill(x, y, w, h, CgPaint.color(0xFFFFC040, 4f)); // gold four times as br
 
 ```java
 CgColor gold = CgColor.argb(0xFFFFC040);                       // from a picked colour
-CgColor muted = CgColor.css("oklch(70% 0.1 250)");             // hex, rgb(), hsl(), oklab(), oklch(), names
+CgColor muted = CgColor.css("oklch(70% 0.1 250)");             // any CSS colour: hwb(), lab(), color-mix() too
+CgColor deeper = CgColor.css("oklch(from gold calc(l - 0.1) c h)"); // a relative colour
 CgColor alsoGold = CgColor.hex("#FFC040");
 int mid = gold.lerpOklab(muted, 0.5f).toArgb();                // mixed as CSS mixes, back to ARGB
 double ratio = CgColor.argb(text).contrast(CgColor.argb(bg));  // WCAG 2 contrast: 4.5 for body text

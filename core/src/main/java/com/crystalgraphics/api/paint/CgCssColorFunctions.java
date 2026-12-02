@@ -1,0 +1,595 @@
+package com.crystalgraphics.api.paint;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * CSS Color 4 and 5's colour functions that {@link CgColor#css} reads beyond hex, {@code rgb()}, {@code hsl()},
+ * {@code oklab()} and {@code oklch()}: {@code hwb()}, {@code lab()}, {@code lch()}, {@code color-mix()}, and relative
+ * colours ({@code oklch(from gold l c 200)}) with {@code calc()} in their channels.
+ *
+ * <pre>{@code
+ * CgCssColorFunctions.parse("hwb(40 20% 10%)");                         // a gold
+ * CgCssColorFunctions.parse("color-mix(in oklch, gold 40%, blue)");     // 40% gold, 60% blue, mixed in OKLCH
+ * CgCssColorFunctions.parse("oklch(from gold calc(l - 0.1) c h)");      // gold, a little darker
+ * CgCssColorFunctions.parse("rgb(1 2 3)");                              // null: CgColor's own forms
+ * }</pre>
+ *
+ * <ul>
+ *   <li>Answers a linear colour, unclamped: a colour outside sRGB is kept until it is packed.</li>
+ *   <li>A channel may be {@code none}, which counts as 0, except that {@code color-mix()} takes the other colour's.</li>
+ *   <li>{@code calc()} works only in a relative colour's channels, with numbers, percentages and its channel names.</li>
+ * </ul>
+ *
+ * <p>The colour-space conversions are ported from the CSS Color 4 specification's sample code
+ * ({@code conversions.js} and {@code hwbToRgb.js}, W3C Software and Document License). Mixing follows CSS Color 5's
+ * {@code color-mix()}: premultiplied, the hue the shorter way round unless told otherwise.</p>
+ */
+final class CgCssColorFunctions {
+
+    private CgCssColorFunctions() {
+    }
+
+    private enum Space {
+        RGB(false, -1, 255, 255, 255), HSL(true, 0, 0, 100, 100), HWB(true, 0, 0, 100, 100),
+        LAB(false, -1, 100, 125, 125), LCH(true, 2, 100, 150, 0), OKLAB(false, -1, 1, 0.4, 0.4),
+        OKLCH(true, 2, 1, 0.4, 0), SRGB(false, -1, 1, 1, 1), SRGB_LINEAR(false, -1, 1, 1, 1),
+        XYZ_D65(false, -1, 1, 1, 1), XYZ_D50(false, -1, 1, 1, 1);
+
+        final boolean polar;
+        final int hue;
+        /** What {@code 100%} is in each channel. */
+        final double[] percent;
+
+        Space(boolean polar, int hue, double p0, double p1, double p2) {
+            this.polar = polar;
+            this.hue = hue;
+            this.percent = new double[]{p0, p1, p2};
+        }
+
+        /** The names a relative colour's channels are read by. */
+        String[] channels() {
+            return switch (this) {
+                case RGB -> new String[]{"r", "g", "b"};
+                case HSL -> new String[]{"h", "s", "l"};
+                case HWB -> new String[]{"h", "w", "b"};
+                case LAB, OKLAB -> new String[]{"l", "a", "b"};
+                case LCH, OKLCH -> new String[]{"l", "c", "h"};
+                default -> new String[]{"x", "y", "z"};
+            };
+        }
+    }
+
+    /** The colour, linear and unclamped, or null when {@code value} is none of these functions. */
+    static CgColor parse(String value) {
+        String v = value.trim().toLowerCase(Locale.ROOT);
+        int open = v.indexOf('(');
+        if (open <= 0 || !v.endsWith(")")) return null;
+        String name = v.substring(0, open).trim();
+        String inside = v.substring(open + 1, v.length() - 1).trim();
+        if (name.equals("color-mix")) return mix(inside);
+        Space space = functionSpace(name);
+        if (space == null) return null;
+        boolean relative = inside.startsWith("from ");
+        boolean own = space == Space.HWB || space == Space.LAB || space == Space.LCH;
+        // CgColor reads the other functions itself, but not with a missing channel
+        if (!relative && !own && !split(inside).contains("none")) return null;
+        return relative ? relative(space, inside.substring(5)) : absolute(space, inside);
+    }
+
+    private static Space functionSpace(String name) {
+        return switch (name) {
+            case "rgb", "rgba" -> Space.RGB;
+            case "hsl", "hsla" -> Space.HSL;
+            case "hwb" -> Space.HWB;
+            case "lab" -> Space.LAB;
+            case "lch" -> Space.LCH;
+            case "oklab" -> Space.OKLAB;
+            case "oklch" -> Space.OKLCH;
+            default -> null;
+        };
+    }
+
+    // ── Reading ─────────────────────────────────────────────────────────────
+
+    /** {@code hwb(h w b / alpha)}, {@code lab(...)} or {@code lch(...)}, written out. */
+    private static CgColor absolute(Space space, String inside) {
+        double[] c = channels(space, inside);
+        return toColor(space, c, c[3]);
+    }
+
+    /** {@code absolute}'s channels and alpha, a missing one {@code NaN}. */
+    private static double[] channels(Space space, String inside) {
+        List<String> parts = split(inside);
+        int slash = parts.indexOf("/");
+        List<String> channels = slash < 0 ? parts : parts.subList(0, slash);
+        if (channels.size() != 3 || slash >= 0 && parts.size() != slash + 2) {
+            throw new IllegalArgumentException("not a CSS colour: " + inside);
+        }
+        double[] c = new double[4];
+        for (int i = 0; i < 3; i++) c[i] = channel(space, i, channels.get(i), null);
+        c[3] = slash < 0 ? 1 : alpha(parts.get(slash + 1), null);
+        return c;
+    }
+
+    /** {@code oklch(from <colour> l c h / alpha)}: the colour's own channels, named, changed by what is written. */
+    private static CgColor relative(Space space, String rest) {
+        List<String> parts = split(rest);
+        if (parts.isEmpty()) throw new IllegalArgumentException("not a CSS colour: from " + rest);
+        CgColor origin = CgColor.css(parts.get(0));
+        double[] own = fromLinear(space, origin);
+        String[] names = space.channels();
+        Map<String, Double> named = new HashMap<>();
+        for (int i = 0; i < 3; i++) named.put(names[i], Double.isNaN(own[i]) ? 0 : own[i]);
+        named.put("alpha", (double) origin.a());
+
+        List<String> after = parts.subList(1, parts.size());
+        int slash = after.indexOf("/");
+        List<String> channels = slash < 0 ? after : after.subList(0, slash);
+        if (channels.size() != 3 || slash >= 0 && after.size() != slash + 2) {
+            throw new IllegalArgumentException("not a CSS colour: from " + rest);
+        }
+        double[] c = new double[3];
+        for (int i = 0; i < 3; i++) c[i] = channel(space, i, channels.get(i), named);
+        double alpha = slash < 0 ? origin.a() : alpha(after.get(slash + 1), named);
+        return toColor(space, c, alpha);
+    }
+
+    /** One channel: a number, a percentage of its reference, a hue's angle, {@code none}, a name or {@code calc()}. */
+    private static double channel(Space space, int index, String token, Map<String, Double> named) {
+        if (token.equals("none")) return Double.NaN;
+        if (named != null && named.containsKey(token)) return named.get(token);
+        if (token.startsWith("calc(") && token.endsWith(")")) {
+            if (named == null) throw new IllegalArgumentException("calc() only works in a relative colour: " + token);
+            return new Calc(token.substring(5, token.length() - 1), named, space.percent[index]).read();
+        }
+        if (space.hue == index) return angle(token);
+        if (token.endsWith("%")) return number(token.substring(0, token.length() - 1)) / 100 * space.percent[index];
+        return number(token);
+    }
+
+    private static double alpha(String token, Map<String, Double> named) {
+        if (token.equals("none")) return 0;
+        if (named != null && named.containsKey(token)) return named.get(token);
+        if (token.startsWith("calc(") && token.endsWith(")") && named != null) {
+            return clamp01(new Calc(token.substring(5, token.length() - 1), named, 1).read());
+        }
+        double a = token.endsWith("%") ? number(token.substring(0, token.length() - 1)) / 100 : number(token);
+        return clamp01(a);
+    }
+
+    private static double angle(String t) {
+        if (t.endsWith("deg")) return number(t.substring(0, t.length() - 3));
+        if (t.endsWith("grad")) return number(t.substring(0, t.length() - 4)) * 0.9;
+        if (t.endsWith("rad")) return Math.toDegrees(number(t.substring(0, t.length() - 3)));
+        if (t.endsWith("turn")) return number(t.substring(0, t.length() - 4)) * 360;
+        return number(t);
+    }
+
+    private static double number(String t) {
+        return Double.parseDouble(t);
+    }
+
+    /** Words, bracketed groups and slashes, at the top level: {@code calc(l - 0.1)} stays one. */
+    static List<String> split(String text) {
+        List<String> out = new ArrayList<>();
+        StringBuilder word = new StringBuilder();
+        int depth = 0;
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            if (ch == '(') depth++;
+            if (ch == ')') depth--;
+            boolean gap = depth == 0 && (Character.isWhitespace(ch) || ch == ',');
+            if (depth == 0 && ch == '/') {
+                if (word.length() > 0) out.add(word.toString());
+                word.setLength(0);
+                out.add("/");
+            } else if (gap) {
+                if (word.length() > 0) out.add(word.toString());
+                word.setLength(0);
+            } else {
+                word.append(ch);
+            }
+        }
+        if (word.length() > 0) out.add(word.toString());
+        if (depth != 0) throw new IllegalArgumentException("unbalanced brackets: " + text);
+        return out;
+    }
+
+    // ── color-mix() ─────────────────────────────────────────────────────────
+
+    /** {@code in <space> [<method> hue], <colour> [<p>], <colour> [<p>]}. */
+    private static CgColor mix(String inside) {
+        List<String> args = topLevelCommas(inside);
+        if (args.size() != 3) throw new IllegalArgumentException("color-mix() takes a space and two colours");
+        String[] how = args.get(0).trim().split("\\s+");
+        if (how.length < 2 || !how[0].equals("in")) throw new IllegalArgumentException("color-mix() starts with 'in'");
+        Space space = mixSpace(how[1]);
+        String method = "shorter";
+        if (how.length == 4 && how[3].equals("hue") && space.polar) method = how[2];
+        else if (how.length != 2) throw new IllegalArgumentException("color-mix(): " + args.get(0));
+
+        Object[] first = colourAndShare(args.get(1)), second = colourAndShare(args.get(2));
+        Double p1 = (Double) first[1], p2 = (Double) second[1];
+        if (p1 == null && p2 == null) { p1 = 0.5; p2 = 0.5; }
+        else if (p2 == null) p2 = 1 - p1;
+        else if (p1 == null) p1 = 1 - p2;
+        double sum = p1 + p2;
+        if (sum <= 0) throw new IllegalArgumentException("color-mix(): the shares add up to 0");
+        double alphaScale = Math.min(1, sum);
+        double t = p2 / sum;
+
+        CgColor a = (CgColor) first[0], b = (CgColor) second[0];
+        double[] x = inSpace(space, (String) first[2], a), y = inSpace(space, (String) second[2], b);
+        // A missing channel takes the other colour's
+        for (int i = 0; i < 3; i++) {
+            if (Double.isNaN(x[i])) x[i] = Double.isNaN(y[i]) ? 0 : y[i];
+            if (Double.isNaN(y[i])) y[i] = x[i];
+        }
+        double alpha = a.a() + (b.a() - a.a()) * t;
+        double[] out = new double[3];
+        for (int i = 0; i < 3; i++) {
+            if (i == space.hue) {
+                out[i] = hue(x[i], y[i], t, method);
+            } else {
+                double px = x[i] * a.a(), py = y[i] * b.a();
+                double mixed = px + (py - px) * t;
+                out[i] = alpha == 0 ? mixed : mixed / alpha;
+            }
+        }
+        return toColor(space, out, alpha * alphaScale);
+    }
+
+    private static Space mixSpace(String name) {
+        return switch (name) {
+            case "srgb" -> Space.SRGB;
+            case "srgb-linear" -> Space.SRGB_LINEAR;
+            case "hsl" -> Space.HSL;
+            case "hwb" -> Space.HWB;
+            case "lab" -> Space.LAB;
+            case "lch" -> Space.LCH;
+            case "oklab" -> Space.OKLAB;
+            case "oklch" -> Space.OKLCH;
+            case "xyz", "xyz-d65" -> Space.XYZ_D65;
+            case "xyz-d50" -> Space.XYZ_D50;
+            default -> throw new IllegalArgumentException("color-mix() can't mix in '" + name + "'");
+        };
+    }
+
+    /** {@code gold 40%} or {@code 40% gold}: the colour and its share, 0 to 1, or a null share. */
+    private static Object[] colourAndShare(String arg) {
+        List<String> parts = split(arg.trim());
+        if (parts.size() == 1) return new Object[]{CgColor.css(parts.get(0)), null, parts.get(0)};
+        if (parts.size() != 2) throw new IllegalArgumentException("color-mix(): " + arg);
+        boolean shareFirst = parts.get(0).endsWith("%");
+        String share = shareFirst ? parts.get(0) : parts.get(1);
+        if (!share.endsWith("%")) throw new IllegalArgumentException("color-mix(): " + arg);
+        double p = number(share.substring(0, share.length() - 1)) / 100;
+        if (p < 0 || p > 1) throw new IllegalArgumentException("color-mix(): a share is 0% to 100%: " + arg);
+        String colour = shareFirst ? parts.get(1) : parts.get(0);
+        return new Object[]{CgColor.css(colour), p, colour};
+    }
+
+    /** {@code colour}'s channels in {@code space}: as written when it's written in that space, so {@code none} stays. */
+    private static double[] inSpace(Space space, String css, CgColor colour) {
+        String v = css.trim();
+        int open = v.indexOf('(');
+        if (open > 0 && v.endsWith(")") && functionSpace(v.substring(0, open)) == space) {
+            String inside = v.substring(open + 1, v.length() - 1).trim();
+            if (!inside.startsWith("from ")) return channels(space, inside);
+        }
+        return fromLinear(space, colour);
+    }
+
+    private static List<String> topLevelCommas(String text) {
+        List<String> out = new ArrayList<>();
+        int depth = 0, from = 0;
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            if (ch == '(') depth++;
+            else if (ch == ')') depth--;
+            else if (ch == ',' && depth == 0) {
+                out.add(text.substring(from, i));
+                from = i + 1;
+            }
+        }
+        out.add(text.substring(from));
+        return out;
+    }
+
+    /** CSS Color 4's hue interpolation methods. */
+    private static double hue(double from, double to, double t, String method) {
+        from = ((from % 360) + 360) % 360;
+        to = ((to % 360) + 360) % 360;
+        double d = to - from;
+        switch (method) {
+            case "shorter" -> { if (d > 180) from += 360; else if (d < -180) to += 360; }
+            case "longer" -> { if (d > 0 && d < 180) from += 360; else if (d > -180 && d <= 0) to += 360; }
+            case "increasing" -> { if (d < 0) to += 360; }
+            case "decreasing" -> { if (d > 0) from += 360; }
+            default -> throw new IllegalArgumentException("color-mix(): no '" + method + " hue'");
+        }
+        return from + (to - from) * t;
+    }
+
+    // ── Spaces ──────────────────────────────────────────────────────────────
+
+    private static CgColor toColor(Space space, double[] c, double alpha) {
+        double[] z = new double[3];
+        for (int i = 0; i < 3; i++) z[i] = Double.isNaN(c[i]) ? 0 : c[i];
+        double[] lin = toLinear(space, z);
+        return new CgColor((float) lin[0], (float) lin[1], (float) lin[2], (float) clamp01(alpha));
+    }
+
+    /** Linear sRGB, unclamped. */
+    private static double[] toLinear(Space space, double[] c) {
+        return switch (space) {
+            case RGB -> linear(new double[]{c[0] / 255, c[1] / 255, c[2] / 255});
+            case SRGB -> linear(c);
+            case SRGB_LINEAR -> c;
+            case HSL -> linear(hslToRgb(c[0], c[1] / 100, c[2] / 100));
+            case HWB -> linear(hwbToRgb(c[0], c[1] / 100, c[2] / 100));
+            case LAB -> xyzD65ToLinear(d50ToD65(labToXyzD50(c)));
+            case LCH -> xyzD65ToLinear(d50ToD65(labToXyzD50(polarToRect(c))));
+            case OKLAB -> oklabToLinear(c);
+            case OKLCH -> oklabToLinear(polarToRect(c));
+            case XYZ_D65 -> xyzD65ToLinear(c);
+            case XYZ_D50 -> xyzD65ToLinear(d50ToD65(c));
+        };
+    }
+
+    /** The colour's channels in {@code space}; a hue that doesn't matter, as in a grey, is {@code NaN}. */
+    private static double[] fromLinear(Space space, CgColor colour) {
+        double[] lin = {colour.r(), colour.g(), colour.b()};
+        return switch (space) {
+            case RGB -> { double[] s = gamma(lin); yield new double[]{s[0] * 255, s[1] * 255, s[2] * 255}; }
+            case SRGB -> gamma(lin);
+            case SRGB_LINEAR -> lin;
+            case HSL -> rgbToHsl(gamma(lin));
+            case HWB -> rgbToHwb(gamma(lin));
+            case LAB -> xyzD50ToLab(d65ToD50(linearToXyzD65(lin)));
+            case LCH -> rectToPolar(xyzD50ToLab(d65ToD50(linearToXyzD65(lin))), 0.0015);
+            case OKLAB -> linearToOklab(lin);
+            case OKLCH -> rectToPolar(linearToOklab(lin), 0.000004);
+            case XYZ_D65 -> linearToXyzD65(lin);
+            case XYZ_D50 -> d65ToD50(linearToXyzD65(lin));
+        };
+    }
+
+    private static double[] linear(double[] rgb) {
+        double[] out = new double[3];
+        for (int i = 0; i < 3; i++) {
+            double v = rgb[i], abs = Math.abs(v);
+            out[i] = abs <= 0.04045 ? v / 12.92 : Math.signum(v) * Math.pow((abs + 0.055) / 1.055, 2.4);
+        }
+        return out;
+    }
+
+    private static double[] gamma(double[] lin) {
+        double[] out = new double[3];
+        for (int i = 0; i < 3; i++) {
+            double v = lin[i], abs = Math.abs(v);
+            out[i] = abs > 0.0031308 ? Math.signum(v) * (1.055 * Math.pow(abs, 1 / 2.4) - 0.055) : 12.92 * v;
+        }
+        return out;
+    }
+
+    private static double[] hslToRgb(double h, double s, double l) {
+        h = ((h % 360) + 360) % 360;
+        double[] out = new double[3];
+        int[] n = {0, 8, 4};
+        for (int i = 0; i < 3; i++) {
+            double k = (n[i] + h / 30) % 12;
+            double a = s * Math.min(l, 1 - l);
+            out[i] = l - a * Math.max(-1, Math.min(Math.min(k - 3, 9 - k), 1));
+        }
+        return out;
+    }
+
+    private static double[] hwbToRgb(double h, double w, double b) {
+        if (w + b >= 1) {
+            double gray = w / (w + b);
+            return new double[]{gray, gray, gray};
+        }
+        double[] rgb = hslToRgb(h, 1, 0.5);
+        for (int i = 0; i < 3; i++) rgb[i] = rgb[i] * (1 - w - b) + w;
+        return rgb;
+    }
+
+    private static double[] rgbToHsl(double[] rgb) {
+        double max = Math.max(rgb[0], Math.max(rgb[1], rgb[2])), min = Math.min(rgb[0], Math.min(rgb[1], rgb[2]));
+        double l = (max + min) / 2, d = max - min;
+        double s = d == 0 || l == 0 || l == 1 ? 0 : (max - l) / Math.min(l, 1 - l);
+        return new double[]{d == 0 ? Double.NaN : hueOf(rgb, max, d), s * 100, l * 100};
+    }
+
+    private static double[] rgbToHwb(double[] rgb) {
+        double max = Math.max(rgb[0], Math.max(rgb[1], rgb[2])), min = Math.min(rgb[0], Math.min(rgb[1], rgb[2]));
+        double d = max - min;
+        return new double[]{d == 0 ? Double.NaN : hueOf(rgb, max, d), min * 100, (1 - max) * 100};
+    }
+
+    private static double hueOf(double[] rgb, double max, double d) {
+        double h;
+        if (max == rgb[0]) h = (rgb[1] - rgb[2]) / d + (rgb[1] < rgb[2] ? 6 : 0);
+        else if (max == rgb[1]) h = (rgb[2] - rgb[0]) / d + 2;
+        else h = (rgb[0] - rgb[1]) / d + 4;
+        return h * 60;
+    }
+
+    private static double[] polarToRect(double[] lch) {
+        double rad = Math.toRadians(lch[2]);
+        return new double[]{lch[0], lch[1] * Math.cos(rad), lch[1] * Math.sin(rad)};
+    }
+
+    private static double[] rectToPolar(double[] lab, double powerless) {
+        double c = Math.hypot(lab[1], lab[2]);
+        double h = Math.toDegrees(Math.atan2(lab[2], lab[1]));
+        if (h < 0) h += 360;
+        return new double[]{lab[0], c, c <= powerless ? Double.NaN : h};
+    }
+
+    // From conversions.js: sRGB's own white, D65; Lab's, D50; Bradford between them
+
+    private static final double[] D50 = {0.3457 / 0.3585, 1.0, (1.0 - 0.3457 - 0.3585) / 0.3585};
+
+    private static double[] linearToXyzD65(double[] rgb) {
+        return times(new double[][]{
+                {506752.0 / 1228815, 87881.0 / 245763, 12673.0 / 70218},
+                {87098.0 / 409605, 175762.0 / 245763, 12673.0 / 175545},
+                {7918.0 / 409605, 87881.0 / 737289, 1001167.0 / 1053270}}, rgb);
+    }
+
+    private static double[] xyzD65ToLinear(double[] xyz) {
+        return times(new double[][]{
+                {12831.0 / 3959, -329.0 / 214, -1974.0 / 3959},
+                {-851781.0 / 878810, 1648619.0 / 878810, 36519.0 / 878810},
+                {705.0 / 12673, -2585.0 / 12673, 705.0 / 667}}, xyz);
+    }
+
+    private static double[] d65ToD50(double[] xyz) {
+        return times(new double[][]{
+                {1.0479297925449969, 0.022946870601609652, -0.05019226628920524},
+                {0.02962780877005599, 0.9904344267538799, -0.017073799063418826},
+                {-0.009243040646204504, 0.015055191490298152, 0.7518742814281371}}, xyz);
+    }
+
+    private static double[] d50ToD65(double[] xyz) {
+        return times(new double[][]{
+                {0.955473421488075, -0.02309845494876471, 0.06325924320057072},
+                {-0.0283697093338637, 1.0099953980813041, 0.021041441191917323},
+                {0.012314014864481998, -0.020507649298898964, 1.330365926242124}}, xyz);
+    }
+
+    private static double[] xyzD50ToLab(double[] xyz) {
+        double e = 216.0 / 24389, k = 24389.0 / 27;
+        double[] f = new double[3];
+        for (int i = 0; i < 3; i++) {
+            double v = xyz[i] / D50[i];
+            f[i] = v > e ? Math.cbrt(v) : (k * v + 16) / 116;
+        }
+        return new double[]{116 * f[1] - 16, 500 * (f[0] - f[1]), 200 * (f[1] - f[2])};
+    }
+
+    private static double[] labToXyzD50(double[] lab) {
+        double k = 24389.0 / 27, e = 216.0 / 24389;
+        double l116 = lab[0] / 116, a500 = lab[1] / 500, b200 = lab[2] / 200;
+        double f1 = l116 + 16.0 / 116, f0 = f1 + a500, f2 = f1 - b200;
+        double[] xyz = {
+                Math.pow(f0, 3) > e ? Math.pow(f0, 3) : (l116 + a500) * (116 / k),
+                lab[0] > k * e ? Math.pow((lab[0] + 16) / 116, 3) : lab[0] / k,
+                Math.pow(f2, 3) > e ? Math.pow(f2, 3) : (l116 - b200) * (116 / k)};
+        for (int i = 0; i < 3; i++) xyz[i] *= D50[i];
+        return xyz;
+    }
+
+    // OKLab through linear sRGB, with the same coefficients as CgColor.oklab and toOklab, so the two agree
+
+    private static double[] oklabToLinear(double[] lab) {
+        double l_ = lab[0] + 0.3963377774 * lab[1] + 0.2158037573 * lab[2];
+        double m_ = lab[0] - 0.1055613458 * lab[1] - 0.0638541728 * lab[2];
+        double s_ = lab[0] - 0.0894841775 * lab[1] - 1.2914855480 * lab[2];
+        double l = l_ * l_ * l_, m = m_ * m_ * m_, s = s_ * s_ * s_;
+        return new double[]{4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+                -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+                -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s};
+    }
+
+    private static double[] linearToOklab(double[] rgb) {
+        double l = Math.cbrt(0.4122214708 * rgb[0] + 0.5363325363 * rgb[1] + 0.0514459929 * rgb[2]);
+        double m = Math.cbrt(0.2119034982 * rgb[0] + 0.6806995451 * rgb[1] + 0.1073969566 * rgb[2]);
+        double s = Math.cbrt(0.0883024619 * rgb[0] + 0.2817188376 * rgb[1] + 0.6299787005 * rgb[2]);
+        return new double[]{0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+                1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+                0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s};
+    }
+
+    private static double[] times(double[][] m, double[] v) {
+        return new double[]{m[0][0] * v[0] + m[0][1] * v[1] + m[0][2] * v[2],
+                m[1][0] * v[0] + m[1][1] * v[1] + m[1][2] * v[2],
+                m[2][0] * v[0] + m[2][1] * v[1] + m[2][2] * v[2]};
+    }
+
+    private static double clamp01(double v) {
+        return Math.max(0, Math.min(1, v));
+    }
+
+    /** {@code calc()} in a relative colour's channel: numbers, percentages of the channel, its names, + - * / and (). */
+    private static final class Calc {
+        private final String text;
+        private final Map<String, Double> named;
+        private final double percent;
+        private int at;
+
+        Calc(String text, Map<String, Double> named, double percent) {
+            this.text = text;
+            this.named = named;
+            this.percent = percent;
+        }
+
+        double read() {
+            double value = sum();
+            skip();
+            if (at != text.length()) throw new IllegalArgumentException("calc(): '" + text + "'");
+            return value;
+        }
+
+        private double sum() {
+            double value = product();
+            while (true) {
+                skip();
+                if (take('+')) value += product();
+                else if (take('-')) value -= product();
+                else return value;
+            }
+        }
+
+        private double product() {
+            double value = unit();
+            while (true) {
+                skip();
+                if (take('*')) value *= unit();
+                else if (take('/')) value /= unit();
+                else return value;
+            }
+        }
+
+        private double unit() {
+            skip();
+            if (take('(')) {
+                double value = sum();
+                skip();
+                if (!take(')')) throw new IllegalArgumentException("calc(): '" + text + "'");
+                return value;
+            }
+            if (take('-')) return -unit();
+            int start = at;
+            while (at < text.length() && (Character.isLetterOrDigit(text.charAt(at)) || text.charAt(at) == '.'
+                    || text.charAt(at) == '%' || text.charAt(at) == '_')) {
+                at++;
+            }
+            String word = text.substring(start, at);
+            if (word.isEmpty()) throw new IllegalArgumentException("calc(): '" + text + "'");
+            Double name = named.get(word);
+            if (name != null) return name;
+            if (word.endsWith("%")) return number(word.substring(0, word.length() - 1)) / 100 * percent;
+            if (word.endsWith("deg")) return number(word.substring(0, word.length() - 3));
+            return number(word);
+        }
+
+        private void skip() {
+            while (at < text.length() && Character.isWhitespace(text.charAt(at))) at++;
+        }
+
+        private boolean take(char ch) {
+            if (at < text.length() && text.charAt(at) == ch) {
+                at++;
+                return true;
+            }
+            return false;
+        }
+    }
+}

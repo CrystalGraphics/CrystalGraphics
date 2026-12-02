@@ -16,7 +16,7 @@ import com.crystalgraphics.serialization.CgDynamicOps;
  * <pre>{@code
  * CgColor gold = CgColor.argb(0xFFFFC040);                 // sRGB as picked, decoded to linear
  * CgColor glow = new CgColor(4f, 1.5f, 0.2f, 1f);          // linear, past white: HDR
- * CgColor muted = CgColor.css("oklch(70% 0.1 250)");        // any CSS colour: hex, rgb(), hsl(), oklab(), oklch(), names
+ * CgColor muted = CgColor.css("oklch(70% 0.1 250)");        // any CSS colour, color-mix() and relative ones too
  * int packed = gold.lerpOklab(muted, 0.5f).toArgb();         // back to sRGB ARGB for a canvas
  * }</pre>
  *
@@ -115,13 +115,16 @@ public record CgColor(float r, float g, float b, float a) {
     }
 
     /**
-     * Any CSS {@code <color>}: hex, {@code rgb()}, {@code hsl()}, {@code oklab()}, {@code oklch()} (with their
-     * {@code a} forms and either syntax), a named colour or {@code transparent}. {@code oklab} and {@code oklch} are
+     * Any CSS {@code <color>}: hex, {@code rgb()}, {@code hsl()}, {@code hwb()}, {@code lab()}, {@code lch()},
+     * {@code oklab()}, {@code oklch()} (with their {@code a} forms and either syntax), {@code color-mix()}, a relative
+     * colour such as {@code oklch(from gold calc(l - 0.1) c h)}, a named colour or {@code transparent}. {@code oklab} and {@code oklch} are
      * read at full precision, an HDR result kept.
      *
      * @throws IllegalArgumentException when it is not one
      */
     public static CgColor css(String value) {
+        CgColor function = CgCssColorFunctions.parse(value);
+        if (function != null) return function;
         String v = value.trim().toLowerCase(Locale.ROOT);
         int open = v.indexOf('(');
         if (open > 0 && v.endsWith(")")) {
@@ -198,6 +201,8 @@ public record CgColor(float r, float g, float b, float a) {
 
     /** {@link #css(String)} packed, an HDR colour clamped. @throws IllegalArgumentException when it is not one */
     public static int cssArgb(String value) {
+        CgColor function = CgCssColorFunctions.parse(value);
+        if (function != null) return function.toArgb();
         String v = value.trim().toLowerCase(Locale.ROOT);
         int open = v.indexOf('(');
         if (open > 0 && v.endsWith(")")) {
