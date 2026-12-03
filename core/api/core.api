@@ -8350,6 +8350,7 @@ com/crystalgraphics/demo/CgTextDemo
   method public precache ()V
   method public ready ()Z
   method public submit (Lcom/crystalgraphics/render/scene/CgScene;Lcom/crystalgraphics/camera/CgCamera;DDDD)V
+  method public,static stations ()Ljava/util/List;
 com/crystalgraphics/demo/CgVfxBlastFlash
   access public,final
   extends java/lang/Object

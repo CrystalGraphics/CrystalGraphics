@@ -19,6 +19,9 @@ import com.crystalgraphics.text.style.CgTextPaint.Space;
 import com.crystalgraphics.text.style.CgTextStyle;
 import org.joml.Quaternionf;
 
+import java.util.Arrays;
+import java.util.List;
+
 
 /**
  * Seventeen text styles in the world, a station each: a 4×4 grid and Kakarot's "Critical!" left of its front row,
@@ -163,7 +166,25 @@ public final class CgTextDemo {
 
     public CgTextDemo(CgFont labelFont) {
         this.labelFont = labelFont;
-        CgMaterialDefinition plasma = fx("plasma", 0), hologram = fx("hologram", 1), rainbow = fx("rainbow", 2),
+        CgMaterialDefinition plasma = fx("plasma", 0);
+        styles = stations(plasma).toArray(new CgTextStyle[0]);
+        warm = CgMaterial.of(plasma).keyword("MSDF_MODE", true);
+    }
+
+    /**
+     * Every station's style, in the grid's order: the critical's word, an asset, is null at its place. The shader
+     * stations' materials are defined anew on each call.
+     *
+     * <pre>{@code
+     * CgTextStyle neon = CgTextDemo.stations().get(1);
+     * }</pre>
+     */
+    public static List<CgTextStyle> stations() {
+        return stations(fx("plasma", 0));
+    }
+
+    private static List<CgTextStyle> stations(CgMaterialDefinition plasma) {
+        CgMaterialDefinition hologram = fx("hologram", 1), rainbow = fx("rainbow", 2),
                 fire = fx("fire", 3), electric = fx("electric", 4), glitch = fx("glitch", 5), galaxy = fx("galaxy", 6);
         CgTextStyle galaxyStyle = style("galaxy").letterSpacing(60)
                 .layer(CgTextLayer.shadow("halo").spread(3f).blur(12f).blend(Blend.ADDITIVE).paint(0x907040FF))
@@ -200,9 +221,8 @@ public final class CgTextDemo {
                 .layer(CgTextLayer.shadow("blue").offset(5f, 1f).blend(Blend.ADDITIVE).paint(0xC02080FF))
                 .layer(CgTextLayer.fill("signal").paint(CgTextPaint.material(glitch)))
                 .build();
-        styles = new CgTextStyle[]{DAMAGE, NEON, HOLLOW, galaxyStyle, infernoStyle, rainbowStyle, electricStyle, EMBOSSED,
-                COMIC, STACKED, plasmaStyle, hologramStyle, UPPER, SPEED, glitchStyle, EXTRUDE, null};
-        warm = CgMaterial.of(plasma).keyword("MSDF_MODE", true);
+        return Arrays.asList(DAMAGE, NEON, HOLLOW, galaxyStyle, infernoStyle, rainbowStyle, electricStyle, EMBOSSED,
+                COMIC, STACKED, plasmaStyle, hologramStyle, UPPER, SPEED, glitchStyle, EXTRUDE, null);
     }
 
     /** Starts compiling the shader stations' program and loading the critical's style, and reads the damage's face. */
