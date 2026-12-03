@@ -1,7 +1,7 @@
-"""Makes crystalgraphics:fonts/Minecraft.otf from Idrees Hassan's Minecraft-Font, with Minecraft's own spacing.
+"""Makes crystalgraphics:ui/fonts/Minecraft.otf from Idrees Hassan's Minecraft-Font, with Minecraft's own spacing.
 
     pip install fonttools==4.62.0
-    python tools/fonts/minecraft_font.py <the original Minecraft.otf> core/src/main/resources/assets/crystalgraphics/fonts/Minecraft.otf
+    python tools/fonts/minecraft_font.py <the original Minecraft.otf> core/src/main/resources/assets/crystalgraphics/ui/fonts/Minecraft.otf
 
 The original is https://github.com/IdreesInc/Minecraft-Font (SIL OFL 1.1). Its outlines are the game's, but each
 character is half a game pixel too wide and starts half a pixel too far right. No outline's shape changes:
