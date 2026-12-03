@@ -14,7 +14,7 @@ public class CgStyleSpanTest {
 
     @Test
     public void testConstructor_storesFields() {
-        CgStyleSpan span = new CgStyleSpan(0, 5, true, false,
+        CgStyleSpan span = new CgStyleSpan(0, 5, CgStyleSpan.BOLD_WEIGHT, false, 0f,
                 Set.of(CgTextDecoration.UNDERLINE), 0xFFFF0000,
                 List.of(CgFontFeature.enable("smcp")), 2.0f, 0);
 
@@ -30,24 +30,24 @@ public class CgStyleSpanTest {
 
     @Test
     public void testConstructor_nullDecorations_defaultsToEmpty() {
-        CgStyleSpan span = new CgStyleSpan(0, 5, false, false, null, 0, null, 0, 0);
+        CgStyleSpan span = new CgStyleSpan(0, 5, 0f, false, 0f, null, 0, null, 0, 0);
         assertTrue(span.decorations().isEmpty());
     }
 
     @Test
     public void testConstructor_nullLists_defaultToEmpty() {
-        CgStyleSpan span = new CgStyleSpan(0, 5, false, false, null, 0, null, 0, 0);
+        CgStyleSpan span = new CgStyleSpan(0, 5, 0f, false, 0f, null, 0, null, 0, 0);
         assertTrue(span.fontFeatures().isEmpty());
     }
 
     @Test(expected = IllegalArgumentException.class)
     public void testConstructor_rejectsNegativeStart() {
-        new CgStyleSpan(-1, 5, false, false, null, 0, null, 0, 0);
+        new CgStyleSpan(-1, 5, 0f, false, 0f, null, 0, null, 0, 0);
     }
 
     @Test(expected = IllegalArgumentException.class)
     public void testConstructor_rejectsEndNotAfterStart() {
-        new CgStyleSpan(5, 5, false, false, null, 0, null, 0, 0);
+        new CgStyleSpan(5, 5, 0f, false, 0f, null, 0, null, 0, 0);
     }
 
     @Test
@@ -55,7 +55,9 @@ public class CgStyleSpanTest {
         CgStyleSpan span = CgStyleSpan.builder().start(0).end(3).build();
 
         assertFalse(span.bold());
+        assertEquals("the builder's 0 is normal", CgStyleSpan.NORMAL_WEIGHT, span.weight(), 0f);
         assertFalse(span.italic());
+        assertEquals(0f, span.oblique(), 0f);
         assertTrue(span.decorations().isEmpty());
         assertEquals(0, span.argbColor());
         assertTrue(span.fontFeatures().isEmpty());
@@ -66,7 +68,7 @@ public class CgStyleSpanTest {
     public void testBuilder_setsProvidedFields() {
         CgStyleSpan span = CgStyleSpan.builder()
                 .start(2).end(8)
-                .bold(true)
+                .weight(CgStyleSpan.BOLD_WEIGHT)
                 .decorations(Set.of(CgTextDecoration.STRIKETHROUGH))
                 .build();
 

@@ -58,7 +58,7 @@ final class CgWorkerFontContext {
         face.setPixelSizes(0, job.getEffectiveTargetPx());
 
         CgGlyphKey key = job.getAtlasKey();
-        boolean synthesize = key.isSyntheticBold() || key.isSyntheticItalic();
+        boolean synthesize = key.isSyntheticBold() || key.getSyntheticSkew() != 0;
         int loadFlags = FTLoadFlags.FT_LOAD_DEFAULT;
         boolean useSubPixel = job.getSubPixelBucket() > 0
                 && job.getEffectiveTargetPx() < CgGlyphKey.SUB_PIXEL_BUCKET_MAX_PX;
@@ -70,7 +70,7 @@ final class CgWorkerFontContext {
         if (synthesize) loadFlags |= FTLoadFlags.FT_LOAD_NO_HINTING;
 
         loadGlyphOrFallback(face, key.getGlyphId(), loadFlags);
-        CgFontRegistry.applySyntheticStyle(face, key.isSyntheticBold(), key.isSyntheticItalic(),
+        CgFontRegistry.applySyntheticStyle(face, key.isSyntheticBold(), key.getSyntheticSkew(),
                 job.getEffectiveTargetPx());
         if (useSubPixel) {
             face.outlineTranslate(job.getSubPixelBucket() * 16L, 0L);
@@ -126,17 +126,16 @@ final class CgWorkerFontContext {
             int glyphId = key.getGlyphId();
             int px = job.getEffectiveTargetPx();
             boolean bold = key.isSyntheticBold();
-            boolean italic = key.isSyntheticItalic();
             CgShadowCoverage coverage = key.getShadowCell().build(new CgShadowCell.GlyphSource() {
                 @Override
                 public CgShadowCoverage coverage() {
-                    return unhintedCoverage(getBitmapFace(job), glyphId, px, bold, italic);
+                    return unhintedCoverage(getBitmapFace(job), glyphId, px, bold);
                 }
 
                 @Override
                 public CgShadowCoverage grown(float growPx) {
                     CgMsdfGenerator.TrueDistance d = CgMsdfGenerator.trueDistance(getMsdfFont(job), glyphId, px,
-                            growPx, bold, italic);
+                            growPx, bold);
                     return d == null ? null
                             : CgShadowCoverage.fromDistance(d.distancePx(), d.width(), d.height(), d.left(), d.top(),
                                     growPx);
@@ -263,13 +262,14 @@ final class CgWorkerFontContext {
      * it: the raster Skia blurs for a glyph's shadow. Unhinted so a shadow matches the distance-field text
      * it most often sits under.
      */
-    private static CgShadowCoverage unhintedCoverage(FTFace face, int glyphId, int px, boolean bold, boolean italic) {
+    /** A glyph's coverage for a shadow cell: never sheared, since a shadow's quad takes the slant. */
+    private static CgShadowCoverage unhintedCoverage(FTFace face, int glyphId, int px, boolean bold) {
         try {
             face.setPixelSizes(0, px);
             int flags = FTLoadFlags.FT_LOAD_NO_HINTING;
-            if (bold || italic) flags |= FTLoadFlags.FT_LOAD_NO_BITMAP;
+            if (bold) flags |= FTLoadFlags.FT_LOAD_NO_BITMAP;
             face.loadGlyph(glyphId, flags);
-            CgFontRegistry.applySyntheticStyle(face, bold, italic, px);
+            CgFontRegistry.applySyntheticStyle(face, bold, 0, px);
             face.renderGlyph(FTRenderMode.FT_RENDER_MODE_NORMAL);
         } catch (FreeTypeException e) {
             return null;

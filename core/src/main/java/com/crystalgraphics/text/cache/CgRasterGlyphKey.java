@@ -26,7 +26,7 @@ import com.crystalgraphics.text.render.CgTextRaster;
  * @see CgTextRaster
  */
 record CgRasterGlyphKey(CgRasterFontKey rasterFontKey, int glyphId, boolean msdf, int subPixelBucket,
-                        boolean syntheticBold, boolean syntheticItalic) {
+                        boolean syntheticBold, int syntheticSkew) {
 
     @Override
     public boolean equals(Object o) {
@@ -37,7 +37,7 @@ record CgRasterGlyphKey(CgRasterFontKey rasterFontKey, int glyphId, boolean msdf
                 && msdf == that.msdf
                 && subPixelBucket == that.subPixelBucket
                 && syntheticBold == that.syntheticBold
-                && syntheticItalic == that.syntheticItalic
+                && syntheticSkew == that.syntheticSkew
                 && rasterFontKey.equals(that.rasterFontKey);
     }
 
@@ -45,6 +45,6 @@ record CgRasterGlyphKey(CgRasterFontKey rasterFontKey, int glyphId, boolean msdf
     public String toString() {
         return "CgRasterGlyphKey{" + rasterFontKey + ", glyph=" + glyphId
                 + ", msdf=" + msdf + ", bucket=" + subPixelBucket
-                + ", synthBold=" + syntheticBold + ", synthItalic=" + syntheticItalic + "}";
+                + ", synthBold=" + syntheticBold + ", synthSkew=" + syntheticSkew + "}";
     }
 }

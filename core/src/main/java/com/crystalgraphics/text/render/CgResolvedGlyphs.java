@@ -53,6 +53,8 @@ final class CgResolvedGlyphs {
     private CgFont[] scratchFonts = new CgFont[0];
     private int[] scratchGlyphIds = new int[0];
     private int[] scratchSubPixel = new int[0];
+    /** Each glyph's synthetic skew in 64ths, for a key of the other tier: a distance-field key holds none. */
+    private int[] scratchSkew = new int[0];
     private CgGlyphKey[] scratchGlyphKeys = new CgGlyphKey[0];
     private float[] scratchGlyphX = new float[0];
     private float[] scratchGlyphY = new float[0];
@@ -91,6 +93,7 @@ final class CgResolvedGlyphs {
         scratchFonts = Arrays.copyOf(scratchFonts, newCap);
         scratchGlyphIds = Arrays.copyOf(scratchGlyphIds, newCap);
         scratchSubPixel = Arrays.copyOf(scratchSubPixel, newCap);
+        scratchSkew = Arrays.copyOf(scratchSkew, newCap);
         scratchGlyphX = Arrays.copyOf(scratchGlyphX, newCap);
         scratchGlyphY = Arrays.copyOf(scratchGlyphY, newCap);
         scratchArgbColor = Arrays.copyOf(scratchArgbColor, newCap);
@@ -272,8 +275,9 @@ final class CgResolvedGlyphs {
             scratchFonts[i] = baked.fonts()[i];
             scratchGlyphIds[i] = glyphId;
             scratchSubPixel[i] = subPixel;
+            scratchSkew[i] = CgGlyphKey.skew64(baked.syntheticSkew()[i]);
             scratchGlyphKeys[i] = new CgGlyphKey(fontKey, glyphId, wantMsdf, subPixel,
-                    baked.syntheticBold()[i], baked.syntheticItalic()[i]);
+                    baked.syntheticBold()[i], scratchSkew[i]);
             scratchGlyphX[i] = baked.penX()[i];
             scratchGlyphY[i] = baked.penY()[i];
             scratchArgbColor[i] = overrideColor != 0 ? overrideColor : rgba;
@@ -350,7 +354,7 @@ final class CgResolvedGlyphs {
             CgGlyphKey glyphKey = scratchGlyphKeys[i].isMsdf() == wantMsdf
                     ? scratchGlyphKeys[i]
                     : new CgGlyphKey(scratchFontKeys[i], scratchGlyphIds[i], wantMsdf, scratchSubPixel[i],
-                            scratchGlyphKeys[i].isSyntheticBold(), scratchGlyphKeys[i].isSyntheticItalic());
+                            scratchGlyphKeys[i].isSyntheticBold(), scratchSkew[i]);
             CgGlyphPlacement placement = registry.resolveGlyph(scratchFonts[i], glyphKey, effectiveTargetPx, scratchSubPixel[i], frame);
             scratchPlacements[i] = placement;
             // null means the glyph is being generated on a worker and is not drawable yet. Recorded

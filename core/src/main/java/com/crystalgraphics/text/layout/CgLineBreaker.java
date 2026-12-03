@@ -565,7 +565,7 @@ public class CgLineBreaker {
                 .fontFeatures(run.fontFeatures())
                 .baselineShift(run.baselineShift())
                 .syntheticBold(run.syntheticBold())
-                .syntheticItalic(run.syntheticItalic());
+                .syntheticSkew(run.syntheticSkew());
     }
 
     /**

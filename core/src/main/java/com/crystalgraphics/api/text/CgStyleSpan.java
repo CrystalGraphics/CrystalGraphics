@@ -23,7 +23,7 @@ import java.util.Set;
  * per-span family resolution has no consumer asking for it and an API that advertises a
  * capability it does not have is worse than one that does not offer it.</p>
  *
- * <p>Per-span family selection is still available through {@code bold}/{@code italic} plus
+ * <p>Per-span family selection is still available through {@code weight}/{@code italic}/{@code oblique} plus
  * {@code CgFontFamilyGroup}, and per-<em>codepoint</em> fallback is what
  * {@code CgFontFamily.resolveRuns} already does. Reinstate an override only alongside a real
  * implementation.</p>
@@ -36,8 +36,11 @@ import java.util.Set;
  *
  * @param start              start index (inclusive) into the owning {@code CgStyledText}'s plain text
  * @param end                end index (exclusive); must be {@code > start}
- * @param bold               bold weight
- * @param italic             italic style
+ * @param weight             CSS's {@code font-weight}, 1 to 1000; {@code 0} (the builder's default) is normal, 400.
+ *                           Bold is 700; a variable face draws any weight, a static one its nearest face
+ * @param italic             CSS's {@code font-style: italic}
+ * @param oblique            CSS's {@code font-style: oblique}'s angle in degrees, positive leaning right; 0 upright.
+ *                           Ignored when {@code italic}. A face without the slant leans synthetically at that angle
  * @param decorations        underline/strikethrough/overline, any combination; empty = none
  * @param argbColor          override color, {@code 0} = inherit the draw's default color
  * @param fontFeatures       OpenType feature tags applied at shaping time, e.g. {@code kern=0} or {@code smcp=1}; empty = none
@@ -47,8 +50,9 @@ import java.util.Set;
 public record CgStyleSpan(
         int start,
         int end,
-        boolean bold,
+        float weight,
         boolean italic,
+        float oblique,
         Set<CgTextDecoration> decorations,
         int argbColor,
         List<CgFontFeature> fontFeatures,
@@ -56,11 +60,23 @@ public record CgStyleSpan(
         int decorationArgb
 ) {
 
+    /** CSS's {@code normal} weight. */
+    public static final float NORMAL_WEIGHT = 400f;
+
+    /** CSS's {@code bold} weight. */
+    public static final float BOLD_WEIGHT = 700f;
+
     public CgStyleSpan {
         if (start < 0 || end <= start) {
             throw new IllegalArgumentException("Invalid span range: start=" + start + ", end=" + end);
         }
+        if (weight <= 0f) weight = NORMAL_WEIGHT;
         decorations = decorations == null || decorations.isEmpty() ? Set.of() : Set.copyOf(decorations);
         fontFeatures = fontFeatures == null ? List.of() : List.copyOf(fontFeatures);
+    }
+
+    /** Whether this weight draws a family's bold face: 600 and above, CSS's rule for a family with two weights. */
+    public boolean bold() {
+        return weight >= 600f;
     }
 }

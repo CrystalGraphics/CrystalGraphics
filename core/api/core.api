@@ -2759,6 +2759,7 @@ com/crystalgraphics/api/font/CgFont
   access public
   extends java/lang/Object
   method public atSize (I)Lcom/crystalgraphics/api/font/CgFont;
+  method public axis (Ljava/lang/String;)Lcom/crystalgraphics/api/font/CgFontAxisInfo;
   method public canDisplayCodePoint (I)Z
   method public dispose ()V
   method public faceLock ()Ljava/lang/Object;
@@ -2767,6 +2768,7 @@ com/crystalgraphics/api/font/CgFont
   method public getFontBytes ()[B
   method public getFtFace ()Lcom/crystalgraphics/freetype/FTFace;
   method public getGlyphIndex (I)I
+  method public getHbFontInternal ()Lcom/crystalgraphics/harfbuzz/HBFont;
   method public getKey ()Lcom/crystalgraphics/api/font/CgFontKey;
   method public getLogicalName ()Ljava/lang/String;
   method public getMetrics ()Lcom/crystalgraphics/api/font/CgFontMetrics;
@@ -2781,6 +2783,7 @@ com/crystalgraphics/api/font/CgFont
   method public restoreBaseFontSizeForShaping ()V
   method public setDisposeListener (Ljava/lang/Runnable;)V
   method public toString ()Ljava/lang/String;
+  method public withVariations (Ljava/util/List;)Lcom/crystalgraphics/api/font/CgFont;
   method public,static hasWeightAxis ([B)Z
   method public,static load (Ljava/lang/String;ILcom/crystalgraphics/api/font/CgFontStyle;I)Lcom/crystalgraphics/api/font/CgFont;
   method public,static load (Ljava/lang/String;Lcom/crystalgraphics/api/font/CgFontStyle;)Lcom/crystalgraphics/api/font/CgFont;
@@ -2843,6 +2846,7 @@ com/crystalgraphics/api/font/CgFontFamily
   method public resolveRuns (Ljava/lang/String;II)Ljava/util/List;
   method public resolveSourceForCodePoint (I)Lcom/crystalgraphics/api/font/CgFontSource;
   method public toString ()Ljava/lang/String;
+  method public withAxes (Ljava/util/Map;)Lcom/crystalgraphics/api/font/CgFontFamily;
   method public withFallback (Lcom/crystalgraphics/api/font/CgFontFallback;)Lcom/crystalgraphics/api/font/CgFontFamily;
   method public,static combineMetrics (Ljava/lang/Iterable;)Lcom/crystalgraphics/api/font/CgFontMetrics;
   method public,static of (Lcom/crystalgraphics/api/font/CgFont;[Lcom/crystalgraphics/api/font/CgFont;)Lcom/crystalgraphics/api/font/CgFontFamily;
@@ -2857,14 +2861,27 @@ com/crystalgraphics/api/font/CgFontFamily$ResolvedFontRun
 com/crystalgraphics/api/font/CgFontFamilyGroup
   access public,final,record
   extends java/lang/Record
+  field public,static,final BOLD_THRESHOLD F
+  field public,static,final SYNTHETIC_ITALIC_SKEW F
   method public <init> (Ljava/util/Map;)V
   method public byStyle ()Ljava/util/Map;
+  method public resolve (FZF)Lcom/crystalgraphics/api/font/CgFontFamilyGroup$Resolved;
   method public resolve (Lcom/crystalgraphics/api/font/CgFontStyle;)Lcom/crystalgraphics/api/font/CgFontFamily;
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
   method public,static lazy (Lcom/crystalgraphics/api/font/CgFontFamily;Ljava/util/function/Function;)Lcom/crystalgraphics/api/font/CgFontFamilyGroup;
   method public,static ofRegular (Lcom/crystalgraphics/api/font/CgFontFamily;)Lcom/crystalgraphics/api/font/CgFontFamilyGroup;
+com/crystalgraphics/api/font/CgFontFamilyGroup$Resolved
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Lcom/crystalgraphics/api/font/CgFontFamily;ZF)V
+  method public family ()Lcom/crystalgraphics/api/font/CgFontFamily;
+  method public syntheticBold ()Z
+  method public syntheticSkew ()F
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/api/font/CgFontKey
   access public,final
   extends java/lang/Object
@@ -2959,19 +2976,20 @@ com/crystalgraphics/api/font/CgGlyphKey
   field public,static,final SUB_PIXEL_BUCKET_MAX_PX I
   method public <init> (Lcom/crystalgraphics/api/font/CgFontKey;IZ)V
   method public <init> (Lcom/crystalgraphics/api/font/CgFontKey;IZI)V
-  method public <init> (Lcom/crystalgraphics/api/font/CgFontKey;IZIZZ)V
-  method public <init> (Lcom/crystalgraphics/api/font/CgFontKey;IZIZZLcom/crystalgraphics/text/shadow/CgShadowCell;)V
+  method public <init> (Lcom/crystalgraphics/api/font/CgFontKey;IZIZI)V
+  method public <init> (Lcom/crystalgraphics/api/font/CgFontKey;IZIZILcom/crystalgraphics/text/shadow/CgShadowCell;)V
   method public equals (Ljava/lang/Object;)Z
   method public getFontKey ()Lcom/crystalgraphics/api/font/CgFontKey;
   method public getGlyphId ()I
   method public getShadowCell ()Lcom/crystalgraphics/text/shadow/CgShadowCell;
   method public getSubPixelBucket ()I
+  method public getSyntheticSkew ()I
   method public hashCode ()I
   method public isMsdf ()Z
   method public isSyntheticBold ()Z
-  method public isSyntheticItalic ()Z
   method public toString ()Ljava/lang/String;
   method public withShadowCell (Lcom/crystalgraphics/text/shadow/CgShadowCell;)Lcom/crystalgraphics/api/font/CgGlyphKey;
+  method public,static skew64 (F)I
 com/crystalgraphics/api/font/CgGlyphMetrics
   access public,final
   extends java/lang/Object
@@ -4478,7 +4496,7 @@ com/crystalgraphics/api/text/CgBakedGlyphs
   access public,final,record
   extends java/lang/Record
   field public,static,final EMPTY Lcom/crystalgraphics/api/text/CgBakedGlyphs;
-  method public <init> (I[Lcom/crystalgraphics/api/font/CgFontKey;[Lcom/crystalgraphics/api/font/CgFont;[I[F[F[F[I[Z[F[I[Lcom/crystalgraphics/api/text/CgTextDecorationRect;[Z[Z)V
+  method public <init> (I[Lcom/crystalgraphics/api/font/CgFontKey;[Lcom/crystalgraphics/api/font/CgFont;[I[F[F[F[I[Z[F[I[Lcom/crystalgraphics/api/text/CgTextDecorationRect;[Z[F)V
   method public argbColor ()[I
   method public decorations ()[Lcom/crystalgraphics/api/text/CgTextDecorationRect;
   method public fontKeys ()[Lcom/crystalgraphics/api/font/CgFontKey;
@@ -4492,7 +4510,7 @@ com/crystalgraphics/api/text/CgBakedGlyphs
   method public penX ()[F
   method public penY ()[F
   method public syntheticBold ()[Z
-  method public syntheticItalic ()[Z
+  method public syntheticSkew ()[F
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
@@ -4576,15 +4594,17 @@ com/crystalgraphics/api/text/CgShapedRun
   method public sourceStart (I)Lcom/crystalgraphics/api/text/CgShapedRun;
   method public syntheticBold ()Z
   method public syntheticBold (Z)Lcom/crystalgraphics/api/text/CgShapedRun;
-  method public syntheticItalic ()Z
-  method public syntheticItalic (Z)Lcom/crystalgraphics/api/text/CgShapedRun;
+  method public syntheticSkew ()F
+  method public syntheticSkew (F)Lcom/crystalgraphics/api/text/CgShapedRun;
   method public toString ()Ljava/lang/String;
   method public totalAdvance ()F
   method public totalAdvance (F)Lcom/crystalgraphics/api/text/CgShapedRun;
 com/crystalgraphics/api/text/CgStyleSpan
   access public,final,record
   extends java/lang/Record
-  method public <init> (IIZZLjava/util/Set;ILjava/util/List;FI)V
+  field public,static,final BOLD_WEIGHT F
+  field public,static,final NORMAL_WEIGHT F
+  method public <init> (IIFZFLjava/util/Set;ILjava/util/List;FI)V
   method public argbColor ()I
   method public baselineShift ()F
   method public bold ()Z
@@ -4593,7 +4613,9 @@ com/crystalgraphics/api/text/CgStyleSpan
   method public end ()I
   method public fontFeatures ()Ljava/util/List;
   method public italic ()Z
+  method public oblique ()F
   method public start ()I
+  method public weight ()F
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
@@ -4603,15 +4625,16 @@ com/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder
   extends java/lang/Object
   method public argbColor (I)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public baselineShift (F)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
-  method public bold (Z)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public build ()Lcom/crystalgraphics/api/text/CgStyleSpan;
   method public decorationArgb (I)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public decorations (Ljava/util/Set;)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public end (I)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public fontFeatures (Ljava/util/List;)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public italic (Z)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
+  method public oblique (F)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public start (I)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public toString ()Ljava/lang/String;
+  method public weight (F)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
 com/crystalgraphics/api/text/CgStyledText
   access public,final,record
   extends java/lang/Record
@@ -19764,7 +19787,7 @@ com/crystalgraphics/text/cache/CgFontRegistry
   method public releaseFontAtlases (Lcom/crystalgraphics/api/font/CgFontKey;)V
   method public resolveGlyph (Lcom/crystalgraphics/api/font/CgFont;Lcom/crystalgraphics/api/font/CgGlyphKey;IIJ)Lcom/crystalgraphics/api/font/CgGlyphPlacement;
   method public resolveMsdfAtlasConfig (Lcom/crystalgraphics/api/font/CgFontKey;)Lcom/crystalgraphics/text/msdf/CgMsdfAtlasConfig;
-  method public resolveShadowCell (Lcom/crystalgraphics/api/font/CgFont;Lcom/crystalgraphics/api/font/CgFontKey;IZZILcom/crystalgraphics/text/shadow/CgShadowCell;J)Lcom/crystalgraphics/api/font/CgGlyphPlacement;
+  method public resolveShadowCell (Lcom/crystalgraphics/api/font/CgFont;Lcom/crystalgraphics/api/font/CgFontKey;IZILcom/crystalgraphics/text/shadow/CgShadowCell;J)Lcom/crystalgraphics/api/font/CgGlyphPlacement;
   method public tickFrame (J)V
   method public warmAscii (Lcom/crystalgraphics/api/font/CgFont;[I)V
   method public,static get ()Lcom/crystalgraphics/text/cache/CgFontRegistry;
@@ -20047,7 +20070,7 @@ com/crystalgraphics/text/msdf/CgMsdfGenerator
   method public,static prepareGlyph (Lcom/crystalgraphics/api/font/CgGlyphKey;Lcom/crystalgraphics/api/font/CgFontKey;Lcom/crystalgraphics/msdfgen/FreeTypeMSDFIntegration$Font;Lcom/crystalgraphics/text/cache/CgMsdfAtlasKey;Lcom/crystalgraphics/text/msdf/CgMsdfAtlasConfig;)Lcom/crystalgraphics/text/cache/CgGlyphGenerationResult;
   method public,static shouldUseMsdf (Lcom/crystalgraphics/msdfgen/MSDFShape;I)Z
   method public,static toTexels ([FI)[B
-  method public,static trueDistance (Lcom/crystalgraphics/msdfgen/FreeTypeMSDFIntegration$Font;IIFZZ)Lcom/crystalgraphics/text/msdf/CgMsdfGenerator$TrueDistance;
+  method public,static trueDistance (Lcom/crystalgraphics/msdfgen/FreeTypeMSDFIntegration$Font;IIFZ)Lcom/crystalgraphics/text/msdf/CgMsdfGenerator$TrueDistance;
 com/crystalgraphics/text/msdf/CgMsdfGenerator$TrueDistance
   access public,final,record
   extends java/lang/Record

@@ -87,7 +87,7 @@ public final class CgTextLayoutEngine {
 
         RunReshaper reshaper;
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "shape.reshaper")) {
-            reshaper = createRunReshaper(CgFontFamilyGroup.ofRegular(family), knobs.letterSpacing());
+            reshaper = createRunReshaper(knobs.letterSpacing());
         }
         List<CgShapedRun> ellipsisRuns;
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "shape.ellipsis")) {
@@ -131,7 +131,7 @@ public final class CgTextLayoutEngine {
                     new CgReshapeContext(paragraph)));
         }
 
-        RunReshaper reshaper = createRunReshaper(group, knobs.letterSpacing());
+        RunReshaper reshaper = createRunReshaper(knobs.letterSpacing());
         List<CgShapedRun> ellipsisRuns = shapeEllipsis(knobs.ellipsisMarker(), regular, knobs.direction());
 
         return new CgShapedParagraph(slices, regular.getLayoutMetrics(), reshaper, ellipsisRuns, knobs);
@@ -396,8 +396,10 @@ public final class CgTextLayoutEngine {
 
             for (int[] shapeRange : shapingSegments(bidiStart, bidiEnd, spans)) {
                 CgStyleSpan shaping = spanAt(spans, shapeRange[0]);
-                CgFontStyle requested = styleOf(shaping);
-                CgFontFamily resolvedFamily = group.resolve(requested);
+                CgFontFamilyGroup.Resolved face = shaping == null
+                        ? group.resolve(CgStyleSpan.NORMAL_WEIGHT, false, 0f)
+                        : group.resolve(shaping.weight(), shaping.italic(), shaping.oblique());
+                CgFontFamily resolvedFamily = face.family();
 
                 // Features must reach the shaper, not just the run: they change which glyphs
                 // HarfBuzz produces (ligatures, small caps, tabular figures), so applying them
@@ -411,8 +413,7 @@ public final class CgTextLayoutEngine {
                         CgShapedRun piece = sliceForStyle(text, run, styleRange[0], styleRange[1]);
                         if (piece == null) continue;
                         CgStyleSpan span = spanAt(spans, styleRange[0]);
-                        runs.add(span == null ? piece
-                                : applyStyle(piece, span, requested, resolvedFamily));
+                        runs.add(span == null ? piece : applyStyle(piece, span, face));
                     }
                 }
             }
@@ -424,11 +425,12 @@ public final class CgTextLayoutEngine {
     /**
      * Whether a span changes what the shaper emits, and therefore has to be shaped on its own.
      *
-     * <p>A face does: bold and italic resolve a different {@code CgFontFamily}. Features do: they
+     * <p>A face does: a weight, italic or an oblique angle resolve a different {@code CgFontFamily}, or another
+     * instance of a variable one. Features do: they
      * select different glyphs outright. Nothing else a {@link CgStyleSpan} carries reaches HarfBuzz.</p>
      */
     private static boolean changesShaping(CgStyleSpan span) {
-        return span != null && (span.bold() || span.italic()
+        return span != null && (span.weight() != CgStyleSpan.NORMAL_WEIGHT || span.italic() || span.oblique() != 0f
                 || (span.fontFeatures() != null && !span.fontFeatures().isEmpty()));
     }
 
@@ -576,7 +578,7 @@ public final class CgTextLayoutEngine {
                 .argbColor(r.argbColor()).decorations(r.decorations()).decorationArgb(r.decorationArgb())
                 .fontFeatures(r.fontFeatures()).baselineShift(r.baselineShift())
                 .safeToBreakBefore(r.safeToBreakBefore())
-                .syntheticBold(r.syntheticBold()).syntheticItalic(r.syntheticItalic());
+                .syntheticBold(r.syntheticBold()).syntheticSkew(r.syntheticSkew());
     }
 
     /** Rebuilds {@code r} with its source position shifted by {@code offset} — same shape data. */
@@ -591,7 +593,7 @@ public final class CgTextLayoutEngine {
                 .argbColor(r.argbColor()).decorations(r.decorations()).decorationArgb(r.decorationArgb())
                 .fontFeatures(r.fontFeatures()).baselineShift(r.baselineShift())
                 .safeToBreakBefore(r.safeToBreakBefore())
-                .syntheticBold(r.syntheticBold()).syntheticItalic(r.syntheticItalic());
+                .syntheticBold(r.syntheticBold()).syntheticSkew(r.syntheticSkew());
     }
 
     /** A zero-glyph run whose only purpose is to advance the pen by a tab stop's width. */
@@ -635,35 +637,12 @@ public final class CgTextLayoutEngine {
         return null;
     }
 
-    private static CgFontStyle styleOf(CgStyleSpan span) {
-        if (span == null) return CgFontStyle.REGULAR;
-        if (span.bold() && span.italic()) return CgFontStyle.BOLD_ITALIC;
-        if (span.bold()) return CgFontStyle.BOLD;
-        if (span.italic()) return CgFontStyle.ITALIC;
-        return CgFontStyle.REGULAR;
-    }
-
-    private static boolean hasBold(CgFontStyle style) {
-        return style == CgFontStyle.BOLD || style == CgFontStyle.BOLD_ITALIC;
-    }
-
-    private static boolean hasItalic(CgFontStyle style) {
-        return style == CgFontStyle.ITALIC || style == CgFontStyle.BOLD_ITALIC;
-    }
-
     /**
-     * Rebuilds {@code run} with {@code span}'s rich fields — same shape data, richer styling.
-     *
-     * <p>{@code requested} is the style the span asked {@code CgFontFamilyGroup#resolve} for;
-     * {@code resolvedFamily} is what it actually got back. When {@code resolvedFamily} has no
-     * distinct face for a requested bold/italic bit (the group fell back to
-     * {@link CgFontStyle#REGULAR}), the corresponding {@code synthetic*} flag is set so the
-     * rasterizer fakes it — see {@link CgShapedRun#syntheticBold()}.</p>
+     * Rebuilds {@code run} with {@code span}'s rich fields — same shape data, richer styling — and the bold and slant
+     * {@code face} says its family cannot draw, for the rasterizer and the batch to fake. See
+     * {@link CgFontFamilyGroup#resolve(float, boolean, float)}.
      */
-    private static CgShapedRun applyStyle(CgShapedRun run, CgStyleSpan span, CgFontStyle requested, CgFontFamily resolvedFamily) {
-        CgFontStyle actual = resolvedFamily.getPrimaryFont().getKey().getStyle();
-        boolean syntheticBold = hasBold(requested) && !hasBold(actual);
-        boolean syntheticItalic = hasItalic(requested) && !hasItalic(actual);
+    private static CgShapedRun applyStyle(CgShapedRun run, CgStyleSpan span, CgFontFamilyGroup.Resolved face) {
 
         // Advances are left exactly as HarfBuzz shaped them — matching Skia/Chromium, which
         // don't widen advances for synthetic oblique either. An earlier attempt to compensate
@@ -679,7 +658,7 @@ public final class CgTextLayoutEngine {
                 .argbColor(span.argbColor()).decorations(span.decorations()).decorationArgb(span.decorationArgb())
                 .fontFeatures(span.fontFeatures()).baselineShift(span.baselineShift())
                 .safeToBreakBefore(run.safeToBreakBefore())
-                .syntheticBold(syntheticBold).syntheticItalic(syntheticItalic);
+                .syntheticBold(face.syntheticBold()).syntheticSkew(face.syntheticSkew());
     }
 
     /**
@@ -696,8 +675,9 @@ public final class CgTextLayoutEngine {
                 rebased.add(CgStyleSpan.builder()
                         .start(clampedStart - rangeStart)
                         .end(clampedEnd - rangeStart)
-                        .bold(span.bold())
+                        .weight(span.weight())
                         .italic(span.italic())
+                        .oblique(span.oblique())
                         .decorations(span.decorations())
                         .decorationArgb(span.decorationArgb())
                         .argbColor(span.argbColor())
@@ -752,27 +732,15 @@ public final class CgTextLayoutEngine {
 
     /**
      * Creates a reshaper the line breaker can call when it needs to split an already-shaped
-     * run at a word or wrap boundary.
-     *
-     * <p>Resolves the fragment's font <em>by the run's own style</em> —
-     * {@code group.resolve(run.fontKey().getStyle())} — rather than always against
-     * {@code group}'s regular face, so a bold run's forced line-break re-shapes against the
-     * bold face and not the regular one. Uses {@link CgFontFamily#requireShapingFont} to obtain
-     * the native {@code HBFont} for the fragment's font key, then re-shapes through HarfBuzz so
-     * glyph clusters remain correct.
-     *
-     * @param group the family group to resolve each fragment's font against, by its
-     *              {@link CgFontKey#getStyle()} — for the plain-family overloads this is a
-     *              single-family group ({@link CgFontFamilyGroup#ofRegular}), so a bold/italic
-     *              fragment simply has no non-regular entry to resolve to; for the styled
-     *              overload it's the real group, so a bold run's intra-run word-wrap re-shape
-     *              resolves the bold face instead of always the regular one
+     * run at a word or wrap boundary: re-shapes the fragment through HarfBuzz with the run's own
+     * font, so glyph clusters stay correct and a bold run, or a weight's instance of a variable
+     * face, stays in that face.
      */
-    private static RunReshaper createRunReshaper(final CgFontFamilyGroup group, final float letterSpacing) {
+    private static RunReshaper createRunReshaper(final float letterSpacing) {
         return (context, run, subStart, subEnd) -> {
-            CgFontFamily family = group.resolve(run.fontKey().getStyle());
-            HBFont hbFont = family.requireShapingFont(run.fontKey());
-            CgFont resolvedFont = family.resolveLoadedFont(run.fontKey());
+            // The run's own font: a weight's instance of a variable face is in no family the group holds
+            CgFont resolvedFont = run.resolvedFont();
+            HBFont hbFont = resolvedFont.getHbFontInternal();
             CgShapedRun fragment;
             synchronized (resolvedFont.faceLock()) {
                 fragment = SHAPER.shape(context.sourceText(), subStart, subEnd,
@@ -790,7 +758,7 @@ public final class CgTextLayoutEngine {
                     .fontFeatures(run.fontFeatures())
                     .baselineShift(run.baselineShift())
                     .syntheticBold(run.syntheticBold())
-                    .syntheticItalic(run.syntheticItalic());
+                    .syntheticSkew(run.syntheticSkew());
         };
     }
 
@@ -827,7 +795,7 @@ public final class CgTextLayoutEngine {
         int[] argbColor = new int[glyphCount];
         boolean[] justifiable = new boolean[glyphCount];
         boolean[] syntheticBold = new boolean[glyphCount];
-        boolean[] syntheticItalic = new boolean[glyphCount];
+        float[] syntheticSkew = new float[glyphCount];
         float[] lineHeights = new float[lines.size()];
         int[] lineStart = new int[lines.size() + 1];
         List<CgTextDecorationRect> decorationRects = new ArrayList<>();
@@ -875,7 +843,7 @@ public final class CgTextLayoutEngine {
                     argbColor[index] = run.argbColor();
                     justifiable[index] = lineJustifiable[glyphInLine];
                     syntheticBold[index] = run.syntheticBold();
-                    syntheticItalic[index] = run.syntheticItalic();
+                    syntheticSkew[index] = run.syntheticSkew();
                     penXCursor += advances[i];
                     index++;
                     glyphInLine++;
@@ -896,7 +864,7 @@ public final class CgTextLayoutEngine {
         lineStart[lines.size()] = glyphCount;
 
         return new CgBakedGlyphs(glyphCount, fontKeys, fonts, glyphIds, penX, penY, offsetX, argbColor, justifiable,
-                lineHeights, lineStart, decorationRects.toArray(CgTextDecorationRect.NONE), syntheticBold, syntheticItalic);
+                lineHeights, lineStart, decorationRects.toArray(CgTextDecorationRect.NONE), syntheticBold, syntheticSkew);
     }
 
     /**

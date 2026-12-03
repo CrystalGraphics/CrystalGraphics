@@ -66,6 +66,8 @@ public class CgFont {
     private final List<CgFontAxisInfo> variationAxes;
     private final CgFont baseFont;
     private final Map<Integer, CgFont> sizedVariants;
+    /** This face at other axis values, unsized, by their canonical list: the base font's alone. */
+    private final Map<List<CgFontVariation>, CgFont> axisVariants;
 
     private FreeTypeLibrary ftLibrary;
     private FTFace ftFace;
@@ -106,6 +108,7 @@ public class CgFont {
         this.hbFont = hbFont;
         this.baseFont = baseFont;
         this.sizedVariants = baseFont == null ? new HashMap<Integer, CgFont>() : null;
+        this.axisVariants = baseFont == null ? new HashMap<List<CgFontVariation>, CgFont>() : null;
         this.disposed = false;
     }
 
@@ -384,6 +387,50 @@ public class CgFont {
         return !variationAxes.isEmpty();
     }
 
+    /** The axis tagged {@code tag} ({@code "wght"}, {@code "slnt"}, {@code "ital"}...), or null when this face has none. */
+    public CgFontAxisInfo axis(String tag) {
+        for (CgFontAxisInfo axis : variationAxes) {
+            if (axis.getTag().equals(tag)) return axis;
+        }
+        return null;
+    }
+
+    /**
+     * This face at {@code variations} instead of its own, at the same size: one instance of a variable font. Made once
+     * per set of values and kept, as {@link #atSize} keeps sizes, so asking again is a map lookup.
+     *
+     * <pre>{@code
+     * CgFont plex = CgFont.load("assets/fonts/IBMPlexSans-Variable.ttf", CgFontStyle.REGULAR, 24);
+     * CgFont semibold = plex.withVariations(List.of(new CgFontVariation("wght", 600)));
+     * CgFont leaning = slanted.withVariations(List.of(new CgFontVariation("slnt", -10)));   // OpenType slant: negative leans right
+     * }</pre>
+     *
+     * <ul>
+     *   <li>Values are not clamped: read {@link #getVariationAxes()} for each axis's range first. FreeType clamps an
+     *       out-of-range value, but the key would still name the value asked for.</li>
+     *   <li>The list replaces this font's variations, it does not add to them; the same list returns this font.</li>
+     *   <li>Each instance is its own native face and its own glyphs in the atlas: round an animated value before
+     *       asking, or every frame makes another.</li>
+     * </ul>
+     */
+    public CgFont withVariations(List<CgFontVariation> variations) {
+        checkNotDisposed();
+        List<CgFontVariation> wanted = CgFontKey.canonicalizeVariations(variations);
+        if (wanted.equals(this.variations)) {
+            return this;
+        }
+        CgFont root = baseFont != null ? baseFont : this;
+        CgFont variant;
+        synchronized (root.axisVariants) {
+            variant = root.axisVariants.get(wanted);
+            if (variant == null || variant.isDisposed()) {
+                variant = loadUnsized(data, logicalName, faceIndex, style, wanted);
+                root.axisVariants.put(wanted, variant);
+            }
+        }
+        return sizeBound ? variant.atSize(key.getTargetPx()) : variant;
+    }
+
     public boolean canDisplayCodePoint(int codePoint) {
         return getGlyphIndex(codePoint) != 0;
     }
@@ -478,6 +525,17 @@ public class CgFont {
             }
         }
 
+        if (axisVariants != null) {
+            List<CgFont> variants;
+            synchronized (axisVariants) {
+                variants = new ArrayList<CgFont>(axisVariants.values());
+                axisVariants.clear();
+            }
+            for (CgFont variant : variants) {
+                variant.dispose();
+            }
+        }
+
         if (baseFont != null) {
             baseFont.detachSizedVariant(this);
         }
@@ -549,7 +607,12 @@ public class CgFont {
         return faceLock;
     }
 
-    HBFont getHbFontInternal() {
+    /**
+     * The HarfBuzz font over this face: the layout engine's seam, public because it lives in {@code text/layout}, as
+     * {@code CgFontFamily.requireShapingFont}. Not ordinary API: shape through {@code CgTextLayout}. Hold
+     * {@link #faceLock()} while using it.
+     */
+    public HBFont getHbFontInternal() {
         checkNotDisposed();
         requireSizeBound("Text shaping requires a size-bound font. Call atSize(int) first.");
         return hbFont;

@@ -66,6 +66,9 @@ public final class CgFontFamily {
     @Getter(AccessLevel.NONE)
     @ToString.Exclude
     private final Set<Long> uncovered = ConcurrentHashMap.newKeySet();
+    @Getter(AccessLevel.NONE)
+    @ToString.Exclude
+    private final Map<Map<String, Float>, CgFontFamily> axisVariants = new ConcurrentHashMap<>();
 
     public CgFontFamily(CgFontSource primarySource, List<CgFontSource> fallbackSources) {
         this(null, primarySource, fallbackSources, null);
@@ -150,6 +153,57 @@ public final class CgFontFamily {
         return new CgFontFamily(familyId,
                 new CgFontSource(primarySource.requireFont().atSize(targetPx), primarySource.getSourceLabel()),
                 sized, fallback);
+    }
+
+    /**
+     * This family with each declared face that has one of {@code values}' axes set to it, clamped to that face's range:
+     * the instance of a variable font a weight or a slant asks for. Faces without the axis, and the fallback, stay as
+     * they are. Made once per set of values and kept.
+     *
+     * <pre>{@code
+     * CgFontFamily semibold = family.withAxes(Map.of("wght", 600f));
+     * CgFontFamily leaning = family.withAxes(Map.of("wght", 400f, "slnt", -12f));   // OpenType slant: negative leans right
+     * }</pre>
+     *
+     * <ul>
+     *   <li>Returns this family when no face has any of the axes, so a static font costs a lookup.</li>
+     *   <li>Each new value is a new native face and new glyphs: round an animated value first.</li>
+     * </ul>
+     */
+    public CgFontFamily withAxes(Map<String, Float> values) {
+        if (values.isEmpty()) {
+            return this;
+        }
+        return axisVariants.computeIfAbsent(Map.copyOf(values), wanted -> {
+            boolean changed = false;
+            CgFontSource primary = varied(primarySource, wanted);
+            changed |= primary != primarySource;
+            List<CgFontSource> fallbacks = new ArrayList<CgFontSource>(fallbackSources.size());
+            for (CgFontSource source : fallbackSources) {
+                CgFontSource each = varied(source, wanted);
+                changed |= each != source;
+                fallbacks.add(each);
+            }
+            return changed ? new CgFontFamily(familyId, primary, fallbacks, fallback) : this;
+        });
+    }
+
+    /** {@code source} with {@code values} on whichever of its axes it has, or {@code source} itself when none. */
+    private static CgFontSource varied(CgFontSource source, Map<String, Float> values) {
+        CgFont font = source.requireFont();
+        Map<String, CgFontVariation> merged = new LinkedHashMap<String, CgFontVariation>();
+        for (CgFontVariation each : font.getVariations()) merged.put(each.getTag(), each);
+        boolean any = false;
+        for (Map.Entry<String, Float> entry : values.entrySet()) {
+            CgFontAxisInfo axis = font.axis(entry.getKey());
+            if (axis == null) continue;
+            float value = Math.max(axis.getMinValue(), Math.min(axis.getMaxValue(), entry.getValue()));
+            merged.put(entry.getKey(), new CgFontVariation(entry.getKey(), value));
+            any = true;
+        }
+        if (!any) return source;
+        CgFont instance = font.withVariations(new ArrayList<CgFontVariation>(merged.values()));
+        return instance == font ? source : new CgFontSource(instance, source.getSourceLabel());
     }
 
     /** What {@link #getFallback()} has supplied so far, in the order it was found. */

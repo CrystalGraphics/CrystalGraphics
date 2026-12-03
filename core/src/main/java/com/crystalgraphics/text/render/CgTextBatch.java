@@ -701,6 +701,17 @@ public final class CgTextBatch {
         return atlasScalePx / (float) Math.max(1, targetPx);
     }
 
+    /**
+     * The synthetic slant glyph {@code i} of {@code layout} still needs on its quad: the run's skew, less what
+     * {@code placement}'s raster was sheared by. A distance field and a shadow cell are never sheared, so they take all
+     * of it; a bitmap glyph is, so it takes none, or the rounding its key's 64ths left.
+     */
+    private static float slantLeft(CgTextLayout layout, int i, CgGlyphPlacement placement) {
+        float[] skews = layout.baked().syntheticSkew();
+        if (i >= skews.length || skews[i] == 0f) return 0f;
+        return skews[i] - placement.key().getSyntheticSkew() / 64f;
+    }
+
     /** Whether {@code style} has an outline layer, which needs a distance field. */
     private static boolean hasOutline(CgTextStyle style) {
         return firstOutline(style) != null;
@@ -941,6 +952,8 @@ public final class CgTextBatch {
                 float c0x = 0f, c0y = 0f, c0z = 0f, c0w = 0f, c1x = 0f, c1y = 0f, c1z = 0f, c1w = 0f, c2 = 0f;
                 // A glyph's quad shears about its baseline with the style's skew; a decoration's never does.
                 boolean sheared = false;
+                // And by the slant its face lacks, less what its raster already has: a bitmap is rasterised sheared
+                float slant = 0f;
                 float baseline = 0f;
 
                 if (isDecoration) {
@@ -1000,6 +1013,7 @@ public final class CgTextBatch {
                     pxRange = p.pxRange();
                     placeGlyph(p, localIndex, baseTargetPx, effectiveTargetPx, pixelSnap && !p.isDistanceField(), 0f, 0f);
                     sheared = true;
+                    slant = slantLeft(layout, localIndex, p);
                     baseline = resolvedGlyphs.originY + resolvedGlyphs.glyphY[localIndex];
                     u0 = p.u0(); v0 = p.v0(); u1 = p.u1(); v1 = p.v1();
                     atlasLayer = p.atlasPageIndex();
@@ -1037,6 +1051,7 @@ public final class CgTextBatch {
                     placeGlyph(p, localIndex, baseTargetPx, effectiveTargetPx,
                             pixelSnap && !placements[localIndex].isDistanceField(), ox, oy);
                     sheared = true;
+                    slant = slantLeft(layout, localIndex, p);
                     baseline = resolvedGlyphs.originY + resolvedGlyphs.glyphY[localIndex] + oy;
                     if (kind == CgTextShadowPlan.CELL) {
                         c0w = KIND_CELL;
@@ -1061,7 +1076,7 @@ public final class CgTextBatch {
                 float[] q = records;
                 // As Quad.submit bakes a pose, through the same JOML calls, so the floats are the same. Slate's skew:
                 // each point moves right by skew times its height above the baseline (SlateTextShaper.cpp:300-309).
-                float shear = sheared ? skew : 0f;
+                float shear = sheared ? skew + slant : 0f;
                 bakeOrigin.set(quadX + shear * (baseline - quadY), quadY, 0f);
                 bakeRight.set(quadW, 0f, 0f);
                 bakeUp.set(-shear * quadH, quadH, 0f);

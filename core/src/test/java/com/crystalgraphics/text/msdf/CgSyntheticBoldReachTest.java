@@ -147,7 +147,7 @@ public class CgSyntheticBoldReachTest {
 
     private static float[] generate(CgFontKey fontKey, FreeTypeMSDFIntegration.Font msdfFont,
                                     int glyphId, CgMsdfAtlasConfig config, boolean syntheticBold) {
-        CgGlyphKey key = new CgGlyphKey(fontKey, glyphId, true, 0, syntheticBold, false);
+        CgGlyphKey key = new CgGlyphKey(fontKey, glyphId, true, 0, syntheticBold, 0);
         CgGlyphGenerationResult result = CgMsdfGenerator.prepareGlyph(
                 key, fontKey, msdfFont, new CgMsdfAtlasKey(fontKey, config), config);
         assertNotNull("generation produced no result", result);

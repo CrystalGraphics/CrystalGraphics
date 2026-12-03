@@ -50,12 +50,11 @@ import com.crystalgraphics.api.font.CgFontKey;
  * {@link CgTextDecorationRect} for the formulas. Empty for layouts with no decorated
  * spans (the common case).</p>
  *
- * <h3>{@code syntheticBold}/{@code syntheticItalic} — per-glyph faux-style flags</h3>
- * <p>Copied from each glyph's originating {@link CgShapedRun#isSyntheticBold()}/
- * {@link CgShapedRun#isSyntheticItalic()} — {@code true} when that run's requested style had
- * no distinct face and needs a rasterizer-side embolden/shear instead. Read by
- * {@code CgResolvedGlyphs} when building each glyph's {@code CgGlyphKey}, so synthesized and
- * plain-regular glyphs never collide in the atlas.</p>
+ * <h3>{@code syntheticBold}/{@code syntheticSkew} — per-glyph faux style</h3>
+ * <p>Copied from each glyph's originating run's {@code syntheticBold()}/{@code syntheticSkew()}: an embolden
+ * and a slant the face does not have. Read by {@code CgResolvedGlyphs} when building each glyph's
+ * {@code CgGlyphKey}, so synthesized and plain glyphs never collide in the atlas, and by the batch, which shears a
+ * distance-field glyph's quad by the skew.</p>
  */
 public record CgBakedGlyphs(
         int glyphCount,
@@ -71,12 +70,12 @@ public record CgBakedGlyphs(
         int[] lineStart,
         CgTextDecorationRect[] decorations,
         boolean[] syntheticBold,
-        boolean[] syntheticItalic
+        float[] syntheticSkew
 ) {
 
     /** Shared empty instance for zero-glyph layouts (e.g. an empty-string layout). */
     public static final CgBakedGlyphs EMPTY = new CgBakedGlyphs(
             0, new CgFontKey[0], new CgFont[0], new int[0],
             new float[0], new float[0], new float[0], new int[0], new boolean[0],
-            new float[0], new int[]{0}, CgTextDecorationRect.NONE, new boolean[0], new boolean[0]);
+            new float[0], new int[]{0}, CgTextDecorationRect.NONE, new boolean[0], new float[0]);
 }

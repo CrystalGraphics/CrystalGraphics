@@ -159,8 +159,12 @@ public final class CgShapedRun {
      */
     private boolean syntheticBold;
 
-    /** Same as {@link #syntheticBold}, for {@link CgFontStyle#ITALIC}/{@link CgFontStyle#BOLD_ITALIC}. */
-    private boolean syntheticItalic;
+    /**
+     * The slant this run's face does not have, as a skew (horizontal shift per unit of height, rightward positive);
+     * 0 for none. {@code 0.25} is Chromium's fake italic, and an {@code oblique} angle's is its tangent. A distance-field
+     * glyph is drawn with its quad sheared by it; a bitmap glyph is rasterised sheared.
+     */
+    private float syntheticSkew;
 
     /**
      * Per-glyph "is a line break immediately before this glyph provably safe" flag, from

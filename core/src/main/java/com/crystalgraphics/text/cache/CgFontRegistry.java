@@ -440,11 +440,12 @@ public class CgFontRegistry {
             CgMsdfAtlasConfig config = resolveMsdfAtlasConfig(key.getFontKey());
             CgMsdfAtlasKey msdfAtlasKey = toMsdfAtlasKey(key.getFontKey(), config);
             CgGlyphKey atlasKey = toMsdfAtlasGlyphKey(key, config);
-            return ensureMsdfGlyph(font, atlasKey, msdfAtlasKey, effectiveTargetPx, subPixelBucket, currentFrame, true);
+            return ensureMsdfGlyph(font, atlasKey, msdfAtlasKey, effectiveTargetPx, subPixelBucket, key.getSyntheticSkew(),
+                    currentFrame, true);
         } else {
             CgGlyphKey atlasKey = toBitmapAtlasGlyphKey(
                     new CgRasterGlyphKey(rasterFontKey, key.getGlyphId(), false, subPixelBucket,
-                            key.isSyntheticBold(), key.isSyntheticItalic()));
+                            key.isSyntheticBold(), key.getSyntheticSkew()));
             return ensureBitmapGlyph(font, atlasKey, rasterFontKey, effectiveTargetPx, subPixelBucket, currentFrame);
         }
     }
@@ -509,13 +510,14 @@ public class CgFontRegistry {
                 return cached;
             }
             submitMsdfGlyphJob(font, atlasKey, msdfAtlasKey, true);
-            return ensureMsdfGlyph(font, atlasKey, msdfAtlasKey, effectiveTargetPx, subPixelBucket, currentFrame,
-                    false);
+            // A bitmap stand-in is sheared as its key says; the field it stands in for is not
+            return ensureMsdfGlyph(font, atlasKey, msdfAtlasKey, effectiveTargetPx, subPixelBucket, key.getSyntheticSkew(),
+                    currentFrame, false);
         }
 
         CgGlyphKey atlasKey = toBitmapAtlasGlyphKey(
                 new CgRasterGlyphKey(rasterFontKey, key.getGlyphId(), false, subPixelBucket,
-                        key.isSyntheticBold(), key.isSyntheticItalic()));
+                        key.isSyntheticBold(), key.getSyntheticSkew()));
         return bitmapWithinBudget(font, atlasKey, rasterFontKey, effectiveTargetPx, subPixelBucket, currentFrame);
     }
 
@@ -542,7 +544,7 @@ public class CgFontRegistry {
      * @param effectiveTargetPx the raster size the glyph is drawn at, which the cell's lengths are pixels of
      */
     public synchronized CgGlyphPlacement resolveShadowCell(CgFont font, CgFontKey fontKey, int glyphId,
-                                              boolean syntheticBold, boolean syntheticItalic,
+                                              boolean syntheticBold,
                                               int effectiveTargetPx, CgShadowCell cell, long currentFrame) {
         if (font.isDisposed()) {
             throw new IllegalStateException("Cannot resolve a shadow cell on disposed font: " + font.getKey());
@@ -550,7 +552,7 @@ public class CgFontRegistry {
         registerFont(font);
         CgRasterFontKey rasterFontKey = new CgRasterFontKey(fontKey, effectiveTargetPx);
         CgGlyphKey atlasKey = toBitmapAtlasGlyphKey(
-                new CgRasterGlyphKey(rasterFontKey, glyphId, false, 0, syntheticBold, syntheticItalic))
+                new CgRasterGlyphKey(rasterFontKey, glyphId, false, 0, syntheticBold, 0))
                 .withShadowCell(cell);
         CgGlyphPlacement cached = getBitmapAtlas().get(atlasKey, currentFrame);
         if (cached != null) {
@@ -614,7 +616,7 @@ public class CgFontRegistry {
 
         CgGlyphKey atlasKey = toBitmapAtlasGlyphKey(
                 new CgRasterGlyphKey(rasterFontKey, key.getGlyphId(), false, subPixelBucket,
-                        key.isSyntheticBold(), key.isSyntheticItalic()));
+                        key.isSyntheticBold(), key.getSyntheticSkew()));
         CgGlyphAtlas atlas = getBitmapAtlas();
         if (atlas.get(atlasKey, currentFrame) == null) {
             submitBitmapGlyphJob(font, atlasKey, rasterFontKey, effectiveTargetPx, subPixelBucket, drawn);
@@ -698,7 +700,7 @@ public class CgFontRegistry {
     CgGlyphKey toMsdfAtlasGlyphKey(CgGlyphKey requestedKey, CgMsdfAtlasConfig config) {
         CgFontKey atlasFontKey = requestedKey.getFontKey().withTargetPx(config.atlasScalePx());
         return new CgGlyphKey(atlasFontKey, requestedKey.getGlyphId(), true, 0,
-                requestedKey.isSyntheticBold(), requestedKey.isSyntheticItalic());
+                requestedKey.isSyntheticBold(), 0);
     }
 
     /**
@@ -718,7 +720,7 @@ public class CgFontRegistry {
                 rasterGlyphKey.msdf(),
                 rasterGlyphKey.subPixelBucket(),
                 rasterGlyphKey.syntheticBold(),
-                rasterGlyphKey.syntheticItalic());
+                rasterGlyphKey.syntheticSkew());
     }
 
     /**
@@ -819,7 +821,7 @@ public class CgFontRegistry {
         // The face is moved to the raster size and back; shaping on another thread must not see it in between.
         synchronized (font.faceLock()) {
             FTFace face = font.getFtFace();
-            boolean synthesize = atlasKey.isSyntheticBold() || atlasKey.isSyntheticItalic();
+            boolean synthesize = atlasKey.isSyntheticBold() || atlasKey.getSyntheticSkew() != 0;
             try {
                 try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "freetype.rasterize")) {
                     try (CgTrace.Zone ignoredSize = CgTrace.zone(CgChannels.TEXT, "ftRaster.setPixelSizes")) {
@@ -845,7 +847,7 @@ public class CgFontRegistry {
                         loadGlyphOrFallback(face, atlasKey.getGlyphId(), loadFlags);
                     }
                     try (CgTrace.Zone ignoredSynth = CgTrace.zone(CgChannels.TEXT, "ftRaster.synthetic")) {
-                        applySyntheticStyle(face, atlasKey.isSyntheticBold(), atlasKey.isSyntheticItalic(), effectiveTargetPx);
+                        applySyntheticStyle(face, atlasKey.isSyntheticBold(), atlasKey.getSyntheticSkew(), effectiveTargetPx);
                     }
 
                     if (subBucket) face.outlineTranslate(subPixelBucket * 16L, 0L);
@@ -904,19 +906,8 @@ public class CgFontRegistry {
     }
 
     /**
-     * Synthetic-oblique shear magnitude, matching Chromium/Skia's fake-italic matrix
-     * ({@code SkScalerContext_FreeType}, magnitude {@code 0.25}). The sign is positive here,
-     * not Skia's {@code -0.25}: Skia's constant is expressed in its own Y-down screen-space
-     * convention, while {@code FTFace.outlineShear} operates directly on FreeType's outline,
-     * which is Y-up (font design space, ascenders positive) — the same visual rightward lean
-     * needs the opposite sign under the flipped Y axis. Confirmed empirically: {@code -0.25}
-     * produced a backslash-direction (leaning left) lean instead of the correct forward lean.
-     */
-    private static final double SYNTHETIC_ITALIC_SKEW = 0.25;
-
-    /**
-     * Applies synthetic bold and italic (see {@link CgGlyphKey#isSyntheticBold()}/
-     * {@link CgGlyphKey#isSyntheticItalic()}) to the glyph currently loaded on {@code face}, at
+     * Applies synthetic bold and slant (see {@link CgGlyphKey#isSyntheticBold()}/
+     * {@link CgGlyphKey#getSyntheticSkew()}) to the glyph currently loaded on {@code face}, at
      * {@code pixelSizePx}. Must be called after {@code loadGlyphOrFallback} (with
      * {@code FT_LOAD_NO_BITMAP}) and before {@code renderGlyph}/reading metrics. A no-op for a
      * bitmap-only glyph (no outline to transform) — matches how real browsers silently skip
@@ -924,11 +915,13 @@ public class CgFontRegistry {
      *
      * <p>Shared with the workers' text-shadow cells, so a shadow is cast by the glyph this tier draws.</p>
      *
+     * @param skew64      the slant in 64ths of skew. Positive leans right; FreeType's outline is Y-up, so the
+     *                    shear's sign is Skia's (Y-down) negated
      * @param pixelSizePx the pixel size {@code face} was just set to — embolden strength is
      *                    derived from this, per Skia's {@code strength = pixelSize26_6 / 24}
      */
-    static void applySyntheticStyle(FTFace face, boolean bold, boolean italic, int pixelSizePx) {
-        if (!bold && !italic) {
+    static void applySyntheticStyle(FTFace face, boolean bold, int skew64, int pixelSizePx) {
+        if (!bold && skew64 == 0) {
             return;
         }
         try {
@@ -936,8 +929,8 @@ public class CgFontRegistry {
                 long strength = Math.round(pixelSizePx * 64.0 / 24.0);
                 face.outlineEmbolden(strength);
             }
-            if (italic) {
-                face.outlineShear(SYNTHETIC_ITALIC_SKEW);
+            if (skew64 != 0) {
+                face.outlineShear(skew64 / 64.0);
             }
         } catch (IllegalStateException e) {
             LOGGER.log(Level.FINE, "Skipping synthetic bold/italic for a glyph with no outline", e);
@@ -957,6 +950,7 @@ public class CgFontRegistry {
                                                    CgMsdfAtlasKey msdfAtlasKey,
                                                    int effectiveTargetPx,
                                                    int subPixelBucket,
+                                                   int standInSkew,
                                                    long currentFrame,
                                                    boolean allowSyncGeneration) {
         CgGlyphAtlas atlas = getMsdfAtlas(msdfAtlasKey.getConfig());
@@ -1013,7 +1007,7 @@ public class CgFontRegistry {
         CgRasterFontKey bitmapRasterKey = new CgRasterFontKey(font.getKey(), effectiveTargetPx);
         CgGlyphKey bitmapAtlasKey = toBitmapAtlasGlyphKey(
                 new CgRasterGlyphKey(bitmapRasterKey, atlasKey.getGlyphId(), false, subPixelBucket,
-                        atlasKey.isSyntheticBold(), atlasKey.isSyntheticItalic()));
+                        atlasKey.isSyntheticBold(), standInSkew));
         return bitmapWithinBudget(font, bitmapAtlasKey, bitmapRasterKey, effectiveTargetPx, subPixelBucket,
                 currentFrame);
     }

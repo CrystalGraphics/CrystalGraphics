@@ -43,8 +43,8 @@ public class CgWorkerSyntheticStyleTest {
     @Test
     public void aWorkerEmboldensASyntheticBoldGlyph() {
         int glyph = font.getGlyphIndex('H');
-        double regular = ink(new CgGlyphKey(font.getKey(), glyph, false, 0, false, false));
-        double bold = ink(new CgGlyphKey(font.getKey(), glyph, false, 0, true, false));
+        double regular = ink(new CgGlyphKey(font.getKey(), glyph, false, 0, false, 0));
+        double bold = ink(new CgGlyphKey(font.getKey(), glyph, false, 0, true, 0));
         assertTrue("bold carries more ink: " + bold + " against " + regular, bold > regular * 1.2);
     }
 

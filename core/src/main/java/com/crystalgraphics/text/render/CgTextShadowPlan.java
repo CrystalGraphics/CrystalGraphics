@@ -104,7 +104,7 @@ final class CgTextShadowPlan {
      * move is left out, so the next cell and the last one share it.
      */
     private record Lineage(String fontPath, int faceIndex, CgFontStyle style, List<CgFontVariation> variations,
-                           int glyphId, boolean bold, boolean italic, int shadow, boolean inset) {
+                           int glyphId, boolean bold, int shadow, boolean inset) {
     }
 
     private static final int MAX_LINEAGES = 4096;
@@ -298,11 +298,11 @@ final class CgTextShadowPlan {
                 }
                 CgFontKey glyphFont = baked.fontKeys()[g];
                 CgGlyphPlacement resolved = registry.resolveShadowCell(baked.fonts()[g], glyphFont,
-                        baked.glyphIds()[g], baked.syntheticBold()[g], baked.syntheticItalic()[g],
+                        baked.glyphIds()[g], baked.syntheticBold()[g],
                         effectiveTargetPx, cell, frame);
                 Lineage lineage = new Lineage(glyphFont.getFontPath(), glyphFont.getFaceIndex(), glyphFont.getStyle(),
                         glyphFont.getVariations(), baked.glyphIds()[g], baked.syntheticBold()[g],
-                        baked.syntheticItalic()[g], s, inset);
+                        s, inset);
                 if (resolved != null) {
                     kinds[slot] = resolved.hasGeometry() ? CELL : NONE;
                     placements[slot] = resolved;

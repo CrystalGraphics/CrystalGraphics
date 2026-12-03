@@ -53,7 +53,7 @@ public class CgTextLayoutEngineStyledTest {
                 CgFontStyle.BOLD, bold));
 
         CgStyledText text = new CgStyledText("plain BOLD", List.of(
-                CgStyleSpan.builder().start(6).end(10).bold(true).build()));
+                CgStyleSpan.builder().start(6).end(10).weight(CgStyleSpan.BOLD_WEIGHT).build()));
 
         CgTextLayout layout = CgTextLayout.of(text, group).build();
 
@@ -88,7 +88,7 @@ public class CgTextLayoutEngineStyledTest {
                 CgFontStyle.BOLD, bold));
 
         CgStyledText text = new CgStyledText("ab", List.of(
-                CgStyleSpan.builder().start(1).end(2).bold(true).build()));
+                CgStyleSpan.builder().start(1).end(2).weight(CgStyleSpan.BOLD_WEIGHT).build()));
 
         CgTextLayout layout = CgTextLayout.of(text, group).build();
         List<CgShapedRun> runs = layout.lines().get(0);
@@ -107,7 +107,7 @@ public class CgTextLayoutEngineStyledTest {
         CgFontFamilyGroup group = CgFontFamilyGroup.ofRegular(regular);
 
         CgStyledText text = new CgStyledText("ab", List.of(
-                CgStyleSpan.builder().start(1).end(2).bold(true).argbColor(0xFFFF0000).build()));
+                CgStyleSpan.builder().start(1).end(2).weight(CgStyleSpan.BOLD_WEIGHT).argbColor(0xFFFF0000).build()));
 
         CgTextLayout layout = CgTextLayout.of(text, group).build();
         List<CgShapedRun> runs = layout.lines().get(0);
@@ -123,7 +123,7 @@ public class CgTextLayoutEngineStyledTest {
         CgFontFamilyGroup group = CgFontFamilyGroup.ofRegular(regular);
 
         CgStyledText text = new CgStyledText("ab", List.of(
-                CgStyleSpan.builder().start(1).end(2).bold(true).argbColor(0xFFFF0000).build()));
+                CgStyleSpan.builder().start(1).end(2).weight(CgStyleSpan.BOLD_WEIGHT).argbColor(0xFFFF0000).build()));
 
         CgTextLayout layout = CgTextLayout.of(text, group).build();
         int[] bakedColors = layout.baked().argbColor();
@@ -145,7 +145,7 @@ public class CgTextLayoutEngineStyledTest {
         String rtlWord = "مرحبا";
         String fullText = "a b" + rtlWord + "c";
         CgStyledText text = new CgStyledText(fullText, List.of(
-                CgStyleSpan.builder().start(2).end(fullText.length()).bold(true).build()));
+                CgStyleSpan.builder().start(2).end(fullText.length()).weight(CgStyleSpan.BOLD_WEIGHT).build()));
 
         CgTextLayout layout = CgTextLayout.of(text, group).build();
         List<CgShapedRun> runs = layout.lines().get(0);
@@ -184,7 +184,7 @@ public class CgTextLayoutEngineStyledTest {
         // One long unbroken "word" (no spaces) — forces grapheme-level intra-run splitting.
         String longWord = "abcdefghijklmnopqrstuvwxyz";
         CgStyledText text = new CgStyledText(longWord, List.of(
-                CgStyleSpan.builder().start(0).end(longWord.length()).bold(true).build()));
+                CgStyleSpan.builder().start(0).end(longWord.length()).weight(CgStyleSpan.BOLD_WEIGHT).build()));
 
         CgTextLayout layout = CgTextLayout.of(text, group).maxWidth(40.0f).build();
 

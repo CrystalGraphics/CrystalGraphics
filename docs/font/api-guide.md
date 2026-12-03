@@ -48,14 +48,24 @@ CgFont segoe = installed.load(installed.find("Segoe UI", CgFontStyle.BOLD), CgFo
 The fallback chooses per character as a browser does, and a Han character follows the text around it:
 Japanese beside kana, Korean beside Hangul, the locale's convention otherwise.
 
-A `CgFontFamilyGroup` gives styled text a family per style. A style with no family of its own is
-synthesised from the regular one.
+A `CgFontFamilyGroup` gives styled text a family per style, and turns a CSS weight and slant into a face, as Blink
+does. A weight of 600 or more takes the bold family, else the regular one. A variable face gets its `wght` axis set to
+the exact weight, and `slnt` to an oblique's angle, so its weight changes smoothly. Whatever no face can draw is
+synthesised: bold from 600 on a face with no heavier weights, and a slant at the angle asked for.
 
 ```java
 CgFontFamilyGroup group = CgFontFamilyGroup.ofRegular(family);                        // bold/italic synthesised
 CgFontFamilyGroup real  = new CgFontFamilyGroup(Map.of(CgFontStyle.REGULAR, family,
                                                        CgFontStyle.BOLD, boldFamily));
+
+CgStyleSpan semibold = CgStyleSpan.builder().start(0).end(4).weight(550f).build();     // a variable face at 550
+CgStyleSpan leaning  = CgStyleSpan.builder().start(5).end(9).oblique(20f).build();     // slnt, or a 20-degree shear
 ```
+
+- **Each weight of a variable face is its own instance and its own glyphs.** Round a weight that animates; CrystalGUI
+  rounds to steps of 25 while a transition runs.
+- **A synthetic slant shears a distance-field glyph's quad, at any angle, with no glyph of its own**; a bitmap glyph is
+  rasterised sheared. Shadows and outlines lean with it.
 
 ---
 
@@ -89,7 +99,7 @@ CgTextLayout.of("<b>Bold</b>, <i>italic</i> and <color=#FF5555>red</color>", gro
         .markup(CgMarkupParser.HTML)           // or CgMarkupParser.MINECRAFT for § codes
         .shape();
 
-CgTextLayout.of(new CgStyledText(plain, spans), group).shape();   // CgStyleSpan: range, bold, italic, colour, decorations
+CgTextLayout.of(new CgStyledText(plain, spans), group).shape();   // CgStyleSpan: range, weight, italic, oblique, colour, decorations
 ```
 
 ---

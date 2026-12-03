@@ -120,7 +120,7 @@ public class CgLatinRangeHeadroomTest {
     /** The cell a glyph would occupy under a candidate band, in texels. */
     private static int cellArea(CgFont font, FreeTypeMSDFIntegration.Font msdfFont,
                                 CgMsdfAtlasConfig config, char c) {
-        CgGlyphKey key = new CgGlyphKey(font.getKey(), font.getGlyphIndex(c), true, 0, false, false);
+        CgGlyphKey key = new CgGlyphKey(font.getKey(), font.getGlyphIndex(c), true, 0, false, 0);
         CgGlyphGenerationResult r = CgMsdfGenerator.prepareGlyph(
                 key, font.getKey(), msdfFont, new CgMsdfAtlasKey(font.getKey(), config), config);
         return r == null ? 0 : r.getWidth() * r.getHeight();

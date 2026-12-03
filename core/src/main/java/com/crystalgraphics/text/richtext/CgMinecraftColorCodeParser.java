@@ -228,7 +228,7 @@ public final class CgMinecraftColorCodeParser implements CgMarkupParser {
             if (end > runStart && !style.isDefault()) {
                 spans.add(CgStyleSpan.builder()
                         .start(runStart).end(end)
-                        .bold(style.bold).italic(style.italic)
+                        .weight(style.bold ? CgStyleSpan.BOLD_WEIGHT : CgStyleSpan.NORMAL_WEIGHT).italic(style.italic)
                         .decorations(style.decorations)
                         .argbColor(style.argb)
                         .build());

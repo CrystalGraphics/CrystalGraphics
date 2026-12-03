@@ -19,7 +19,7 @@ Which package owns what. For how a string moves through them, read
 | `CgFontData` | Where a font's bytes live: memory, or a file the natives open themselves |
 | `CgFontFamily`, `CgFontSource` | A primary font and ordered fallbacks, resolved per character |
 | `CgFontFallback` | The last fallback step: a font for a character none of a family's own can draw |
-| `CgFontFamilyGroup` | A family per `CgFontStyle`, which a bold or italic span resolves against; a missing style is synthesised |
+| `CgFontFamilyGroup` | A family per `CgFontStyle`, which a span's weight and slant resolve against: a variable face's `wght` and `slnt` axes set, and what no face draws synthesised |
 | `CgSystemFonts`, `CgSystemFontFace`, `CgGenericFamily` | The installed fonts: by family name, by CSS generic family, and as per-script fallback |
 | `CgFontStyle`, `CgFontVariation`, `CgFontAxisInfo` | Style and variable-font axes |
 | `CgFontKey`, `CgGlyphKey` | Identity of a font registration, and of one glyph variant |
@@ -34,7 +34,7 @@ Which package owns what. For how a string moves through them, read
 | `CgParagraphKnobs` | What a request fixes at shape time: direction, alignment, max lines, ellipsis, line height, tab stops |
 | `CgShapedRun` | One directional run of shaped glyphs |
 | `CgBakedGlyphs`, `CgTextDecorationRect` | Flat per-glyph pen positions, ids and colours, and decoration rectangles, computed once per layout |
-| `CgStyledText`, `CgStyleSpan`, `CgFontFeature`, `CgTextDecoration` | Plain text plus styled ranges: bold, italic, colour, decorations, OpenType features, baseline shift |
+| `CgStyledText`, `CgStyleSpan`, `CgFontFeature`, `CgTextDecoration` | Plain text plus styled ranges: weight, italic, oblique angle, colour, decorations, OpenType features, baseline shift |
 | `CgTextAlign`, `CgTextDirection` | Per-line alignment; paragraph direction for BiDi |
 
 ### `text/richtext` — markup

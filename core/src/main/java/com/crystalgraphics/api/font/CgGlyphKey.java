@@ -84,8 +84,11 @@ public class CgGlyphKey {
     /** {@code true} if this glyph slot needs a rasterizer-side synthetic bold (embolden). */
     boolean syntheticBold;
 
-    /** {@code true} if this glyph slot needs a rasterizer-side synthetic italic (shear). */
-    boolean syntheticItalic;
+    /**
+     * A bitmap's synthetic slant, as its skew in 64ths ({@code 16} is Chromium's fake italic, a skew of 1/4); 0 for none.
+     * Always 0 for a distance field, which is never generated sheared: its quad is. @see #skew64(float)
+     */
+    int syntheticSkew;
 
     /**
      * Null for the glyph itself; set for a text-shadow cell of it, which lives in the bitmap atlas beside
@@ -98,16 +101,16 @@ public class CgGlyphKey {
     }
 
     public CgGlyphKey(CgFontKey fontKey, int glyphId, boolean msdf, int subPixelBucket) {
-        this(fontKey, glyphId, msdf, subPixelBucket, false, false);
+        this(fontKey, glyphId, msdf, subPixelBucket, false, 0);
     }
 
     public CgGlyphKey(CgFontKey fontKey, int glyphId, boolean msdf, int subPixelBucket,
-                       boolean syntheticBold, boolean syntheticItalic) {
-        this(fontKey, glyphId, msdf, subPixelBucket, syntheticBold, syntheticItalic, null);
+                       boolean syntheticBold, int syntheticSkew) {
+        this(fontKey, glyphId, msdf, subPixelBucket, syntheticBold, syntheticSkew, null);
     }
 
     public CgGlyphKey(CgFontKey fontKey, int glyphId, boolean msdf, int subPixelBucket,
-                       boolean syntheticBold, boolean syntheticItalic, CgShadowCell shadowCell) {
+                       boolean syntheticBold, int syntheticSkew, CgShadowCell shadowCell) {
         if (shadowCell != null && msdf) {
             throw new IllegalArgumentException("a shadow cell is coverage, never a distance field");
         }
@@ -130,12 +133,17 @@ public class CgGlyphKey {
         this.glyphId = glyphId;
         this.msdf = msdf;
         this.syntheticBold = syntheticBold;
-        this.syntheticItalic = syntheticItalic;
+        this.syntheticSkew = msdf ? 0 : syntheticSkew;
         this.shadowCell = shadowCell;
     }
 
     /** This glyph's shadow cell key, or the glyph itself again for {@code null}. */
     public CgGlyphKey withShadowCell(CgShadowCell cell) {
-        return new CgGlyphKey(fontKey, glyphId, msdf, subPixelBucket, syntheticBold, syntheticItalic, cell);
+        return new CgGlyphKey(fontKey, glyphId, msdf, subPixelBucket, syntheticBold, syntheticSkew, cell);
+    }
+
+    /** {@code skew} (horizontal shift per unit of height, rightward positive) in the 64ths a key holds. */
+    public static int skew64(float skew) {
+        return Math.round(skew * 64f);
     }
 }

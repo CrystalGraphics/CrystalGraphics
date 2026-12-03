@@ -114,15 +114,6 @@ public class CgMsdfGenerator {
      */
     private static final double SYNTHETIC_BOLD_STRENGTH_EM = 1.0 / 24.0;
 
-    /**
-     * Synthetic-oblique shear magnitude (0.25, matching Skia's constant) — positive here, not
-     * Skia's {@code -0.25}: msdfgen's {@link MSDFShape} coordinates are Y-up (same font-design
-     * convention as FreeType's outline space), while Skia's constant is expressed in its own
-     * Y-down screen-space convention. See {@code CgFontRegistry.SYNTHETIC_ITALIC_SKEW}, which
-     * hit the same sign flip (confirmed empirically — negative leaned backslash-direction).
-     */
-    private static final double SYNTHETIC_ITALIC_SKEW = 0.25;
-
     private int generatedThisFrame;
     private long generationNanosThisFrame;
 
@@ -200,8 +191,8 @@ public class CgMsdfGenerator {
             try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "msdfgen.normalize")) {
                 normalizeShape(shape);
             }
-            // Synthetic italic (shear) is a plain affine transform on the vector geometry —
-            // always safe, preserves every edge relationship exactly. Synthetic BOLD is
+            // A distance field is never generated sheared: a synthetic slant shears the glyph's quad, at any angle,
+            // with no glyph of its own. Synthetic BOLD is
             // deliberately NOT done as a geometry edit here (see SYNTHETIC_BOLD_STRENGTH_EM's
             // javadoc): naive per-vertex "inflate" schemes on Bezier curves reliably produce
             // self-intersecting slivers on tight curves (o/d/g counters) — exactly the garbled
@@ -209,9 +200,6 @@ public class CgMsdfGenerator {
             // bias instead, the standard technique real SDF/MSDF text engines use (e.g. Slug,
             // TextMeshPro's "Face Dilate") — mathematically safe on a continuous field with no
             // topology to break.
-            if (key.isSyntheticItalic()) {
-                MSDFShapeSynthesis.shear(shape, SYNTHETIC_ITALIC_SKEW);
-            }
             try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "msdfgen.edgeColor")) {
                 orientAndColorShape(shape, key.getGlyphId(), config);
             }
@@ -512,10 +500,10 @@ public class CgMsdfGenerator {
      * raster reaches that far and the distance is exact that far.
      *
      * <pre>{@code
-     * TrueDistance d = CgMsdfGenerator.trueDistance(font, glyphId, 32, 3f, false, false);   // a 3px spread
+     * TrueDistance d = CgMsdfGenerator.trueDistance(font, glyphId, 32, 3f, false);   // a 3px spread
      * }</pre>
      *
-     * <p>Synthetic style is the distance tier's: italic shears the outline, and bold moves it out by half
+     * <p>Synthetic style is the distance tier's: bold moves the outline out by half
      * the embolden strength, so the distance is to the glyph as that tier draws it. Unlike a glyph
      * field it has no range to fit an atlas band, so a text shadow can spread past what the atlas stores.</p>
      *
@@ -523,7 +511,7 @@ public class CgMsdfGenerator {
      */
     @Nullable
     public static TrueDistance trueDistance(FreeTypeMSDFIntegration.Font font, int glyphId, int px,
-                                            float thresholdPx, boolean syntheticBold, boolean syntheticItalic) {
+                                            float thresholdPx, boolean syntheticBold) {
         FreeTypeMSDFIntegration.GlyphData glyph;
         try {
             glyph = font.loadGlyphByIndex(glyphId, FreeTypeMSDFIntegration.FONT_SCALING_EM_NORMALIZED);
@@ -534,7 +522,6 @@ public class CgMsdfGenerator {
         try {
             if (shape.getEdgeCount() == 0) return null;
             normalizeShape(shape);
-            if (syntheticItalic) MSDFShapeSynthesis.shear(shape, SYNTHETIC_ITALIC_SKEW);
             orientOutline(shape);
 
             float boldPx = syntheticBold ? (float) (SYNTHETIC_BOLD_STRENGTH_EM / 2.0 * px) : 0f;

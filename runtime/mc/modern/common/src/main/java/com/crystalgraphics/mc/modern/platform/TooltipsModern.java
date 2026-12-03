@@ -291,7 +291,8 @@ public final class TooltipsModern implements CgTooltips.Host {
             if (style.isUnderlined()) decorations.add(CgTextDecoration.UNDERLINE);
             if (style.isStrikethrough()) decorations.add(CgTextDecoration.STRIKETHROUGH);
             TextColor colour = style.getColor();
-            spans.add(CgStyleSpan.builder().start(start).end(text.length()).bold(style.isBold()).italic(style.isItalic())
+            spans.add(CgStyleSpan.builder().start(start).end(text.length())
+                    .weight(style.isBold() ? CgStyleSpan.BOLD_WEIGHT : CgStyleSpan.NORMAL_WEIGHT).italic(style.isItalic())
                     .decorations(decorations).argbColor(colour == null ? 0 : 0xFF000000 | colour.getValue()).build());
             return Optional.empty();
         }, Style.EMPTY);
