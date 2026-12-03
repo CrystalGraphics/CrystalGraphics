@@ -75,6 +75,8 @@ CgStyleSpan leaning  = CgStyleSpan.builder().start(5).end(9).oblique(20f).build(
 - **An emoji a family lacks is drawn in Twemoji**: `CgSystemFonts.fallback` answers it before any installed font, so it is
   the same colour emoji on every platform (Apple's and Noto's colour emoji are pictures, Windows 10's lack newer ones). A
   family that lists an installed emoji font draws its emoji there, and Twemoji only the ones it lacks.
+- **An emoji by its Discord name**: `CgEmojiShortcodes.emoji("sob")` is 😭, and `matching("so", 10)` lists what a player
+  typing `:so` would be offered. Every name Discord accepts, from its web client (`tools/fonts/discord_shortcodes.py`).
 - **A synthetic slant shears a distance-field glyph's quad, at any angle, with no glyph of its own**; a bitmap glyph is
   rasterised sheared. Shadows and outlines lean with it.
 

@@ -2755,6 +2755,21 @@ com/crystalgraphics/api/font/CgDefaultFont
   method public,static at (Lcom/crystalgraphics/api/font/CgFontStyle;I)Lcom/crystalgraphics/api/font/CgFont;
   method public,static bold (I)Lcom/crystalgraphics/api/font/CgFont;
   method public,static regular (I)Lcom/crystalgraphics/api/font/CgFont;
+com/crystalgraphics/api/font/CgEmojiShortcodes
+  access public,final
+  extends java/lang/Object
+  field public,static,final TABLE Ljava/lang/String;
+  method public,static emoji (Ljava/lang/String;)Ljava/lang/String;
+  method public,static matching (Ljava/lang/String;I)Ljava/util/List;
+com/crystalgraphics/api/font/CgEmojiShortcodes$Match
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Ljava/lang/String;Ljava/lang/String;)V
+  method public emoji ()Ljava/lang/String;
+  method public name ()Ljava/lang/String;
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/api/font/CgFont
   access public
   extends java/lang/Object

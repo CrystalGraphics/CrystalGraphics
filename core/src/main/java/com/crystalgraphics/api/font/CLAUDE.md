@@ -125,6 +125,12 @@ one name), BMP coverage on 569. The whole scan takes 100–200 ms. The per-scrip
 - a Han character follows the language its own text shows before the locale
   (`ScriptFallbacks.languageShownBy`): 日 in 日本語です is Japanese
 
+### `CgEmojiShortcodes`
+
+Emoji by Discord's names (`emoji("sob")`, `matching("so", 10)`), from `ui/fonts/emoji/shortcodes.tsv` beside the
+Twemoji that draws them. The table is generated from Discord's web client by `tools/fonts/discord_shortcodes.py`,
+which refuses an emoji Twemoji cannot draw: regenerate both together when either moves an Emoji version.
+
 ### Layout bridge — no bridge class, just public seam members
 
 There used to be a `CgTextLayoutBuilder` class here: a thin subclass of
