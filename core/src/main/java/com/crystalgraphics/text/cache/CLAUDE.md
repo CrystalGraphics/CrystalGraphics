@@ -121,6 +121,14 @@ Also builds text-shadow cells: it answers `CgShadowCell.GlyphSource` with an unh
 
 Package-level summary of cache/generation ownership.
 
+### `CgPictureFields`, `CgPictureField`
+
+Pictures' silhouettes for `CgCanvas.pictureEffects`: `of(path)` reads a picture file's alpha, `of(key, alpha)` takes
+any raster; built once by a `CgJob` into a `text/msdf` `CgAlphaDistanceField`, then placed in an MTSDF `CgGlyphAtlas`
+of their own, so a picture never takes a glyph's place. Null until built, and for a picture that failed (logged
+once). `releaseAll` is `CgGraphicsLifecycle`'s, beside the registry's. **This folder matches `.gitignore`'s `cache`
+rule: add a new file here with `git add -f`.**
+
 ## Internal flow summary
 
 The authoritative path is:

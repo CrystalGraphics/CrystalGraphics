@@ -28,6 +28,12 @@ This is the main policy/config surface for:
 - spacing
 - generation tolerances and related knobs
 
+### `CgAlphaDistanceField`
+
+A picture's alpha as a glyph's field (RGBA8, every channel the true distance), for `CgPictureFields`: shrunk to at
+most `maxTexels`, padded by half the range, the exact Euclidean transform from both sides seeded by each edge
+texel's coverage, ported from Photocraft's `distance.rs` (`CgAlphaDistanceFieldTest` holds its expectations).
+
 ### `CgMsdfGenerator`
 
 Render-thread MSDF/MTSDF generator.

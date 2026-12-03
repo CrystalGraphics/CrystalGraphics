@@ -86,7 +86,7 @@ public final class CgTextBatch {
     private static final int MOTION_IDLE_FRAMES = 120, MAX_MOTIONS = 1024;
 
     /** text.shader's instance kinds, carried as a negative custom0.w. @see text.shader Properties */
-    private static final float KIND_FIELD_OUTER = -1f, KIND_FIELD_INSET = -2f, KIND_CELL = -3f,
+    static final float KIND_FIELD_OUTER = -1f, KIND_FIELD_INSET = -2f, KIND_CELL = -3f,
             KIND_RECT_OUTER = -4f, KIND_RECT_INSET = -5f;
 
     /** Paint steps besides a style's layers: the decorations under the text, and over it. */
@@ -737,7 +737,7 @@ public final class CgTextBatch {
     }
 
     /** {@code text.shader}'s align code for an outline: on the edge, outside it, inside it. */
-    private static float alignOf(CgTextLayer outline) {
+    static float alignOf(CgTextLayer outline) {
         return switch (outline.align()) {
             case CENTRE -> CgTextDraw.ALIGN_CENTER;
             case INSIDE -> CgTextDraw.ALIGN_INSET;
@@ -746,7 +746,7 @@ public final class CgTextBatch {
     }
 
     /** {@code text.shader}'s align slot: the align, plus 3 for a round join. */
-    private static float alignCode(float align, boolean round) {
+    static float alignCode(float align, boolean round) {
         return round ? align + 3f : align;
     }
 
@@ -1176,7 +1176,7 @@ public final class CgTextBatch {
     }
 
     /** {@code layer}'s colour over {@code tint}: the paint's colour (white under a gradient or a material) times it, and its opacity. */
-    private static int layerArgb(int tint, CgTextLayer layer) {
+    static int layerArgb(int tint, CgTextLayer layer) {
         int paint = layer.paint().kind() == CgTextPaint.Kind.COLOUR ? layer.paint().colour() : 0xFFFFFFFF;
         int argb = multiply(tint, paint);
         int a = Math.round((argb >>> 24) * layer.opacity());

@@ -55,6 +55,7 @@ import com.crystalgraphics.noise.CgNoiseVolumes;
 import com.crystalgraphics.gpu.resource.CgTextureManager;
 import com.crystalgraphics.settings.CgSettings;
 import com.crystalgraphics.text.cache.CgFontRegistry;
+import com.crystalgraphics.text.cache.CgPictureFields;
 import com.crystalgraphics.NativeLoader;
 import com.crystalgraphics.text.render.CgTextMaterials;
 import com.crystalgraphics.trace.CgTrace;
@@ -613,6 +614,7 @@ public final class CgGraphicsLifecycle {
         //   the shared registry back to a freshly-constructed, immediately reusable state
         //   (a new GL context can be initialized right after this method returns).
         CgFontRegistry.get().releaseAll();
+        CgPictureFields.releaseAll();
 
 
         // Step 8: the scene renderers' targets and depth snapshots (whose framebuffers step 9 frees), and the demo's mesh,

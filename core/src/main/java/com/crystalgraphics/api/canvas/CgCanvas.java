@@ -1,5 +1,7 @@
 package com.crystalgraphics.api.canvas;
 
+import com.crystalgraphics.text.style.CgTextStyle;
+import com.crystalgraphics.text.cache.CgPictureField;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.logging.Logger;
@@ -1127,6 +1129,35 @@ public final class CgCanvas {
     public CgCanvas loading() {
         loading++;
         return this;
+    }
+
+    /**
+     * A picture's outline, glows and shadows, drawn from its silhouette ({@link CgPictureField}) as a glyph's are from
+     * its field: {@code style}'s layers under the picture ({@code over} false), then, once the caller has drawn the
+     * picture at the same rect, those over it. The style's first {@code FILL} layer is the picture itself; any other
+     * {@code FILL} paints the silhouette. Every layer paints in a colour, tinted by {@code argb}.
+     *
+     * <pre>{@code
+     * CgPictureField field = CgPictureFields.of("mymod:textures/gui/icon.png");
+     * if (field == null) canvas.loading();                                  // drawn plain until its field is built
+     * else canvas.pictureEffects(field, x, y, w, h, GLOWING, 0xFFFFFFFF, false);
+     * canvas.box(x, y, w, h).fill(icon).draw();
+     * if (field != null) canvas.pictureEffects(field, x, y, w, h, GLOWING, 0xFFFFFFFF, true);
+     * }</pre>
+     *
+     * <ul>
+     *   <li>An effect reaches at most half of {@code CgPictureFields.RANGE} field texels past the edge; past it the
+     *       shader clamps, as for a glyph.</li>
+     *   <li>A gradient or material layer throws, naming it.</li>
+     * </ul>
+     *
+     * @return whether anything was drawn
+     */
+    public boolean pictureEffects(CgPictureField field, float x, float y, float w, float h, CgTextStyle style,
+                                  int argb, boolean over) {
+        if (recording == null) throw new IllegalStateException("drawing on a canvas that records nowhere: begin() first");
+        if (opacity <= 0f) return false;
+        return text.pictureEffects(field, x, y, w, h, style, argb, over);
     }
 
     /** Items that drew nothing yet, still loading: {@link #loading()}. Rises only. */

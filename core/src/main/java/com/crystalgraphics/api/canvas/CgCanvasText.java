@@ -14,6 +14,9 @@ import com.crystalgraphics.render.draw.CgInstanceKind;
 import com.crystalgraphics.render.graph.CgGraphTexture;
 import com.crystalgraphics.render.ui.element.CgQuadRecord;
 import com.crystalgraphics.text.render.CgTextBatch;
+import com.crystalgraphics.text.render.CgPictureEffects;
+import com.crystalgraphics.text.cache.CgPictureField;
+import com.crystalgraphics.text.style.CgTextStyle;
 import com.crystalgraphics.text.render.CgTextDraw;
 import com.crystalgraphics.text.render.CgTextGamma;
 
@@ -29,6 +32,7 @@ final class CgCanvasText {
     private final Matrix4f pose = new Matrix4f();
     private final Target target = new Target();
     @Nullable private CgTextBatch batch;
+    @Nullable private CgPictureEffects effects;
     CgTextGamma gamma = CgTextGamma.initial();
     /** Text items drawn so far: a chunk holding one keeps the glyph epoch it was taken in. */
     long draws;
@@ -51,6 +55,18 @@ final class CgCanvasText {
         Matrix4f at = pose();
         draws++;
         return batch().draw(at, cv.clip, cv.base, cv.effect, cv.opacity).gamma(gamma);
+    }
+
+    /** A picture's effects under it or over it: {@link CgCanvas#pictureEffects}. */
+    boolean pictureEffects(CgPictureField field, float x, float y, float w, float h, CgTextStyle style, int argb,
+                           boolean over) {
+        CgCanvas cv = canvas;
+        cv.pass();
+        int tint = cv.opacity >= 1f ? argb : (argb & 0x00FFFFFF) | Math.round((argb >>> 24) * cv.opacity) << 24;
+        CgPictureEffects e = effects;
+        if (e == null) effects = e = new CgPictureEffects();
+        boolean screen = cv.camera.projection().m23() == 0f;
+        return e.draw(target, pose(), cv.clip, cv.base, gamma, field, x, y, w, h, style, tint, over, screen);
     }
 
     /** Text items that drew below the tier they asked for, still generating. */

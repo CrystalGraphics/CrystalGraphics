@@ -2504,6 +2504,7 @@ com/crystalgraphics/api/canvas/CgCanvas
   method public picture (Lcom/crystalgraphics/api/canvas/CgPicture;FF)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public picture (Lcom/crystalgraphics/api/canvas/CgPicture;FFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public picture (Lcom/crystalgraphics/api/canvas/CgPicture;FFFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;
+  method public pictureEffects (Lcom/crystalgraphics/text/cache/CgPictureField;FFFFLcom/crystalgraphics/text/style/CgTextStyle;IZ)Z
   method public picturesPending ()I
   method public pixelSnap (Z)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public recording ()Z
@@ -19899,6 +19900,37 @@ com/crystalgraphics/text/cache/CgMsdfAtlasKey
   method public getStyle ()Lcom/crystalgraphics/api/font/CgFontStyle;
   method public hashCode ()I
   method public toString ()Ljava/lang/String;
+com/crystalgraphics/text/cache/CgPictureField
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Lcom/crystalgraphics/api/font/CgGlyphPlacement;III)V
+  method public height ()I
+  method public pad ()I
+  method public padX (F)F
+  method public padY (F)F
+  method public placement ()Lcom/crystalgraphics/api/font/CgGlyphPlacement;
+  method public width ()I
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/text/cache/CgPictureFields
+  access public,final
+  extends java/lang/Object
+  field public,static,final MAX_TEXELS I
+  field public,static,final RANGE F
+  method public,static of (Ljava/lang/String;)Lcom/crystalgraphics/text/cache/CgPictureField;
+  method public,static of (Ljava/lang/String;Ljava/util/function/Supplier;)Lcom/crystalgraphics/text/cache/CgPictureField;
+  method public,static releaseAll ()V
+com/crystalgraphics/text/cache/CgPictureFields$Alpha
+  access public,final,record
+  extends java/lang/Record
+  method public <init> ([BII)V
+  method public alpha ()[B
+  method public height ()I
+  method public width ()I
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/text/cache/CgRasterFontKey
   access public,final
   extends java/lang/Object
@@ -20073,6 +20105,16 @@ com/crystalgraphics/text/layout/RunReshaper
   access public,abstract,interface
   extends java/lang/Object
   method public,abstract reshape (Lcom/crystalgraphics/text/layout/CgReshapeContext;Lcom/crystalgraphics/api/text/CgShapedRun;II)Lcom/crystalgraphics/api/text/CgShapedRun;
+com/crystalgraphics/text/msdf/CgAlphaDistanceField
+  access public,final
+  extends java/lang/Object
+  method public height ()I
+  method public pad ()I
+  method public range ()F
+  method public scale ()I
+  method public texels ()[B
+  method public width ()I
+  method public,static of ([BIIIF)Lcom/crystalgraphics/text/msdf/CgAlphaDistanceField;
 com/crystalgraphics/text/msdf/CgMsdfAtlasConfig
   access public,final,record
   extends java/lang/Record
@@ -20292,6 +20334,11 @@ com/crystalgraphics/text/render/CgGlyphPlacementCache$Key
   method public rgba ()I
   method public wantMsdf ()Z
   method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/text/render/CgPictureEffects
+  access public,final
+  extends java/lang/Object
+  method public <init> ()V
+  method public draw (Lcom/crystalgraphics/text/render/CgTextBatch$Target;Lorg/joml/Matrix4f;IILcom/crystalgraphics/text/render/CgTextGamma;Lcom/crystalgraphics/text/cache/CgPictureField;FFFFLcom/crystalgraphics/text/style/CgTextStyle;IZZ)Z
 com/crystalgraphics/text/render/CgTextBatch
   access public,final
   extends java/lang/Object

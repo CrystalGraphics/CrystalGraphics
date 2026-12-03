@@ -16,12 +16,13 @@
 //
 // A shadow's -kind in custom0.w; its opacity is the colour's alpha:
 //   kind  mode    custom0                            custom1                                      quad
-//   -1    field   (unused)                           (strokeTexels, align, spreadTexels, pxRange) glyph, offset
+//   -1    field   (0, 0, sigmaTexels)                (strokeTexels, align, spreadTexels, pxRange) glyph, offset
 //   -2    field   (offsetU, offsetV, sigmaTexels)    (strokeTexels, align, spreadTexels, pxRange) glyph
 //   -3    bitmap  (unused)                           (unused)                                     the cell
 //   -4    either  (invSixSigmaU, invSixSigmaV, 0)    inset rect (L, T, R, B)                      rect + 3 sigma
 //   -5    either  (offsetU, offsetV, invSixSigmaU)   (invSixSigmaV, spreadU, spreadV, 0)          the rect
 // -4 and -5 sample nothing and are tested first. @see CgTextShadowPlan
+// A -1 with a sigma blurs from the field (a picture's shadow, CgPictureEffects); text blurs with a cell (-3) instead.
 
 #include "crystalgraphics:shaders/ui/primitives/texel.glsl"
 #include "crystalgraphics:shaders/ui/primitives/rect_blur.glsl"
@@ -101,7 +102,15 @@ vec4 cg_text_layer(sampler2DArray atlas, vec2 uv, float atlasLayer, vec2 param, 
             // Outer: the glyph (with its outline's outer edge, outlined) grown by the spread along the true distance.
             float edge = roundJoin > 0.5 && outward > 0.0 ? screenPxRange * (fieldSample.a - 0.5) : screenPxDist;
             coverage = clamp(edge + min(outward, reachField) * screenPxRange + 0.5, 0.0, 1.0);
-            if (spreadField > 0.0) {
+            float outerSigmaTexels = CG_QUAD_CUSTOM0.z;
+            if (outerSigmaTexels > 0.0) {
+                // Blurred: a Gaussian past the grown edge from the true distance, as the inset hole's, with half a
+                // screen pixel of antialiasing added in quadrature.
+                float grownTexels = (fieldSample.a - 0.5 + min(outward + spreadField, reachField)) * pxRange;
+                float aaTexels = 0.5 * pxRange / max(screenPxRange, 1.0e-6);
+                float sigma = sqrt(outerSigmaTexels * outerSigmaTexels + aaTexels * aaTexels);
+                coverage = 0.5 * (1.0 + rect_blur_erf(grownTexels / (sigma * 1.41421356)));
+            } else if (spreadField > 0.0) {
                 float grown = min(outward + spreadField, reachField);
                 coverage = max(coverage, clamp(screenPxRange * (fieldSample.a - 0.5) + grown * screenPxRange + 0.5,
                                                0.0, 1.0));

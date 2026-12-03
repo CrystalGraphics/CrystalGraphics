@@ -111,6 +111,16 @@ CgTextBatch.drawCaptured(chunks, kept.batch(b), glyphBuffer, count, labelMatrice
   Drawn for every label before any colour, a nearer label hides a farther one.
 - Capture only where the raster tier ignores the pose (world text): the tier is resolved for an identity pose.
 
+### `CgPictureEffects`
+
+A picture's effects (`CgCanvas.pictureEffects`, `docs/UI.md` § 3): a `CgTextStyle`'s layers as one quad each over a
+picture's field (`text/cache`'s `CgPictureField`), in the records `text.glsl` reads a glyph's, landed under
+`CgTextMaterials` as text's are. The first `FILL` is the picture, which the caller draws between the call for what is
+under it and the one for what is over it; with no `FILL`, the picture goes under the first inset shadow. Not through
+`CgTextBatch`'s layout path: a picture is one quad a layer, with no font, glyph resolve or shadow plan. An outer
+shadow's blur is `text.glsl`'s field blur (`-1` with a sigma), which text never sets. `write` fills the records and
+is what `CgPictureEffectsTest` checks.
+
 ### `CgTextMaterials`
 
 `text.shader`'s instances, one per (msdf, screen, label, depth pass, gamma, additive), made once and never toggled:
