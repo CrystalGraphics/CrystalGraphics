@@ -9,6 +9,7 @@ import java.util.List;
 import static com.crystalgraphics.text.render.CgTextBatch.STEP_OVER;
 import static com.crystalgraphics.text.render.CgTextBatch.STEP_UNDER;
 import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -44,6 +45,15 @@ public class CgTextLayerPlanTest {
         assertFalse("Slate's: the fill covers its inside", CgTextBatch.ring(List.of(SHADOW, OUTLINE, FILL), 1));
         assertTrue("CSS's stroke over its fill", CgTextBatch.ring(List.of(FILL, OUTLINE), 1));
         assertTrue("nothing fills it", CgTextBatch.ring(List.of(OUTLINE), 0));
+    }
+
+    @Test
+    public void anOutlinesWidthReachesTheFieldAtEverySize() {
+        // 0 sent an outline as a second fill; 1 at 48px drew a 5px outline 3px wide.
+        assertEquals(80f / 48f, CgTextBatch.texelsPerLocal(80, 48), 1e-6f);
+        assertEquals(1f, CgTextBatch.texelsPerLocal(80, 80), 1e-6f);
+        assertEquals(80f / 96f, CgTextBatch.texelsPerLocal(80, 96), 1e-6f);
+        assertEquals(80f / 200f, CgTextBatch.texelsPerLocal(80, 200), 1e-6f);
     }
 
     private static int[] steps(CgTextLayer... layers) {

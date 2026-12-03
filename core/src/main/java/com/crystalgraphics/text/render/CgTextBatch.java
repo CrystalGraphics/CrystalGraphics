@@ -657,7 +657,7 @@ public final class CgTextBatch {
         // Lengths are Slate units at the style's size: local pixels times its unit, and in the glyph's own texels
         // painted in local space and transformed with the text, the only form an anisotropic transform can carry.
         float unit = draw.unit();
-        float texelsPerLocal = registry.getResolvedMsdfConfig(fontKey).atlasScalePx() / Math.max(1, fontKey.getTargetPx());
+        float texelsPerLocal = texelsPerLocal(registry.getResolvedMsdfConfig(fontKey).atlasScalePx(), fontKey.getTargetPx());
         CgTextLayer outline = firstOutline(draw.style);
         // An outline the tier cannot draw resolves to none here, so a style may always have one.
         float outlineTexels = outline != null && wantMsdf ? outline.width() * unit * texelsPerLocal : 0f;
@@ -691,6 +691,15 @@ public final class CgTextBatch {
     // ══════════════════════════════════════════════════════════════════════════════════════════
     //  Sort and record
     // ══════════════════════════════════════════════════════════════════════════════════════════
+
+    /**
+     * Distance-field texels per local pixel of text keyed at {@code targetPx}: the field is generated at
+     * {@code atlasScalePx} whatever the size, so an outline's width in local pixels is scaled by this into texels.
+     * In floats: 80 / 84 in ints is 0, which sent every outline above the atlas scale as a second fill.
+     */
+    static float texelsPerLocal(int atlasScalePx, int targetPx) {
+        return atlasScalePx / (float) Math.max(1, targetPx);
+    }
 
     /** Whether {@code style} has an outline layer, which needs a distance field. */
     private static boolean hasOutline(CgTextStyle style) {
