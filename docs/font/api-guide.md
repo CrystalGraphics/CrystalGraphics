@@ -52,7 +52,8 @@ A `CgFontFamilyGroup` is a family's faces, each with the weights and slants it d
 CSS weight and slant choose one by CSS's matching, ported from Blink (`CgFontSelection`): slant first, then weight. A
 variable face gets its `wght` axis set to the exact weight, and `slnt` to an oblique's angle, so its weight changes
 smoothly. Whatever the chosen face cannot draw is synthesised, by Blink's rules: bold from 600 on a face whose heaviest
-weight is lighter, italic on a face that cannot lean 14 degrees, and an oblique at the angle asked for.
+weight is lighter, and italic on a face that cannot lean 14 degrees. An oblique is exact: it chooses among the faces
+that are not italic designs (`Face.italic`), and an upright one leans by the angle asked for.
 
 ```java
 CgFontFamilyGroup group = CgFontFamilyGroup.ofRegular(family);                        // what the file draws; the rest synthesised

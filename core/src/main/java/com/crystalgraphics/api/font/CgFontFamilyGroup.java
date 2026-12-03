@@ -40,13 +40,16 @@ public final class CgFontFamilyGroup {
     public static final float SYNTHETIC_ITALIC_SKEW = 0.25f;
 
     /**
-     * One face: what it can draw, and the family that draws it.
+     * One face: what it can draw, whether it is an italic design, and the family that draws it.
      *
      * @param capabilities its weights and slants; for a variable face, the range its axes are set within
+     * @param italic       an italic design, as {@code font-style: italic} declares one: it answers {@code italic}, and
+     *                     an {@code oblique} only when the family has no other face. An oblique face, or one file that
+     *                     draws both through an {@code ital} axis, is not
      * @param source       the family, built when the face is first chosen; may answer {@code null} for a face that
      *                     turns out not to exist
      */
-    public record Face(CgFontCapabilities capabilities, Supplier<CgFontFamily> source) {
+    public record Face(CgFontCapabilities capabilities, boolean italic, Supplier<CgFontFamily> source) {
 
         public Face {
             if (capabilities == null || source == null) {
@@ -54,15 +57,25 @@ public final class CgFontFamilyGroup {
             }
         }
 
-        /** A face already loaded. */
+        /** A face already loaded, italic when it leans {@link CgFontCapabilities#ITALIC_SLOPE} or more. */
         public static Face of(CgFontCapabilities capabilities, CgFontFamily family) {
+            return of(capabilities, capabilities.minSlope() >= CgFontCapabilities.ITALIC_SLOPE, family);
+        }
+
+        /** A face already loaded. */
+        public static Face of(CgFontCapabilities capabilities, boolean italic, CgFontFamily family) {
             if (family == null) throw new IllegalArgumentException("family must not be null");
-            return new Face(capabilities, () -> family);
+            return new Face(capabilities, italic, () -> family);
+        }
+
+        /** A face loaded when first chosen, italic when it leans {@link CgFontCapabilities#ITALIC_SLOPE} or more. */
+        public static Face lazy(CgFontCapabilities capabilities, Supplier<CgFontFamily> source) {
+            return new Face(capabilities, capabilities.minSlope() >= CgFontCapabilities.ITALIC_SLOPE, source);
         }
 
         /** A face loaded when first chosen. */
-        public static Face lazy(CgFontCapabilities capabilities, Supplier<CgFontFamily> source) {
-            return new Face(capabilities, source);
+        public static Face lazy(CgFontCapabilities capabilities, boolean italic, Supplier<CgFontFamily> source) {
+            return new Face(capabilities, italic, source);
         }
     }
 
@@ -85,7 +98,7 @@ public final class CgFontFamilyGroup {
     /** One family, which draws what its file can: every weight of a variable one, synthesis for the rest. */
     public static CgFontFamilyGroup ofRegular(CgFontFamily regular) {
         if (regular == null) throw new IllegalArgumentException("regular must not be null");
-        return of(List.of(Face.of(CgFontCapabilities.of(regular.getPrimaryFont()), regular)));
+        return of(List.of(Face.of(CgFontCapabilities.of(regular.getPrimaryFont()), isItalicDesign(regular), regular)));
     }
 
     /** A family per style, each face drawing what its file says; must hold {@link CgFontStyle#REGULAR}. */
@@ -96,7 +109,7 @@ public final class CgFontFamilyGroup {
         List<Face> faces = new ArrayList<>();
         for (CgFontStyle style : CgFontStyle.values()) {
             CgFontFamily family = byStyle.get(style);
-            if (family != null) faces.add(Face.of(faceCapabilities(style, family), family));
+            if (family != null) faces.add(Face.of(faceCapabilities(style, family), isItalicDesign(family), family));
         }
         return of(faces);
     }
@@ -108,9 +121,10 @@ public final class CgFontFamilyGroup {
     public static CgFontFamilyGroup lazy(CgFontFamily regular, Function<CgFontStyle, CgFontFamily> styled) {
         if (regular == null || styled == null) throw new IllegalArgumentException("regular and styled must not be null");
         List<Face> faces = new ArrayList<>();
-        faces.add(Face.of(CgFontCapabilities.of(regular.getPrimaryFont()), regular));
+        faces.add(Face.of(CgFontCapabilities.of(regular.getPrimaryFont()), isItalicDesign(regular), regular));
         for (CgFontStyle style : CgFontStyle.values()) {
-            if (style != CgFontStyle.REGULAR) faces.add(Face.lazy(CgFontCapabilities.of(style), () -> styled.apply(style)));
+            boolean italic = style == CgFontStyle.ITALIC || style == CgFontStyle.BOLD_ITALIC;
+            if (style != CgFontStyle.REGULAR) faces.add(Face.lazy(CgFontCapabilities.of(style), italic, () -> styled.apply(style)));
         }
         return of(faces);
     }
@@ -133,7 +147,7 @@ public final class CgFontFamilyGroup {
     /** The family of the face that best draws {@code style}'s weight and slant, with nothing set on its axes. */
     public CgFontFamily resolve(CgFontStyle style) {
         CgFontCapabilities wanted = CgFontCapabilities.of(style);
-        return (CgFontFamily) loaded.get(choose(wanted.minWeight(), wanted.minSlope()));
+        return (CgFontFamily) loaded.get(choose(wanted.minWeight(), wanted.minSlope(), false));
     }
 
     /**
@@ -150,8 +164,11 @@ public final class CgFontFamilyGroup {
      *   <li>Synthetic bold, as Blink: a weight of {@link #BOLD_THRESHOLD} or more on a face whose heaviest weight is
      *       below it.</li>
      *   <li>Synthetic italic, as Blink: {@code italic} on a face that cannot lean {@link CgFontCapabilities#ITALIC_SLOPE}
-     *       leans by {@link #SYNTHETIC_ITALIC_SKEW}. An {@code oblique} angle on an upright face with no {@code slnt} to
-     *       give it leans by that angle's tangent, at any angle; Blink fakes only past 14 degrees.</li>
+     *       leans by {@link #SYNTHETIC_ITALIC_SKEW}.</li>
+     *   <li>An {@code oblique} angle is exact, unlike Blink: it chooses among the faces that are not italic designs, so
+     *       an upright one with no {@code slnt} to give it leans by that angle's tangent, at any angle. An italic face
+     *       answers it only when the family has nothing else. Blink takes the italic face from 14 degrees, and fakes
+     *       nothing below.</li>
      *   <li>The weight is rounded to a whole number: each value is a face of its own on a variable font.</li>
      * </ul>
      *
@@ -161,7 +178,7 @@ public final class CgFontFamilyGroup {
      */
     public Resolved resolve(float weight, boolean italic, float oblique) {
         float slope = italic ? CgFontCapabilities.ITALIC_SLOPE : oblique;
-        int index = choose(weight, slope);
+        int index = choose(weight, slope, !italic && oblique != 0f);
         CgFontCapabilities caps = faces.get(index).capabilities();
         CgFontFamily family = (CgFontFamily) loaded.get(index);
         CgFont primary = family.getPrimaryFont();
@@ -176,9 +193,10 @@ public final class CgFontFamilyGroup {
             if (caps.maxSlope() < CgFontCapabilities.ITALIC_SLOPE) skew = SYNTHETIC_ITALIC_SKEW;
         } else if (oblique != 0f) {
             boolean axisLeans = slnt != null && (oblique > 0f ? slnt.getMinValue() < 0f : slnt.getMaxValue() > 0f);
+            boolean upright = ital != null || !caps.includesSlope(oblique) && caps.includesSlope(0f);
             if (axisLeans) {
                 axes.put("slnt", -oblique);
-            } else if (caps.maxSlope() == 0f && caps.minSlope() == 0f) {
+            } else if (upright) {
                 skew = (float) Math.tan(Math.toRadians(Math.max(-90f, Math.min(90f, oblique))));
             }
         }
@@ -195,16 +213,26 @@ public final class CgFontFamilyGroup {
     public record Resolved(CgFontFamily family, boolean syntheticBold, float syntheticSkew) {
     }
 
-    /** The index of the best face that loads, loading it if needed. */
-    private int choose(float weight, float slope) {
+    /** The index of the best face that loads, loading it if needed; for an oblique, a face that is no italic design. */
+    private int choose(float weight, float slope, boolean oblique) {
+        if (oblique) {
+            int upright = chooseAmong(weight, slope, true);
+            if (upright >= 0) return upright;
+        }
+        int any = chooseAmong(weight, slope, false);
+        if (any < 0) throw new IllegalStateException("no face of this group loads");
+        return any;
+    }
+
+    private int chooseAmong(float weight, float slope, boolean skipItalic) {
         List<CgFontCapabilities> candidates = new ArrayList<>(faces.size());
         for (int i = 0; i < faces.size(); i++) {
-            candidates.add(loaded.get(i) == MISSING ? null : faces.get(i).capabilities());
+            boolean out = loaded.get(i) == MISSING || skipItalic && faces.get(i).italic();
+            candidates.add(out ? null : faces.get(i).capabilities());
         }
         while (true) {
             int best = CgFontSelection.best(candidates, weight, slope);
-            if (best < 0) throw new IllegalStateException("no face of this group loads");
-            if (load(best) != null) return best;
+            if (best < 0 || load(best) != null) return best;
             candidates.set(best, null);
         }
     }
@@ -217,6 +245,13 @@ public final class CgFontFamilyGroup {
         loaded.compareAndSet(index, null, family != null ? family : MISSING);
         known = loaded.get(index);
         return known == MISSING ? null : (CgFontFamily) known;
+    }
+
+    /** A file whose style is italic; one with an {@code ital} axis draws upright too, so it is not. */
+    private static boolean isItalicDesign(CgFontFamily family) {
+        CgFont font = family.getPrimaryFont();
+        CgFontStyle style = font.getStyle();
+        return (style == CgFontStyle.ITALIC || style == CgFontStyle.BOLD_ITALIC) && font.axis("ital") == null;
     }
 
     /** A style's face, with its file's axes when it has them. */

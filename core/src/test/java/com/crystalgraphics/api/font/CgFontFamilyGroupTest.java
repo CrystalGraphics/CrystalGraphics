@@ -135,12 +135,27 @@ public class CgFontFamilyGroupTest {
         CgFontFamilyGroup group = CgFontFamilyGroup.of(List.of(
                 CgFontFamilyGroup.Face.of(CgFontCapabilities.of(400, 0), regular),
                 CgFontFamilyGroup.Face.of(CgFontCapabilities.of(600, 0), familyOf(CgFontStyle.BOLD)),
-                CgFontFamilyGroup.Face.of(CgFontCapabilities.of(400, 14), familyOf(CgFontStyle.ITALIC))));
+                CgFontFamilyGroup.Face.of(CgFontCapabilities.of(400, 14), true, familyOf(CgFontStyle.ITALIC))));
 
         assertTrue(group.resolve(500f, false, 0f).syntheticSkew() == 0f);
         assertTrue("a 600 face is bold enough", !group.resolve(800f, false, 0f).syntheticBold());
         assertTrue("an italic face leans by itself", group.resolve(400f, true, 0f).syntheticSkew() == 0f);
-        assertTrue("an italic face answers an oblique too", group.resolve(400f, false, 20f).syntheticSkew() == 0f);
+        CgFontFamilyGroup.Resolved oblique = group.resolve(400f, false, 20f);
+        assertSame("an oblique leans the upright face, not the italic design", regular, oblique.family());
+        assertEquals("at exactly its angle", (float) Math.tan(Math.toRadians(20)), oblique.syntheticSkew(), 1e-6f);
+
+        CgFontFamily italicOnly = familyOf(CgFontStyle.ITALIC);
+        CgFontFamilyGroup onlyItalic = CgFontFamilyGroup.of(List.of(
+                CgFontFamilyGroup.Face.of(CgFontCapabilities.of(400, 14), true, italicOnly)));
+        assertSame("with nothing else, the italic design answers", italicOnly, onlyItalic.resolve(400f, false, 30f).family());
+
+        CgFontFamily obliqueFace = familyOf(CgFontStyle.ITALIC);
+        CgFontFamilyGroup declaredOblique = CgFontFamilyGroup.of(List.of(
+                CgFontFamilyGroup.Face.of(CgFontCapabilities.of(400, 0), false, regular),
+                CgFontFamilyGroup.Face.of(new CgFontCapabilities(400, 400, 10, 30), false, obliqueFace)));
+        CgFontFamilyGroup.Resolved real = declaredOblique.resolve(400f, false, 20f);
+        assertSame("a face declared oblique answers an oblique", obliqueFace, real.family());
+        assertEquals(0f, real.syntheticSkew(), 0f);
 
         CgFontFamilyGroup lone = CgFontFamilyGroup.ofRegular(regular);
         assertTrue(lone.resolve(600f, false, 0f).syntheticBold());

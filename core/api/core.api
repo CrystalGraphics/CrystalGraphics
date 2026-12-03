@@ -2892,14 +2892,17 @@ com/crystalgraphics/api/font/CgFontFamilyGroup
 com/crystalgraphics/api/font/CgFontFamilyGroup$Face
   access public,final,record
   extends java/lang/Record
-  method public <init> (Lcom/crystalgraphics/api/font/CgFontCapabilities;Ljava/util/function/Supplier;)V
+  method public <init> (Lcom/crystalgraphics/api/font/CgFontCapabilities;ZLjava/util/function/Supplier;)V
   method public capabilities ()Lcom/crystalgraphics/api/font/CgFontCapabilities;
+  method public italic ()Z
   method public source ()Ljava/util/function/Supplier;
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
   method public,static lazy (Lcom/crystalgraphics/api/font/CgFontCapabilities;Ljava/util/function/Supplier;)Lcom/crystalgraphics/api/font/CgFontFamilyGroup$Face;
+  method public,static lazy (Lcom/crystalgraphics/api/font/CgFontCapabilities;ZLjava/util/function/Supplier;)Lcom/crystalgraphics/api/font/CgFontFamilyGroup$Face;
   method public,static of (Lcom/crystalgraphics/api/font/CgFontCapabilities;Lcom/crystalgraphics/api/font/CgFontFamily;)Lcom/crystalgraphics/api/font/CgFontFamilyGroup$Face;
+  method public,static of (Lcom/crystalgraphics/api/font/CgFontCapabilities;ZLcom/crystalgraphics/api/font/CgFontFamily;)Lcom/crystalgraphics/api/font/CgFontFamilyGroup$Face;
 com/crystalgraphics/api/font/CgFontFamilyGroup$Resolved
   access public,final,record
   extends java/lang/Record
