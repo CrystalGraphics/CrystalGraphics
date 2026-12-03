@@ -6,6 +6,7 @@ import javax.annotation.Nullable;
 
 import com.crystalgraphics.api.material.CgMaterialDefinition;
 import com.crystalgraphics.api.material.CgMaterialDomain;
+import com.crystalgraphics.asset.tree.CgAssetException;
 import com.crystalgraphics.api.paint.CgColor;
 import com.crystalgraphics.api.paint.CgPaint;
 import com.crystalgraphics.api.texture.CgSampler;
@@ -151,7 +152,7 @@ public final class CgBrush implements CgPaint {
      * A UI-domain material ({@code #domain ui}, {@code Primitive Element}) over what it fills, the brush's tint its
      * colour.
      *
-     * @throws IllegalArgumentException naming it, for a material of another domain
+     * @throws CgAssetException naming it, for a material of another domain
      */
     public static CgBrush material(CgMaterialDefinition material) {
         Objects.requireNonNull(material, "material").requireDomain(CgMaterialDomain.UI, "a brush");

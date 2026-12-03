@@ -2490,6 +2490,7 @@ com/crystalgraphics/api/canvas/CgCanvas
   method public kept (Lcom/crystalgraphics/api/canvas/CgKeptLayer;FFFFJ)Lcom/crystalgraphics/api/canvas/CgKeptLayer$Walk;
   method public layer ()Lcom/crystalgraphics/api/canvas/CgCanvasLayer;
   method public layer (FFFF)Lcom/crystalgraphics/api/canvas/CgCanvasLayer;
+  method public loading ()Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public movable ()I
   method public movable (FFFFFF)I
   method public moved (IFFFFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;

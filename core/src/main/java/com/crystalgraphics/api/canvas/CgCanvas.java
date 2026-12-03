@@ -1102,7 +1102,7 @@ public final class CgCanvas {
      * keeping what it drew (a surface, a chunk) paints again while it moves.
      */
     public long degradedDraws() {
-        return text.degraded();
+        return text.degraded() + loading;
     }
 
     /**
@@ -1110,8 +1110,27 @@ public final class CgCanvas {
      * lower tier: what a picture on show is held back for ({@code CgPictureHold}). Rises only.
      */
     public long incompleteDraws() {
-        return text.incomplete();
+        return text.incomplete() + loading;
     }
+
+    /**
+     * Counts an item that drew nothing because what it draws is still loading, as a glyph still generating counts:
+     * {@link #degradedDraws} and {@link #incompleteDraws} rise, so a kept chunk isn't kept and a held picture waits.
+     * Whoever draws it asks for another frame.
+     *
+     * <pre>{@code
+     * CgMaterialDefinition d = ref.loaded();
+     * if (d == null) canvas.loading();                       // drawn next frame, once it has loaded
+     * else canvas.box(x, y, w, h).fill(CgBrush.material(d)).draw();
+     * }</pre>
+     */
+    public CgCanvas loading() {
+        loading++;
+        return this;
+    }
+
+    /** Items that drew nothing yet, still loading: {@link #loading()}. Rises only. */
+    private long loading;
 
     // ── Paths ──────────────────────────────────────────────────────────
 

@@ -205,7 +205,7 @@ public final class CgTextPaint {
      * layer's other glyphs and comes back, as for a glyph still generating. Any thread.
      *
      * <pre>{@code
-     * CgTextPaint fire = CgTextPaint.material("mymod:materials/fire");   // a style built from CSS, say
+     * CgTextPaint fire = CgTextPaint.material("mymod:fire");   // a style built from CSS, say
      * CgMaterialDefinition d = fire.drawnMaterial();                       // null until it has loaded
      * }</pre>
      *
