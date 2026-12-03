@@ -7,11 +7,13 @@
 //   CG_QUAD_CUSTOM0 a fill or outline: (a, b, c, row) with row > 0, the gradient t = a + b*u + c*v over the quad's
 //                   corners, row its ramp in _Gradients; a material layer's (u0, v0, du, dv) of the run; 0 for none
 //                   a shadow: its kind as a negative w (below)
-//   CG_QUAD_CUSTOM1 (width in atlas texels, align, ring, pxRange)
-//                   align: 0 centred, 1 outside, 2 inside; + 3 for a round join      @see CgTextLayer.Align, Join
+//   CG_QUAD_CUSTOM1 (width in atlas texels, align, ring, pxRange); pxRange negative for a stencil step, whose material
+//                   decides its coverage (CgEffect.Step.stencil, Unreal's bMaterialIsStencil)
+//                   align: 0 centred, 1 outside, 2 inside; + 3 for a round join      @see CgEffect.Align, Join
 //                   ring:  1 draws the ring alone (an outline over a fill); 0 the grown glyph
 //                   pxRange: the range the glyph's own atlas band was made at        @see CgMsdfAtlasConfig#WIDE_PX_RANGE
-//   CG_QUAD_CUSTOM2 atlas texels per em, for CgTextGamma's size fade; 0 except on a fill
+//   CG_QUAD_CUSTOM2 atlas texels per unit (an em of text, a picture's local unit): a fill's size fade
+//                   (CgTextGamma) and every step's CgUiInput.distance; 0 for neither
 // A width in texels is stretched with the glyph by an anisotropic transform.
 //
 // A shadow's -kind in custom0.w; its opacity is the colour's alpha:
@@ -47,15 +49,20 @@ float cg_text_distance(sampler2DArray atlas, vec2 uv, float atlasLayer) {
     return max(min(f.r, f.g), min(max(f.r, f.g), f.b));
 }
 
+/** Whether this quad's step is a stencil one: its material's alpha is its coverage (CgEffect.Step.stencil). */
+bool cg_text_stencil() {
+    return CG_QUAD_CUSTOM1.w < 0.0 && CG_QUAD_CUSTOM0.w > -3.5;
+}
+
 /**
- * The layer on this fragment, premultiplied: paint (straight alpha) under the quad's coverage. Discards what it
- * covers nothing of.
+ * The step's coverage on this fragment, and in distance the shape's for a material (CgUiInput.distance: signed and
+ * true distance in units, screen pixels per unit, this coverage), as Slate's GetFontSignedDistanceData. No discard:
+ * it runs before the material, which may take derivatives.
  */
-vec4 cg_text_layer(sampler2DArray atlas, vec2 uv, float atlasLayer, vec2 param, vec4 paint, vec4 gammaSmall,
-                   vec4 gammaLarge) {
-    // Before any discard: it takes derivatives.
-    float boxClip = CG_CLIP_QUAD_COVERAGE;
+float cg_text_coverage(sampler2DArray atlas, vec2 uv, float atlasLayer, vec2 param, vec4 gammaSmall,
+                       vec4 gammaLarge, out vec4 distance) {
     vec3 uvw = vec3(uv, atlasLayer);
+    distance = vec4(0.0, 0.0, 0.0, 1.0);
     float shadowKind = CG_QUAD_CUSTOM0.w;
     float coverage;
     if (shadowKind < -3.5) {
@@ -63,9 +70,8 @@ vec4 cg_text_layer(sampler2DArray atlas, vec2 uv, float atlasLayer, vec2 param, 
                 ? rect_shadow_outer(param, CG_QUAD_CUSTOM0.xy, CG_QUAD_CUSTOM1)
                 : rect_shadow_inset(param, CG_QUAD_CUSTOM0.xy, vec2(CG_QUAD_CUSTOM0.z, CG_QUAD_CUSTOM1.x),
                                     CG_QUAD_CUSTOM1.yz);
-        float a = paint.a * coverage;
-        if (a <= (1.0 / 255.0)) discard;
-        return vec4(paint.rgb * a, a) * boxClip;
+        distance.w = coverage;
+        return coverage;
     }
 #ifdef MSDF_MODE
     vec4 fieldSample = texture(atlas, uvw);
@@ -73,7 +79,7 @@ vec4 cg_text_layer(sampler2DArray atlas, vec2 uv, float atlasLayer, vec2 param, 
     float signedDistance = max(min(field.r, field.g), min(max(field.r, field.g), field.b));
 
     vec4 strokeParams = CG_QUAD_CUSTOM1;
-    float pxRange = strokeParams.w;
+    float pxRange = abs(strokeParams.w);
     vec2 atlasSize = vec2(textureSize(atlas, 0).xy);
 
     // The Jacobian, not fwidth, which is wrong under skew and rotation: Skia's GrDistanceFieldA8TextGeoProc.
@@ -155,6 +161,12 @@ vec4 cg_text_layer(sampler2DArray atlas, vec2 uv, float atlasLayer, vec2 param, 
         coverage = text_gamma_fill(opacity, emPx, gammaSmall, gammaLarge, u_TextGammaSmall, u_TextGammaLarge,
                                    u_TextGammaRamp);
     }
+    float texelsPerUnit = CG_QUAD_CUSTOM2;
+    if (texelsPerUnit > 0.0) {
+        float unitsPerTexel = 1.0 / texelsPerUnit;
+        distance.xyz = vec3((signedDistance - 0.5) * pxRange * unitsPerTexel, (fieldSample.a - 0.5) * pxRange * unitsPerTexel,
+                            screenPxRange / pxRange * texelsPerUnit);
+    }
 #else
     if (shadowKind < -2.5) {
         // A shadow cell: bilinear by hand, half a texel inside its rect, since the atlas samples nearest.
@@ -182,7 +194,16 @@ vec4 cg_text_layer(sampler2DArray atlas, vec2 uv, float atlasLayer, vec2 param, 
                                    u_TextGammaRamp);
     }
 #endif
-    float a = paint.a * coverage;
+    distance.w = coverage;
+    return coverage;
+}
+
+/**
+ * A step on this fragment, premultiplied: paint (straight alpha) under coverage k, inside the box's clip. Discards
+ * what it covers nothing of.
+ */
+vec4 cg_text_write(vec4 paint, float k, float boxClip) {
+    float a = paint.a * k;
     if (a <= (1.0 / 255.0)) discard;
     vec4 color = vec4(paint.rgb * a, a) * boxClip;
     // A world label's depth pass writes its solid core alone (CgTextBatch.drawCapturedDepth).

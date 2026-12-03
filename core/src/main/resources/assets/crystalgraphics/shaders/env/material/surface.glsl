@@ -63,6 +63,10 @@ struct CgUiInput {
     vec4 color;              // its colour (a quad's color, a curve's along it, a text's paint)
     vec4 custom0;            // its two free values
     vec4 custom1;
+    // A distance-field shape's (a text step, a picture's silhouette), Unreal's Font Signed Distance: its signed
+    // distance (the median, + inside) and its true distance (round at corners), in its units (an em of text, a
+    // picture's local unit); screen pixels per unit; and the step's own coverage. (0, 0, 0, 1) on any other element
+    vec4 distance;
 };
 
 // A ui material's outputs; clip, opacity and premultiplying are the engine's.

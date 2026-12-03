@@ -78,13 +78,40 @@ public class CgPictureEffectsTest {
     }
 
     @Test
-    public void onlyColoursPaintAPicturesEffects() {
+    public void aGradientCannotPaintAPicturesEffects() {
         CgEffect gradient = CgEffect.of(
                 CgEffect.stroke("stroke").width(2f).paint(CgEffectPaint.gradient(CgEffectPaint.Space.RUN, 0f,
                         new float[]{0f, 1f}, new int[]{0xFFFF0000, 0xFF0000FF})),
                 CgEffect.fill("picture"));
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> draw(gradient, false));
         assertTrue(e.getMessage(), e.getMessage().contains("stroke"));
+    }
+
+    @Test
+    public void aMaterialStepCarriesTheDistancesUnitAndAStencilItsSign() {
+        CgEffect fire = CgEffect.of(
+                CgEffect.outerGlow("flames").paint(CgEffectPaint.material("test:flames")).stencil(true),
+                CgEffect.fill("picture"),
+                CgEffect.fill("burn").paint(CgEffectPaint.material("test:burn")));
+        float[] flames = draw(fire, false).get(0);
+        assertEquals("a stencil step: a negative pxRange", -40f, flames[CgQuadRecord.CUSTOM1 + 3], 0f);
+        assertEquals("texels per picture height: 0.5 a local unit, 40 tall", 20f, flames[CgQuadRecord.CUSTOM2], 1e-4f);
+        assertEquals(CgEffectQuads.KIND_FIELD_OUTER, flames[CgQuadRecord.CUSTOM0 + 3], 0f);
+
+        float[] burn = draw(fire, true).get(0);
+        assertEquals("not a stencil: its pxRange as is", 40f, burn[CgQuadRecord.CUSTOM1 + 3], 0f);
+        // A material's 0 to 1 across the picture, from the quad grown by 40 local on each side
+        assertEquals(-40f / 120f, burn[CgQuadRecord.CUSTOM0], 1e-5f);
+        assertEquals(-40f / 40f, burn[CgQuadRecord.CUSTOM0 + 1], 1e-5f);
+        assertEquals(200f / 120f, burn[CgQuadRecord.CUSTOM0 + 2], 1e-5f);
+        assertEquals(120f / 40f, burn[CgQuadRecord.CUSTOM0 + 3], 1e-5f);
+    }
+
+    @Test
+    public void aStencilNeedsAMaterial() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> CgEffect.outerGlow("glow").paint(0xFFFF8000).stencil(true).build());
+        assertTrue(e.getMessage(), e.getMessage().contains("stencil"));
     }
 
     @Test

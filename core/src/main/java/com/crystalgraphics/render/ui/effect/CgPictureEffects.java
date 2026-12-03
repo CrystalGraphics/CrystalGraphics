@@ -1,5 +1,9 @@
 package com.crystalgraphics.render.ui.effect;
 
+import com.crystalgraphics.text.render.CgTextMaterials;
+import com.crystalgraphics.api.state.CgRenderState;
+import com.crystalgraphics.api.material.CgMaterialInterface;
+import com.crystalgraphics.api.material.CgMaterialDefinition;
 import com.crystalgraphics.api.font.CgGlyphPlacement;
 import com.crystalgraphics.render.ui.element.CgQuadRecord;
 import com.crystalgraphics.text.atlas.CgGlyphAtlas;
@@ -27,7 +31,11 @@ import java.util.List;
  * }</pre>
  *
  * <ul>
- *   <li>Every step paints in a colour: a gradient or a material is refused, naming the step.</li>
+ *   <li>A step paints in a colour or a material ({@link CgEffect.Step#stencil} too); a gradient is refused, naming the
+ *       step. A material reads the silhouette's distance in the picture's heights, as text's is in em, so one
+ *       material reads the same on both ({@code CgUiInput.distance}),
+ *       and its 0 to 1 across the picture ({@code cg_text_run_uv}) on a fill or a stroke. One still loading is skipped,
+ *       {@link #loading()} true, and the canvas paints again.</li>
  *   <li>Lengths are the picture's local units; an effect reaches as far as the field's range, past which it is
  *       clamped, as a glyph's is.</li>
  * </ul>
@@ -38,7 +46,9 @@ public final class CgPictureEffects {
     /** The last {@link #write}'s quads, one a step, bottom to top, and whether each adds light. */
     private float[] q = new float[RECORD * 8];
     private boolean[] additive = new boolean[8];
+    private CgEffect.Step[] stepOf = new CgEffect.Step[8];
     private int count;
+    private boolean loading;
     private final Vector3f origin = new Vector3f(), right = new Vector3f(), up = new Vector3f();
 
     /**
@@ -51,11 +61,33 @@ public final class CgPictureEffects {
                         boolean over, boolean screen) {
         int n = write(pose, clip, node, field, x, y, w, h, effect, tint, over);
         boolean linear = CgTextBatch.blendsLinearly(target.target());
+        boolean drew = false;
+        loading = false;
         for (int i = 0; i < n; i++) {
-            target.textQuads(CgEffectQuads.fieldMaterial(screen, gamma, additive[i], linear), null,
-                    CgGlyphAtlas.texture(field.placement().atlasId()), q, i, 1, node);
+            CgMaterialInterface material;
+            CgRenderState state = null;
+            CgEffectPaint paint = stepOf[i].paint();
+            if (paint.kind() == CgEffectPaint.Kind.MATERIAL) {
+                CgMaterialDefinition definition = paint.drawnMaterial();
+                if (definition == null) {
+                    loading = true;   // painted again once it has loaded, as a glyph still generating
+                    continue;
+                }
+                material = CgTextMaterials.paint(definition, true);
+                state = CgTextMaterials.paintState(material, screen, additive[i]);
+                if (state == null) continue;   // its program is still building: held, as any draw is
+            } else {
+                material = CgEffectQuads.fieldMaterial(screen, gamma, additive[i], linear);
+            }
+            target.textQuads(material, state, CgGlyphAtlas.texture(field.placement().atlasId()), q, i, 1, node);
+            drew = true;
         }
-        return n > 0;
+        return drew;
+    }
+
+    /** Whether the last {@link #draw} skipped a step whose material is still loading. */
+    public boolean loading() {
+        return loading;
     }
 
     /** The quads {@link #draw} lands, into {@link #quads()}; their count. */
@@ -78,11 +110,18 @@ public final class CgPictureEffects {
         for (int i = from; i < to; i++) {
             CgEffect.Step l = layers.get(i);
             if (i == picture && l.kind() == CgEffect.Kind.FILL) continue;
-            if (l.paint().kind() != CgEffectPaint.Kind.COLOUR) {
-                throw new IllegalArgumentException("a picture's effects paint in a colour: step " + l.id() + " is "
-                        + l.paint());
+            if (l.paint().kind() == CgEffectPaint.Kind.GRADIENT) {
+                throw new IllegalArgumentException("a picture's effects paint in a colour or a material: step " + l.id()
+                        + " is " + l.paint());
             }
             float c0x = 0f, c0y = 0f, c0z = 0f, c0w = 0f, c1x = 0f, c1y = 0f, c1z = 0f;
+            if (l.paint().kind() == CgEffectPaint.Kind.MATERIAL && !l.isShadow()) {
+                // A material's 0 to 1 across the picture, from the padded quad's corners (cg_text_run_uv)
+                c0x = -padX / w;
+                c0y = -padY / h;
+                c0z = qw / w;
+                c0w = qh / h;
+            }
             float ox = 0f, oy = 0f;
             switch (l.kind()) {
                 case FILL -> { }
@@ -115,10 +154,13 @@ public final class CgPictureEffects {
             if ((count + 1) * RECORD > q.length) {
                 q = Arrays.copyOf(q, q.length * 2);
                 additive = Arrays.copyOf(additive, additive.length * 2);
+                stepOf = Arrays.copyOf(stepOf, stepOf.length * 2);
             }
             additive[count] = l.blend() == CgEffect.Blend.ADDITIVE;
+            stepOf[count] = l;
+            // A stencil step's material decides its coverage from the field: text.glsl reads a negative pxRange
             record(count * RECORD, pose, clip, node, qx + ox, qy + oy, qw, qh, p, argb, c0x, c0y, c0z, c0w, c1x, c1y,
-                    c1z, pxRange);
+                    c1z, l.stencil() ? -pxRange : pxRange, texelsPerLocal * h);
             count++;
         }
         return count;
@@ -151,7 +193,7 @@ public final class CgPictureEffects {
 
     private void record(int o, Matrix4f pose, int clip, int node, float x, float y, float w, float h,
                         CgGlyphPlacement p, int argb, float c0x, float c0y, float c0z, float c0w, float c1x, float c1y,
-                        float c1z, float pxRange) {
+                        float c1z, float pxRange, float texelsPerUnit) {
         origin.set(x, y, 0f);
         right.set(w, 0f, 0f);
         up.set(0f, h, 0f);
@@ -168,7 +210,7 @@ public final class CgPictureEffects {
         q[o + CgQuadRecord.COLOR + 2] = (argb & 0xFF) / 255f;
         q[o + CgQuadRecord.COLOR + 3] = ((argb >>> 24) & 0xFF) / 255f;
         q[o + CgQuadRecord.ATLAS_LAYER] = p.atlasPageIndex();
-        q[o + CgQuadRecord.CUSTOM2] = 0f;
+        q[o + CgQuadRecord.CUSTOM2] = texelsPerUnit;   // a material's distance, in the picture's heights (text's em)
         q[o + CgQuadRecord.CLIP] = clip;
         q[o + CgQuadRecord.NODE] = node;
         q[o + CgQuadRecord.CUSTOM0] = c0x; q[o + CgQuadRecord.CUSTOM0 + 1] = c0y;

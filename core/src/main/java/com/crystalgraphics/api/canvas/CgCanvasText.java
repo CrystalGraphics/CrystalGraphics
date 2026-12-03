@@ -65,7 +65,9 @@ final class CgCanvasText {
         CgPictureEffects e = effects;
         if (e == null) effects = e = new CgPictureEffects();
         boolean screen = cv.camera.projection().m23() == 0f;
-        return e.draw(target, pose(), cv.clip, cv.base, gamma, field, x, y, w, h, effect, tint, over, screen);
+        boolean drew = e.draw(target, pose(), cv.clip, cv.base, gamma, field, x, y, w, h, effect, tint, over, screen);
+        if (e.loading()) cv.loading();   // a step's material is still loading: painted again once it has
+        return drew;
     }
 
     /** Text items that drew below the tier they asked for, still generating. */

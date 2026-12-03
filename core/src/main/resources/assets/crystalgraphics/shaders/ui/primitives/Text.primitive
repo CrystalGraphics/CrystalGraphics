@@ -1,5 +1,6 @@
-// Text: CgTextBatch's glyph layers on bitmap, MSDF and MTSDF glyphs. surface() changes the paint (a colour, or the
-// gradient a quad's custom0.w names); cg_text_layer (canvas/primitives/text.glsl) covers and premultiplies it. MSDF_MODE and
+// Text: a CgEffect's steps on bitmap, MSDF and MTSDF glyphs and pictures' fields. surface() changes the paint (a colour,
+// or the gradient a quad's custom0.w names), reading the shape's distance (CgUiInput.distance); cg_text_coverage and
+// cg_text_write (ui/primitives/text.glsl) cover and premultiply it, a stencil step by its material's alpha. MSDF_MODE and
 // WORLD_LABEL are CgTextMaterials' four fixed instances, never toggled.
 Primitive { Queue Overlay }
 EngineBuffers { quad clip text }
@@ -52,6 +53,10 @@ void fragment(in v2f i, out vec4 fragColor) {
     _cg_ui.color = i._cg_in_color;
     _cg_ui.custom0 = CG_QUAD_CUSTOM0;
     _cg_ui.custom1 = CG_QUAD_CUSTOM1;
+    // Before the material and any discard: both take derivatives
+    float boxClip = CG_CLIP_QUAD_COVERAGE;
+    float coverage = cg_text_coverage(_MainTex, _cg_ui.uv, i._cg_in_layer, _cg_ui.param, i._cg_in_gammaSmall,
+            i._cg_in_gammaLarge, _cg_ui.distance);
     CgUiSurface s;
     s.color = _cg_ui.color;
     // A runtime branch, not a keyword: a variant would break the batch
@@ -59,6 +64,6 @@ void fragment(in v2f i, out vec4 fragColor) {
     s.coverage = 1.0;
     s.premultiplied = false;
     CG_SURFACE(_cg_ui, s);
-    fragColor = cg_text_layer(_MainTex, _cg_ui.uv, i._cg_in_layer, _cg_ui.param, s.color, i._cg_in_gammaSmall,
-            i._cg_in_gammaLarge) * s.coverage;
+    // A stencil step's material decides its shape: its alpha alone, as Slate's bMaterialIsStencil
+    fragColor = cg_text_write(s.color, (cg_text_stencil() ? 1.0 : coverage) * s.coverage, boxClip);
 }

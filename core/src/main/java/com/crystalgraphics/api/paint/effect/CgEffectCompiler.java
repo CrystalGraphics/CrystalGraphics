@@ -99,6 +99,7 @@ public final class CgEffectCompiler {
         if (m.get("outlined") instanceof Boolean v) s.outlined(v);
         if (m.get("spread") instanceof Number n) s.spread(n.floatValue());
         if (m.get("blur") instanceof Number n) s.blur(n.floatValue());
+        if (m.get("stencil") instanceof Boolean v) s.stencil(v);
         return s.build();
     }
 

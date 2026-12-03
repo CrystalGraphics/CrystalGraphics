@@ -1007,11 +1007,12 @@ public final class CgTextBatch {
                     u0 = p.u0(); v0 = p.v0(); u1 = p.u1(); v1 = p.v1();
                     atlasLayer = p.atlasPageIndex();
                     c1w = pxRange;
+                    // Atlas texels per em: a fill's size fade, and a material's distance in em
+                    c2 = p.key().getFontKey().getTargetPx();
                     if (layer.kind() == CgEffect.Kind.FILL) {
                         rgba = (colourLayer[localIndex] & CgBakedGlyphs.OWN_COLOUR) != 0
                                 ? ownArgb(draw.argb(), resolvedGlyphs.argbColor[localIndex], layer)
                                 : fillArgb(draw.argb(), resolvedGlyphs.argbColor[localIndex], layer);
-                        c2 = p.key().getFontKey().getTargetPx();
                     } else {
                         rgba = stepArgb(draw.argb(), layer);
                         c1x = layer.width() * unit * texelsPerLocal;
@@ -1048,6 +1049,7 @@ public final class CgTextBatch {
                         c0w = KIND_CELL;
                     } else {
                         c1w = pxRange;
+                        c2 = placements[localIndex].key().getFontKey().getTargetPx();
                         if (kind == CgTextShadowPlan.FIELD_OUTER || kind == CgTextShadowPlan.FIELD_INSET) {
                             c1x = shadowList.outlined(shadow) ? outlineTexels : 0f;
                             c1y = alignCode(outlineAlign, roundOutline && p.atlasType() == CgGlyphAtlas.Type.MTSDF);
@@ -1062,6 +1064,9 @@ public final class CgTextBatch {
                         }
                     }
                 }
+
+                // A stencil step's material decides its coverage from the field: text.glsl reads a negative pxRange
+                if (layer != null && layer.stencil() && c1w > 0f && c0w > KIND_CELL) c1w = -c1w;
 
                 int o = reserve(paint, step, batchBits, isDistanceField, atlasId);
                 float[] q = records;

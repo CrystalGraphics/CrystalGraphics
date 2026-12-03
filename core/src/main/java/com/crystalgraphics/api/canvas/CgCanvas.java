@@ -1134,7 +1134,8 @@ public final class CgCanvas {
      * A picture's strokes, glows and shadows, drawn from its silhouette ({@link CgPictureField}) as a glyph's are from
      * its field: {@code effect}'s steps under the picture ({@code over} false), then, once the caller has drawn the
      * picture at the same rect, those over it. The effect's first {@code FILL} is the picture itself; any other
-     * {@code FILL} paints the silhouette. Every step paints in a colour, tinted by {@code argb}.
+     * {@code FILL} paints the silhouette. A step paints in a colour or a material, tinted by {@code argb}; a material
+     * reads the silhouette's distance, and a stencil step's material draws an edge of its own.
      *
      * <pre>{@code
      * CgPictureField field = CgPictureFields.of("mymod:textures/gui/icon.png");
@@ -1147,7 +1148,8 @@ public final class CgCanvas {
      * <ul>
      *   <li>An effect reaches at most half of {@code CgPictureFields.RANGE} field texels past the edge; past it the
      *       shader clamps, as for a glyph.</li>
-     *   <li>A gradient or material step throws, naming it.</li>
+     *   <li>A gradient step throws, naming it. A step whose material is still loading is skipped, and the canvas
+     *       counts it as {@link #loading()}.</li>
      * </ul>
      *
      * @return whether anything was drawn

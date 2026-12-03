@@ -83,10 +83,21 @@ public final class CgTextMaterials {
         return TEXT_DATA_UBO;
     }
 
-    /** Names {@code text.shader} in every form a draw takes: on quads and as world labels, bitmap and MSDF. */
+    /**
+     * Names {@code text.shader} in every form a draw takes: on quads and as world labels, bitmap and MSDF, and each
+     * state an instance draws under (screen or world, added or over): a state is its own pipeline, which the shader's
+     * keyword sets alone do not reach.
+     */
     public static void precache(CgPipelineList list) {
         list.add(TEXT_SHADER);
         list.addPass(TEXT_SHADER, CgInstanceKind.QUAD);
+        for (boolean msdf : new boolean[]{false, true}) {
+            for (boolean screen : new boolean[]{false, true}) {
+                for (boolean additive : new boolean[]{false, true}) {
+                    list.addPass(of(msdf, screen, CgTextGamma.initial(), additive, false), CgInstanceKind.QUAD);
+                }
+            }
+        }
     }
 
     /**
@@ -98,9 +109,10 @@ public final class CgTextMaterials {
     }
 
     /**
-     * A Text-domain material's instance for a layer it paints, on {@code msdf} glyphs; drawn under {@link #paintState}.
+     * A UI material's instance for a step it paints on the Text primitive, on {@code msdf} fields (glyphs, pictures);
+     * drawn under {@link #paintState}.
      */
-    static synchronized CgMaterialInstance paint(CgMaterialDefinition definition, boolean msdf) {
+    public static synchronized CgMaterialInstance paint(CgMaterialDefinition definition, boolean msdf) {
         return PAINTS.computeIfAbsent(new PaintKey(definition, msdf), k -> {
             CgMaterialInstance m = CgMaterial.of(definition).keyword("MSDF_MODE", msdf).instance();
             CgMaterialProxy.of(m).overrideBlock(TEXT_DATA_UBO, block(CgTextGamma.initial(), 0f));
@@ -112,7 +124,7 @@ public final class CgTextMaterials {
      * The state a material's layer draws under: its pipeline's, premultiplied over or added, and untested on a screen,
      * as the built-in instances are. Null when its pipeline is not built yet.
      */
-    static synchronized CgRenderState paintState(CgMaterialInterface material, boolean screen, boolean additive) {
+    public static synchronized CgRenderState paintState(CgMaterialInterface material, boolean screen, boolean additive) {
         CgPipeline pipeline = CgMaterialProxy.of(material).pipeline(CgInstanceKind.QUAD);
         if (pipeline == null) return null;
         return PAINT_STATES.computeIfAbsent(new StateKey(pipeline.state(), screen, additive), k -> {

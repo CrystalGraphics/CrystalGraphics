@@ -779,6 +779,7 @@ canvas.box(x, y, 120, 16).fill(0xFF40A0FF).material(pill).draw();
 | `local`, `size` | the pixel's place inside the element and the element's size, in the canvas's units |
 | `color` | the element's colour, straight alpha: a box's fill or tint, a curve's along its gradient, a text layer's paint |
 | `custom0`, `custom1` | zero on the canvas's elements; a primitive of your own may fill them |
+| `distance` | on a `Text` step (a glyph, a picture's silhouette), the shape's distance field, Unreal's Font Signed Distance: `x` its signed distance (the median, + inside), `y` its true distance (round at corners), both in its units (an em of text, a picture's height), `z` screen pixels per unit, `w` the step's own coverage. `(0, 0, 0, 1)` on any other element (§ 8.4) |
 
 | `CgUiSurface` | Starts as | Is |
 |---|---|---|
@@ -886,6 +887,7 @@ void fragment(in v2f i, out vec4 fragColor) {
     ui.color = cg_element_unpack(CG_ELEMENT(n).color);
     ui.custom0 = vec4(0.0);
     ui.custom1 = vec4(0.0);
+    ui.distance = vec4(0.0, 0.0, 0.0, 1.0);         // no shape's field: neutral
     CgUiSurface s;
     s.color = ui.color;
     s.coverage = ring_coverage(ui.param);           // what makes it a ring
@@ -900,6 +902,40 @@ Java. A primitive over the canvas's own box records, like this ring, needs none:
 `canvas.box(x, y, w, h).fill(argb).material(ringMaterial).draw()` draws it.
 
 ---
+
+### 8.4 A material that draws its own edge
+
+On `Primitive Text`, a material paints one step of a `CgEffect` (`PAINT.md` § *Effects*): a fill, a stroke, a shadow
+or a glow, of text or of a picture. It reads the shape's distance in `i.distance`. By default the step's coverage
+multiplies whatever it answers, so it only colours the shape. A **stencil** step
+(`CgEffect.Step.stencil(true)`, a file's `stencil: true`, Unreal's `bMaterialIsStencil`) leaves the shape to it:
+the quad is filled by the material, and its alpha is the coverage. Pushing the edge in or out is then the material's:
+
+```glsl
+#domain ui
+#include "crystalgraphics:shaders/lib/noise.glsl"
+Material { Primitive Text }
+
+// Flames off an outer glow: the shape's edge pushed out by noise rising through it
+void surface(in CgUiInput i, inout CgUiSurface s) {
+    float px = max(i.distance.z, 1e-4);                     // screen pixels per unit (an em)
+    float n = fbm4(vec2(i.local.x * 0.1, i.local.y * 0.1 + CG_TIME * 2.5));
+    float edge = i.distance.y + 0.12 * n;                   // out by up to 0.12 em
+    s.color.a *= clamp(edge * px + 0.5, 0.0, 1.0);          // the coverage of what is inside the new edge
+}
+```
+
+```java
+CgEffect fire = CgEffect.of(
+        CgEffect.outerGlow("flames").paint(CgEffectPaint.material(flames)).stencil(true).blend(CgEffect.Blend.ADDITIVE),
+        CgEffect.fill("fill"));
+```
+
+- **It reaches as far as the field does.** A glyph's field holds about 0.06 em past its edge (0.13 for a face with no
+  dense script), a picture's a quarter of its size: past that the distance stops changing.
+- `distance.w` is the step's own coverage, so a stencil material can still start from it, or a plain one ignore it.
+- Every kind takes one: a burning fill, a flickering stroke, an inner glow that crawls. `demo/shape_fire.shader` has
+  three, and `cgui-picture-effects` draws them on a word and a picture.
 
 ## 9. `global`: the engine's own
 

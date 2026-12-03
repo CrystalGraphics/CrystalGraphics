@@ -189,7 +189,8 @@ if (field != null) canvas.pictureEffects(field, x, y, 64, 64, GLOWING, 0xFFFFFFF
 ```
 
 - **The first `fill` step is the picture.** Any other `fill` paints the silhouette in its colour, over or under it.
-- **Every step paints in a colour**; a gradient or material step throws, naming it.
+- **A step paints in a colour or a material**; a gradient step throws, naming it. A material reads the silhouette's
+  distance in the picture's heights, and a stencil step's material draws its own edge (`MATERIAL_FORMAT.md` § 8.4).
 - **A shadow's or glow's `blur` is a sigma**; outer and inner ones both blur from the field.
 - **An effect reaches as far as the field does**: half of `CgPictureFields.RANGE` field texels past the edge, the
   field at most `MAX_TEXELS` on its long side. Past that the shader clamps.

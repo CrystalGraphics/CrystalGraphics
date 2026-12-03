@@ -285,7 +285,9 @@ effects:
   default), centred on it or inside.
 - **Lengths are the shape's units**: pixels at a text style's size, the picture's local units.
 - **A paint is a colour, a gradient (`CgEffectPaint.gradient`, over a glyph, line or run) or a material**; a shadow or
-  glow takes no gradient. A picture's steps take colours only.
+  glow takes no gradient. A picture's steps take colours and materials.
+- **A material paints a step**, reading the shape's distance; a `stencil` step's material draws the edge itself: flames
+  off a glow, a fill that burns, a stroke that flickers (`MATERIAL_FORMAT.md` § 8.4).
 
 ---
 

@@ -199,6 +199,7 @@ public final class CgLookKinds {
             .property("outlined", BOOL)
             .property("spread", FLOAT).forms(CgValueForm.CONSTANT)
             .property("blur", FLOAT).forms(CgValueForm.CONSTANT).range(0, null)
+            .property("stencil", BOOL)
             .register();
 
     /** {@code ui/effects/}: a shape's fill, strokes, shadows and glows ({@code CgEffect}), bottom to top. */

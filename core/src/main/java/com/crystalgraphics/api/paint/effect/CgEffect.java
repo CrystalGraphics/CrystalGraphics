@@ -28,6 +28,17 @@ import java.util.Objects;
  * CgEffect more = TITLE.then(CgEffect.of(CgEffect.innerGlow("sheen").blur(1f).paint(0x60FFFFFF)));  // on top
  * }</pre>
  *
+ * <p>A material paints any step, and reads the shape's distance field where it draws ({@code CgUiInput.distance},
+ * Unreal's Font Signed Distance node). A {@code stencil} step leaves the shape to the material, as Unreal's
+ * {@code bMaterialIsStencil}: the quad is filled by the material, whose alpha is the coverage, so it can push the edge
+ * in or out, a fill that burns, a stroke that flickers, a glow that throws flames.</p>
+ *
+ * <pre>{@code
+ * CgEffect fire = CgEffect.of(
+ *         CgEffect.outerGlow("flames").spread(6f).paint(CgEffectPaint.material(flames)).stencil(true),
+ *         CgEffect.fill("fill"));
+ * }</pre>
+ *
  * <ul>
  *   <li>Lengths are the shape's units: Slate's for text (pixels at the style's size, scaling with it), the picture's
  *       local units for a picture.</li>
@@ -184,6 +195,7 @@ public final class CgEffect {
         private final boolean outlined;
         private final float spread;
         private final float blur;
+        private final boolean stencil;
 
         private Step(Builder b) {
             this.id = b.id;
@@ -199,6 +211,7 @@ public final class CgEffect {
             this.outlined = b.outlined;
             this.spread = b.spread;
             this.blur = b.blur;
+            this.stencil = b.stencil;
         }
 
         public String id() {
@@ -269,6 +282,15 @@ public final class CgEffect {
             return blur;
         }
 
+        /**
+         * Whether its material decides its shape: the quad is filled by the material, whose alpha is the coverage,
+         * rather than the material times the step's own coverage (Unreal's {@code bMaterialIsStencil}). The material
+         * reads the shape's distance ({@code CgUiInput.distance}) to draw an edge of its own.
+         */
+        public boolean stencil() {
+            return stencil;
+        }
+
         /** As its file writes it: what differs from the defaults, in the declaration's order. */
         public Map<String, Object> toTree() {
             Map<String, Object> m = new LinkedHashMap<>();
@@ -288,6 +310,7 @@ public final class CgEffect {
                 if (spread != 0f) m.put("spread", (double) spread);
                 if (blur != 0f) m.put("blur", (double) blur);
             }
+            if (stencil) m.put("stencil", true);
             return m;
         }
 
@@ -296,13 +319,13 @@ public final class CgEffect {
             return o instanceof Step l && id.equals(l.id) && kind == l.kind && paint.equals(l.paint)
                     && opacity == l.opacity && blend == l.blend && width == l.width && join == l.join
                     && align == l.align && offsetX == l.offsetX && offsetY == l.offsetY && outlined == l.outlined
-                    && spread == l.spread && blur == l.blur;
+                    && spread == l.spread && blur == l.blur && stencil == l.stencil;
         }
 
         @Override
         public int hashCode() {
             return Objects.hash(id, kind, paint, opacity, blend, width, join, align, offsetX, offsetY, outlined, spread,
-                    blur);
+                    blur, stencil);
         }
 
         @Override
@@ -324,6 +347,7 @@ public final class CgEffect {
             private boolean outlined;
             private float spread;
             private float blur;
+            private boolean stencil;
 
             private Builder(String id, Kind kind) {
                 this.id = Objects.requireNonNull(id, "id");
@@ -388,11 +412,18 @@ public final class CgEffect {
                 return this;
             }
 
+            /** Whether its material paint decides its shape ({@link Step#stencil}); a material paint only. */
+            public Builder stencil(boolean stencil) {
+                this.stencil = stencil;
+                return this;
+            }
+
             /**
              * The step.
              *
              * @throws IllegalArgumentException for a field its kind does not take (an offset on a glow), an opacity
-             *                                  outside 0 to 1, a negative width or blur, or a gradient on a shadow
+             *                                  outside 0 to 1, a negative width or blur, a gradient on a shadow, or a
+             *                                  stencil without a material paint
              */
             public Step build() {
                 String at = kind.id() + " " + id + ": ";
@@ -415,6 +446,10 @@ public final class CgEffect {
                 if (kind.isShadow() && paint.kind() == CgEffectPaint.Kind.GRADIENT) {
                     throw new IllegalArgumentException(at + "a shadow or glow is painted by a colour or a material, not a"
                             + " gradient");
+                }
+                if (stencil && paint.kind() != CgEffectPaint.Kind.MATERIAL) {
+                    throw new IllegalArgumentException(at + "stencil leaves the shape to a material: its paint is "
+                            + paint);
                 }
                 return new Step(this);
             }

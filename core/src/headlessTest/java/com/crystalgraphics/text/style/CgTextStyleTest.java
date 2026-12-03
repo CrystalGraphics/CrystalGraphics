@@ -130,6 +130,14 @@ public class CgTextStyleTest {
     }
 
     @Test
+    public void aStencilStepWritesItsFlag() {
+        CgEffect.Step flames = CgEffect.outerGlow("flames").paint(CgEffectPaint.material("mymod:flames")).stencil(true)
+                .build();
+        assertEquals(Boolean.TRUE, flames.toTree().get("stencil"));
+        assertTrue("off is not written", !CgEffect.fill("fill").build().toTree().containsKey("stencil"));
+    }
+
+    @Test
     public void aGlowHasNoOffset() {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
                 () -> CgEffect.outerGlow("glow").offset(1f, 0f).build());
