@@ -11,6 +11,7 @@ import javax.annotation.Nullable;
 
 import com.crystalgraphics.api.material.CgMaterialDefinition;
 import com.crystalgraphics.api.material.CgMaterialDomain;
+import com.crystalgraphics.api.paint.CgColor;
 import com.crystalgraphics.asset.tree.CgAssetException;
 
 /**
@@ -25,7 +26,8 @@ import com.crystalgraphics.asset.tree.CgAssetException;
  * }</pre>
  *
  * <ul>
- *   <li>Colours are {@code 0xAARRGGBB}, straight alpha. A gradient interpolates its stops as written, in sRGB.</li>
+ *   <li>Colours are {@code 0xAARRGGBB}, straight alpha. A gradient interpolates its stops in sRGB with premultiplied
+ *       alpha, as CSS does: toward a transparent stop it only fades, never darkening on the way.</li>
  *   <li>An angle is in degrees: 0 left to right, 90 top to bottom (y down).</li>
  *   <li>A gradient's stops ascend in {@code t}, from 0 to 1; before the first and past the last they hold.</li>
  * </ul>
@@ -169,7 +171,7 @@ public final class CgTextPaint {
             if (t <= stops[i]) {
                 float span = stops[i] - stops[i - 1];
                 float u = span <= 0f ? 1f : (t - stops[i - 1]) / span;
-                return lerp(colours[i - 1], colours[i], u);
+                return CgColor.lerpArgbPremultiplied(colours[i - 1], colours[i], u);
             }
         }
         return colours[colours.length - 1];
@@ -224,14 +226,5 @@ public final class CgTextPaint {
             case GRADIENT -> "gradient " + space + " " + angle + "° " + stops.length + " stops";
             case MATERIAL -> "material " + material;
         };
-    }
-
-    private static int lerp(int a, int b, float u) {
-        int out = 0;
-        for (int shift = 0; shift < 32; shift += 8) {
-            int ca = a >>> shift & 0xFF, cb = b >>> shift & 0xFF;
-            out |= Math.round(ca + (cb - ca) * u) << shift;
-        }
-        return out;
     }
 }

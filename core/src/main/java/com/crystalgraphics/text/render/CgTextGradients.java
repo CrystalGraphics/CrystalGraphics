@@ -53,8 +53,7 @@ final class CgTextGradients {
             if (ROW_OF.size() == ROWS) throw new IllegalStateException("more than " + ROWS + " text gradients drawn");
             row = ROW_OF.size();
             ROW.clear();
-            for (int x = 0; x < WIDTH; x++) {
-                int argb = gradient.at(x / (float) (WIDTH - 1));
+            for (int argb : ramp(gradient)) {
                 ROW.put((byte) (argb >>> 16)).put((byte) (argb >>> 8)).put((byte) argb).put((byte) (argb >>> 24));
             }
             ROW.flip();
@@ -62,6 +61,25 @@ final class CgTextGradients {
             ROW_OF.put(gradient, row);
         }
         return (row + 0.5f) / ROWS;
+    }
+
+    /**
+     * {@code gradient}'s row, straight {@code 0xAARRGGBB}. A texel with no alpha takes the colour of the nearest one
+     * with some, so the texture's linear filter never draws a fade's last visible texel toward black.
+     */
+    static int[] ramp(CgTextPaint gradient) {
+        int[] row = new int[WIDTH];
+        for (int x = 0; x < WIDTH; x++) row[x] = gradient.at(x / (float) (WIDTH - 1));
+        int last = -1;
+        for (int x = 0; x < WIDTH; x++) {
+            if ((row[x] >>> 24) == 0) continue;
+            int from = last < 0 ? 0 : (last + x + 1) / 2;
+            for (int y = from; y < x; y++) row[y] = row[x] & 0xFFFFFF;
+            if (last >= 0) for (int y = last + 1; y < from; y++) row[y] = row[last] & 0xFFFFFF;
+            last = x;
+        }
+        if (last >= 0) for (int y = last + 1; y < WIDTH; y++) row[y] = row[last] & 0xFFFFFF;
+        return row;
     }
 
     /** Forgets every row and the texture: the context is going. */
