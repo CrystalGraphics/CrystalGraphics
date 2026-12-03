@@ -939,7 +939,11 @@ public final class CgTextLayoutEngine {
         if (line.isEmpty()) {
             return fallbackMetrics;
         }
-        List<CgFontMetrics> collected = new ArrayList<>(line.size());
+        List<CgFontMetrics> collected = new ArrayList<>(line.size() + 1);
+        // THE STRUT, CSS 2.1 §10.8.1: every line holds the family's own metrics, glyph or not. Without it a line drawn
+        // only in a fallback font (all emoji, from Twemoji) took that font's shorter ascent, and its baseline rose
+        // until a letter of the family's own came back onto it.
+        collected.add(fallbackMetrics);
         for (CgShapedRun run : line) {
             CgFont font = run.resolvedFont();
             collected.add(font != null ? font.getMetrics() : fallbackMetrics);

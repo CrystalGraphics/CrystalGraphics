@@ -60,6 +60,16 @@ public class CgEmojiFallbackTest {
         assertEquals("the ZWJ sequence forms one glyph, one emoji wide", one, family, 0.01f);
     }
 
+    /** A line of emoji alone sits on the family's baseline, as it does once a letter of the family joins it. */
+    @Test
+    public void aLineOfOnlyEmojiKeepsTheFamilysBaseline() throws Exception {
+        CgFontFamily family = familyOnly();
+        CgTextLayout alone = CgTextLayout.of("😭", family).build();
+        CgTextLayout withLetter = CgTextLayout.of("😭s", family).build();
+        assertEquals("the emoji's baseline", withLetter.baked().penY()[0], alone.baked().penY()[0], 0.01f);
+        assertEquals("the line's height", withLetter.totalHeight(), alone.totalHeight(), 0.01f);
+    }
+
     private CgFontFamily familyOnly() throws Exception {
         if (plex == null) {
             try (InputStream in = CgEmojiFallbackTest.class.getResourceAsStream("/fonts/IBMPlexSans-Regular.ttf")) {
