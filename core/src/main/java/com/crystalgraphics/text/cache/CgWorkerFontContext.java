@@ -152,13 +152,15 @@ final class CgWorkerFontContext {
     }
 
     CgGlyphGenerationResult generateMsdf(CgGlyphGenerationJob job) {
-        FreeTypeMSDFIntegration.Font msdfFont = getMsdfFont(job);
-        return CgMsdfGenerator.prepareGlyph(
-                job.getAtlasKey(),
-                job.getSourceFontKey(),
-                msdfFont,
-                job.getMsdfAtlasKey(),
-                job.getMsdfConfig());
+        try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.ASYNC, "worker.msdf")) {
+            FreeTypeMSDFIntegration.Font msdfFont = getMsdfFont(job);
+            return CgMsdfGenerator.prepareGlyph(
+                    job.getAtlasKey(),
+                    job.getSourceFontKey(),
+                    msdfFont,
+                    job.getMsdfAtlasKey(),
+                    job.getMsdfConfig());
+        }
     }
 
     void close() {
