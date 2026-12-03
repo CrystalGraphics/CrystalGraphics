@@ -29,7 +29,7 @@ JOML is **not** in this jar. It ships in `crystalgraphics-joml-<version>.jar`, w
 | **Skia Graphite** rect blur | `assets/crystalgraphics/shaders/ui/primitives/rect_blur.glsl` | BSD-3-Clause — © 2023–2024 Google LLC | Ported source, modified. Licence below |
 | **Godot Engine** particle attractors, colliders and process material | `com/crystalgraphics/vfx/particle/CgVfxModule`, `assets/crystalgraphics/shaders/vfx/sim/**/*.glsl` | MIT — © 2014-present Godot Engine contributors; © 2007-2014 Juan Linietsky, Ariel Manzur | Ported source, modified. Licence below |
 | **Stan Melax's Sandbox** rigid-body limits | `com/crystalgraphics/animation/dynamics/CgAnimPhys` | MIT — © 2014 Stan Melax | Written to its behaviour. Licence below |
-| **Photocraft** distance transform | `com/crystalgraphics/text/msdf/CgAlphaDistanceField` | MIT (of MIT or Apache-2.0) — © 2026 ArtCraft Team and the PhotoCraft contributors | Ported source, modified. Licence below |
+| **Photocraft** distance transform | `com/crystalgraphics/render/ui/effect/CgAlphaDistanceField` | MIT (of MIT or Apache-2.0) — © 2026 ArtCraft Team and the PhotoCraft contributors | Ported source, modified. Licence below |
 | **bevy_hanabi** update modifiers | `com/crystalgraphics/vfx/particle/CgVfxModule`, `assets/crystalgraphics/shaders/vfx/sim/{vortex,conform,kill}.glsl` | MIT (of MIT or Apache-2.0) — © 2021 Jerome Humbert | Ported source, modified. Licence below |
 | **Jolt Physics** GJK, EPA and closed-form tests | `com/crystalgraphics/shape/query/` | MIT — © 2021 Jorrit Rouwe | Ported source, modified. Licence below |
 | **Effekseer** procedural models and curl noise | `com/crystalgraphics/api/mesh/CgProceduralMesh`, `CgMeshNoise` | MIT — © 2011 Effekseer Project | Ported source, modified. Licence below |

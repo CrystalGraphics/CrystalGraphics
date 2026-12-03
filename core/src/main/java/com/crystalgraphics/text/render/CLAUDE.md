@@ -12,7 +12,8 @@ canvas.text(READY, 8, 8);                                                       
 canvas.textDraw().style(TITLE).text("Level up!").at(x, y).submit();             // in a CgTextStyle (text/style)
 ```
 
-How text looks is `text/style`'s `CgTextStyle`: a face and a stack of `CgTextLayer`s. This package draws one.
+How text looks is `text/style`'s `CgTextStyle`: a face and the `CgEffect` (`api/paint/effect`) its glyphs are painted
+with, a stack of steps. This package draws one.
 
 ## Reading order
 
@@ -71,7 +72,7 @@ submit order**: a later label covers an earlier one, shadow and all.
   additive)`; a material paint its own Text-domain material (`paint`, `paintState`). A gradient's quads carry its
   ramp row in `CG_QUAD_CUSTOM0`; a material's, the run's UVs (Slate's font-material UVs span the run).
 - **A material paint named by id alone** (a style built from CSS) loads at its first draw
-  (`CgTextPaint.drawnMaterial`): until it has, its layer is skipped and the draw counts as incomplete, so the canvas
+  (`CgEffectPaint.drawnMaterial`): until it has, its layer is skipped and the draw counts as incomplete, so the canvas
   paints it again, as for a glyph still generating. One that failed to load throws, naming it.
 - **Every layer outputs premultiplied colour**, blended `ONE, ONE_MINUS_SRC_ALPHA`; an additive layer adds instead.
 - **Text gamma only where the blend is encoded**: a canvas drawing into a float target (the HDR scene,
@@ -110,16 +111,6 @@ CgTextBatch.drawCaptured(chunks, kept.batch(b), glyphBuffer, count, labelMatrice
 - `drawCapturedDepth` is the depth pass: the records' solid core (alpha 0.5 and up, `u_TextCut`) into depth alone.
   Drawn for every label before any colour, a nearer label hides a farther one.
 - Capture only where the raster tier ignores the pose (world text): the tier is resolved for an identity pose.
-
-### `CgPictureEffects`
-
-A picture's effects (`CgCanvas.pictureEffects`, `docs/UI.md` § 3): a `CgTextStyle`'s layers as one quad each over a
-picture's field (`text/cache`'s `CgPictureField`), in the records `text.glsl` reads a glyph's, landed under
-`CgTextMaterials` as text's are. The first `FILL` is the picture, which the caller draws between the call for what is
-under it and the one for what is over it; with no `FILL`, the picture goes under the first inset shadow. Not through
-`CgTextBatch`'s layout path: a picture is one quad a layer, with no font, glyph resolve or shadow plan. An outer
-shadow's blur is `text.glsl`'s field blur (`-1` with a sigma), which text never sets. `write` fills the records and
-is what `CgPictureEffectsTest` checks.
 
 ### `CgTextMaterials`
 

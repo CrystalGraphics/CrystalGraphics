@@ -1,4 +1,4 @@
-package com.crystalgraphics.text.cache;
+package com.crystalgraphics.api.canvas;
 
 import com.crystalgraphics.api.font.CgFontKey;
 import com.crystalgraphics.api.font.CgFontStyle;
@@ -7,7 +7,7 @@ import com.crystalgraphics.api.font.CgGlyphPlacement;
 import com.crystalgraphics.job.CgJob;
 import com.crystalgraphics.render.CgFrameClock;
 import com.crystalgraphics.text.atlas.CgGlyphAtlas;
-import com.crystalgraphics.text.msdf.CgAlphaDistanceField;
+import com.crystalgraphics.render.ui.effect.CgAlphaDistanceField;
 import com.crystalgraphics.util.io.CgTextureIO;
 
 import javax.annotation.Nullable;

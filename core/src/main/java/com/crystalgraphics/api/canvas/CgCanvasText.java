@@ -1,5 +1,6 @@
 package com.crystalgraphics.api.canvas;
 
+import com.crystalgraphics.api.paint.effect.CgEffect;
 import javax.annotation.Nullable;
 
 import org.joml.Matrix4f;
@@ -14,9 +15,7 @@ import com.crystalgraphics.render.draw.CgInstanceKind;
 import com.crystalgraphics.render.graph.CgGraphTexture;
 import com.crystalgraphics.render.ui.element.CgQuadRecord;
 import com.crystalgraphics.text.render.CgTextBatch;
-import com.crystalgraphics.text.render.CgPictureEffects;
-import com.crystalgraphics.text.cache.CgPictureField;
-import com.crystalgraphics.text.style.CgTextStyle;
+import com.crystalgraphics.render.ui.effect.CgPictureEffects;
 import com.crystalgraphics.text.render.CgTextDraw;
 import com.crystalgraphics.text.render.CgTextGamma;
 
@@ -58,7 +57,7 @@ final class CgCanvasText {
     }
 
     /** A picture's effects under it or over it: {@link CgCanvas#pictureEffects}. */
-    boolean pictureEffects(CgPictureField field, float x, float y, float w, float h, CgTextStyle style, int argb,
+    boolean pictureEffects(CgPictureField field, float x, float y, float w, float h, CgEffect effect, int argb,
                            boolean over) {
         CgCanvas cv = canvas;
         cv.pass();
@@ -66,7 +65,7 @@ final class CgCanvasText {
         CgPictureEffects e = effects;
         if (e == null) effects = e = new CgPictureEffects();
         boolean screen = cv.camera.projection().m23() == 0f;
-        return e.draw(target, pose(), cv.clip, cv.base, gamma, field, x, y, w, h, style, tint, over, screen);
+        return e.draw(target, pose(), cv.clip, cv.base, gamma, field, x, y, w, h, effect, tint, over, screen);
     }
 
     /** Text items that drew below the tier they asked for, still generating. */

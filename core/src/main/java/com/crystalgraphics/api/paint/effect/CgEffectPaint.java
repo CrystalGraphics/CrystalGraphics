@@ -1,4 +1,4 @@
-package com.crystalgraphics.text.style;
+package com.crystalgraphics.api.paint.effect;
 
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -18,14 +18,14 @@ import com.crystalgraphics.asset.load.CgVfxAssets;
 import com.crystalgraphics.asset.tree.CgAssetException;
 
 /**
- * What a {@link CgTextLayer} is painted with: a colour, a gradient, or a text material (Unreal's font material). The
- * layer's coverage multiplies whichever it is, so a paint never decides a glyph's shape.
+ * What a {@link CgEffect.Step} is painted with: a colour, a gradient, or a UI material (Unreal's font material). The
+ * step's coverage multiplies whichever it is, so a paint never decides the shape's.
  *
  * <pre>{@code
- * CgTextPaint white = CgTextPaint.colour(0xFFFFFFFF);
- * CgTextPaint gold = CgTextPaint.gradient(CgTextPaint.Space.GLYPH, 90f,     // top to bottom of each glyph
+ * CgEffectPaint white = CgEffectPaint.colour(0xFFFFFFFF);
+ * CgEffectPaint gold = CgEffectPaint.gradient(CgEffectPaint.Space.GLYPH, 90f,     // top to bottom of each glyph
  *         0f, 0xFFFFF0A0, 1f, 0xFFE09000);                                   // stops: t, then colour
- * CgTextPaint shimmer = CgTextPaint.material(shimmerDefinition);              // a UI material on Primitive Text
+ * CgEffectPaint shimmer = CgEffectPaint.material(shimmerDefinition);              // a #domain ui material
  * }</pre>
  *
  * <ul>
@@ -35,7 +35,7 @@ import com.crystalgraphics.asset.tree.CgAssetException;
  *   <li>A gradient's stops ascend in {@code t}, from 0 to 1; before the first and past the last they hold.</li>
  * </ul>
  */
-public final class CgTextPaint {
+public final class CgEffectPaint {
 
     /** What a gradient's 0 to 1 spans. */
     public enum Space {
@@ -51,7 +51,7 @@ public final class CgTextPaint {
     public enum Kind { COLOUR, GRADIENT, MATERIAL }
 
     /** White, the default paint. */
-    public static final CgTextPaint WHITE = colour(0xFFFFFFFF);
+    public static final CgEffectPaint WHITE = colour(0xFFFFFFFF);
 
     private final Kind kind;
     private final int colour;
@@ -68,7 +68,7 @@ public final class CgTextPaint {
     private volatile CgAssetRef<CgMaterialDefinition> ref;
     private volatile boolean asked;
 
-    private CgTextPaint(Kind kind, int colour, Space space, float angle, float[] stops, int[] colours,
+    private CgEffectPaint(Kind kind, int colour, Space space, float angle, float[] stops, int[] colours,
                         @Nullable String material, @Nullable CgMaterialDefinition definition) {
         this.kind = kind;
         this.colour = colour;
@@ -81,8 +81,8 @@ public final class CgTextPaint {
     }
 
     /** A plain colour, {@code 0xAARRGGBB}. */
-    public static CgTextPaint colour(int argb) {
-        return new CgTextPaint(Kind.COLOUR, argb, Space.GLYPH, 0f, new float[0], new int[0], null, null);
+    public static CgEffectPaint colour(int argb) {
+        return new CgEffectPaint(Kind.COLOUR, argb, Space.GLYPH, 0f, new float[0], new int[0], null, null);
     }
 
     /**
@@ -90,7 +90,7 @@ public final class CgTextPaint {
      *
      * @throws IllegalArgumentException with no stop, a {@code t} outside 0 to 1, or stops not ascending
      */
-    public static CgTextPaint gradient(Space space, float angle, Number... stopsThenColours) {
+    public static CgEffectPaint gradient(Space space, float angle, Number... stopsThenColours) {
         if (stopsThenColours.length == 0 || stopsThenColours.length % 2 != 0) {
             throw new IllegalArgumentException("a gradient's stops are pairs of t and colour, at least one");
         }
@@ -105,7 +105,7 @@ public final class CgTextPaint {
     }
 
     /** As {@link #gradient(Space, float, Number...)}, its stops' positions and colours apart. */
-    public static CgTextPaint gradient(Space space, float angle, float[] stops, int[] colours) {
+    public static CgEffectPaint gradient(Space space, float angle, float[] stops, int[] colours) {
         if (stops.length == 0 || stops.length != colours.length) {
             throw new IllegalArgumentException("a gradient needs as many colours as stops, at least one");
         }
@@ -113,16 +113,16 @@ public final class CgTextPaint {
             if (!(stops[i] >= 0f && stops[i] <= 1f)) throw new IllegalArgumentException("stop " + i + " is " + stops[i] + ", not 0 to 1");
             if (i > 0 && stops[i] < stops[i - 1]) throw new IllegalArgumentException("stop " + i + " comes before stop " + (i - 1));
         }
-        return new CgTextPaint(Kind.GRADIENT, colours[0], Objects.requireNonNull(space, "space"), angle, stops.clone(),
+        return new CgEffectPaint(Kind.GRADIENT, colours[0], Objects.requireNonNull(space, "space"), angle, stops.clone(),
                 colours.clone(), null, null);
     }
 
     /**
      * A UI material on Primitive Text by id, as a file or CSS names one. A style loaded as an asset has it compiled with
-     * the style; any other draw loads it at its first draw, and paints the layer once it has ({@link #drawnMaterial()}).
+     * the style; any other draw loads it at its first draw, and paints the step once it has ({@link #drawnMaterial()}).
      */
-    public static CgTextPaint material(String id) {
-        return new CgTextPaint(Kind.MATERIAL, 0xFFFFFFFF, Space.RUN, 0f, new float[0], new int[0],
+    public static CgEffectPaint material(String id) {
+        return new CgEffectPaint(Kind.MATERIAL, 0xFFFFFFFF, Space.RUN, 0f, new float[0], new int[0],
                 Objects.requireNonNull(id, "id"), null);
     }
 
@@ -131,15 +131,15 @@ public final class CgTextPaint {
      *
      * @throws CgAssetException when it is not a UI material
      */
-    public static CgTextPaint material(CgMaterialDefinition definition) {
+    public static CgEffectPaint material(CgMaterialDefinition definition) {
         definition.requireDomain(CgMaterialDomain.UI, "a text paint");
-        return new CgTextPaint(Kind.MATERIAL, 0xFFFFFFFF, Space.RUN, 0f, new float[0], new int[0], definition.id(),
+        return new CgEffectPaint(Kind.MATERIAL, 0xFFFFFFFF, Space.RUN, 0f, new float[0], new int[0], definition.id(),
                 definition);
     }
 
     /** This material paint with its compiled definition: the loader's. */
-    CgTextPaint resolved(CgMaterialDefinition definition) {
-        return new CgTextPaint(kind, colour, space, angle, stops, colours, material, definition);
+    CgEffectPaint resolved(CgMaterialDefinition definition) {
+        return new CgEffectPaint(kind, colour, space, angle, stops, colours, material, definition);
     }
 
     public Kind kind() {
@@ -202,10 +202,10 @@ public final class CgTextPaint {
     /**
      * The material a draw paints with: the compiled definition, else, for a paint named by id alone, the id's material
      * once it has loaded. While it loads this answers null, and asks for it the first time; a draw then paints the
-     * layer's other glyphs and comes back, as for a glyph still generating. Any thread.
+     * step's other glyphs and comes back, as for a glyph still generating. Any thread.
      *
      * <pre>{@code
-     * CgTextPaint fire = CgTextPaint.material("mymod:fire");   // a style built from CSS, say
+     * CgEffectPaint fire = CgEffectPaint.material("mymod:fire");   // a style built from CSS, say
      * CgMaterialDefinition d = fire.drawnMaterial();                       // null until it has loaded
      * }</pre>
      *
@@ -250,7 +250,7 @@ public final class CgTextPaint {
 
     @Override
     public boolean equals(Object o) {
-        return o instanceof CgTextPaint p && kind == p.kind && colour == p.colour && space == p.space
+        return o instanceof CgEffectPaint p && kind == p.kind && colour == p.colour && space == p.space
                 && angle == p.angle && Arrays.equals(stops, p.stops) && Arrays.equals(colours, p.colours)
                 && Objects.equals(material, p.material);
     }

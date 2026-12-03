@@ -1,4 +1,4 @@
-package com.crystalgraphics.text.msdf;
+package com.crystalgraphics.render.ui.effect;
 
 import org.junit.Test;
 

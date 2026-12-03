@@ -10,7 +10,7 @@ import java.util.Map;
 import javax.annotation.Nullable;
 
 import com.crystalgraphics.gpu.resource.CgTexture2D;
-import com.crystalgraphics.text.style.CgTextPaint;
+import com.crystalgraphics.api.paint.effect.CgEffectPaint;
 import com.crystalgraphics.platform.rhi.format.CgFormat;
 
 /**
@@ -28,7 +28,7 @@ final class CgTextGradients {
     static final int WIDTH = 256;
     static final int ROWS = 256;
 
-    private static final Map<CgTextPaint, Integer> ROW_OF = new HashMap<>();
+    private static final Map<CgEffectPaint, Integer> ROW_OF = new HashMap<>();
     @Nullable
     private static CgTexture2D texture;
     private static final ByteBuffer ROW = ByteBuffer.allocateDirect(WIDTH * 4).order(ByteOrder.nativeOrder());
@@ -47,7 +47,7 @@ final class CgTextGradients {
      *
      * @throws IllegalStateException past {@value #ROWS} gradients
      */
-    static synchronized float row(CgTextPaint gradient) {
+    static synchronized float row(CgEffectPaint gradient) {
         Integer row = ROW_OF.get(gradient);
         if (row == null) {
             if (ROW_OF.size() == ROWS) throw new IllegalStateException("more than " + ROWS + " text gradients drawn");
@@ -67,7 +67,7 @@ final class CgTextGradients {
      * {@code gradient}'s row, straight {@code 0xAARRGGBB}. A texel with no alpha takes the colour of the nearest one
      * with some, so the texture's linear filter never draws a fade's last visible texel toward black.
      */
-    static int[] ramp(CgTextPaint gradient) {
+    static int[] ramp(CgEffectPaint gradient) {
         int[] row = new int[WIDTH];
         for (int x = 0; x < WIDTH; x++) row[x] = gradient.at(x / (float) (WIDTH - 1));
         int last = -1;

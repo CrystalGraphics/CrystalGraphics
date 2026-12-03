@@ -2504,7 +2504,7 @@ com/crystalgraphics/api/canvas/CgCanvas
   method public picture (Lcom/crystalgraphics/api/canvas/CgPicture;FF)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public picture (Lcom/crystalgraphics/api/canvas/CgPicture;FFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public picture (Lcom/crystalgraphics/api/canvas/CgPicture;FFFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;
-  method public pictureEffects (Lcom/crystalgraphics/text/cache/CgPictureField;FFFFLcom/crystalgraphics/text/style/CgTextStyle;IZ)Z
+  method public pictureEffects (Lcom/crystalgraphics/api/canvas/CgPictureField;FFFFLcom/crystalgraphics/api/paint/effect/CgEffect;IZ)Z
   method public picturesPending ()I
   method public pixelSnap (Z)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public recording ()Z
@@ -2740,6 +2740,37 @@ com/crystalgraphics/api/canvas/CgPicture$Image
   method public v1 ()F
   method public,static matted (Lcom/crystalgraphics/api/texture/CgTexture;Lcom/crystalgraphics/api/texture/CgTexture;FFFF)Lcom/crystalgraphics/api/canvas/CgPicture$Image;
   method public,static of (Lcom/crystalgraphics/api/texture/CgTexture;FFFF)Lcom/crystalgraphics/api/canvas/CgPicture$Image;
+com/crystalgraphics/api/canvas/CgPictureField
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Lcom/crystalgraphics/api/font/CgGlyphPlacement;III)V
+  method public height ()I
+  method public pad ()I
+  method public padX (F)F
+  method public padY (F)F
+  method public placement ()Lcom/crystalgraphics/api/font/CgGlyphPlacement;
+  method public width ()I
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/api/canvas/CgPictureFields
+  access public,final
+  extends java/lang/Object
+  field public,static,final MAX_TEXELS I
+  field public,static,final RANGE F
+  method public,static of (Ljava/lang/String;)Lcom/crystalgraphics/api/canvas/CgPictureField;
+  method public,static of (Ljava/lang/String;Ljava/util/function/Supplier;)Lcom/crystalgraphics/api/canvas/CgPictureField;
+  method public,static releaseAll ()V
+com/crystalgraphics/api/canvas/CgPictureFields$Alpha
+  access public,final,record
+  extends java/lang/Record
+  method public <init> ([BII)V
+  method public alpha ()[B
+  method public height ()I
+  method public width ()I
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/api/canvas/CgUiMaterials
   access public,final
   extends java/lang/Object
@@ -4219,6 +4250,143 @@ com/crystalgraphics/api/paint/effect/CgBackdropFilter$Plan
   method public hashCode ()I
   method public luminosity ()[F
   method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/api/paint/effect/CgEffect
+  access public,final
+  extends java/lang/Object
+  field public,static,final NONE Lcom/crystalgraphics/api/paint/effect/CgEffect;
+  method public equals (Ljava/lang/Object;)Z
+  method public hashCode ()I
+  method public isEmpty ()Z
+  method public steps ()Ljava/util/List;
+  method public then (Lcom/crystalgraphics/api/paint/effect/CgEffect;)Lcom/crystalgraphics/api/paint/effect/CgEffect;
+  method public toString ()Ljava/lang/String;
+  method public,static dropShadow (Ljava/lang/String;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
+  method public,static fill (Ljava/lang/String;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
+  method public,static innerGlow (Ljava/lang/String;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
+  method public,static innerShadow (Ljava/lang/String;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
+  method public,static of (Ljava/util/List;)Lcom/crystalgraphics/api/paint/effect/CgEffect;
+  method public,static of ([Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;)Lcom/crystalgraphics/api/paint/effect/CgEffect;
+  method public,static outerGlow (Ljava/lang/String;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
+  method public,static stroke (Ljava/lang/String;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
+com/crystalgraphics/api/paint/effect/CgEffect$Align
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final CENTRE Lcom/crystalgraphics/api/paint/effect/CgEffect$Align;
+  field public,static,final INSIDE Lcom/crystalgraphics/api/paint/effect/CgEffect$Align;
+  field public,static,final OUTSIDE Lcom/crystalgraphics/api/paint/effect/CgEffect$Align;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Align;
+  method public,static values ()[Lcom/crystalgraphics/api/paint/effect/CgEffect$Align;
+com/crystalgraphics/api/paint/effect/CgEffect$Blend
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final ADDITIVE Lcom/crystalgraphics/api/paint/effect/CgEffect$Blend;
+  field public,static,final ALPHA Lcom/crystalgraphics/api/paint/effect/CgEffect$Blend;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Blend;
+  method public,static values ()[Lcom/crystalgraphics/api/paint/effect/CgEffect$Blend;
+com/crystalgraphics/api/paint/effect/CgEffect$Join
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final MITRE Lcom/crystalgraphics/api/paint/effect/CgEffect$Join;
+  field public,static,final ROUND Lcom/crystalgraphics/api/paint/effect/CgEffect$Join;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Join;
+  method public,static values ()[Lcom/crystalgraphics/api/paint/effect/CgEffect$Join;
+com/crystalgraphics/api/paint/effect/CgEffect$Kind
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final DROP_SHADOW Lcom/crystalgraphics/api/paint/effect/CgEffect$Kind;
+  field public,static,final FILL Lcom/crystalgraphics/api/paint/effect/CgEffect$Kind;
+  field public,static,final INNER_GLOW Lcom/crystalgraphics/api/paint/effect/CgEffect$Kind;
+  field public,static,final INNER_SHADOW Lcom/crystalgraphics/api/paint/effect/CgEffect$Kind;
+  field public,static,final OUTER_GLOW Lcom/crystalgraphics/api/paint/effect/CgEffect$Kind;
+  field public,static,final STROKE Lcom/crystalgraphics/api/paint/effect/CgEffect$Kind;
+  method public id ()Ljava/lang/String;
+  method public isInner ()Z
+  method public isShadow ()Z
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Kind;
+  method public,static values ()[Lcom/crystalgraphics/api/paint/effect/CgEffect$Kind;
+com/crystalgraphics/api/paint/effect/CgEffect$Step
+  access public,final
+  extends java/lang/Object
+  method public align ()Lcom/crystalgraphics/api/paint/effect/CgEffect$Align;
+  method public blend ()Lcom/crystalgraphics/api/paint/effect/CgEffect$Blend;
+  method public blur ()F
+  method public equals (Ljava/lang/Object;)Z
+  method public hashCode ()I
+  method public id ()Ljava/lang/String;
+  method public inset ()Z
+  method public isShadow ()Z
+  method public join ()Lcom/crystalgraphics/api/paint/effect/CgEffect$Join;
+  method public kind ()Lcom/crystalgraphics/api/paint/effect/CgEffect$Kind;
+  method public offsetX ()F
+  method public offsetY ()F
+  method public opacity ()F
+  method public outlined ()Z
+  method public paint ()Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;
+  method public spread ()F
+  method public toString ()Ljava/lang/String;
+  method public toTree ()Ljava/util/Map;
+  method public width ()F
+com/crystalgraphics/api/paint/effect/CgEffect$Step$Builder
+  access public,final
+  extends java/lang/Object
+  method public align (Lcom/crystalgraphics/api/paint/effect/CgEffect$Align;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
+  method public blend (Lcom/crystalgraphics/api/paint/effect/CgEffect$Blend;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
+  method public blur (F)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
+  method public build ()Lcom/crystalgraphics/api/paint/effect/CgEffect$Step;
+  method public join (Lcom/crystalgraphics/api/paint/effect/CgEffect$Join;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
+  method public offset (FF)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
+  method public opacity (F)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
+  method public outlined (Z)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
+  method public paint (I)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
+  method public paint (Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
+  method public spread (F)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
+  method public width (F)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
+com/crystalgraphics/api/paint/effect/CgEffectCompiler
+  access public,final
+  extends java/lang/Object
+  field public,static,final COMPILER Lcom/crystalgraphics/asset/load/CgAssetCompiler;
+  method public,static compile (Lcom/crystalgraphics/asset/tree/CgAssetData;Lcom/crystalgraphics/asset/load/CgAssetCompiler$Dependencies;)Lcom/crystalgraphics/api/paint/effect/CgEffect;
+  method public,static register ()V
+  method public,static steps (Ljava/lang/Object;Ljava/lang/String;Lcom/crystalgraphics/asset/load/CgAssetCompiler$Dependencies;)Ljava/util/List;
+com/crystalgraphics/api/paint/effect/CgEffectPaint
+  access public,final
+  extends java/lang/Object
+  field public,static,final WHITE Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;
+  method public angle ()F
+  method public at (F)I
+  method public colour ()I
+  method public definition ()Lcom/crystalgraphics/api/material/CgMaterialDefinition;
+  method public drawnMaterial ()Lcom/crystalgraphics/api/material/CgMaterialDefinition;
+  method public equals (Ljava/lang/Object;)Z
+  method public hashCode ()I
+  method public kind ()Lcom/crystalgraphics/api/paint/effect/CgEffectPaint$Kind;
+  method public material ()Ljava/lang/String;
+  method public space ()Lcom/crystalgraphics/api/paint/effect/CgEffectPaint$Space;
+  method public stop (I)F
+  method public stopColour (I)I
+  method public stops ()I
+  method public toString ()Ljava/lang/String;
+  method public,static colour (I)Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;
+  method public,static gradient (Lcom/crystalgraphics/api/paint/effect/CgEffectPaint$Space;F[F[I)Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;
+  method public,static gradient (Lcom/crystalgraphics/api/paint/effect/CgEffectPaint$Space;F[Ljava/lang/Number;)Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;
+  method public,static material (Lcom/crystalgraphics/api/material/CgMaterialDefinition;)Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;
+  method public,static material (Ljava/lang/String;)Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;
+com/crystalgraphics/api/paint/effect/CgEffectPaint$Kind
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final COLOUR Lcom/crystalgraphics/api/paint/effect/CgEffectPaint$Kind;
+  field public,static,final GRADIENT Lcom/crystalgraphics/api/paint/effect/CgEffectPaint$Kind;
+  field public,static,final MATERIAL Lcom/crystalgraphics/api/paint/effect/CgEffectPaint$Kind;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/api/paint/effect/CgEffectPaint$Kind;
+  method public,static values ()[Lcom/crystalgraphics/api/paint/effect/CgEffectPaint$Kind;
+com/crystalgraphics/api/paint/effect/CgEffectPaint$Space
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final GLYPH Lcom/crystalgraphics/api/paint/effect/CgEffectPaint$Space;
+  field public,static,final LINE Lcom/crystalgraphics/api/paint/effect/CgEffectPaint$Space;
+  field public,static,final RUN Lcom/crystalgraphics/api/paint/effect/CgEffectPaint$Space;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/api/paint/effect/CgEffectPaint$Space;
+  method public,static values ()[Lcom/crystalgraphics/api/paint/effect/CgEffectPaint$Space;
 com/crystalgraphics/api/paint/effect/CgFilter
   access public,final
   extends java/lang/Object
@@ -5401,6 +5569,7 @@ com/crystalgraphics/asset/kind/CgLookKinds
   access public,final
   extends java/lang/Object
   field public,static,final CURVE_KIND Lcom/crystalgraphics/object/CgType;
+  field public,static,final EFFECT Lcom/crystalgraphics/object/CgType;
   field public,static,final MATERIAL Lcom/crystalgraphics/object/CgType;
   field public,static,final MESH Lcom/crystalgraphics/object/CgType;
   field public,static,final PARAMETERS Lcom/crystalgraphics/object/CgType;
@@ -16085,6 +16254,38 @@ com/crystalgraphics/render/ui/backdrop/CgBackdrop
   method public y1 ()I
   method public,static blurred (Lcom/crystalgraphics/render/graph/CgRecording;Lcom/crystalgraphics/render/graph/CgGraphTexture;IIIIF)Lcom/crystalgraphics/render/graph/CgGraphTexture;
   method public,static formatOf (Lcom/crystalgraphics/render/graph/CgGraphTexture;)Lcom/crystalgraphics/platform/rhi/format/CgFormat;
+com/crystalgraphics/render/ui/effect/CgAlphaDistanceField
+  access public,final
+  extends java/lang/Object
+  method public height ()I
+  method public pad ()I
+  method public range ()F
+  method public scale ()I
+  method public texels ()[B
+  method public width ()I
+  method public,static of ([BIIIF)Lcom/crystalgraphics/render/ui/effect/CgAlphaDistanceField;
+com/crystalgraphics/render/ui/effect/CgEffectQuads
+  access public,final
+  extends java/lang/Object
+  field public,static,final ALIGN_CENTER F
+  field public,static,final ALIGN_INSET F
+  field public,static,final ALIGN_OUTSET F
+  field public,static,final KIND_CELL F
+  field public,static,final KIND_FIELD_INSET F
+  field public,static,final KIND_FIELD_OUTER F
+  field public,static,final KIND_RECT_INSET F
+  field public,static,final KIND_RECT_OUTER F
+  method public,static alignCode (FZ)F
+  method public,static alignOf (Lcom/crystalgraphics/api/paint/effect/CgEffect$Step;)F
+  method public,static fieldMaterial (ZLcom/crystalgraphics/text/render/CgTextGamma;ZZ)Lcom/crystalgraphics/api/material/CgMaterialInstance;
+  method public,static multiply (II)I
+  method public,static ring (Ljava/util/List;I)Z
+  method public,static stepArgb (ILcom/crystalgraphics/api/paint/effect/CgEffect$Step;)I
+com/crystalgraphics/render/ui/effect/CgPictureEffects
+  access public,final
+  extends java/lang/Object
+  method public <init> ()V
+  method public draw (Lcom/crystalgraphics/text/render/CgTextBatch$Target;Lorg/joml/Matrix4f;IILcom/crystalgraphics/text/render/CgTextGamma;Lcom/crystalgraphics/api/canvas/CgPictureField;FFFFLcom/crystalgraphics/api/paint/effect/CgEffect;IZZ)Z
 com/crystalgraphics/render/ui/element/CgQuadRecord
   access public,final
   extends java/lang/Object
@@ -19900,37 +20101,6 @@ com/crystalgraphics/text/cache/CgMsdfAtlasKey
   method public getStyle ()Lcom/crystalgraphics/api/font/CgFontStyle;
   method public hashCode ()I
   method public toString ()Ljava/lang/String;
-com/crystalgraphics/text/cache/CgPictureField
-  access public,final,record
-  extends java/lang/Record
-  method public <init> (Lcom/crystalgraphics/api/font/CgGlyphPlacement;III)V
-  method public height ()I
-  method public pad ()I
-  method public padX (F)F
-  method public padY (F)F
-  method public placement ()Lcom/crystalgraphics/api/font/CgGlyphPlacement;
-  method public width ()I
-  method public,final equals (Ljava/lang/Object;)Z
-  method public,final hashCode ()I
-  method public,final toString ()Ljava/lang/String;
-com/crystalgraphics/text/cache/CgPictureFields
-  access public,final
-  extends java/lang/Object
-  field public,static,final MAX_TEXELS I
-  field public,static,final RANGE F
-  method public,static of (Ljava/lang/String;)Lcom/crystalgraphics/text/cache/CgPictureField;
-  method public,static of (Ljava/lang/String;Ljava/util/function/Supplier;)Lcom/crystalgraphics/text/cache/CgPictureField;
-  method public,static releaseAll ()V
-com/crystalgraphics/text/cache/CgPictureFields$Alpha
-  access public,final,record
-  extends java/lang/Record
-  method public <init> ([BII)V
-  method public alpha ()[B
-  method public height ()I
-  method public width ()I
-  method public,final equals (Ljava/lang/Object;)Z
-  method public,final hashCode ()I
-  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/text/cache/CgRasterFontKey
   access public,final
   extends java/lang/Object
@@ -20105,16 +20275,6 @@ com/crystalgraphics/text/layout/RunReshaper
   access public,abstract,interface
   extends java/lang/Object
   method public,abstract reshape (Lcom/crystalgraphics/text/layout/CgReshapeContext;Lcom/crystalgraphics/api/text/CgShapedRun;II)Lcom/crystalgraphics/api/text/CgShapedRun;
-com/crystalgraphics/text/msdf/CgAlphaDistanceField
-  access public,final
-  extends java/lang/Object
-  method public height ()I
-  method public pad ()I
-  method public range ()F
-  method public scale ()I
-  method public texels ()[B
-  method public width ()I
-  method public,static of ([BIIIF)Lcom/crystalgraphics/text/msdf/CgAlphaDistanceField;
 com/crystalgraphics/text/msdf/CgMsdfAtlasConfig
   access public,final,record
   extends java/lang/Record
@@ -20334,11 +20494,6 @@ com/crystalgraphics/text/render/CgGlyphPlacementCache$Key
   method public rgba ()I
   method public wantMsdf ()Z
   method public,final toString ()Ljava/lang/String;
-com/crystalgraphics/text/render/CgPictureEffects
-  access public,final
-  extends java/lang/Object
-  method public <init> ()V
-  method public draw (Lcom/crystalgraphics/text/render/CgTextBatch$Target;Lorg/joml/Matrix4f;IILcom/crystalgraphics/text/render/CgTextGamma;Lcom/crystalgraphics/text/cache/CgPictureField;FFFFLcom/crystalgraphics/text/style/CgTextStyle;IZZ)Z
 com/crystalgraphics/text/render/CgTextBatch
   access public,final
   extends java/lang/Object
@@ -20443,6 +20598,7 @@ com/crystalgraphics/text/render/CgTextMaterials
   access public,final
   extends java/lang/Object
   field public,static,final TEXT_SHADER Ljava/lang/String;
+  method public,static of (ZZLcom/crystalgraphics/text/render/CgTextGamma;ZZ)Lcom/crystalgraphics/api/material/CgMaterialInstance;
   method public,static precache (Lcom/crystalgraphics/render/precache/CgPipelineList;)V
   method public,static releaseAll ()V
   method public,static textData ()Lcom/crystalgraphics/gpu/resource/CgUniformBuffer;
@@ -20559,127 +20715,19 @@ com/crystalgraphics/text/shadow/CgShadowCoverage
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
   method public,static fromDistance ([DIIIIF)Lcom/crystalgraphics/text/shadow/CgShadowCoverage;
-com/crystalgraphics/text/style/CgTextLayer
-  access public,final
-  extends java/lang/Object
-  field public,static,final MAX_FIELD_WIDTH_EM F
-  method public align ()Lcom/crystalgraphics/text/style/CgTextLayer$Align;
-  method public blend ()Lcom/crystalgraphics/text/style/CgTextLayer$Blend;
-  method public blur ()F
-  method public equals (Ljava/lang/Object;)Z
-  method public hashCode ()I
-  method public id ()Ljava/lang/String;
-  method public inset ()Z
-  method public join ()Lcom/crystalgraphics/text/style/CgTextLayer$Join;
-  method public kind ()Lcom/crystalgraphics/text/style/CgTextLayer$Kind;
-  method public offsetX ()F
-  method public offsetY ()F
-  method public opacity ()F
-  method public outlined ()Z
-  method public paint ()Lcom/crystalgraphics/text/style/CgTextPaint;
-  method public spread ()F
-  method public toString ()Ljava/lang/String;
-  method public width ()F
-  method public,static fill (Ljava/lang/String;)Lcom/crystalgraphics/text/style/CgTextLayer$Builder;
-  method public,static outline (Ljava/lang/String;)Lcom/crystalgraphics/text/style/CgTextLayer$Builder;
-  method public,static shadow (Ljava/lang/String;)Lcom/crystalgraphics/text/style/CgTextLayer$Builder;
-com/crystalgraphics/text/style/CgTextLayer$Align
-  access public,final,enum
-  extends java/lang/Enum
-  field public,static,final CENTRE Lcom/crystalgraphics/text/style/CgTextLayer$Align;
-  field public,static,final INSIDE Lcom/crystalgraphics/text/style/CgTextLayer$Align;
-  field public,static,final OUTSIDE Lcom/crystalgraphics/text/style/CgTextLayer$Align;
-  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/text/style/CgTextLayer$Align;
-  method public,static values ()[Lcom/crystalgraphics/text/style/CgTextLayer$Align;
-com/crystalgraphics/text/style/CgTextLayer$Blend
-  access public,final,enum
-  extends java/lang/Enum
-  field public,static,final ADDITIVE Lcom/crystalgraphics/text/style/CgTextLayer$Blend;
-  field public,static,final ALPHA Lcom/crystalgraphics/text/style/CgTextLayer$Blend;
-  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/text/style/CgTextLayer$Blend;
-  method public,static values ()[Lcom/crystalgraphics/text/style/CgTextLayer$Blend;
-com/crystalgraphics/text/style/CgTextLayer$Builder
-  access public,final
-  extends java/lang/Object
-  method public align (Lcom/crystalgraphics/text/style/CgTextLayer$Align;)Lcom/crystalgraphics/text/style/CgTextLayer$Builder;
-  method public blend (Lcom/crystalgraphics/text/style/CgTextLayer$Blend;)Lcom/crystalgraphics/text/style/CgTextLayer$Builder;
-  method public blur (F)Lcom/crystalgraphics/text/style/CgTextLayer$Builder;
-  method public build ()Lcom/crystalgraphics/text/style/CgTextLayer;
-  method public inset (Z)Lcom/crystalgraphics/text/style/CgTextLayer$Builder;
-  method public join (Lcom/crystalgraphics/text/style/CgTextLayer$Join;)Lcom/crystalgraphics/text/style/CgTextLayer$Builder;
-  method public offset (FF)Lcom/crystalgraphics/text/style/CgTextLayer$Builder;
-  method public opacity (F)Lcom/crystalgraphics/text/style/CgTextLayer$Builder;
-  method public outlined (Z)Lcom/crystalgraphics/text/style/CgTextLayer$Builder;
-  method public paint (I)Lcom/crystalgraphics/text/style/CgTextLayer$Builder;
-  method public paint (Lcom/crystalgraphics/text/style/CgTextPaint;)Lcom/crystalgraphics/text/style/CgTextLayer$Builder;
-  method public spread (F)Lcom/crystalgraphics/text/style/CgTextLayer$Builder;
-  method public width (F)Lcom/crystalgraphics/text/style/CgTextLayer$Builder;
-com/crystalgraphics/text/style/CgTextLayer$Join
-  access public,final,enum
-  extends java/lang/Enum
-  field public,static,final MITRE Lcom/crystalgraphics/text/style/CgTextLayer$Join;
-  field public,static,final ROUND Lcom/crystalgraphics/text/style/CgTextLayer$Join;
-  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/text/style/CgTextLayer$Join;
-  method public,static values ()[Lcom/crystalgraphics/text/style/CgTextLayer$Join;
-com/crystalgraphics/text/style/CgTextLayer$Kind
-  access public,final,enum
-  extends java/lang/Enum
-  field public,static,final FILL Lcom/crystalgraphics/text/style/CgTextLayer$Kind;
-  field public,static,final OUTLINE Lcom/crystalgraphics/text/style/CgTextLayer$Kind;
-  field public,static,final SHADOW Lcom/crystalgraphics/text/style/CgTextLayer$Kind;
-  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/text/style/CgTextLayer$Kind;
-  method public,static values ()[Lcom/crystalgraphics/text/style/CgTextLayer$Kind;
-com/crystalgraphics/text/style/CgTextPaint
-  access public,final
-  extends java/lang/Object
-  field public,static,final WHITE Lcom/crystalgraphics/text/style/CgTextPaint;
-  method public angle ()F
-  method public at (F)I
-  method public colour ()I
-  method public definition ()Lcom/crystalgraphics/api/material/CgMaterialDefinition;
-  method public drawnMaterial ()Lcom/crystalgraphics/api/material/CgMaterialDefinition;
-  method public equals (Ljava/lang/Object;)Z
-  method public hashCode ()I
-  method public kind ()Lcom/crystalgraphics/text/style/CgTextPaint$Kind;
-  method public material ()Ljava/lang/String;
-  method public space ()Lcom/crystalgraphics/text/style/CgTextPaint$Space;
-  method public stop (I)F
-  method public stopColour (I)I
-  method public stops ()I
-  method public toString ()Ljava/lang/String;
-  method public,static colour (I)Lcom/crystalgraphics/text/style/CgTextPaint;
-  method public,static gradient (Lcom/crystalgraphics/text/style/CgTextPaint$Space;F[F[I)Lcom/crystalgraphics/text/style/CgTextPaint;
-  method public,static gradient (Lcom/crystalgraphics/text/style/CgTextPaint$Space;F[Ljava/lang/Number;)Lcom/crystalgraphics/text/style/CgTextPaint;
-  method public,static material (Lcom/crystalgraphics/api/material/CgMaterialDefinition;)Lcom/crystalgraphics/text/style/CgTextPaint;
-  method public,static material (Ljava/lang/String;)Lcom/crystalgraphics/text/style/CgTextPaint;
-com/crystalgraphics/text/style/CgTextPaint$Kind
-  access public,final,enum
-  extends java/lang/Enum
-  field public,static,final COLOUR Lcom/crystalgraphics/text/style/CgTextPaint$Kind;
-  field public,static,final GRADIENT Lcom/crystalgraphics/text/style/CgTextPaint$Kind;
-  field public,static,final MATERIAL Lcom/crystalgraphics/text/style/CgTextPaint$Kind;
-  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/text/style/CgTextPaint$Kind;
-  method public,static values ()[Lcom/crystalgraphics/text/style/CgTextPaint$Kind;
-com/crystalgraphics/text/style/CgTextPaint$Space
-  access public,final,enum
-  extends java/lang/Enum
-  field public,static,final GLYPH Lcom/crystalgraphics/text/style/CgTextPaint$Space;
-  field public,static,final LINE Lcom/crystalgraphics/text/style/CgTextPaint$Space;
-  field public,static,final RUN Lcom/crystalgraphics/text/style/CgTextPaint$Space;
-  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/text/style/CgTextPaint$Space;
-  method public,static values ()[Lcom/crystalgraphics/text/style/CgTextPaint$Space;
 com/crystalgraphics/text/style/CgTextStyle
   access public,final
   extends java/lang/Object
   field public,static,final COMPILER Lcom/crystalgraphics/asset/load/CgAssetCompiler;
+  field public,static,final MAX_FIELD_WIDTH_EM F
   field public,static,final PLAIN Lcom/crystalgraphics/text/style/CgTextStyle;
   method public bold ()Z
+  method public effect ()Lcom/crystalgraphics/api/paint/effect/CgEffect;
   method public equals (Ljava/lang/Object;)Z
   method public font ()Ljava/lang/String;
   method public font (I)Lcom/crystalgraphics/api/font/CgFont;
   method public hashCode ()I
   method public id ()Ljava/lang/String;
-  method public layers ()Ljava/util/List;
   method public letterSpacing ()I
   method public px ()F
   method public raster ()Lcom/crystalgraphics/text/style/CgTextStyle$Raster;
@@ -20698,9 +20746,10 @@ com/crystalgraphics/text/style/CgTextStyle$Builder
   extends java/lang/Object
   method public bold (Z)Lcom/crystalgraphics/text/style/CgTextStyle$Builder;
   method public build ()Lcom/crystalgraphics/text/style/CgTextStyle;
+  method public effect (Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;)Lcom/crystalgraphics/text/style/CgTextStyle$Builder;
+  method public effect (Lcom/crystalgraphics/api/paint/effect/CgEffect$Step;)Lcom/crystalgraphics/text/style/CgTextStyle$Builder;
+  method public effect (Lcom/crystalgraphics/api/paint/effect/CgEffect;)Lcom/crystalgraphics/text/style/CgTextStyle$Builder;
   method public font (Ljava/lang/String;)Lcom/crystalgraphics/text/style/CgTextStyle$Builder;
-  method public layer (Lcom/crystalgraphics/text/style/CgTextLayer$Builder;)Lcom/crystalgraphics/text/style/CgTextStyle$Builder;
-  method public layer (Lcom/crystalgraphics/text/style/CgTextLayer;)Lcom/crystalgraphics/text/style/CgTextStyle$Builder;
   method public letterSpacing (I)Lcom/crystalgraphics/text/style/CgTextStyle$Builder;
   method public raster (Lcom/crystalgraphics/text/style/CgTextStyle$Raster;)Lcom/crystalgraphics/text/style/CgTextStyle$Builder;
   method public size (F)Lcom/crystalgraphics/text/style/CgTextStyle$Builder;

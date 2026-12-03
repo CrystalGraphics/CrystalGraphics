@@ -1,6 +1,6 @@
 package com.crystalgraphics.demo;
 
-import com.crystalgraphics.text.style.CgTextLayer;
+import com.crystalgraphics.api.paint.effect.CgEffect;
 import com.crystalgraphics.text.style.CgTextStyle;
 
 /**
@@ -15,8 +15,8 @@ public final class CgDemoStyles {
 
     /** White, outlined 0.08 em in black: at 75 pt, 100 px, a width of 8. A draw's colour tints it. */
     public static final CgTextStyle LABEL = CgTextStyle.builder("crystalgraphics:demo_label").size(75f)
-            .layer(CgTextLayer.outline("outline").width(8f).paint(0xFF000000))
-            .layer(CgTextLayer.fill("fill"))
+            .effect(CgEffect.stroke("outline").width(8f).paint(0xFF000000))
+            .effect(CgEffect.fill("fill"))
             .build();
 
     private CgDemoStyles() {

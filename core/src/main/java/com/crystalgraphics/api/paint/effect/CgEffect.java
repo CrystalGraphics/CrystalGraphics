@@ -1,0 +1,423 @@
+package com.crystalgraphics.api.paint.effect;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * What a shape is painted as: its fill, strokes, shadows and glows, a stack bottom to top. The shape is anything with a
+ * distance field: a glyph, or a picture's silhouette. A text style holds one ({@code CgTextStyle.effect()}); a canvas
+ * draws one around a picture ({@code CgCanvas.pictureEffects}). Photoshop's layer style, in Photocraft's effects: each
+ * step is named for what it does. A value: built once, kept, shared.
+ *
+ * <pre>{@code
+ * static final CgEffect TITLE = CgEffect.of(
+ *         CgEffect.dropShadow("shadow").offset(0f, 2f).blur(2f).paint(0x80000000),
+ *         CgEffect.stroke("outline").width(2f).paint(0xFF000000),
+ *         CgEffect.fill("fill").paint(0xFFFFFFFF));
+ *
+ * static final CgEffect GLOWING = CgEffect.of(
+ *         CgEffect.outerGlow("glow").blur(5f).spread(2f).paint(0xFF30C0FF).blend(CgEffect.Blend.ADDITIVE),
+ *         CgEffect.fill("picture"),                                        // the shape itself
+ *         CgEffect.innerShadow("inner").offset(3f, 3f).blur(2f).paint(0xC0000000));
+ *
+ * CgEffect more = TITLE.then(CgEffect.of(CgEffect.innerGlow("sheen").blur(1f).paint(0x60FFFFFF)));  // on top
+ * }</pre>
+ *
+ * <ul>
+ *   <li>Lengths are the shape's units: Slate's for text (pixels at the style's size, scaling with it), the picture's
+ *       local units for a picture.</li>
+ *   <li>A stroke under a fill is the shape grown by its width, the fill covering its inside; over a fill it is the ring
+ *       alone, as CSS's stroke painted over its fill.</li>
+ *   <li>A glow has no offset; a shadow may. An inner shadow or glow is cast inside the shape, clipped to it.</li>
+ *   <li>A shadow or glow takes a colour or a material: a gradient fails when it is built.</li>
+ *   <li>No steps draws one white fill, Slate's default, where text draws it.</li>
+ * </ul>
+ */
+public final class CgEffect {
+
+    /** What a step draws of the shape. */
+    public enum Kind {
+        /** The shape itself; on a picture, the first is the picture and any other paints its silhouette. */
+        FILL,
+        /** The shape grown, shrunk or ringed by a width. */
+        STROKE,
+        /** The shape cast aside by an offset, blurred and spread, under it. */
+        DROP_SHADOW,
+        /** A shadow cast inside the shape from its edge, clipped to it. */
+        INNER_SHADOW,
+        /** Light round the shape: a drop shadow with no offset. */
+        OUTER_GLOW,
+        /** Light inside the shape from its edge: an inner shadow with no offset. */
+        INNER_GLOW;
+
+        /** Whether it is a shadow or a glow: the shape offset, grown and blurred. */
+        public boolean isShadow() {
+            return this != FILL && this != STROKE;
+        }
+
+        /** Whether it is cast inside the shape. */
+        public boolean isInner() {
+            return this == INNER_SHADOW || this == INNER_GLOW;
+        }
+
+        /** As a file writes it: {@code drop_shadow}. */
+        public String id() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+    }
+
+    /** How a step lands on what is beneath it. */
+    public enum Blend {
+        /** Over it, by the paint's alpha. */
+        ALPHA,
+        /** Added to it, weighted by the paint's alpha: a glow, a flash. */
+        ADDITIVE
+    }
+
+    /** How a stroke turns a corner: {@code bMiteredCorners}. */
+    public enum Join { ROUND, MITRE }
+
+    /** Where a stroke sits on the shape's edge. */
+    public enum Align { OUTSIDE, CENTRE, INSIDE }
+
+    /** No steps. */
+    public static final CgEffect NONE = new CgEffect(List.of());
+
+    private final List<Step> steps;
+
+    private CgEffect(List<Step> steps) {
+        this.steps = steps;
+    }
+
+    /** The steps given, bottom to top. */
+    public static CgEffect of(Step.Builder... steps) {
+        List<Step> out = new ArrayList<>(steps.length);
+        for (Step.Builder s : steps) out.add(s.build());
+        return of(out);
+    }
+
+    /** The steps given, bottom to top. */
+    public static CgEffect of(List<Step> steps) {
+        return steps.isEmpty() ? NONE : new CgEffect(Collections.unmodifiableList(new ArrayList<>(steps)));
+    }
+
+    /** The shape itself, in its paint. */
+    public static Step.Builder fill(String id) {
+        return new Step.Builder(id, Kind.FILL);
+    }
+
+    /** The shape's edge, {@link Step.Builder#width} wide. */
+    public static Step.Builder stroke(String id) {
+        return new Step.Builder(id, Kind.STROKE);
+    }
+
+    /** The shape cast aside under it: {@link Step.Builder#offset}, blurred and spread. */
+    public static Step.Builder dropShadow(String id) {
+        return new Step.Builder(id, Kind.DROP_SHADOW);
+    }
+
+    /** A shadow cast inside the shape from its edge. */
+    public static Step.Builder innerShadow(String id) {
+        return new Step.Builder(id, Kind.INNER_SHADOW);
+    }
+
+    /** Light round the shape. */
+    public static Step.Builder outerGlow(String id) {
+        return new Step.Builder(id, Kind.OUTER_GLOW);
+    }
+
+    /** Light inside the shape from its edge. */
+    public static Step.Builder innerGlow(String id) {
+        return new Step.Builder(id, Kind.INNER_GLOW);
+    }
+
+    /** This, then {@code over}'s steps on top of it. */
+    public CgEffect then(CgEffect over) {
+        if (over.steps.isEmpty()) return this;
+        if (steps.isEmpty()) return over;
+        List<Step> out = new ArrayList<>(steps);
+        out.addAll(over.steps);
+        return new CgEffect(Collections.unmodifiableList(out));
+    }
+
+    /** Its steps, bottom to top. */
+    public List<Step> steps() {
+        return steps;
+    }
+
+    public boolean isEmpty() {
+        return steps.isEmpty();
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        return o instanceof CgEffect e && steps.equals(e.steps);
+    }
+
+    @Override
+    public int hashCode() {
+        return steps.hashCode();
+    }
+
+    @Override
+    public String toString() {
+        return steps.toString();
+    }
+
+    /** One step: its kind, its paint, and what its kind takes. */
+    public static final class Step {
+
+        private final String id;
+        private final Kind kind;
+        private final CgEffectPaint paint;
+        private final float opacity;
+        private final Blend blend;
+        private final float width;
+        private final Join join;
+        private final Align align;
+        private final float offsetX, offsetY;
+        private final boolean outlined;
+        private final float spread;
+        private final float blur;
+
+        private Step(Builder b) {
+            this.id = b.id;
+            this.kind = b.kind;
+            this.paint = b.paint;
+            this.opacity = b.opacity;
+            this.blend = b.blend;
+            this.width = b.width;
+            this.join = b.join;
+            this.align = b.align;
+            this.offsetX = b.offsetX;
+            this.offsetY = b.offsetY;
+            this.outlined = b.outlined;
+            this.spread = b.spread;
+            this.blur = b.blur;
+        }
+
+        public String id() {
+            return id;
+        }
+
+        public Kind kind() {
+            return kind;
+        }
+
+        /** Whether it is a shadow or a glow: {@link Kind#isShadow}. */
+        public boolean isShadow() {
+            return kind.isShadow();
+        }
+
+        /** Whether it is cast inside the shape: {@link Kind#isInner}. */
+        public boolean inset() {
+            return kind.isInner();
+        }
+
+        public CgEffectPaint paint() {
+            return paint;
+        }
+
+        /** 0 to 1, times the paint's alpha. */
+        public float opacity() {
+            return opacity;
+        }
+
+        public Blend blend() {
+            return blend;
+        }
+
+        /** A stroke's width. */
+        public float width() {
+            return width;
+        }
+
+        public Join join() {
+            return join;
+        }
+
+        public Align align() {
+            return align;
+        }
+
+        /** A shadow's offset, y down; 0 for a glow. */
+        public float offsetX() {
+            return offsetX;
+        }
+
+        public float offsetY() {
+            return offsetY;
+        }
+
+        /** Whether a shadow or glow casts the stack's first stroke's shape: {@code bApplyOutlineToDropShadows}. */
+        public boolean outlined() {
+            return outlined;
+        }
+
+        /** How far a shadow's or glow's shape grows. */
+        public float spread() {
+            return spread;
+        }
+
+        /** A shadow's or glow's Gaussian sigma; 0 is hard. */
+        public float blur() {
+            return blur;
+        }
+
+        /** As its file writes it: what differs from the defaults, in the declaration's order. */
+        public Map<String, Object> toTree() {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", id);
+            m.put("kind", kind.id());
+            if (!paint.equals(CgEffectPaint.WHITE)) m.put("paint", paint.toTree());
+            if (opacity != 1f) m.put("opacity", (double) opacity);
+            if (blend != Blend.ALPHA) m.put("blend", blend.name().toLowerCase(Locale.ROOT));
+            if (kind == Kind.STROKE) {
+                m.put("width", (double) width);
+                if (join != Join.ROUND) m.put("join", join.name().toLowerCase(Locale.ROOT));
+                if (align != Align.OUTSIDE) m.put("align", align.name().toLowerCase(Locale.ROOT));
+            }
+            if (kind.isShadow()) {
+                if (offsetX != 0f || offsetY != 0f) m.put("offset", List.of((double) offsetX, (double) offsetY));
+                if (outlined) m.put("outlined", true);
+                if (spread != 0f) m.put("spread", (double) spread);
+                if (blur != 0f) m.put("blur", (double) blur);
+            }
+            return m;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof Step l && id.equals(l.id) && kind == l.kind && paint.equals(l.paint)
+                    && opacity == l.opacity && blend == l.blend && width == l.width && join == l.join
+                    && align == l.align && offsetX == l.offsetX && offsetY == l.offsetY && outlined == l.outlined
+                    && spread == l.spread && blur == l.blur;
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(id, kind, paint, opacity, blend, width, join, align, offsetX, offsetY, outlined, spread,
+                    blur);
+        }
+
+        @Override
+        public String toString() {
+            return kind.id() + " " + id + " " + paint;
+        }
+
+        /** Builds a step; every field but its id and kind has Slate's default. */
+        public static final class Builder {
+            private final String id;
+            private final Kind kind;
+            private CgEffectPaint paint = CgEffectPaint.WHITE;
+            private float opacity = 1f;
+            private Blend blend = Blend.ALPHA;
+            private float width;
+            private Join join = Join.ROUND;
+            private Align align = Align.OUTSIDE;
+            private float offsetX, offsetY;
+            private boolean outlined;
+            private float spread;
+            private float blur;
+
+            private Builder(String id, Kind kind) {
+                this.id = Objects.requireNonNull(id, "id");
+                this.kind = kind;
+            }
+
+            public Builder paint(CgEffectPaint paint) {
+                this.paint = Objects.requireNonNull(paint, "paint");
+                return this;
+            }
+
+            /** A colour paint, {@code 0xAARRGGBB}. */
+            public Builder paint(int argb) {
+                return paint(CgEffectPaint.colour(argb));
+            }
+
+            public Builder opacity(float opacity) {
+                this.opacity = opacity;
+                return this;
+            }
+
+            public Builder blend(Blend blend) {
+                this.blend = Objects.requireNonNull(blend, "blend");
+                return this;
+            }
+
+            /** A stroke's width. */
+            public Builder width(float width) {
+                this.width = width;
+                return this;
+            }
+
+            public Builder join(Join join) {
+                this.join = Objects.requireNonNull(join, "join");
+                return this;
+            }
+
+            public Builder align(Align align) {
+                this.align = Objects.requireNonNull(align, "align");
+                return this;
+            }
+
+            /** A shadow's offset, y down. */
+            public Builder offset(float x, float y) {
+                this.offsetX = x;
+                this.offsetY = y;
+                return this;
+            }
+
+            public Builder outlined(boolean outlined) {
+                this.outlined = outlined;
+                return this;
+            }
+
+            public Builder spread(float spread) {
+                this.spread = spread;
+                return this;
+            }
+
+            public Builder blur(float sigma) {
+                this.blur = sigma;
+                return this;
+            }
+
+            /**
+             * The step.
+             *
+             * @throws IllegalArgumentException for a field its kind does not take (an offset on a glow), an opacity
+             *                                  outside 0 to 1, a negative width or blur, or a gradient on a shadow
+             */
+            public Step build() {
+                String at = kind.id() + " " + id + ": ";
+                if (!(opacity >= 0f && opacity <= 1f)) {
+                    throw new IllegalArgumentException(at + "opacity " + opacity + " is not 0 to 1");
+                }
+                if (kind != Kind.STROKE && (width != 0f || join != Join.ROUND || align != Align.OUTSIDE)) {
+                    throw new IllegalArgumentException(at + "width, join and align are a stroke's");
+                }
+                if (kind == Kind.STROKE && !(width >= 0f)) {
+                    throw new IllegalArgumentException(at + "width " + width + " is negative");
+                }
+                if (!kind.isShadow() && (offsetX != 0f || offsetY != 0f || outlined || spread != 0f || blur != 0f)) {
+                    throw new IllegalArgumentException(at + "offset, outlined, spread and blur are a shadow's or glow's");
+                }
+                if ((kind == Kind.OUTER_GLOW || kind == Kind.INNER_GLOW) && (offsetX != 0f || offsetY != 0f)) {
+                    throw new IllegalArgumentException(at + "a glow has no offset: a shadow does");
+                }
+                if (!(blur >= 0f)) throw new IllegalArgumentException(at + "blur " + blur + " is negative");
+                if (kind.isShadow() && paint.kind() == CgEffectPaint.Kind.GRADIENT) {
+                    throw new IllegalArgumentException(at + "a shadow or glow is painted by a colour or a material, not a"
+                            + " gradient");
+                }
+                return new Step(this);
+            }
+        }
+    }
+}

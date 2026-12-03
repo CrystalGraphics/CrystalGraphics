@@ -19,7 +19,7 @@ import com.crystalgraphics.render.stage.CgStageFrame;
 import com.crystalgraphics.render.scene.component.CgSkeletalMeshComponent;
 import com.crystalgraphics.tag.CgTagCounts;
 import com.crystalgraphics.api.text.CgTextLayout;
-import com.crystalgraphics.text.style.CgTextLayer;
+import com.crystalgraphics.api.paint.effect.CgEffect;
 import com.crystalgraphics.text.style.CgTextStyle;
 import com.crystalgraphics.world.CgEntityQueries;
 import com.crystalgraphics.world.CgEntityTags;
@@ -49,8 +49,8 @@ public final class CgAnimDebugOverlay {
     private static final long REFRESH_NANOS = 100_000_000L;
     private static final int PX = 14;
     private static final CgTextStyle LOOK = CgTextStyle.builder("crystalgraphics:anim_debug").size(75f)
-            .layer(CgTextLayer.outline("outline").width(12f).paint(0xFF000000))
-            .layer(CgTextLayer.fill("fill").paint(0xFF7CFC9A))
+            .effect(CgEffect.stroke("outline").width(12f).paint(0xFF000000))
+            .effect(CgEffect.fill("fill").paint(0xFF7CFC9A))
             .build();
 
     private static boolean shown, registered, failed;

@@ -1,5 +1,6 @@
 package com.crystalgraphics.text.render;
 
+import static com.crystalgraphics.render.ui.effect.CgEffectQuads.*;
 import com.crystalgraphics.api.material.CgMaterialDefinition;
 import com.crystalgraphics.material.CgMaterialProxy;
 import com.crystalgraphics.camera.CgCamera;
@@ -28,8 +29,8 @@ import com.crystalgraphics.render.ui.property.CgPalette;
 import com.crystalgraphics.text.atlas.CgGlyphAtlas;
 import com.crystalgraphics.text.cache.CgFontRegistry;
 import com.crystalgraphics.text.layout.CgTextLayoutCache;
-import com.crystalgraphics.text.style.CgTextLayer;
-import com.crystalgraphics.text.style.CgTextPaint;
+import com.crystalgraphics.api.paint.effect.CgEffect;
+import com.crystalgraphics.api.paint.effect.CgEffectPaint;
 import com.crystalgraphics.text.style.CgTextStyle;
 import com.crystalgraphics.trace.CgTrace;
 import com.crystalgraphics.util.trace.CgChannels;
@@ -84,10 +85,6 @@ public final class CgTextBatch {
     private static final boolean REPLAYS = !"false".equals(System.getProperty("crystalgraphics.text.replay"));
     private static final int REPLAY_FRAMES = 30, MAX_REPLAYS = 1024;
     private static final int MOTION_IDLE_FRAMES = 120, MAX_MOTIONS = 1024;
-
-    /** text.shader's instance kinds, carried as a negative custom0.w. @see text.shader Properties */
-    static final float KIND_FIELD_OUTER = -1f, KIND_FIELD_INSET = -2f, KIND_CELL = -3f,
-            KIND_RECT_OUTER = -4f, KIND_RECT_INSET = -5f;
 
     /** Paint steps besides a style's layers: the decorations under the text, and over it. */
     static final int STEP_UNDER = -1, STEP_OVER = -2;
@@ -299,7 +296,7 @@ public final class CgTextBatch {
      */
     public boolean capture(CgTextDraw draw, CgTextCapture into) {
         draw.validate("capture");
-        List<CgTextLayer> layers = draw.style.layers();
+        List<CgEffect.Step> layers = draw.style.effect().steps();
         long before = degradedDraws;
         into.begin(CgGlyphAtlas.evictions());
         capturing = into;
@@ -309,14 +306,14 @@ public final class CgTextBatch {
             capturing = null;
         }
         for (int r = 0; r < runs; r++) {
-            CgTextLayer l = runLayer[r] >= 0 ? layers.get(runLayer[r]) : null;
+            CgEffect.Step l = runLayer[r] >= 0 ? layers.get(runLayer[r]) : null;
             CgMaterialDefinition paint = l != null ? paintMaterial(l) : null;
             if (loading(l, paint)) {
                 degradedDraws++;   // not whole: captured again once its material has loaded
                 continue;
             }
             into.add(runRank[r], runBatch[r], l == null ? CgTextCapture.Look.OVER
-                    : CgTextCapture.Look.of(l.blend() == CgTextLayer.Blend.ADDITIVE, paint), records, runFrom[r],
+                    : CgTextCapture.Look.of(l.blend() == CgEffect.Blend.ADDITIVE, paint), records, runFrom[r],
                     runCount[r]);
         }
         runs = 0;
@@ -402,12 +399,12 @@ public final class CgTextBatch {
 
     /** A layer's paint material: null for a colour or gradient, and for a material still loading. */
     @Nullable
-    private static CgMaterialDefinition paintMaterial(CgTextLayer l) {
-        return l.paint().kind() == CgTextPaint.Kind.MATERIAL ? l.paint().drawnMaterial() : null;
+    private static CgMaterialDefinition paintMaterial(CgEffect.Step l) {
+        return l.paint().kind() == CgEffectPaint.Kind.MATERIAL ? l.paint().drawnMaterial() : null;
     }
 
-    private static boolean loading(@Nullable CgTextLayer l, @Nullable CgMaterialDefinition paint) {
-        return paint == null && l != null && l.paint().kind() == CgTextPaint.Kind.MATERIAL;
+    private static boolean loading(@Nullable CgEffect.Step l, @Nullable CgMaterialDefinition paint) {
+        return paint == null && l != null && l.paint().kind() == CgEffectPaint.Kind.MATERIAL;
     }
 
     // ══════════════════════════════════════════════════════════════════════════════════════════
@@ -588,7 +585,7 @@ public final class CgTextBatch {
     /** Hands this draw's runs to the canvas, each under its layer's material and blend, and its atlas. */
     private void land(CgTextDraw draw, float[] src, @Nullable Replay replay) {
         int n = replay != null ? replay.runs : runs;
-        List<CgTextLayer> layers = draw.style.layers();
+        List<CgEffect.Step> layers = draw.style.effect().steps();
         boolean linear = canvas != null && blendsLinearly(canvas.target());
         CgTrace.add(CgChannels.TEXT, "draw.runs", n);
         for (int r = 0; r < n; r++) {
@@ -597,8 +594,8 @@ public final class CgTextBatch {
             int from = replay != null ? replay.from[r] : runFrom[r];
             int count = replay != null ? replay.count[r] : runCount[r];
             int layer = replay != null ? replay.layer[r] : runLayer[r];
-            CgTextLayer l = layer >= 0 ? layers.get(layer) : null;
-            boolean additive = l != null && l.blend() == CgTextLayer.Blend.ADDITIVE;
+            CgEffect.Step l = layer >= 0 ? layers.get(layer) : null;
+            boolean additive = l != null && l.blend() == CgEffect.Blend.ADDITIVE;
             CgMaterialInterface material;
             CgRenderState state = null;
             CgMaterialDefinition paint = l != null ? paintMaterial(l) : null;
@@ -667,11 +664,11 @@ public final class CgTextBatch {
         // painted in local space and transformed with the text, the only form an anisotropic transform can carry.
         float unit = draw.unit();
         float texelsPerLocal = texelsPerLocal(registry.getResolvedMsdfConfig(fontKey).atlasScalePx(), fontKey.getTargetPx());
-        CgTextLayer outline = firstOutline(draw.style);
+        CgEffect.Step outline = firstOutline(draw.style);
         // An outline the tier cannot draw resolves to none here, so a style may always have one.
         float outlineTexels = outline != null && wantMsdf ? outline.width() * unit * texelsPerLocal : 0f;
         float outlineAlign = outline != null ? alignOf(outline) : CgTextDraw.ALIGN_OUTSET;
-        gatherLayers(draw, unit, wantMsdf ? CgTextLayer.MAX_FIELD_WIDTH_EM * fontKey.getTargetPx() : Float.MAX_VALUE);
+        gatherLayers(draw, unit, wantMsdf ? CgTextStyle.MAX_FIELD_WIDTH_EM * fontKey.getTargetPx() : Float.MAX_VALUE);
 
         if (shadowList.count() > 0 && glyphCount > 0) {
             try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT_DETAIL, "draw.planShadows")) {
@@ -728,27 +725,15 @@ public final class CgTextBatch {
 
     /** {@code style}'s lowest outline layer: the shape an outlined shadow casts. Null without one. */
     @Nullable
-    private static CgTextLayer firstOutline(CgTextStyle style) {
-        List<CgTextLayer> layers = style.layers();
+    private static CgEffect.Step firstOutline(CgTextStyle style) {
+        List<CgEffect.Step> layers = style.effect().steps();
         for (int i = 0; i < layers.size(); i++) {
-            if (layers.get(i).kind() == CgTextLayer.Kind.OUTLINE) return layers.get(i);
+            if (layers.get(i).kind() == CgEffect.Kind.STROKE) return layers.get(i);
         }
         return null;
     }
 
-    /** {@code text.shader}'s align code for an outline: on the edge, outside it, inside it. */
-    static float alignOf(CgTextLayer outline) {
-        return switch (outline.align()) {
-            case CENTRE -> CgTextDraw.ALIGN_CENTER;
-            case INSIDE -> CgTextDraw.ALIGN_INSET;
-            default -> CgTextDraw.ALIGN_OUTSET;
-        };
-    }
 
-    /** {@code text.shader}'s align slot: the align, plus 3 for a round join. */
-    static float alignCode(float align, boolean round) {
-        return round ? align + 3f : align;
-    }
 
     /**
      * This draw's layers as the quad loop reads them: each shadow layer into {@link #shadowList}, in the style's local
@@ -759,7 +744,7 @@ public final class CgTextBatch {
      *                   field where it fits and from a true-distance cell where it does not, never clamped
      */
     private void gatherLayers(CgTextDraw draw, float unit, float fieldReach) {
-        List<CgTextLayer> layers = draw.style.layers();
+        List<CgEffect.Step> layers = draw.style.effect().steps();
         int n = layers.size();
         if (layerShadow.length < n) {
             layerShadow = new int[n * 2];
@@ -769,20 +754,20 @@ public final class CgTextBatch {
         int shadows = 0;
         for (int i = 0; i < n; i++) {
             layerRing[i] = ring(layers, i);
-            if (layers.get(i).kind() == CgTextLayer.Kind.SHADOW || grownPastField(layers.get(i), layerRing[i], unit, fieldReach)) shadows++;
+            if (layers.get(i).isShadow() || grownPastField(layers.get(i), layerRing[i], unit, fieldReach)) shadows++;
         }
         shadowList.clear();
         shadowList.count(shadows);
         int s = 0;
         for (int i = 0; i < n; i++) {
-            CgTextLayer l = layers.get(i);
+            CgEffect.Step l = layers.get(i);
             layerShadow[i] = -1;
-            layerRow[i] = l.paint().kind() == CgTextPaint.Kind.GRADIENT ? CgTextGradients.row(l.paint()) : 0f;
-            if (l.kind() == CgTextLayer.Kind.SHADOW) {
+            layerRow[i] = l.paint().kind() == CgEffectPaint.Kind.GRADIENT ? CgTextGradients.row(l.paint()) : 0f;
+            if (l.isShadow()) {
                 shadowList.set(s, l.offsetX() * unit, l.offsetY() * unit, l.blur() * unit, l.spread() * unit,
-                        layerArgb(draw.argb(), l), l.inset(), l.outlined());
+                        stepArgb(draw.argb(), l), l.inset(), l.outlined());
             } else if (grownPastField(l, layerRing[i], unit, fieldReach)) {
-                shadowList.set(s, 0f, 0f, 0f, l.width() * unit, layerArgb(draw.argb(), l), false, false);
+                shadowList.set(s, 0f, 0f, 0f, l.width() * unit, stepArgb(draw.argb(), l), false, false);
             } else {
                 continue;
             }
@@ -798,25 +783,16 @@ public final class CgTextBatch {
      * the same: the glyph grown by the true distance, as Slate's round-joined stroke. A ring, a mitre, a gradient or
      * material, or an additive outline has no shadow form and stays at the field's width.
      */
-    private static boolean grownPastField(CgTextLayer l, boolean ring, float unit, float fieldReach) {
-        return l.kind() == CgTextLayer.Kind.OUTLINE && !ring && l.join() == CgTextLayer.Join.ROUND
-                && l.align() == CgTextLayer.Align.OUTSIDE && l.blend() == CgTextLayer.Blend.ALPHA
-                && l.paint().kind() == CgTextPaint.Kind.COLOUR && l.width() * unit > fieldReach;
+    private static boolean grownPastField(CgEffect.Step l, boolean ring, float unit, float fieldReach) {
+        return l.kind() == CgEffect.Kind.STROKE && !ring && l.join() == CgEffect.Join.ROUND
+                && l.align() == CgEffect.Align.OUTSIDE && l.blend() == CgEffect.Blend.ALPHA
+                && l.paint().kind() == CgEffectPaint.Kind.COLOUR && l.width() * unit > fieldReach;
     }
 
-    /**
-     * Whether layer {@code i}, an outline, draws as the ring alone: over a fill, or with no fill above it. Under a fill it
-     * is Slate's grown glyph, the fill covering its inside; over one, a grown glyph would cover it.
-     */
-    static boolean ring(List<CgTextLayer> layers, int i) {
-        for (int j = 0; j < i; j++) if (layers.get(j).kind() == CgTextLayer.Kind.FILL) return true;
-        for (int j = i + 1; j < layers.size(); j++) if (layers.get(j).kind() == CgTextLayer.Kind.FILL) return false;
-        return true;
-    }
 
     private void planSteps(CgTextStyle style) {
-        if (steps.length < style.layers().size() + 2) steps = new int[style.layers().size() + 2];
-        stepCount = steps(style.layers(), steps);
+        if (steps.length < style.effect().steps().size() + 2) steps = new int[style.effect().steps().size() + 2];
+        stepCount = steps(style.effect().steps(), steps);
     }
 
     /**
@@ -824,13 +800,13 @@ public final class CgTextBatch {
      * decorations under the text) before the first fill or outline and {@link #STEP_OVER} after the last fill, or the
      * last outline where there is none: CSS's order for text-decoration. Returns how many; {@code out} holds n + 2.
      */
-    static int steps(List<CgTextLayer> layers, int[] out) {
+    static int steps(List<CgEffect.Step> layers, int[] out) {
         int n = layers.size(), first = -1, last = -1;
         for (int i = 0; i < n; i++) {
-            CgTextLayer.Kind k = layers.get(i).kind();
-            if (k == CgTextLayer.Kind.SHADOW) continue;
+            CgEffect.Kind k = layers.get(i).kind();
+            if (k.isShadow()) continue;
             if (first < 0) first = i;
-            if (k == CgTextLayer.Kind.FILL || last < 0 || layers.get(last).kind() != CgTextLayer.Kind.FILL) last = i;
+            if (k == CgEffect.Kind.FILL || last < 0 || layers.get(last).kind() != CgEffect.Kind.FILL) last = i;
         }
         int count = 0;
         for (int i = 0; i < n; i++) {
@@ -851,11 +827,11 @@ public final class CgTextBatch {
      */
     private void sortAndRecord(int glyphCount, CgTextDecorationRect[] decorations, int baseTargetPx,
                                int effectiveTargetPx, boolean wantMsdf, CgTextDraw draw, Matrix4f pose,
-                               CgTextLayout layout, @Nullable CgTextLayer outline, float outlineTexels,
+                               CgTextLayout layout, @Nullable CgEffect.Step outline, float outlineTexels,
                                float outlineAlign, float unit, float texelsPerLocal) {
         CgGlyphPlacement[] placements = resolvedGlyphs.placements;
         byte[] colourLayer = layout.baked().colourLayer();
-        List<CgTextLayer> layers = draw.style.layers();
+        List<CgEffect.Step> layers = draw.style.effect().steps();
 
         List<CgResolvedGlyphs.ResolvedDecoration> resolvedDecorations;
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT_DETAIL, "glyph.resolveDecorations")) {
@@ -893,7 +869,7 @@ public final class CgTextBatch {
                         }
                         continue;
                     }
-                    CgTextLayer l = layers.get(step);
+                    CgEffect.Step l = layers.get(step);
                     if (layerShadow[step] >= 0) {
                         int shadow = layerShadow[step];
                         if (!shadowList.casts(shadow)) continue;
@@ -908,7 +884,7 @@ public final class CgTextBatch {
                         }
                         continue;
                     }
-                    boolean outlineLayer = l.kind() == CgTextLayer.Kind.OUTLINE;
+                    boolean outlineLayer = l.kind() == CgEffect.Kind.STROKE;
                     if (outlineLayer && !(wantMsdf && l.width() > 0f)) continue;
                     int scope = draw.scopeOf(step);
                     for (int i = 0; i < glyphCount; i++) {
@@ -933,12 +909,12 @@ public final class CgTextBatch {
     private void recordSorted(int count, int window, List<CgResolvedGlyphs.ResolvedDecoration> resolvedDecorations,
                               CgGlyphPlacement[] placements, CgTextDraw draw, CgTextLayout layout,
                               int baseTargetPx, int effectiveTargetPx, float devicePerLocal, boolean pixelSnap,
-                              Matrix4f pose, @Nullable CgTextLayer outline, float outlineTexels, float outlineAlign,
+                              Matrix4f pose, @Nullable CgEffect.Step outline, float outlineTexels, float outlineAlign,
                               float unit, float texelsPerLocal) {
-        List<CgTextLayer> layers = draw.style.layers();
+        List<CgEffect.Step> layers = draw.style.effect().steps();
         byte[] colourLayer = layout.baked().colourLayer();
         float skew = draw.style.skew();
-        boolean roundOutline = outline != null && outline.join() == CgTextLayer.Join.ROUND;
+        boolean roundOutline = outline != null && outline.join() == CgEffect.Join.ROUND;
         float node = CgPalette.pack(draw.spatialNode, draw.effectNode);
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT_DETAIL, "draw.quadLoop")) {
             // Per-iteration timing (-Dcrystalgraphics.text.traceQuadLoop=true): one blocking call inside the loop or
@@ -952,7 +928,7 @@ public final class CgTextBatch {
                 int localIndex = CgTextSortKey.localIndexOf(key);
                 int paint = window + CgTextSortKey.stageOf(key);
                 int step = steps[paint];
-                CgTextLayer layer = step >= 0 ? layers.get(step) : null;
+                CgEffect.Step layer = step >= 0 ? layers.get(step) : null;
                 int shadow = layer != null ? layerShadow[step] : -1;
 
                 CgGlyphPlacement p;
@@ -1031,23 +1007,23 @@ public final class CgTextBatch {
                     u0 = p.u0(); v0 = p.v0(); u1 = p.u1(); v1 = p.v1();
                     atlasLayer = p.atlasPageIndex();
                     c1w = pxRange;
-                    if (layer.kind() == CgTextLayer.Kind.FILL) {
+                    if (layer.kind() == CgEffect.Kind.FILL) {
                         rgba = (colourLayer[localIndex] & CgBakedGlyphs.OWN_COLOUR) != 0
                                 ? ownArgb(draw.argb(), resolvedGlyphs.argbColor[localIndex], layer)
                                 : fillArgb(draw.argb(), resolvedGlyphs.argbColor[localIndex], layer);
                         c2 = p.key().getFontKey().getTargetPx();
                     } else {
-                        rgba = layerArgb(draw.argb(), layer);
+                        rgba = stepArgb(draw.argb(), layer);
                         c1x = layer.width() * unit * texelsPerLocal;
                         c1y = alignCode(alignOf(layer),
-                                layer.join() == CgTextLayer.Join.ROUND && p.atlasType() == CgGlyphAtlas.Type.MTSDF);
+                                layer.join() == CgEffect.Join.ROUND && p.atlasType() == CgGlyphAtlas.Type.MTSDF);
                         c1z = layerRing[step] ? 1f : 0f;
                     }
-                    CgTextPaint paintOf = layer.paint();
-                    if (paintOf.kind() != CgTextPaint.Kind.COLOUR) {
+                    CgEffectPaint paintOf = layer.paint();
+                    if (paintOf.kind() != CgEffectPaint.Kind.COLOUR) {
                         mapPaint(paintOf, layout, localIndex, draw.originX(), draw.originY());
                         c0x = mapA; c0y = mapB; c0z = mapC;
-                        c0w = paintOf.kind() == CgTextPaint.Kind.GRADIENT ? layerRow[step] : mapD;
+                        c0w = paintOf.kind() == CgEffectPaint.Kind.GRADIENT ? layerRow[step] : mapD;
                     }
                 } else {
                     byte kind = shadowPlan.kind(shadow, localIndex);
@@ -1138,9 +1114,9 @@ public final class CgTextBatch {
      * Maps the current quad ({@link #quadX} and friends, before any skew) onto {@code paint}'s space: a gradient's t
      * along its angle over the glyph's quad, its line's box or the whole text's; a material's run uv over the text.
      */
-    private void mapPaint(CgTextPaint paint, CgTextLayout layout, int glyph, float originX, float originY) {
+    private void mapPaint(CgEffectPaint paint, CgTextLayout layout, int glyph, float originX, float originY) {
         float bx = originX, by = originY, bw = layout.totalWidth(), bh = layout.totalHeight();
-        if (paint.kind() == CgTextPaint.Kind.MATERIAL) {
+        if (paint.kind() == CgEffectPaint.Kind.MATERIAL) {
             bw = Math.max(bw, 1e-6f);
             bh = Math.max(bh, 1e-6f);
             mapA = (quadX - bx) / bw;
@@ -1149,9 +1125,9 @@ public final class CgTextBatch {
             mapD = quadH / bh;
             return;
         }
-        if (paint.space() == CgTextPaint.Space.GLYPH) {
+        if (paint.space() == CgEffectPaint.Space.GLYPH) {
             bx = quadX; by = quadY; bw = quadW; bh = quadH;
-        } else if (paint.space() == CgTextPaint.Space.LINE) {
+        } else if (paint.space() == CgEffectPaint.Space.LINE) {
             int[] lineStart = layout.baked().lineStart();
             float[] lineHeight = layout.baked().lineHeight();
             float top = originY;
@@ -1175,20 +1151,13 @@ public final class CgTextBatch {
         mapD = 0f;
     }
 
-    /** {@code layer}'s colour over {@code tint}: the paint's colour (white under a gradient or a material) times it, and its opacity. */
-    static int layerArgb(int tint, CgTextLayer layer) {
-        int paint = layer.paint().kind() == CgTextPaint.Kind.COLOUR ? layer.paint().colour() : 0xFFFFFFFF;
-        int argb = multiply(tint, paint);
-        int a = Math.round((argb >>> 24) * layer.opacity());
-        return a << 24 | argb & 0xFFFFFF;
-    }
 
     /**
      * A fill's colour on one glyph: its span's colour in place of a colour paint (under a gradient or a material, over
      * it), else the paint's; then the draw's tint and the layer's opacity. {@code span} is 0 where no span sets one.
      */
-    private static int fillArgb(int tint, int span, CgTextLayer layer) {
-        if (span == 0) return layerArgb(tint, layer);
+    private static int fillArgb(int tint, int span, CgEffect.Step layer) {
+        if (span == 0) return stepArgb(tint, layer);
         int argb = multiply(tint, span);
         int a = Math.round((argb >>> 24) * layer.opacity());
         return a << 24 | argb & 0xFFFFFF;
@@ -1198,29 +1167,21 @@ public final class CgTextBatch {
      * A colour glyph layer's own colour: the font's palette colour, which neither the paint nor the tint's colour
      * changes; only the tint's alpha and the layer's opacity fade it, as {@code opacity} fades a picture.
      */
-    private static int ownArgb(int tint, int own, CgTextLayer layer) {
+    private static int ownArgb(int tint, int own, CgEffect.Step layer) {
         int a = Math.round((own >>> 24) * (tint >>> 24) / 255f * layer.opacity());
         return a << 24 | own & 0xFFFFFF;
     }
 
     /** The decorations' colour: the draw's tint over its style's first fill's colour (a gradient's first stop). */
     private static int decorationArgb(CgTextDraw draw) {
-        List<CgTextLayer> layers = draw.style.layers();
+        List<CgEffect.Step> layers = draw.style.effect().steps();
         for (int i = 0; i < layers.size(); i++) {
-            CgTextLayer l = layers.get(i);
-            if (l.kind() == CgTextLayer.Kind.FILL) return multiply(draw.argb(), l.paint().colour());
+            CgEffect.Step l = layers.get(i);
+            if (l.kind() == CgEffect.Kind.FILL) return multiply(draw.argb(), l.paint().colour());
         }
         return draw.argb();
     }
 
-    private static int multiply(int a, int b) {
-        int out = 0;
-        for (int shift = 0; shift < 32; shift += 8) {
-            int ca = a >>> shift & 0xFF, cb = b >>> shift & 0xFF;
-            out |= (ca * cb + 127) / 255 << shift;
-        }
-        return out;
-    }
 
     /** Room for one record, in the run of {@code (rank, batchBits)} drawing {@code layer}; returns its float offset. */
     private int reserve(int rank, int layer, long batchBits, boolean distanceField, int atlasId) {

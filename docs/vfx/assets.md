@@ -36,7 +36,8 @@ emitters:
 | `mesh` | `models` | | `shake` | `cameras/shakes` |
 | `parameters` | `parameters` | | `field` | `fields` |
 | `curve` | `curves` | | `cue` | `cues` |
-| `text_style` | `text_styles` | | `stage` | `stages` |
+| `text_style` | `ui/text_styles` | | `stage` | `stages` |
+| `effect` | `ui/effects` | | | |
 | `actor` | `actors` | | `net_type` | `net_types` |
 
 ### Shipping them in your mod

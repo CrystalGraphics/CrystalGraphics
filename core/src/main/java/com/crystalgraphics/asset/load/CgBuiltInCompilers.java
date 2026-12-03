@@ -1,5 +1,6 @@
 package com.crystalgraphics.asset.load;
 
+import com.crystalgraphics.api.paint.effect.CgEffectCompiler;
 import com.crystalgraphics.animation.blend.CgAimOffsetNode;
 import com.crystalgraphics.animation.blend.CgBlendSpaceCodec;
 import com.crystalgraphics.animation.blend.CgBlendSpacePlayerNode;
@@ -106,6 +107,7 @@ public final class CgBuiltInCompilers {
         CgNetTypeCompiler.register();
         CgActorFiles.register();
         CgMoveLocks.install();
+        CgEffectCompiler.register();
         CgTextStyle.register();
         CgWidgetCodec.register();
     }

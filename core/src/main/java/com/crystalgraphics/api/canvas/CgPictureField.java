@@ -1,4 +1,4 @@
-package com.crystalgraphics.text.cache;
+package com.crystalgraphics.api.canvas;
 
 import com.crystalgraphics.api.font.CgGlyphPlacement;
 

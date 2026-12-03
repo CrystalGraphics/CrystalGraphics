@@ -160,15 +160,16 @@ title.at(x, y).submit();
 
 ### Styles
 
-How text looks, apart from what it says, is a `CgTextStyle`: a face and a stack of layers, painted bottom to top. One
-style is shared by every draw that names it, and a `text_styles/` asset compiles to one (`../vfx/assets.md`).
+How text looks, apart from what it says, is a `CgTextStyle`: a face and the `CgEffect` its glyphs are painted with,
+a stack of steps painted bottom to top (`../PAINT.md` § *Effects*). One style is shared by every draw that names it,
+and a `ui/text_styles/` asset compiles to one (`../vfx/assets.md`).
 
 ```java
-static final CgTextStyle TITLE = CgTextStyle.builder("mymod:text_styles/title")
-        .size(24f)                                                                   // points at 96 DPI: 32 px
-        .layer(CgTextLayer.shadow("shadow").offset(0f, 2f).blur(2f).paint(0x80000000))   // a soft drop shadow
-        .layer(CgTextLayer.outline("outline").width(2f).paint(0xFF101418))              // 2 px, near-black
-        .layer(CgTextLayer.fill("fill"))                                                 // white
+static final CgTextStyle TITLE = CgTextStyle.builder("mymod:title")
+        .size(24f)                                                                     // points at 96 DPI: 32 px
+        .effect(CgEffect.dropShadow("shadow").offset(0f, 2f).blur(2f).paint(0x80000000))   // a soft drop shadow
+        .effect(CgEffect.stroke("outline").width(2f).paint(0xFF101418))                  // 2 px, near-black
+        .effect(CgEffect.fill("fill"))                                                   // white
         .build();
 
 canvas.textDraw().style(TITLE).text("Boss").font(large).at(x, y).submit();
@@ -178,9 +179,9 @@ canvas.textDraw().style(TITLE).text("Boss").font(large).color(0x80FFFFFF).at(x, 
 A glow, a gradient and a material:
 
 ```java
-CgTextLayer.shadow("glow").spread(2f).blur(4f).blend(CgTextLayer.Blend.ADDITIVE).paint(0x80FFD040);
-CgTextLayer.fill("fill").paint(CgTextPaint.gradient(CgTextPaint.Space.GLYPH, 90f, 0f, 0xFFFFF0A0, 1f, 0xFFE09000));
-CgTextLayer.fill("fill").paint(CgTextPaint.material(shimmer));              // a Text-domain material
+CgEffect.outerGlow("glow").spread(2f).blur(4f).blend(CgEffect.Blend.ADDITIVE).paint(0x80FFD040);
+CgEffect.fill("fill").paint(CgEffectPaint.gradient(CgEffectPaint.Space.GLYPH, 90f, 0f, 0xFFFFF0A0, 1f, 0xFFE09000));
+CgEffect.fill("fill").paint(CgEffectPaint.material(shimmer));              // a UI-domain material
 ```
 
 - **Its font** is a file (`.font("mymod:fonts/title.ttf")`) or an installed family: `.font("system:sans-serif")`, any
@@ -189,15 +190,16 @@ CgTextLayer.fill("fill").paint(CgTextPaint.material(shimmer));              // a
   wins over the style's. Call `style.font(Math.round(style.px()))` in a load task: the first one reads the face.
 - **Lengths are pixels at the style's size**, and scale with the text: a 2 px outline on a 32 px style is 4 px on text
   drawn at 64 px. Size a style at the size you draw it, and its lengths read as pixels.
-- An outline **under** a fill is the glyph grown by its width; **over** a fill it is the ring alone, as a CSS stroke.
+- A stroke **under** a fill is the glyph grown by its width; **over** a fill it is the ring alone, as a CSS stroke.
   `align` puts it outside the edge (the default), centred on it, or inside. Its width clamps at what the font's distance
-  field holds: `CgFontRegistry.maxStrokeWidthEm(family)`, at least `CgTextLayer.MAX_FIELD_WIDTH_EM`.
-- A shadow is the glyph offset, grown by `spread` and blurred by `blur` (a Gaussian sigma; a CSS blur radius is twice
-  it). `outlined(true)` casts the style's first outline's shape too; `inset(true)` shades inside the glyph, clipped to it.
-- A shadow takes a colour or a material, never a gradient; that fails at build or load.
-- A style with an outline or a skew puts the draw on distance-field glyphs: a bitmap glyph has neither.
+  field holds: `CgFontRegistry.maxStrokeWidthEm(family)`, at least `CgTextStyle.MAX_FIELD_WIDTH_EM`.
+- A drop shadow is the glyph offset, grown by `spread` and blurred by `blur` (a Gaussian sigma; a CSS blur radius is
+  twice it); an outer glow is the same with no offset. `outlined(true)` casts the style's first stroke's shape too. An
+  inner shadow or inner glow shades inside the glyph from its edge, clipped to it.
+- A shadow or glow takes a colour or a material, never a gradient; that fails at build or load.
+- A style with a stroke or a skew puts the draw on distance-field glyphs: a bitmap glyph has neither.
 - To limit a layer to some glyphs (a highlighted word), give each glyph a scope with `scopes(int[])` and restrict the
-  layer with `layerScope(layer, scope)`.
+  step with `layerScope(step, scope)`.
 
 ### Batching
 

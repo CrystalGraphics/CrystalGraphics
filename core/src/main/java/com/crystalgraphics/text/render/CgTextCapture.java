@@ -34,7 +34,7 @@ public final class CgTextCapture {
 
     /**
      * How a batch's glyphs are painted: laid over the scene or added to it, in the text material or a layer's own
-     * ({@code CgTextPaint.material}). What {@link CgTextBatch#drawCaptured} draws a batch under, with its key.
+     * ({@code CgEffectPaint.material}). What {@link CgTextBatch#drawCaptured} draws a batch under, with its key.
      */
     public record Look(boolean additive, @Nullable CgMaterialDefinition material) {
         /** A colour or gradient layer laid over. */

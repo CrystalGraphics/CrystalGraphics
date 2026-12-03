@@ -25,7 +25,7 @@ import com.crystalgraphics.sequence.CgSequenceTarget;
 import com.crystalgraphics.sequence.CgSequencer;
 import com.crystalgraphics.sequence.definition.CgSequenceBinding;
 import com.crystalgraphics.sequence.definition.CgSequenceDefinition;
-import com.crystalgraphics.text.style.CgTextLayer;
+import com.crystalgraphics.api.paint.effect.CgEffect;
 import com.crystalgraphics.text.style.CgTextStyle;
 import com.crystalgraphics.widget.CgWidgetSlot.Align;
 
@@ -437,9 +437,9 @@ public class CgUserWidgetTest {
     @Test
     public void aRetainerBoxReachesAsFarAsItsText() {
         CgTextStyle style = CgTextStyle.builder("s").font(FONT).size(100f).skew(0.1f)
-                .layer(CgTextLayer.shadow("drop").offset(4f, 12f).blur(2f).outlined(true))
-                .layer(CgTextLayer.outline("outline").width(10f))
-                .layer(CgTextLayer.fill("fill")).build();
+                .effect(CgEffect.dropShadow("drop").offset(4f, 12f).blur(2f).outlined(true))
+                .effect(CgEffect.stroke("outline").width(10f))
+                .effect(CgEffect.fill("fill")).build();
         assertEquals("12 + 10 + 3 x 2, then 0.1 x 100", 38f, style.reach(), 1e-4f);
         CgUserWidget w = CgWidgetTree.of(CgWidget.retainerBox("Ret")
                 .child(CgWidget.scaleBox("Small", 0.5f).child(CgWidget.text("Num").style(style).text("7"))).build())

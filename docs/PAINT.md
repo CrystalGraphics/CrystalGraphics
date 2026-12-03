@@ -27,6 +27,7 @@ canvas.box(x, y, 200, 40).fill(SKY).radius(8).draw();     // in a box
 | Ruled lines or a checkerboard | `CgGrid` | [Grids](#grids) |
 | A custom shape, or how an outline is drawn | `CgVectorPath`, `CgStroke` | [Shapes and strokes](#shapes-and-strokes) |
 | A box's shadow | `CgShadow` | [Shadows](#shadows) |
+| A shape's fill, strokes, shadows and glows: text's glyphs, a picture's silhouette | `CgEffect` | [Effects](#effects) |
 | Blur, recolour or shadow a group | `CgFilter` | [Filters](#filters) |
 | Frosted or liquid glass | `CgBackdropFilter` | [Glass](#glass) |
 
@@ -247,6 +248,47 @@ sigma `CgFilter.blur` takes; 0 is a hard shadow.
 
 ---
 
+## Effects
+
+What a shape is painted as, Photoshop's layer style: its fill, strokes, drop and inner shadows, outer and inner glows,
+a stack of steps bottom to top. The shape is anything with a distance field: text's glyphs (a `CgTextStyle` holds one)
+or a picture's silhouette (`CgCanvas.pictureEffects`, `UI.md` § 3).
+
+```java
+static final CgEffect TITLE = CgEffect.of(
+        CgEffect.dropShadow("shadow").offset(0f, 2f).blur(2f).paint(0x80000000),
+        CgEffect.stroke("outline").width(2f).paint(0xFF000000),
+        CgEffect.fill("fill"));
+
+static final CgEffect NEON = CgEffect.of(
+        CgEffect.outerGlow("haze").spread(3f).blur(12f).paint(0xC0FF2AA0).blend(CgEffect.Blend.ADDITIVE),
+        CgEffect.fill("fill").paint(0xFFFFE0F0),
+        CgEffect.innerGlow("core").blur(1f).paint(0x80FFFFFF));
+
+CgTextStyle sign = CgTextStyle.builder("mymod:sign").font(FONT).effect(NEON).build();
+CgEffect more = TITLE.then(CgEffect.of(CgEffect.innerShadow("dent").offset(1f, 1f).paint(0x60000000)));
+```
+
+As data, `assets/<ns>/ui/effects/neon.yaml`, which a text style names with `effect: <ns>:neon`:
+
+```yaml
+_v: 1
+effects:
+  - { id: haze, kind: outer_glow, spread: 3, blur: 12, paint: 0xC0FF2AA0, blend: additive }
+  - { id: fill, kind: fill, paint: 0xFFFFE0F0 }
+  - { id: core, kind: inner_glow, blur: 1, paint: 0x80FFFFFF }
+```
+
+- **A step is named for what it draws**: `fill`, `stroke`, `drop_shadow`, `inner_shadow`, `outer_glow`, `inner_glow`.
+  A glow has no offset, which is what sets it apart from a shadow; giving one an offset fails.
+- **A stroke under a fill grows the shape; over one it is the ring alone.** `align` puts it outside the edge (the
+  default), centred on it or inside.
+- **Lengths are the shape's units**: pixels at a text style's size, the picture's local units.
+- **A paint is a colour, a gradient (`CgEffectPaint.gradient`, over a glyph, line or run) or a material**; a shadow or
+  glow takes no gradient. A picture's steps take colours only.
+
+---
+
 ## Filters
 
 A filter changes a group's pixels after it is drawn: blurs, colour changes, a shadow of its shape. It goes on a canvas
@@ -352,5 +394,5 @@ static final CgBackdropFilter LENSED = CgBackdropFilter.of(CgFilter.blur(4f).the
 | `api.paint.gradient` | `CgGradient`, `CgSpread` |
 | `api.paint.brush` | `CgBrush`, `CgNineSlice`, `CgTiling`, `CgFit`, `CgSpriteSheet` |
 | `api.paint.pattern` | `CgGrid` |
-| `api.paint.effect` | `CgFilter`, `CgShadow`, `CgBackdropFilter` and its `Lens` |
+| `api.paint.effect` | `CgFilter`, `CgShadow`, `CgBackdropFilter` and its `Lens`; `CgEffect`, `CgEffectPaint`, `CgEffectCompiler` (the `ui/effects` kind) |
 | `api.vector` | `CgVectorPath`, `CgStroke`, `CgStrokeCap`, `CgStrokeJoin`, `CgFillRule`, `CgCornerRadii` |

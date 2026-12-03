@@ -10,7 +10,7 @@ import com.crystalgraphics.api.font.CgDefaultFont;
 import com.crystalgraphics.api.material.CgMaterial;
 import com.crystalgraphics.api.text.CgTextAlign;
 import com.crystalgraphics.api.text.CgTextLayout;
-import com.crystalgraphics.text.style.CgTextLayer;
+import com.crystalgraphics.api.paint.effect.CgEffect;
 import com.crystalgraphics.text.style.CgTextStyle;
 import com.crystalgraphics.job.CgJob;
 import com.crystalgraphics.job.CgJobLane;
@@ -131,11 +131,11 @@ public final class CgLogoLoadingView implements CgLoadingView {
     /** White, edged a pixel each way in the backdrop's navy at the smallest size, 12 px. */
     private static final CgTextStyle TASK_LOOK = CgTextStyle.builder("crystalgraphics:loading_task")
             .size(12f * 72f / 96f)
-            .layer(CgTextLayer.shadow("edge_nw").offset(-1f, -1f).paint(0xFF0A2A40).opacity(0.6f))
-            .layer(CgTextLayer.shadow("edge_ne").offset(1f, -1f).paint(0xFF0A2A40).opacity(0.6f))
-            .layer(CgTextLayer.shadow("edge_sw").offset(-1f, 1f).paint(0xFF0A2A40).opacity(0.6f))
-            .layer(CgTextLayer.shadow("edge_se").offset(1f, 1f).paint(0xFF0A2A40).opacity(0.6f))
-            .layer(CgTextLayer.fill("fill").opacity(0.9f))
+            .effect(CgEffect.dropShadow("edge_nw").offset(-1f, -1f).paint(0xFF0A2A40).opacity(0.6f))
+            .effect(CgEffect.dropShadow("edge_ne").offset(1f, -1f).paint(0xFF0A2A40).opacity(0.6f))
+            .effect(CgEffect.dropShadow("edge_sw").offset(-1f, 1f).paint(0xFF0A2A40).opacity(0.6f))
+            .effect(CgEffect.dropShadow("edge_se").offset(1f, 1f).paint(0xFF0A2A40).opacity(0.6f))
+            .effect(CgEffect.fill("fill").opacity(0.9f))
             .build();
     @Nullable private CgFont font;
     private int fontPx;

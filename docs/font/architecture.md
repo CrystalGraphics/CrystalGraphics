@@ -144,4 +144,4 @@ public face is `api/font/CgSystemFonts`.
 5. `text/render/CgResolvedGlyphs.java` — glyphs to placements
 6. `text/cache/CgFontRegistry.java` — glyph supply
 7. `text/atlas/CgGlyphAtlas.java` — storage
-8. `text/style/CgTextStyle.java`, `CgTextLayer.java` and `text/render/CgTextShadowPlan.java` — how it looks
+8. `text/style/CgTextStyle.java`, `api/paint/effect/CgEffect.java` and `text/render/CgTextShadowPlan.java` — how it looks

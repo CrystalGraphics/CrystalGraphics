@@ -93,7 +93,7 @@ public final class CgTextMaterials {
      * A canvas glyph's material: {@code msdf} for distance-field atlases, {@code screen} under a screen camera,
      * {@code linear} into a float target, whose fills take the linear-blend correction in place of {@code gamma}.
      */
-    static CgMaterialInstance of(boolean msdf, boolean screen, CgTextGamma gamma, boolean additive, boolean linear) {
+    public static CgMaterialInstance of(boolean msdf, boolean screen, CgTextGamma gamma, boolean additive, boolean linear) {
         return get(new Key(msdf, screen, false, false, linear ? CgTextGamma.NONE : gamma, additive, linear));
     }
 

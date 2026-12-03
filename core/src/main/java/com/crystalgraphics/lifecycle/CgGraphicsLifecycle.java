@@ -55,7 +55,7 @@ import com.crystalgraphics.noise.CgNoiseVolumes;
 import com.crystalgraphics.gpu.resource.CgTextureManager;
 import com.crystalgraphics.settings.CgSettings;
 import com.crystalgraphics.text.cache.CgFontRegistry;
-import com.crystalgraphics.text.cache.CgPictureFields;
+import com.crystalgraphics.api.canvas.CgPictureFields;
 import com.crystalgraphics.NativeLoader;
 import com.crystalgraphics.text.render.CgTextMaterials;
 import com.crystalgraphics.trace.CgTrace;

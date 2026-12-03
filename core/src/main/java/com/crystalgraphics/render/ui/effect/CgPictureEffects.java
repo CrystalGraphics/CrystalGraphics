@@ -1,12 +1,13 @@
-package com.crystalgraphics.text.render;
+package com.crystalgraphics.render.ui.effect;
 
 import com.crystalgraphics.api.font.CgGlyphPlacement;
 import com.crystalgraphics.render.ui.element.CgQuadRecord;
 import com.crystalgraphics.text.atlas.CgGlyphAtlas;
-import com.crystalgraphics.text.cache.CgPictureField;
-import com.crystalgraphics.text.style.CgTextLayer;
-import com.crystalgraphics.text.style.CgTextPaint;
-import com.crystalgraphics.text.style.CgTextStyle;
+import com.crystalgraphics.api.canvas.CgPictureField;
+import com.crystalgraphics.text.render.CgTextBatch;
+import com.crystalgraphics.text.render.CgTextGamma;
+import com.crystalgraphics.api.paint.effect.CgEffect;
+import com.crystalgraphics.api.paint.effect.CgEffectPaint;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -14,44 +15,44 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * A picture's outline, glows and shadows: a {@link CgTextStyle}'s layers drawn from the picture's field
- * ({@link CgPictureField}), one quad a layer, laid out as {@code text.glsl} reads a glyph's. The style's first
- * {@code FILL} layer is the picture itself, which the caller draws between the two calls; any other {@code FILL}
- * paints the silhouette. With no {@code FILL}, the picture goes under the first inset shadow.
+ * A picture's strokes, glows and shadows: a {@link CgEffect}'s steps drawn from the picture's field
+ * ({@link CgPictureField}), one quad a step, laid out as {@code text.glsl} reads a glyph's. The effect's first
+ * {@code FILL} is the picture itself, which the caller draws between the two calls; any other {@code FILL} paints the
+ * silhouette. With no {@code FILL}, the picture goes under the first inner shadow or glow.
  *
  * <pre>{@code
- * effects.draw(target, pose, clip, node, gamma, field, x, y, w, h, style, tint, false, true);  // shadows, outlines
+ * effects.draw(target, pose, clip, node, gamma, field, x, y, w, h, effect, tint, false, true); // shadows, strokes
  * canvas.box(x, y, w, h).fill(texture).draw();                                                  // the picture
- * effects.draw(target, pose, clip, node, gamma, field, x, y, w, h, style, tint, true, true);   // what goes over it
+ * effects.draw(target, pose, clip, node, gamma, field, x, y, w, h, effect, tint, true, true);  // what goes over it
  * }</pre>
  *
  * <ul>
- *   <li>Every layer paints in a colour: a gradient or a material is refused, naming the layer.</li>
- *   <li>Lengths are the style's local units; an effect reaches as far as the field's range, past which it is
+ *   <li>Every step paints in a colour: a gradient or a material is refused, naming the step.</li>
+ *   <li>Lengths are the picture's local units; an effect reaches as far as the field's range, past which it is
  *       clamped, as a glyph's is.</li>
  * </ul>
  */
 public final class CgPictureEffects {
 
     private static final int RECORD = CgQuadRecord.FLOATS;
-    /** The last {@link #write}'s quads, one a layer, bottom to top, and whether each adds light. */
+    /** The last {@link #write}'s quads, one a step, bottom to top, and whether each adds light. */
     private float[] q = new float[RECORD * 8];
     private boolean[] additive = new boolean[8];
     private int count;
     private final Vector3f origin = new Vector3f(), right = new Vector3f(), up = new Vector3f();
 
     /**
-     * Draws {@code style}'s layers under the picture ({@code over} false) or over it, onto {@code target}.
+     * Draws {@code effect}'s steps under the picture ({@code over} false) or over it, onto {@code target}.
      *
      * @return whether anything was drawn
      */
     public boolean draw(CgTextBatch.Target target, Matrix4f pose, int clip, int node, CgTextGamma gamma,
-                        CgPictureField field, float x, float y, float w, float h, CgTextStyle style, int tint,
+                        CgPictureField field, float x, float y, float w, float h, CgEffect effect, int tint,
                         boolean over, boolean screen) {
-        int n = write(pose, clip, node, field, x, y, w, h, style, tint, over);
+        int n = write(pose, clip, node, field, x, y, w, h, effect, tint, over);
         boolean linear = CgTextBatch.blendsLinearly(target.target());
         for (int i = 0; i < n; i++) {
-            target.textQuads(CgTextMaterials.of(true, screen, gamma, additive[i], linear), null,
+            target.textQuads(CgEffectQuads.fieldMaterial(screen, gamma, additive[i], linear), null,
                     CgGlyphAtlas.texture(field.placement().atlasId()), q, i, 1, node);
         }
         return n > 0;
@@ -59,12 +60,12 @@ public final class CgPictureEffects {
 
     /** The quads {@link #draw} lands, into {@link #quads()}; their count. */
     int write(Matrix4f pose, int clip, int node, CgPictureField field, float x, float y, float w, float h,
-              CgTextStyle style, int tint, boolean over) {
+              CgEffect effect, int tint, boolean over) {
         count = 0;
         if (w <= 0f || h <= 0f) return 0;
-        List<CgTextLayer> layers = style.layers();
+        List<CgEffect.Step> layers = effect.steps();
         int picture = pictureIndex(layers);
-        int from = over ? picture + (picture < layers.size() && layers.get(picture).kind() == CgTextLayer.Kind.FILL
+        int from = over ? picture + (picture < layers.size() && layers.get(picture).kind() == CgEffect.Kind.FILL
                 && isFirstFill(layers, picture) ? 1 : 0) : 0;
         int to = over ? layers.size() : picture;
         CgGlyphPlacement p = field.placement();
@@ -73,49 +74,49 @@ public final class CgPictureEffects {
         float texelsPerLocal = 0.5f * ((field.width() - 2f * field.pad()) / w + (field.height() - 2f * field.pad()) / h);
         float pxRange = p.pxRange();
         boolean mtsdf = p.atlasType() == CgGlyphAtlas.Type.MTSDF;
-        CgTextLayer outline = firstOutline(layers);
+        CgEffect.Step outline = firstStroke(layers);
         for (int i = from; i < to; i++) {
-            CgTextLayer l = layers.get(i);
-            if (i == picture && l.kind() == CgTextLayer.Kind.FILL) continue;
-            if (l.paint().kind() != CgTextPaint.Kind.COLOUR) {
-                throw new IllegalArgumentException("a picture's effects paint in a colour: layer " + l.id() + " is "
+            CgEffect.Step l = layers.get(i);
+            if (i == picture && l.kind() == CgEffect.Kind.FILL) continue;
+            if (l.paint().kind() != CgEffectPaint.Kind.COLOUR) {
+                throw new IllegalArgumentException("a picture's effects paint in a colour: step " + l.id() + " is "
                         + l.paint());
             }
             float c0x = 0f, c0y = 0f, c0z = 0f, c0w = 0f, c1x = 0f, c1y = 0f, c1z = 0f;
             float ox = 0f, oy = 0f;
             switch (l.kind()) {
                 case FILL -> { }
-                case OUTLINE -> {
+                case STROKE -> {
                     c1x = l.width() * texelsPerLocal;
-                    c1y = CgTextBatch.alignCode(CgTextBatch.alignOf(l), l.join() == CgTextLayer.Join.ROUND && mtsdf);
-                    c1z = CgTextBatch.ring(layers, i) ? 1f : 0f;
+                    c1y = CgEffectQuads.alignCode(CgEffectQuads.alignOf(l), l.join() == CgEffect.Join.ROUND && mtsdf);
+                    c1z = CgEffectQuads.ring(layers, i) ? 1f : 0f;
                 }
-                case SHADOW -> {
+                default -> {
                     if (l.outlined() && outline != null) {
                         c1x = outline.width() * texelsPerLocal;
-                        c1y = CgTextBatch.alignCode(CgTextBatch.alignOf(outline),
-                                outline.join() == CgTextLayer.Join.ROUND && mtsdf);
+                        c1y = CgEffectQuads.alignCode(CgEffectQuads.alignOf(outline),
+                                outline.join() == CgEffect.Join.ROUND && mtsdf);
                     }
                     c1z = Math.max(0f, l.spread()) * texelsPerLocal;
                     c0z = l.blur() * texelsPerLocal;
                     if (l.inset()) {
-                        c0w = CgTextBatch.KIND_FIELD_INSET;
+                        c0w = CgEffectQuads.KIND_FIELD_INSET;
                         c0x = l.offsetX() * (p.u1() - p.u0()) / qw;
                         c0y = l.offsetY() * (p.v1() - p.v0()) / qh;
                     } else {
-                        c0w = CgTextBatch.KIND_FIELD_OUTER;
+                        c0w = CgEffectQuads.KIND_FIELD_OUTER;
                         ox = l.offsetX();
                         oy = l.offsetY();
                     }
                 }
             }
-            int argb = CgTextBatch.layerArgb(tint, l);
+            int argb = CgEffectQuads.stepArgb(tint, l);
             if ((argb >>> 24) == 0) continue;
             if ((count + 1) * RECORD > q.length) {
                 q = Arrays.copyOf(q, q.length * 2);
                 additive = Arrays.copyOf(additive, additive.length * 2);
             }
-            additive[count] = l.blend() == CgTextLayer.Blend.ADDITIVE;
+            additive[count] = l.blend() == CgEffect.Blend.ADDITIVE;
             record(count * RECORD, pose, clip, node, qx + ox, qy + oy, qw, qh, p, argb, c0x, c0y, c0z, c0w, c1x, c1y,
                     c1z, pxRange);
             count++;
@@ -128,23 +129,23 @@ public final class CgPictureEffects {
         return q;
     }
 
-    /** Where the picture goes among the layers: its first fill, else under the first inset shadow, else on top. */
-    static int pictureIndex(List<CgTextLayer> layers) {
-        for (int i = 0; i < layers.size(); i++) if (layers.get(i).kind() == CgTextLayer.Kind.FILL) return i;
+    /** Where the picture goes among the steps: its first fill, else under the first inner shadow or glow, else on top. */
+    static int pictureIndex(List<CgEffect.Step> layers) {
+        for (int i = 0; i < layers.size(); i++) if (layers.get(i).kind() == CgEffect.Kind.FILL) return i;
         for (int i = 0; i < layers.size(); i++) {
-            CgTextLayer l = layers.get(i);
-            if (l.kind() == CgTextLayer.Kind.SHADOW && l.inset()) return i;
+            CgEffect.Step l = layers.get(i);
+            if (l.inset()) return i;
         }
         return layers.size();
     }
 
-    private static boolean isFirstFill(List<CgTextLayer> layers, int i) {
-        for (int j = 0; j < i; j++) if (layers.get(j).kind() == CgTextLayer.Kind.FILL) return false;
+    private static boolean isFirstFill(List<CgEffect.Step> layers, int i) {
+        for (int j = 0; j < i; j++) if (layers.get(j).kind() == CgEffect.Kind.FILL) return false;
         return true;
     }
 
-    private static CgTextLayer firstOutline(List<CgTextLayer> layers) {
-        for (CgTextLayer l : layers) if (l.kind() == CgTextLayer.Kind.OUTLINE) return l;
+    private static CgEffect.Step firstStroke(List<CgEffect.Step> layers) {
+        for (CgEffect.Step l : layers) if (l.kind() == CgEffect.Kind.STROKE) return l;
         return null;
     }
 

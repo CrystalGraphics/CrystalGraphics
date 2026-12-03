@@ -1,5 +1,6 @@
 package com.crystalgraphics.text.render;
 
+import com.crystalgraphics.render.ui.effect.CgEffectQuads;
 import com.crystalgraphics.api.font.CgFont;
 import com.crystalgraphics.api.font.CgFontFamily;
 import com.crystalgraphics.api.text.CgShapedParagraph;
@@ -7,7 +8,7 @@ import com.crystalgraphics.api.text.CgText;
 import com.crystalgraphics.api.text.CgTextLayout;
 import com.crystalgraphics.render.ui.property.CgClipTree;
 import com.crystalgraphics.render.ui.property.CgPalette;
-import com.crystalgraphics.text.style.CgTextLayer;
+import com.crystalgraphics.api.paint.effect.CgEffect;
 import com.crystalgraphics.text.style.CgTextStyle;
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
@@ -48,8 +49,9 @@ import java.util.function.Consumer;
  */
 public final class CgTextDraw {
 
-    /** What {@code text.shader} reads for an outline's {@link CgTextLayer.Align}: on the edge, outside it, inside it. */
-    static final float ALIGN_CENTER = 0f, ALIGN_OUTSET = 1f, ALIGN_INSET = 2f;
+    /** What {@code text.shader} reads for an outline's {@link CgEffect.Align}: on the edge, outside it, inside it. */
+    static final float ALIGN_CENTER = CgEffectQuads.ALIGN_CENTER, ALIGN_OUTSET = CgEffectQuads.ALIGN_OUTSET,
+            ALIGN_INSET = CgEffectQuads.ALIGN_INSET;
 
     @Nullable
     final CgTextBatch owner;
@@ -446,9 +448,9 @@ public final class CgTextDraw {
     /** How far its outermost outline reaches past the glyphs, local pixels. */
     float outlineReach() {
         float reach = 0f;
-        for (CgTextLayer l : style.layers()) {
-            if (l.kind() != CgTextLayer.Kind.OUTLINE) continue;
-            float share = l.align() == CgTextLayer.Align.INSIDE ? 0f : l.align() == CgTextLayer.Align.CENTRE ? 0.5f : 1f;
+        for (CgEffect.Step l : style.effect().steps()) {
+            if (l.kind() != CgEffect.Kind.STROKE) continue;
+            float share = l.align() == CgEffect.Align.INSIDE ? 0f : l.align() == CgEffect.Align.CENTRE ? 0.5f : 1f;
             reach = Math.max(reach, l.width() * share);
         }
         return reach * unit();
@@ -457,8 +459,8 @@ public final class CgTextDraw {
     /** The outer shadows' furthest offset along one axis, before the text ({@code before}) or after it. */
     private float shadowReach(boolean horizontal, boolean before) {
         float reach = 0f;
-        for (CgTextLayer l : style.layers()) {
-            if (l.kind() != CgTextLayer.Kind.SHADOW || l.inset()) continue;
+        for (CgEffect.Step l : style.effect().steps()) {
+            if (!l.isShadow() || l.inset()) continue;
             float offset = horizontal ? l.offsetX() : l.offsetY();
             reach = Math.max(reach, before ? -offset : offset);
         }
@@ -468,8 +470,8 @@ public final class CgTextDraw {
     /** How far the style paints past the layout, local pixels: the cull's slack. */
     float reach() {
         float reach = outlineReach();
-        for (CgTextLayer l : style.layers()) {
-            if (l.kind() != CgTextLayer.Kind.SHADOW) continue;
+        for (CgEffect.Step l : style.effect().steps()) {
+            if (!l.isShadow()) continue;
             float offset = Math.max(Math.abs(l.offsetX()), Math.abs(l.offsetY()));
             reach = Math.max(reach, (offset + (float) Math.ceil(3f * l.blur()) + l.spread()) * unit());
         }

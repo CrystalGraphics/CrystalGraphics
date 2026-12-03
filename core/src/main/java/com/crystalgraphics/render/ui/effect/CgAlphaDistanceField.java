@@ -1,8 +1,8 @@
-package com.crystalgraphics.text.msdf;
+package com.crystalgraphics.render.ui.effect;
 
 /**
  * A picture's silhouette as a distance field: its alpha made into the same RGBA8 field a glyph's is
- * ({@link CgMsdfGenerator#toTexels}), so the text primitive draws a picture's outline, glows and shadows as it draws a
+ * ({@code CgMsdfGenerator.toTexels}), so the text primitive draws a picture's outline, glows and shadows as it draws a
  * glyph's. The edge is where the picture is half covered; inside is above 0.5.
  *
  * <pre>{@code

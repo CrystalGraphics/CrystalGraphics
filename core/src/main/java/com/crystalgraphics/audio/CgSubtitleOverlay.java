@@ -25,7 +25,7 @@ import com.crystalgraphics.sequence.CgSequencePlayer;
 import com.crystalgraphics.sequence.CgSequencer;
 import com.crystalgraphics.sequence.definition.CgSequenceDefinition;
 import com.crystalgraphics.settings.CgGraphicsSettings;
-import com.crystalgraphics.text.style.CgTextLayer;
+import com.crystalgraphics.api.paint.effect.CgEffect;
 import com.crystalgraphics.text.style.CgTextStyle;
 import com.crystalgraphics.widget.CgUiScale;
 import com.crystalgraphics.widget.CgUserWidget;
@@ -53,11 +53,11 @@ final class CgSubtitleOverlay {
     /** Unreal's canvas look: white, outlined by four 1 px passes at the diagonals beneath it. */
     private static final CgTextStyle CANVAS_LOOK = CgTextStyle.builder("crystalgraphics:subtitle_canvas")
             .size(FONT_PX * 72f / 96f)
-            .layer(CgTextLayer.shadow("outline_nw").offset(-1f, -1f).paint(0xFF000000))
-            .layer(CgTextLayer.shadow("outline_ne").offset(1f, -1f).paint(0xFF000000))
-            .layer(CgTextLayer.shadow("outline_sw").offset(-1f, 1f).paint(0xFF000000))
-            .layer(CgTextLayer.shadow("outline_se").offset(1f, 1f).paint(0xFF000000))
-            .layer(CgTextLayer.fill("fill"))
+            .effect(CgEffect.dropShadow("outline_nw").offset(-1f, -1f).paint(0xFF000000))
+            .effect(CgEffect.dropShadow("outline_ne").offset(1f, -1f).paint(0xFF000000))
+            .effect(CgEffect.dropShadow("outline_sw").offset(-1f, 1f).paint(0xFF000000))
+            .effect(CgEffect.dropShadow("outline_se").offset(1f, 1f).paint(0xFF000000))
+            .effect(CgEffect.fill("fill"))
             .build();
 
     /** A line: what it says, by whom, in which look. */

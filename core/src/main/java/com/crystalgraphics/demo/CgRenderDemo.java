@@ -16,7 +16,7 @@ import com.crystalgraphics.loading.CgLoadingScreen;
 import com.crystalgraphics.api.font.CgFont;
 import com.crystalgraphics.api.font.CgDefaultFont;
 import com.crystalgraphics.api.text.CgTextLayout;
-import com.crystalgraphics.text.style.CgTextLayer;
+import com.crystalgraphics.api.paint.effect.CgEffect;
 import com.crystalgraphics.text.style.CgTextStyle;
 import com.crystalgraphics.collision.CgCollisionWorld;
 import com.crystalgraphics.demo.anim.CgAnimDemo;
@@ -237,8 +237,8 @@ public final class CgRenderDemo {
     private static final float HUD_SIDE = 600f;
     /** Red, outlined 0.12 em in black: at 75 pt, 100 px, a width of 12. */
     private static final CgTextStyle HUD_LOOK = CgTextStyle.builder("crystalgraphics:demo_hud").size(75f)
-            .layer(CgTextLayer.outline("outline").width(12f).paint(0xFF000000))
-            .layer(CgTextLayer.fill("fill").paint(0xFFFF4F5E))
+            .effect(CgEffect.stroke("outline").width(12f).paint(0xFF000000))
+            .effect(CgEffect.fill("fill").paint(0xFFFF4F5E))
             .build();
     private static final long SAMPLE_WINDOW_NANOS = 500_000_000L;
     /** The demo's keys, then the scenes' own. */

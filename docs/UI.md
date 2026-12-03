@@ -167,20 +167,19 @@ A box lays itself over what is behind it (`PREMULTIPLIED`, normal "over") unless
 The blend belongs to that one box: it costs no extra pass. A box with its own `material(...)` blends as that
 material's state says instead (§ 13).
 
-### A picture's outline, glows and shadows
+### A picture's strokes, glows and shadows
 
-A picture with a transparent background can be outlined, glow and cast shadows along its own shape, as Photoshop's
-layer styles do. The effects are a text style's layers (§ 6), drawn from the picture's silhouette as a glyph's are
-from its field: build the style once, then draw what goes under the picture, the picture, and what goes over it.
+A picture with a transparent background can be stroked, glow and cast shadows along its own shape, as Photoshop's
+layer styles do. The effects are a `CgEffect` (`PAINT.md` § *Effects*), the same stack a text style paints its glyphs
+with, drawn from the picture's silhouette as a glyph's are from its field: build it once, then draw what goes under
+the picture, the picture, and what goes over it.
 
 ```java
-static final CgTextStyle GLOWING = CgTextStyle.builder("glowing")
-        .layer(CgTextLayer.shadow("glow").blur(5f).spread(2f).paint(0xFF30C0FF).blend(CgTextLayer.Blend.ADDITIVE))
-        .layer(CgTextLayer.outline("edge").width(3f).paint(0xFF2A1060).join(CgTextLayer.Join.ROUND)
-                .align(CgTextLayer.Align.OUTSIDE))
-        .layer(CgTextLayer.fill("picture"))                                    // the picture itself goes here
-        .layer(CgTextLayer.shadow("inner").inset(true).offset(3f, 3f).blur(2f).paint(0xC0000000))
-        .build();
+static final CgEffect GLOWING = CgEffect.of(
+        CgEffect.outerGlow("glow").blur(5f).spread(2f).paint(0xFF30C0FF).blend(CgEffect.Blend.ADDITIVE),
+        CgEffect.stroke("edge").width(3f).paint(0xFF2A1060),
+        CgEffect.fill("picture"),                                              // the picture itself goes here
+        CgEffect.innerShadow("inner").offset(3f, 3f).blur(2f).paint(0xC0000000));
 
 CgPictureField field = CgPictureFields.of("mymod:textures/gui/icon.png");   // built once, on a worker
 if (field == null) canvas.loading();                                         // plain until it has been
@@ -189,9 +188,9 @@ canvas.box(x, y, 64, 64).fill(icon).draw();
 if (field != null) canvas.pictureEffects(field, x, y, 64, 64, GLOWING, 0xFFFFFFFF, true);
 ```
 
-- **The first `fill` layer is the picture.** Any other `fill` paints the silhouette in its colour, over or under it.
-- **Every layer paints in a colour**; a gradient or material layer throws, naming it.
-- **A shadow's `blur` is a sigma**; outer and inset shadows both blur from the field.
+- **The first `fill` step is the picture.** Any other `fill` paints the silhouette in its colour, over or under it.
+- **Every step paints in a colour**; a gradient or material step throws, naming it.
+- **A shadow's or glow's `blur` is a sigma**; outer and inner ones both blur from the field.
 - **An effect reaches as far as the field does**: half of `CgPictureFields.RANGE` field texels past the edge, the
   field at most `MAX_TEXELS` on its long side. Past that the shader clamps.
 - **Any picture**, not only a file: `CgPictureFields.of(key, () -> new Alpha(bytes, w, h))` takes a coverage raster,

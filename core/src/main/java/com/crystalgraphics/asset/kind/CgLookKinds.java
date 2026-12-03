@@ -1,10 +1,12 @@
 package com.crystalgraphics.asset.kind;
 
+import com.crystalgraphics.asset.codec.CgAssetVersions;
 import com.crystalgraphics.object.CgPropertyFlag;
 import com.crystalgraphics.object.CgType;
 import com.crystalgraphics.object.CgTypes;
 import com.crystalgraphics.object.CgValueType;
 import com.crystalgraphics.object.value.CgValueForm;
+import com.crystalgraphics.serialization.CgTreeEdit;
 
 import static com.crystalgraphics.asset.kind.CgCommonStructs.hard;
 import static com.crystalgraphics.asset.kind.CgCommonStructs.mapOfValues;
@@ -166,27 +168,28 @@ public final class CgLookKinds {
             .property("adjust", CgValueType.struct(ADJUST))
             .register();
 
-    // ── Text style ───────────────────────────────────────────────────────────────────────
+    // ── Effects and text styles ──────────────────────────────────────────────────────────
 
-    static final CgType TEXT_GRADIENT = CgTypes.struct("crystalgraphics:text_style.gradient")
+    static final CgType EFFECT_GRADIENT = CgTypes.struct("crystalgraphics:effect.gradient")
             .property("space", CgValueType.enumOf("glyph", "line", "run"))
             .property("angle", FLOAT).forms(CgValueForm.CONSTANT)
             .property("stops", CgValueType.listOf(CgValueType.tuple(CgValueType.VALUE, FLOAT, CgValueType.ARGB))).required()
             .register();
 
-    static final CgType TEXT_GRADIENT_PAINT = CgTypes.struct("crystalgraphics:text_style.gradient_paint")
-            .property("gradient", CgValueType.struct(TEXT_GRADIENT)).required()
+    static final CgType EFFECT_GRADIENT_PAINT = CgTypes.struct("crystalgraphics:effect.gradient_paint")
+            .property("gradient", CgValueType.struct(EFFECT_GRADIENT)).required()
             .register();
 
-    static final CgType TEXT_MATERIAL_PAINT = CgTypes.struct("crystalgraphics:text_style.material_paint")
+    static final CgType EFFECT_MATERIAL_PAINT = CgTypes.struct("crystalgraphics:effect.material_paint")
             .property("material", hard("material")).required()
             .register();
 
-    /** One layer of a text style: a fill, an outline or a shadow, and its paint. */
-    static final CgType TEXT_LAYER = CgTypes.element("crystalgraphics:text_style.layer")
-            .property("kind", CgValueType.enumOf("fill", "outline", "shadow"))
-            .property("paint", CgValueType.oneOf(CgValueType.ARGB, CgValueType.struct(TEXT_GRADIENT_PAINT),
-                    CgValueType.struct(TEXT_MATERIAL_PAINT)))
+    /** One step of an effect: what it draws of the shape, its paint, and what its kind takes. */
+    static final CgType EFFECT_STEP = CgTypes.element("crystalgraphics:effect.step")
+            .property("kind", CgValueType.enumOf("fill", "stroke", "drop_shadow", "inner_shadow", "outer_glow",
+                    "inner_glow"))
+            .property("paint", CgValueType.oneOf(CgValueType.ARGB, CgValueType.struct(EFFECT_GRADIENT_PAINT),
+                    CgValueType.struct(EFFECT_MATERIAL_PAINT)))
             .property("opacity", FLOAT).forms(CgValueForm.CONSTANT).range(0, 1)
             .property("blend", CgValueType.enumOf("alpha", "additive"))
             .property("width", FLOAT).forms(CgValueForm.CONSTANT).range(0, null)
@@ -196,11 +199,15 @@ public final class CgLookKinds {
             .property("outlined", BOOL)
             .property("spread", FLOAT).forms(CgValueForm.CONSTANT)
             .property("blur", FLOAT).forms(CgValueForm.CONSTANT).range(0, null)
-            .property("inset", BOOL)
             .register();
 
-    /** {@code text_styles/}: a face and its layers ({@code FTextBlockStyle} with its {@code FSlateFontInfo}). */
-    public static final CgType TEXT_STYLE = CgTypes.kind("crystalgraphics:text_style").folder("text_styles").version(1)
+    /** {@code ui/effects/}: a shape's fill, strokes, shadows and glows ({@code CgEffect}), bottom to top. */
+    public static final CgType EFFECT = CgTypes.kind("crystalgraphics:effect").folder("ui/effects").version(1)
+            .property("effects", CgValueType.idList(EFFECT_STEP))
+            .register();
+
+    /** {@code ui/text_styles/}: a face and its effect ({@code FTextBlockStyle} with its {@code FSlateFontInfo}). */
+    public static final CgType TEXT_STYLE = CgTypes.kind("crystalgraphics:text_style").folder("ui/text_styles").version(2)
             .property("font", CgValueType.binaryRef("fonts"))
             .property("bold", BOOL)
             .property("size", FLOAT).forms(CgValueForm.CONSTANT).range(0, null)
@@ -208,8 +215,31 @@ public final class CgLookKinds {
             .property("skew", FLOAT).forms(CgValueForm.CONSTANT).range(-5, 5)
             .property("transform", CgValueType.enumOf("none", "upper", "lower"))
             .property("raster", CgValueType.enumOf("auto", "msdf", "bitmap"))
-            .property("layers", CgValueType.idList(TEXT_LAYER))
+            .property("effect", hard("effect"))
+            .property("effects", CgValueType.idList(EFFECT_STEP))
             .register();
+
+    static {
+        CgAssetVersions.step(TEXT_STYLE, 1, CgLookKinds::textStyleFromV1);
+    }
+
+    /** A text style's {@code _v: 1} file to 2: {@code layers} are {@code effects}, each kind named for what it draws. */
+    private static void textStyleFromV1(CgTreeEdit tree) {
+        tree.rename("layers", "effects");
+        tree.each("effects", step -> {
+            CgTreeEdit.Value kind = step.get("kind");
+            CgTreeEdit.Value inset = step.get("inset");
+            String k = kind == null ? null : kind.asString();
+            if ("outline".equals(k)) {
+                step.set("kind", "stroke");
+            } else if ("shadow".equals(k) || k == null && inset != null) {
+                // A child patching its parent's shadow by id carries no kind: inset alone says which it now is. A v1
+                // shadow with no offset stays a drop shadow, which draws as the outer glow it would be in v2
+                step.set("kind", inset != null && inset.asBool() ? "inner_shadow" : "drop_shadow");
+            }
+            step.remove("inset");
+        });
+    }
 
     // ── Widget ───────────────────────────────────────────────────────────────────────────
 

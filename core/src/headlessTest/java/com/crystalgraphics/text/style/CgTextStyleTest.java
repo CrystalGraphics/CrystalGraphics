@@ -9,6 +9,9 @@ import java.util.Map;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
+import com.crystalgraphics.api.paint.effect.CgEffect;
+import com.crystalgraphics.api.paint.effect.CgEffectPaint;
+import com.crystalgraphics.asset.codec.CgAssetVersions;
 import com.crystalgraphics.asset.codec.CgAssetYaml;
 import com.crystalgraphics.asset.kind.CgAssetKinds;
 import com.crystalgraphics.asset.kind.CgLookKinds;
@@ -16,7 +19,7 @@ import com.crystalgraphics.asset.tree.CgAssetData;
 import com.crystalgraphics.asset.tree.CgAssetException;
 import com.crystalgraphics.object.validate.CgValidation;
 
-/** A text style built in Java, written, loaded and compiled back equal; inheritance by layer id; failures by path. */
+/** A text style built in Java, written, loaded and compiled back equal; inheritance by step id; a v1 file upgraded; failures by path. */
 public class CgTextStyleTest {
 
     private static final String FONT = "kakarot_kit:fonts/Art/UI/Xcmn_Font/CMN/FOT-RodinNTLGPro-EB.otf";
@@ -27,12 +30,12 @@ public class CgTextStyleTest {
     }
 
     private static CgTextStyle gold() {
-        return CgTextStyle.builder("rpgcore:text_styles/damage/gold").font(FONT).size(44f).letterSpacing(-120).skew(0.2f)
-                .layer(CgTextLayer.shadow("shadow").outlined(true).offset(2f, 3f).paint(0xFF2A1406))
-                .layer(CgTextLayer.outline("outline").width(3f).paint(0xFF3A1E08))
-                .layer(CgTextLayer.fill("fill").paint(CgTextPaint.gradient(CgTextPaint.Space.GLYPH, 90f,
+        return CgTextStyle.builder("rpgcore:damage/gold").font(FONT).size(44f).letterSpacing(-120).skew(0.2f)
+                .effect(CgEffect.dropShadow("shadow").outlined(true).offset(2f, 3f).paint(0xFF2A1406))
+                .effect(CgEffect.stroke("outline").width(3f).paint(0xFF3A1E08))
+                .effect(CgEffect.fill("fill").paint(CgEffectPaint.gradient(CgEffectPaint.Space.GLYPH, 90f,
                         0f, 0xFFFFF6B0, 0.55f, 0xFFFFC21A, 1f, 0xFFE07800)))
-                .layer(CgTextLayer.shadow("glow").spread(2f).blur(4f).paint(0x80FFD040).blend(CgTextLayer.Blend.ADDITIVE))
+                .effect(CgEffect.outerGlow("glow").spread(2f).blur(4f).paint(0x80FFD040).blend(CgEffect.Blend.ADDITIVE))
                 .build();
     }
 
@@ -42,6 +45,11 @@ public class CgTextStyleTest {
 
     private static CgTextStyle compile(CgAssetData data) {
         return CgTextStyle.compile(data, (kind, id) -> null);
+    }
+
+    /** {@code yaml} as the pipeline reads it: upgraded to the kind's version. */
+    private static Map<?, ?> read(String yaml) {
+        return CgAssetVersions.upgrade((Map<?, ?>) CgAssetYaml.read(yaml), CgLookKinds.TEXT_STYLE);
     }
 
     @Test
@@ -68,61 +76,123 @@ public class CgTextStyleTest {
     }
 
     @Test
-    public void aChildChangesOneLayerByIdAndKeepsTheRest() {
+    public void aChildChangesOneStepByIdAndKeepsTheRest() {
         CgTextStyle gold = gold();
         CgAssetData parent = data(gold.id(), gold.toTree(), null);
-        CgAssetData child = data("rpgcore:text_styles/damage/critical", (Map<?, ?>) CgAssetYaml.read("""
-                _v: 1
-                parent: rpgcore:text_styles/damage/gold
-                layers:
+        CgAssetData child = data("rpgcore:damage/critical", read("""
+                _v: 2
+                parent: rpgcore:damage/gold
+                effects:
                   - id: fill
                     paint: { gradient: { space: glyph, angle: 90, stops: [[0, 0xFFFFE0C0], [1, 0xFFFF3A10]] } }
                 """), parent);
         CgTextStyle critical = compile(child);
         assertEquals("the parent's face", FONT, critical.font());
-        assertEquals(4, critical.layers().size());
-        CgTextLayer fill = critical.layers().get(2);
+        assertEquals(4, critical.effect().steps().size());
+        CgEffect.Step fill = critical.effect().steps().get(2);
         assertEquals("fill", fill.id());
         assertEquals("its own gradient", 0xFFFF3A10, fill.paint().stopColour(1));
-        assertEquals("the outline kept", gold.layers().get(1), critical.layers().get(1));
+        assertEquals("the stroke kept", gold.effect().steps().get(1), critical.effect().steps().get(1));
     }
 
     @Test
-    public void noLayersDrawsOneWhiteFill() {
-        CgTextStyle plain = compile(data("mymod:text_styles/plain", Map.of("_v", 1L, "font", FONT), null));
-        assertEquals(1, plain.layers().size());
-        assertEquals(CgTextLayer.Kind.FILL, plain.layers().get(0).kind());
-        assertEquals(0xFFFFFFFF, plain.layers().get(0).paint().colour());
+    public void noEffectDrawsOneWhiteFill() {
+        CgTextStyle plain = compile(data("mymod:plain", Map.of("_v", 2L, "font", FONT), null));
+        assertEquals(1, plain.effect().steps().size());
+        assertEquals(CgEffect.Kind.FILL, plain.effect().steps().get(0).kind());
+        assertEquals(0xFFFFFFFF, plain.effect().steps().get(0).paint().colour());
         assertEquals("24 points at 96 DPI", 32f, plain.px(), 1e-4f);
     }
 
     @Test
     public void aGradientOnAShadowFailsAtLoadByPath() {
-        CgAssetData bad = data("mymod:text_styles/bad", (Map<?, ?>) CgAssetYaml.read("""
-                _v: 1
+        CgAssetData bad = data("mymod:bad", read("""
+                _v: 2
                 font: kakarot_kit:fonts/a.otf
-                layers:
-                  - { id: drop, kind: shadow, paint: { gradient: { stops: [[0, 0xFF000000], [1, 0xFFFFFFFF]] } } }
+                effects:
+                  - { id: drop, kind: drop_shadow, paint: { gradient: { stops: [[0, 0xFF000000], [1, 0xFFFFFFFF]] } } }
                 """), null);
         CgAssetException e = assertThrows(CgAssetException.class, () -> compile(bad));
-        assertTrue(e.getMessage(), e.getMessage().contains("mymod:text_styles/bad: layers.drop"));
+        assertTrue(e.getMessage(), e.getMessage().contains("mymod:bad: effects.drop"));
     }
 
     @Test
     public void aFieldAnotherKindTakesFailsAtLoadByPath() {
-        CgAssetData bad = data("mymod:text_styles/bad", (Map<?, ?>) CgAssetYaml.read("""
+        CgAssetData bad = data("mymod:bad", read("""
+                _v: 2
+                font: kakarot_kit:fonts/a.otf
+                effects:
+                  - { id: fill, kind: fill, width: 2 }
+                  - { id: glow, kind: outer_glow, offset: [1, 1] }
+                """), null);
+        CgAssetException e = assertThrows(CgAssetException.class, () -> compile(bad));
+        assertTrue(e.getMessage(), e.getMessage().contains("effects.fill") && e.getMessage().contains("a stroke's"));
+    }
+
+    @Test
+    public void aGlowHasNoOffset() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> CgEffect.outerGlow("glow").offset(1f, 0f).build());
+        assertTrue(e.getMessage(), e.getMessage().contains("a glow has no offset"));
+    }
+
+    @Test
+    public void aVersionOneFileIsUpgradedKindByKind() {
+        CgTextStyle style = compile(data("rpgcore:hud/gold", read("""
                 _v: 1
                 font: kakarot_kit:fonts/a.otf
                 layers:
-                  - { id: fill, kind: fill, width: 2 }
+                  - { id: drop, kind: shadow, offset: [2, 3], paint: 0xFF000000 }
+                  - { id: halo, kind: shadow, spread: 2, blur: 1, paint: 0xFFFFD040 }
+                  - { id: ink, kind: outline, width: 2, paint: 0xFF000000 }
+                  - { id: fill, kind: fill }
+                  - { id: sheen, kind: shadow, inset: true, offset: [0, -2], paint: 0x80FFFFFF }
+                """), null));
+        assertEquals(java.util.List.of(CgEffect.Kind.DROP_SHADOW, CgEffect.Kind.DROP_SHADOW, CgEffect.Kind.STROKE,
+                        CgEffect.Kind.FILL, CgEffect.Kind.INNER_SHADOW),
+                style.effect().steps().stream().map(CgEffect.Step::kind).toList());
+    }
+
+    @Test
+    public void aVersionOneChildPatchingAShadowByIdTakesItsKindFromInset() {
+        CgAssetData parent = data("rpgcore:hud/gold", read("""
+                _v: 1
+                font: kakarot_kit:fonts/a.otf
+                layers:
+                  - { id: drop, kind: shadow, offset: [2, 3], paint: 0xFF000000 }
+                  - { id: fill, kind: fill }
                 """), null);
-        CgAssetException e = assertThrows(CgAssetException.class, () -> compile(bad));
-        assertTrue(e.getMessage(), e.getMessage().contains("layers.fill") && e.getMessage().contains("an outline's"));
+        CgAssetData child = data("rpgcore:hud/critical", read("""
+                _v: 1
+                parent: rpgcore:hud/gold
+                layers:
+                  - { id: drop, inset: true }
+                  - { id: fill, paint: 0xFFFF0000 }
+                """), parent);
+        CgTextStyle critical = compile(child);
+        assertEquals("inset alone made the parent's shadow inner", CgEffect.Kind.INNER_SHADOW,
+                critical.effect().steps().get(0).kind());
+        assertEquals("a patch with no inset keeps the parent's kind", CgEffect.Kind.FILL,
+                critical.effect().steps().get(1).kind());
+    }
+
+    @Test
+    public void aNamedEffectGoesUnderTheStylesOwnSteps() {
+        CgEffect glowing = CgEffect.of(CgEffect.outerGlow("glow").blur(4f).paint(0xFF30C0FF), CgEffect.fill("fill"));
+        CgTextStyle style = CgTextStyle.compile(data("mymod:title", read("""
+                _v: 2
+                font: kakarot_kit:fonts/a.otf
+                effect: mymod:glowing
+                effects:
+                  - { id: sheen, kind: inner_glow, blur: 1, paint: 0x60FFFFFF }
+                """), null), (kind, id) -> kind == CgLookKinds.EFFECT && id.equals("mymod:glowing") ? glowing : null);
+        assertEquals(java.util.List.of("glow", "fill", "sheen"),
+                style.effect().steps().stream().map(CgEffect.Step::id).toList());
     }
 
     @Test
     public void aGradientInterpolatesBetweenItsStopsAndHoldsPastThem() {
-        CgTextPaint p = CgTextPaint.gradient(CgTextPaint.Space.GLYPH, 90f, 0.25f, 0xFF000000, 0.75f, 0xFFFFFFFF);
+        CgEffectPaint p = CgEffectPaint.gradient(CgEffectPaint.Space.GLYPH, 90f, 0.25f, 0xFF000000, 0.75f, 0xFFFFFFFF);
         assertEquals(0xFF000000, p.at(0f));
         assertEquals(0xFF808080, p.at(0.5f));
         assertEquals(0xFFFFFFFF, p.at(1f));
