@@ -158,33 +158,8 @@ public final class CgTextStyle {
         this.transform = transform;
         this.raster = raster;
         this.effect = effect.isEmpty() ? DEFAULT_EFFECT : effect;
-        this.reach = reachOf(this.effect.steps(), size, skew);
-    }
-
-    private static float reachOf(List<CgEffect.Step> steps, float size, float skew) {
-        float stroke = 0f;
-        for (CgEffect.Step l : steps) if (l.kind() == CgEffect.Kind.STROKE) stroke = Math.max(stroke, grows(l));
-        float reach = 0f;
-        for (CgEffect.Step l : steps) {
-            float r = switch (l.kind()) {
-                case FILL, INNER_SHADOW, INNER_GLOW -> 0f;   // an inner shadow or glow stays inside the glyph
-                case STROKE -> grows(l);
-                // A Gaussian is drawn to three sigma.
-                case DROP_SHADOW, OUTER_GLOW -> Math.max(Math.abs(l.offsetX()), Math.abs(l.offsetY())) + l.spread()
-                        + (l.outlined() ? stroke : 0f) + 3f * l.blur();
-            };
-            reach = Math.max(reach, r);
-        }
         // A slant moves a glyph's top past its advance one way and its descent the other.
-        return reach + Math.abs(skew) * size;
-    }
-
-    private static float grows(CgEffect.Step stroke) {
-        return switch (stroke.align()) {
-            case OUTSIDE -> stroke.width();
-            case CENTRE -> stroke.width() / 2f;
-            case INSIDE -> 0f;
-        };
+        this.reach = this.effect.reach() + Math.abs(skew) * size;
     }
 
     /** Registers {@link #COMPILER} as the text style kind's. */

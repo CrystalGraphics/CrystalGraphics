@@ -194,8 +194,11 @@ if (field != null) canvas.pictureEffects(field, x, y, 64, 64, GLOWING, 0xFFFFFFF
 - **A shadow's or glow's `blur` is a sigma**; outer and inner ones both blur from the field.
 - **An effect reaches as far as the field does**: half of `CgPictureFields.RANGE` field texels past the edge, the
   field at most `MAX_TEXELS` on its long side. Past that the shader clamps.
+- **A region of a file**: `CgPictureFields.of(path, x, y, w, h)`, in the file's own pixels: a sprite in a sheet.
 - **Any picture**, not only a file: `CgPictureFields.of(key, () -> new Alpha(bytes, w, h))` takes a coverage raster,
   built once on a worker.
+- **A null field is either still building or failed**: `CgPictureFields.building(key)` says which, so a caller paints
+  again only for the first (`CgPictureFields.key(path, x, y, w, h)` is a region's key).
 
 ---
 

@@ -100,9 +100,36 @@ public final class CgEffect {
     public static final CgEffect NONE = new CgEffect(List.of());
 
     private final List<Step> steps;
+    private final float reach;
 
     private CgEffect(List<Step> steps) {
         this.steps = steps;
+        this.reach = reachOf(steps);
+    }
+
+    private static float reachOf(List<Step> steps) {
+        float stroke = 0f;
+        for (Step l : steps) if (l.kind() == Kind.STROKE) stroke = Math.max(stroke, grows(l));
+        float reach = 0f;
+        for (Step l : steps) {
+            float r = switch (l.kind()) {
+                case FILL, INNER_SHADOW, INNER_GLOW -> 0f;   // an inner shadow or glow stays inside the shape
+                case STROKE -> grows(l);
+                // A Gaussian is drawn to three sigma.
+                case DROP_SHADOW, OUTER_GLOW -> Math.max(Math.abs(l.offsetX()), Math.abs(l.offsetY())) + l.spread()
+                        + (l.outlined() ? stroke : 0f) + 3f * l.blur();
+            };
+            reach = Math.max(reach, r);
+        }
+        return reach;
+    }
+
+    private static float grows(Step stroke) {
+        return switch (stroke.align()) {
+            case OUTSIDE -> stroke.width();
+            case CENTRE -> stroke.width() / 2f;
+            case INSIDE -> 0f;
+        };
     }
 
     /** The steps given, bottom to top. */
@@ -159,6 +186,22 @@ public final class CgEffect {
     /** Its steps, bottom to top. */
     public List<Step> steps() {
         return steps;
+    }
+
+    /**
+     * How far its ink can reach past the shape, on any side, in its units: its widest outward stroke, and its outer
+     * shadows' and glows' offset, spread and three of their blur. What a layer holding it grows by, so nothing is cut.
+     *
+     * <pre>{@code
+     * float pad = effect.reach();   // a 3-wide stroke under a 4-sigma glow spread 2: 14
+     * }</pre>
+     *
+     * <ul>
+     *   <li>A stencil material may draw past it, up to where its shape's field reaches.</li>
+     * </ul>
+     */
+    public float reach() {
+        return reach;
     }
 
     public boolean isEmpty() {

@@ -53,14 +53,40 @@ public final class CgPictureFields {
     /** {@code path}'s field, as {@link CgTextureIO#load} reads it; null while it builds or if the picture failed. */
     @Nullable
     public static CgPictureField of(String path) {
-        return of(path, () -> {
+        return of(path, 0, 0, 0, 0);
+    }
+
+    /**
+     * The field of a region of {@code path}, in the file's own pixels: a sprite in a sheet, a picture's region. A zero
+     * width or height is the whole file.
+     *
+     * <pre>{@code
+     * CgPictureField heart = CgPictureFields.of("mymod:textures/gui/icons.png", 16, 0, 16, 16);
+     * }</pre>
+     *
+     * <ul>
+     *   <li>A region past the file's edge is clipped to it; one wholly outside it is a failed picture.</li>
+     * </ul>
+     */
+    @Nullable
+    public static CgPictureField of(String path, int x, int y, int w, int h) {
+        return of(key(path, x, y, w, h), () -> {
             CgTextureIO.CgImageData image = CgTextureIO.load(path);
             if (image == null) return null;
             ByteBuffer pixels = image.pixels();
-            int w = image.width(), h = image.height(), channels = image.channels();
-            byte[] alpha = new byte[w * h];
-            for (int i = 0; i < alpha.length; i++) alpha[i] = channels == 4 ? pixels.get(i * 4 + 3) : (byte) 0xFF;
-            return new Alpha(alpha, w, h);
+            int iw = image.width(), ih = image.height(), channels = image.channels();
+            int x0 = w > 0 && h > 0 ? Math.max(0, x) : 0, y0 = w > 0 && h > 0 ? Math.max(0, y) : 0;
+            int x1 = w > 0 && h > 0 ? Math.min(iw, x + w) : iw, y1 = w > 0 && h > 0 ? Math.min(ih, y + h) : ih;
+            if (x1 <= x0 || y1 <= y0) return null;
+            int rw = x1 - x0, rh = y1 - y0;
+            byte[] alpha = new byte[rw * rh];
+            for (int row = 0; row < rh; row++) {
+                for (int col = 0; col < rw; col++) {
+                    int i = (y0 + row) * iw + x0 + col;
+                    alpha[row * rw + col] = channels == 4 ? pixels.get(i * 4 + 3) : (byte) 0xFF;
+                }
+            }
+            return new Alpha(alpha, rw, rh);
         });
     }
 
@@ -77,6 +103,25 @@ public final class CgPictureFields {
         Entry e = ENTRIES.get(key);
         if (e == null) e = ENTRIES.computeIfAbsent(key, k -> new Entry(k, alpha));
         return e.placed();
+    }
+
+    /** The key {@link #of(String, int, int, int, int)} files a region of {@code path} under, for {@link #building}. */
+    public static String key(String path, int x, int y, int w, int h) {
+        return w > 0 && h > 0 ? path + "#" + x + "," + y + "," + w + "," + h : path;
+    }
+
+    /**
+     * Whether {@code key}'s field is still being built, so a null from {@code of} means "draw it again later" rather
+     * than "this picture has no field": false once it is placed, once it failed, and for a key never asked for.
+     *
+     * <pre>{@code
+     * CgPictureField field = CgPictureFields.of(path);
+     * if (field == null && CgPictureFields.building(path)) canvas.loading();   // painted again when it lands
+     * }</pre>
+     */
+    public static boolean building(String key) {
+        Entry e = ENTRIES.get(key);
+        return e != null && e.building();
     }
 
     /** A picture's coverage: one byte a pixel, row-major from the top. */
@@ -108,6 +153,10 @@ public final class CgPictureFields {
         }
 
         @Nullable
+        synchronized boolean building() {
+            return !failed && placed() == null && !failed;
+        }
+
         synchronized CgPictureField placed() {
             if (failed || !build.isDone()) return null;
             CgAlphaDistanceField f = build.result();
