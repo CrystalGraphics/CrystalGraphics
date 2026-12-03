@@ -4532,8 +4532,11 @@ com/crystalgraphics/api/text/CgBakedGlyphs
   access public,final,record
   extends java/lang/Record
   field public,static,final EMPTY Lcom/crystalgraphics/api/text/CgBakedGlyphs;
-  method public <init> (I[Lcom/crystalgraphics/api/font/CgFontKey;[Lcom/crystalgraphics/api/font/CgFont;[I[F[F[F[I[Z[F[I[Lcom/crystalgraphics/api/text/CgTextDecorationRect;[Z[F)V
+  field public,static,final LAYER B
+  field public,static,final OWN_COLOUR B
+  method public <init> (I[Lcom/crystalgraphics/api/font/CgFontKey;[Lcom/crystalgraphics/api/font/CgFont;[I[F[F[F[I[Z[F[I[Lcom/crystalgraphics/api/text/CgTextDecorationRect;[Z[F[B)V
   method public argbColor ()[I
+  method public colourLayer ()[B
   method public decorations ()[Lcom/crystalgraphics/api/text/CgTextDecorationRect;
   method public fontKeys ()[Lcom/crystalgraphics/api/font/CgFontKey;
   method public fonts ()[Lcom/crystalgraphics/api/font/CgFont;
@@ -4598,6 +4601,7 @@ com/crystalgraphics/api/text/CgShapedRun
   method public advancesX ([F)Lcom/crystalgraphics/api/text/CgShapedRun;
   method public argbColor ()I
   method public argbColor (I)Lcom/crystalgraphics/api/text/CgShapedRun;
+  method public bakedGlyphCount ()I
   method public baselineShift ()F
   method public baselineShift (F)Lcom/crystalgraphics/api/text/CgShapedRun;
   method public clusterIds ()[I
@@ -19874,6 +19878,17 @@ com/crystalgraphics/text/cache/CgRasterFontKey
   method public getBaseFontKey ()Lcom/crystalgraphics/api/font/CgFontKey;
   method public hashCode ()I
   method public toString ()Ljava/lang/String;
+com/crystalgraphics/text/font/CgColorGlyphs
+  access public,final
+  extends java/lang/Object
+  field public,static,final FOREGROUND I
+  field public,static,final NONE Lcom/crystalgraphics/text/font/CgColorGlyphs;
+  method public find (I)I
+  method public isEmpty ()Z
+  method public layerArgb (II)I
+  method public layerCount (I)I
+  method public layerGlyph (II)I
+  method public,static of (Lcom/crystalgraphics/api/font/CgFont;)Lcom/crystalgraphics/text/font/CgColorGlyphs;
 com/crystalgraphics/text/font/CodePointCoverage
   access public,final
   extends java/lang/Object
@@ -19925,6 +19940,9 @@ com/crystalgraphics/text/font/Sfnt
   method public,static faceCount ([B)I
   method public,static isCollection ([B)Z
   method public,static readFaces (Ljava/nio/file/Path;)Ljava/util/List;
+  method public,static readTables (Ljava/nio/file/Path;I[I)Ljava/util/Map;
+  method public,static readTables ([B[I)Ljava/util/Map;
+  method public,static tag (Ljava/lang/String;)I
   method public,static weightAxis ([B)[F
 com/crystalgraphics/text/font/Sfnt$Decorations
   access public,final,record

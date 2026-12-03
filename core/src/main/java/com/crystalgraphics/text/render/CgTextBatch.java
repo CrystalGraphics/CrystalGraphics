@@ -12,6 +12,7 @@ import com.crystalgraphics.api.mesh.CgMesh;
 import com.crystalgraphics.api.state.CgColorMask;
 import com.crystalgraphics.api.state.CgDepthState;
 import com.crystalgraphics.api.state.CgRenderState;
+import com.crystalgraphics.api.text.CgBakedGlyphs;
 import com.crystalgraphics.api.text.CgTextDecorationRect;
 import com.crystalgraphics.api.text.CgText;
 import com.crystalgraphics.api.text.CgTextLayout;
@@ -845,6 +846,7 @@ public final class CgTextBatch {
                                CgTextLayout layout, @Nullable CgTextLayer outline, float outlineTexels,
                                float outlineAlign, float unit, float texelsPerLocal) {
         CgGlyphPlacement[] placements = resolvedGlyphs.placements;
+        byte[] colourLayer = layout.baked().colourLayer();
         List<CgTextLayer> layers = draw.style.layers();
 
         List<CgResolvedGlyphs.ResolvedDecoration> resolvedDecorations;
@@ -904,6 +906,8 @@ public final class CgTextBatch {
                     for (int i = 0; i < glyphCount; i++) {
                         CgGlyphPlacement p = placements[i];
                         if (p == null || !p.hasGeometry() || outlineLayer && !p.isDistanceField()) continue;
+                        // Stroking each layer of an emoji would draw lines inside its picture
+                        if (outlineLayer && (colourLayer[i] & CgBakedGlyphs.LAYER) != 0) continue;
                         if (scope >= 0 && draw.glyphScope(i) != scope) continue;
                         sortKeys[count++] = CgTextSortKey.forGlyph(p, i, stage);
                     }
@@ -924,6 +928,7 @@ public final class CgTextBatch {
                               Matrix4f pose, @Nullable CgTextLayer outline, float outlineTexels, float outlineAlign,
                               float unit, float texelsPerLocal) {
         List<CgTextLayer> layers = draw.style.layers();
+        byte[] colourLayer = layout.baked().colourLayer();
         float skew = draw.style.skew();
         boolean roundOutline = outline != null && outline.join() == CgTextLayer.Join.ROUND;
         float node = CgPalette.pack(draw.spatialNode, draw.effectNode);
@@ -1019,7 +1024,9 @@ public final class CgTextBatch {
                     atlasLayer = p.atlasPageIndex();
                     c1w = pxRange;
                     if (layer.kind() == CgTextLayer.Kind.FILL) {
-                        rgba = fillArgb(draw.argb(), resolvedGlyphs.argbColor[localIndex], layer);
+                        rgba = (colourLayer[localIndex] & CgBakedGlyphs.OWN_COLOUR) != 0
+                                ? ownArgb(draw.argb(), resolvedGlyphs.argbColor[localIndex], layer)
+                                : fillArgb(draw.argb(), resolvedGlyphs.argbColor[localIndex], layer);
                         c2 = p.key().getFontKey().getTargetPx();
                     } else {
                         rgba = layerArgb(draw.argb(), layer);
@@ -1177,6 +1184,15 @@ public final class CgTextBatch {
         int argb = multiply(tint, span);
         int a = Math.round((argb >>> 24) * layer.opacity());
         return a << 24 | argb & 0xFFFFFF;
+    }
+
+    /**
+     * A colour glyph layer's own colour: the font's palette colour, which neither the paint nor the tint's colour
+     * changes; only the tint's alpha and the layer's opacity fade it, as {@code opacity} fades a picture.
+     */
+    private static int ownArgb(int tint, int own, CgTextLayer layer) {
+        int a = Math.round((own >>> 24) * (tint >>> 24) / 255f * layer.opacity());
+        return a << 24 | own & 0xFFFFFF;
     }
 
     /** The decorations' colour: the draw's tint over its style's first fill's colour (a gradient's first stop). */

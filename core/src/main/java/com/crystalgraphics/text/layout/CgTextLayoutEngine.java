@@ -5,6 +5,7 @@ import com.crystalgraphics.api.font.CgFont;
 import com.crystalgraphics.api.font.CgFontFamily;
 import com.crystalgraphics.api.font.CgFontFamilyGroup;
 import com.crystalgraphics.api.font.CgFontKey;
+import com.crystalgraphics.text.font.CgColorGlyphs;
 import com.crystalgraphics.api.font.CgFontMetrics;
 import com.crystalgraphics.api.font.CgFontStyle;
 import com.crystalgraphics.api.text.CgBakedGlyphs;
@@ -782,7 +783,7 @@ public final class CgTextLayoutEngine {
         int glyphCount = 0;
         for (List<CgShapedRun> line : lines) {
             for (CgShapedRun run : line) {
-                glyphCount += run.glyphIds().length;
+                glyphCount += run.bakedGlyphCount();
             }
         }
 
@@ -796,6 +797,7 @@ public final class CgTextLayoutEngine {
         boolean[] justifiable = new boolean[glyphCount];
         boolean[] syntheticBold = new boolean[glyphCount];
         float[] syntheticSkew = new float[glyphCount];
+        byte[] colourLayer = new byte[glyphCount];
         float[] lineHeights = new float[lines.size()];
         int[] lineStart = new int[lines.size() + 1];
         List<CgTextDecorationRect> decorationRects = new ArrayList<>();
@@ -833,19 +835,31 @@ public final class CgTextLayoutEngine {
                 // "the glyph moves". If line-box growth is wanted later it belongs with the
                 // per-line metrics pass, not here.
                 float baselineShift = run.baselineShift();
+                CgColorGlyphs colour = font == null ? CgColorGlyphs.NONE : CgColorGlyphs.of(font);
                 for (int i = 0; i < ids.length; i++) {
-                    fontKeys[index] = fontKey;
-                    fonts[index] = font;
-                    glyphIds[index] = ids[i];
-                    penX[index] = penXCursor + offsetsX[i];
-                    penY[index] = lineBaseline + offsetsY[i] + baselineShift;
-                    offsetX[index] = offsetsX[i];
-                    argbColor[index] = run.argbColor();
-                    justifiable[index] = lineJustifiable[glyphInLine];
-                    syntheticBold[index] = run.syntheticBold();
-                    syntheticSkew[index] = run.syntheticSkew();
+                    // A colour emoji is its layers, bottom first, at one pen position
+                    int colourGlyph = colour.isEmpty() ? -1 : colour.find(ids[i]);
+                    int layers = colourGlyph < 0 ? 1 : colour.layerCount(colourGlyph);
+                    for (int layer = 0; layer < layers; layer++) {
+                        fontKeys[index] = fontKey;
+                        fonts[index] = font;
+                        glyphIds[index] = colourGlyph < 0 ? ids[i] : colour.layerGlyph(colourGlyph, layer);
+                        penX[index] = penXCursor + offsetsX[i];
+                        penY[index] = lineBaseline + offsetsY[i] + baselineShift;
+                        offsetX[index] = offsetsX[i];
+                        argbColor[index] = run.argbColor();
+                        justifiable[index] = layer == layers - 1 && lineJustifiable[glyphInLine];
+                        syntheticBold[index] = run.syntheticBold();
+                        syntheticSkew[index] = run.syntheticSkew();
+                        if (colourGlyph >= 0) {
+                            int argb = colour.layerArgb(colourGlyph, layer);
+                            colourLayer[index] = argb == CgColorGlyphs.FOREGROUND
+                                    ? CgBakedGlyphs.LAYER : (byte) (CgBakedGlyphs.LAYER | CgBakedGlyphs.OWN_COLOUR);
+                            if (argb != CgColorGlyphs.FOREGROUND) argbColor[index] = argb;
+                        }
+                        index++;
+                    }
                     penXCursor += advances[i];
-                    index++;
                     glyphInLine++;
                 }
                 if (ids.length == 0) {
@@ -864,7 +878,8 @@ public final class CgTextLayoutEngine {
         lineStart[lines.size()] = glyphCount;
 
         return new CgBakedGlyphs(glyphCount, fontKeys, fonts, glyphIds, penX, penY, offsetX, argbColor, justifiable,
-                lineHeights, lineStart, decorationRects.toArray(CgTextDecorationRect.NONE), syntheticBold, syntheticSkew);
+                lineHeights, lineStart, decorationRects.toArray(CgTextDecorationRect.NONE), syntheticBold, syntheticSkew,
+                colourLayer);
     }
 
     /**

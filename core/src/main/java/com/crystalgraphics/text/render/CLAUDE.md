@@ -76,6 +76,8 @@ submit order**: a later label covers an earlier one, shadow and all.
   the coverage whose linear blend lands where an encoded one would. Skia's gamma on top of a linear blend made a 10%
   edge pixel draw about 90% filled, a stair-stepped edge on all world text. The HUD keeps its gamma.
 - **The draw's colour tints every layer**; a span's colour replaces its fill's colour (0 in the batch: no span colour).
+- **A colour emoji's layers** (`CgBakedGlyphs.colourLayer`, baked by the layout from `CgColorGlyphs`) fill in their own
+  colour, `ownArgb`: the tint's alpha and the layer's opacity fade it, nothing else changes it. An outline skips them.
 - **Lengths are in the style's pixels**, times `CgTextDraw.unit()`: the draw's size over the style's.
 - **A style's `raster` picks the glyphs**: `auto` (a bitmap below `MSDF_ENTER`, the field from there), `msdf` or
   `bitmap`. A bitmap is a request: an outline, a skew or a rotated pose still take the field, which alone can draw them.

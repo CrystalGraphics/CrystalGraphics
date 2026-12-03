@@ -4,6 +4,7 @@ import java.io.Closeable;
 import java.io.EOFException;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.channels.FileChannel;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
@@ -266,6 +267,67 @@ public final class Sfnt {
      * Every face in {@code file}, reading only the table directory and the tables described on
      * {@link Face} — never the whole file. A face with no family name is skipped.
      */
+    /**
+     * Tables of face {@code faceIndex} of a font file, by tag, read without loading the rest of the file; a table the
+     * face has not is left out. For a font kept on disk, as installed ones are.
+     *
+     * <pre>{@code
+     * Map<Integer, ByteBuffer> colour = Sfnt.readTables(path, 0, Sfnt.tag("COLR"), Sfnt.tag("CPAL"));
+     * }</pre>
+     */
+    public static Map<Integer, ByteBuffer> readTables(Path file, int faceIndex, int... tags) throws IOException {
+        try (Source source = new Source(file)) {
+            ByteBuffer header = source.read(0, 12);
+            long directory = 0;
+            if (header.getInt(0) == TTCF) {
+                long numFonts = u32(header, 8);
+                if (faceIndex >= numFonts) throw new IOException("no face " + faceIndex + " in " + file);
+                directory = u32(source.read(12 + 4L * faceIndex, 4), 0);
+            }
+            return tablesAt(source, directory, tags);
+        } catch (IndexOutOfBoundsException e) {
+            throw new IOException("malformed font " + file + ": " + e.getMessage(), e);
+        }
+    }
+
+    /** As {@link #readTables(Path, int, int...)}, from one face's bytes, as {@link #extractFace} gives them. */
+    public static Map<Integer, ByteBuffer> readTables(byte[] face, int... tags) {
+        ByteBuffer in = ByteBuffer.wrap(face).order(ByteOrder.BIG_ENDIAN);
+        int numTables = u16(in, 4);
+        Map<Integer, ByteBuffer> out = new HashMap<Integer, ByteBuffer>();
+        for (int i = 0; i < numTables; i++) {
+            int record = 12 + 16 * i;
+            int tag = in.getInt(record);
+            for (int wanted : tags) {
+                if (tag == wanted) {
+                    int offset = (int) u32(in, record + 8);
+                    int length = (int) u32(in, record + 12);
+                    requireInside(face, offset, length);
+                    out.put(tag, ByteBuffer.wrap(face, offset, length).slice().order(ByteOrder.BIG_ENDIAN));
+                }
+            }
+        }
+        return out;
+    }
+
+    /** A table tag from its four letters, as {@code "COLR"}. */
+    public static int tag(String letters) {
+        return (letters.charAt(0) << 24) | (letters.charAt(1) << 16) | (letters.charAt(2) << 8) | letters.charAt(3);
+    }
+
+    private static Map<Integer, ByteBuffer> tablesAt(Source source, long directory, int[] tags) throws IOException {
+        int numTables = u16(source.read(directory, 12), 4);
+        ByteBuffer records = source.read(directory + 12, 16L * numTables);
+        Map<Integer, ByteBuffer> out = new HashMap<Integer, ByteBuffer>();
+        for (int i = 0; i < numTables; i++) {
+            int tag = records.getInt(16 * i);
+            for (int wanted : tags) {
+                if (tag == wanted) out.put(tag, source.read(u32(records, 16 * i + 8), u32(records, 16 * i + 12)));
+            }
+        }
+        return out;
+    }
+
     public static List<Face> readFaces(Path file) throws IOException {
         try (Source source = new Source(file)) {
             ByteBuffer header = source.read(0, 12);

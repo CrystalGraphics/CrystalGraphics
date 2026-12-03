@@ -55,6 +55,13 @@ import com.crystalgraphics.api.font.CgFontKey;
  * and a slant the face does not have. Read by {@code CgResolvedGlyphs} when building each glyph's
  * {@code CgGlyphKey}, so synthesized and plain glyphs never collide in the atlas, and by the batch, which shears a
  * distance-field glyph's quad by the skew.</p>
+ *
+ * <h3>{@code colourLayer} — one layer of a colour glyph</h3>
+ * <p>A colour emoji (a {@code COLR} glyph) bakes as its layers, bottom first, each an ordinary glyph at the emoji's pen
+ * position, the last taking its advance. {@link #LAYER} marks each: an outline skips it, as stroking a layer would draw
+ * lines inside the picture. {@link #OWN_COLOUR} marks one whose {@code argbColor} is the font's palette colour, which
+ * the draw's colour does not tint; a layer without it takes the text's colour, as the font asks.
+ * {@link CgShapedRun#bakedGlyphCount()} is how many glyphs a run bakes to.</p>
  */
 public record CgBakedGlyphs(
         int glyphCount,
@@ -70,12 +77,19 @@ public record CgBakedGlyphs(
         int[] lineStart,
         CgTextDecorationRect[] decorations,
         boolean[] syntheticBold,
-        float[] syntheticSkew
+        float[] syntheticSkew,
+        byte[] colourLayer
 ) {
 
     /** Shared empty instance for zero-glyph layouts (e.g. an empty-string layout). */
     public static final CgBakedGlyphs EMPTY = new CgBakedGlyphs(
             0, new CgFontKey[0], new CgFont[0], new int[0],
             new float[0], new float[0], new float[0], new int[0], new boolean[0],
-            new float[0], new int[]{0}, CgTextDecorationRect.NONE, new boolean[0], new float[0]);
+            new float[0], new int[]{0}, CgTextDecorationRect.NONE, new boolean[0], new float[0], new byte[0]);
+
+    /** {@link #colourLayer}: a layer of a colour glyph, which an outline skips. */
+    public static final byte LAYER = 1;
+
+    /** {@link #colourLayer}: its {@code argbColor} is the font's own colour, never tinted by the draw's. */
+    public static final byte OWN_COLOUR = 2;
 }
