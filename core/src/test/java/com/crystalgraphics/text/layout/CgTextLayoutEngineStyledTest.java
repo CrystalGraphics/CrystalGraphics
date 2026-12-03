@@ -48,7 +48,7 @@ public class CgTextLayoutEngineStyledTest {
         // without needing two distinct font files.
         CgFontFamily regular = familyAt(CgFontStyle.REGULAR, 16);
         CgFontFamily bold = familyAt(CgFontStyle.BOLD, 32);
-        CgFontFamilyGroup group = new CgFontFamilyGroup(Map.of(
+        CgFontFamilyGroup group = CgFontFamilyGroup.of(Map.of(
                 CgFontStyle.REGULAR, regular,
                 CgFontStyle.BOLD, bold));
 
@@ -69,7 +69,7 @@ public class CgTextLayoutEngineStyledTest {
     public void testPlainOnlyLine_lineHeightMatchesRegularFace() {
         CgFontFamily regular = familyAt(CgFontStyle.REGULAR, 16);
         CgFontFamily bold = familyAt(CgFontStyle.BOLD, 32);
-        CgFontFamilyGroup group = new CgFontFamilyGroup(Map.of(
+        CgFontFamilyGroup group = CgFontFamilyGroup.of(Map.of(
                 CgFontStyle.REGULAR, regular,
                 CgFontStyle.BOLD, bold));
 
@@ -83,7 +83,7 @@ public class CgTextLayoutEngineStyledTest {
     public void testBoldSpan_resolvesAgainstBoldFamily() {
         CgFontFamily regular = familyAt(CgFontStyle.REGULAR, 16);
         CgFontFamily bold = familyAt(CgFontStyle.BOLD, 16);
-        CgFontFamilyGroup group = new CgFontFamilyGroup(Map.of(
+        CgFontFamilyGroup group = CgFontFamilyGroup.of(Map.of(
                 CgFontStyle.REGULAR, regular,
                 CgFontStyle.BOLD, bold));
 
@@ -137,7 +137,7 @@ public class CgTextLayoutEngineStyledTest {
     public void testBoldSpanContainingRtlSubrun_resolvesRtlRunAgainstBoldFamily() {
         CgFontFamily regular = familyAt(CgFontStyle.REGULAR, 16);
         CgFontFamily bold = familyAt(CgFontStyle.BOLD, 16);
-        CgFontFamilyGroup group = new CgFontFamilyGroup(Map.of(
+        CgFontFamilyGroup group = CgFontFamilyGroup.of(Map.of(
                 CgFontStyle.REGULAR, regular,
                 CgFontStyle.BOLD, bold));
 
@@ -177,7 +177,7 @@ public class CgTextLayoutEngineStyledTest {
         // doesn't contain the bold font's key at all.
         CgFontFamily regular = familyAt(CgFontStyle.REGULAR, 16);
         CgFontFamily bold = familyAt(CgFontStyle.BOLD, 64); // much larger so wrap is forced
-        CgFontFamilyGroup group = new CgFontFamilyGroup(Map.of(
+        CgFontFamilyGroup group = CgFontFamilyGroup.of(Map.of(
                 CgFontStyle.REGULAR, regular,
                 CgFontStyle.BOLD, bold));
 

@@ -184,6 +184,25 @@ public final class CgSystemFonts {
     }
 
     /**
+     * Every face of an installed family that has outlines, for matching a weight and slant among them, or an empty list
+     * when no such family is installed. {@code family} is matched as {@link #find} matches it.
+     *
+     * <pre>{@code
+     * for (CgSystemFontFace face : CgSystemFonts.get().family("Segoe UI")) face.getWeight();   // 300, 350, 400, 600, 700...
+     * }</pre>
+     */
+    public List<CgSystemFontFace> family(String family) {
+        if (family == null) return List.of();
+        List<CgSystemFontFace> faces = index().byFamily.get(normalize(family));
+        if (faces == null) return List.of();
+        List<CgSystemFontFace> out = new ArrayList<>();
+        for (CgSystemFontFace face : faces) {
+            if (face.hasOutlines()) out.add(face);
+        }
+        return out;
+    }
+
+    /**
      * What this platform means by {@code generic}. Never {@code null} while any font that draws
      * Latin is installed: an absent generic falls to sans-serif, then to anything covering 'a'.
      */

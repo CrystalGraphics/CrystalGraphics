@@ -38,7 +38,7 @@ public class CgFontFamilyGroupTest {
     public void testResolve_exactMatch_returnsThatStyle() {
         CgFontFamily regular = familyOf(CgFontStyle.REGULAR);
         CgFontFamily bold = familyOf(CgFontStyle.BOLD);
-        CgFontFamilyGroup group = new CgFontFamilyGroup(Map.of(
+        CgFontFamilyGroup group = CgFontFamilyGroup.of(Map.of(
                 CgFontStyle.REGULAR, regular,
                 CgFontStyle.BOLD, bold));
 
@@ -49,7 +49,7 @@ public class CgFontFamilyGroupTest {
     @Test
     public void testResolve_noExactMatch_fallsBackToRegular() {
         CgFontFamily regular = familyOf(CgFontStyle.REGULAR);
-        CgFontFamilyGroup group = new CgFontFamilyGroup(Map.of(CgFontStyle.REGULAR, regular));
+        CgFontFamilyGroup group = CgFontFamilyGroup.of(Map.of(CgFontStyle.REGULAR, regular));
 
         assertSame("ITALIC has no entry, should fall back to REGULAR",
                 regular, group.resolve(CgFontStyle.ITALIC));
@@ -70,12 +70,12 @@ public class CgFontFamilyGroupTest {
     @Test(expected = IllegalArgumentException.class)
     public void testConstructor_rejectsMapWithoutRegular() {
         CgFontFamily bold = familyOf(CgFontStyle.BOLD);
-        new CgFontFamilyGroup(Map.of(CgFontStyle.BOLD, bold));
+        CgFontFamilyGroup.of(Map.of(CgFontStyle.BOLD, bold));
     }
 
     @Test(expected = IllegalArgumentException.class)
     public void testConstructor_rejectsNullMap() {
-        new CgFontFamilyGroup(null);
+        CgFontFamilyGroup.of((Map<CgFontStyle, CgFontFamily>) null);
     }
 
     @Test
@@ -83,7 +83,7 @@ public class CgFontFamilyGroupTest {
         CgFontFamily regular = familyOf(CgFontStyle.REGULAR);
         Map<CgFontStyle, CgFontFamily> mutable = new HashMap<>();
         mutable.put(CgFontStyle.REGULAR, regular);
-        CgFontFamilyGroup group = new CgFontFamilyGroup(mutable);
+        CgFontFamilyGroup group = CgFontFamilyGroup.of(mutable);
 
         mutable.put(CgFontStyle.BOLD, familyOf(CgFontStyle.BOLD));
 
@@ -109,6 +109,42 @@ public class CgFontFamilyGroupTest {
         assertSame(regular, group.resolve(CgFontStyle.ITALIC));
         assertEquals(Integer.valueOf(1), asked.get(CgFontStyle.BOLD));
         assertEquals("a missing face is remembered too", Integer.valueOf(1), asked.get(CgFontStyle.ITALIC));
+    }
+
+    /** Declared faces are matched by CSS's rules, and a lazy one that loads nothing hands over to the next best. */
+    @Test
+    public void testFaces_matchByCssRulesAndSkipAFaceThatDoesNotLoad() {
+        CgFontFamily light = familyOf(CgFontStyle.REGULAR);
+        CgFontFamily bold = familyOf(CgFontStyle.BOLD);
+        CgFontFamilyGroup group = CgFontFamilyGroup.of(List.of(
+                CgFontFamilyGroup.Face.of(CgFontCapabilities.of(300, 0), light),
+                CgFontFamilyGroup.Face.of(CgFontCapabilities.of(700, 0), bold),
+                CgFontFamilyGroup.Face.lazy(CgFontCapabilities.of(400, 14), () -> null)));
+
+        assertSame("400 looks up to 500, then lighter", light, group.resolve(400f, false, 0f).family());
+        assertSame("600 looks heavier", bold, group.resolve(600f, false, 0f).family());
+        assertSame("the italic face is absent, so the nearest weight answers", light,
+                group.resolve(400f, true, 0f).family());
+        assertTrue("italic on an upright face leans", group.resolve(400f, true, 0f).syntheticSkew() > 0f);
+    }
+
+    /** Blink's synthesis: bold only on a face lighter than 600, italic only on a face that cannot lean 14 degrees. */
+    @Test
+    public void testFaces_synthesiseOnlyWhatTheChosenFaceCannotDraw() {
+        CgFontFamily regular = familyOf(CgFontStyle.REGULAR);
+        CgFontFamilyGroup group = CgFontFamilyGroup.of(List.of(
+                CgFontFamilyGroup.Face.of(CgFontCapabilities.of(400, 0), regular),
+                CgFontFamilyGroup.Face.of(CgFontCapabilities.of(600, 0), familyOf(CgFontStyle.BOLD)),
+                CgFontFamilyGroup.Face.of(CgFontCapabilities.of(400, 14), familyOf(CgFontStyle.ITALIC))));
+
+        assertTrue(group.resolve(500f, false, 0f).syntheticSkew() == 0f);
+        assertTrue("a 600 face is bold enough", !group.resolve(800f, false, 0f).syntheticBold());
+        assertTrue("an italic face leans by itself", group.resolve(400f, true, 0f).syntheticSkew() == 0f);
+        assertTrue("an italic face answers an oblique too", group.resolve(400f, false, 20f).syntheticSkew() == 0f);
+
+        CgFontFamilyGroup lone = CgFontFamilyGroup.ofRegular(regular);
+        assertTrue(lone.resolve(600f, false, 0f).syntheticBold());
+        assertTrue(!lone.resolve(599f, false, 0f).syntheticBold());
     }
 
     // ---------------------------------------------------------------

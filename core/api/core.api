@@ -2810,6 +2810,24 @@ com/crystalgraphics/api/font/CgFontAxisInfo
   method public getTag ()Ljava/lang/String;
   method public hashCode ()I
   method public toString ()Ljava/lang/String;
+com/crystalgraphics/api/font/CgFontCapabilities
+  access public,final,record
+  extends java/lang/Record
+  field public,static,final ITALIC_SLOPE F
+  field public,static,final NORMAL Lcom/crystalgraphics/api/font/CgFontCapabilities;
+  method public <init> (FFFF)V
+  method public clampWeight (F)F
+  method public includesSlope (F)Z
+  method public maxSlope ()F
+  method public maxWeight ()F
+  method public minSlope ()F
+  method public minWeight ()F
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+  method public,static of (FF)Lcom/crystalgraphics/api/font/CgFontCapabilities;
+  method public,static of (Lcom/crystalgraphics/api/font/CgFont;)Lcom/crystalgraphics/api/font/CgFontCapabilities;
+  method public,static of (Lcom/crystalgraphics/api/font/CgFontStyle;)Lcom/crystalgraphics/api/font/CgFontCapabilities;
 com/crystalgraphics/api/font/CgFontData
   access public,final
   extends java/lang/Object
@@ -2859,19 +2877,29 @@ com/crystalgraphics/api/font/CgFontFamily$ResolvedFontRun
   method public getStart ()I
   method public requireHbFont ()Lcom/crystalgraphics/harfbuzz/HBFont;
 com/crystalgraphics/api/font/CgFontFamilyGroup
-  access public,final,record
-  extends java/lang/Record
+  access public,final
+  extends java/lang/Object
   field public,static,final BOLD_THRESHOLD F
   field public,static,final SYNTHETIC_ITALIC_SKEW F
-  method public <init> (Ljava/util/Map;)V
-  method public byStyle ()Ljava/util/Map;
+  method public faces ()Ljava/util/List;
+  method public loadedByStyle ()Ljava/util/Map;
   method public resolve (FZF)Lcom/crystalgraphics/api/font/CgFontFamilyGroup$Resolved;
   method public resolve (Lcom/crystalgraphics/api/font/CgFontStyle;)Lcom/crystalgraphics/api/font/CgFontFamily;
+  method public,static lazy (Lcom/crystalgraphics/api/font/CgFontFamily;Ljava/util/function/Function;)Lcom/crystalgraphics/api/font/CgFontFamilyGroup;
+  method public,static of (Ljava/util/List;)Lcom/crystalgraphics/api/font/CgFontFamilyGroup;
+  method public,static of (Ljava/util/Map;)Lcom/crystalgraphics/api/font/CgFontFamilyGroup;
+  method public,static ofRegular (Lcom/crystalgraphics/api/font/CgFontFamily;)Lcom/crystalgraphics/api/font/CgFontFamilyGroup;
+com/crystalgraphics/api/font/CgFontFamilyGroup$Face
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Lcom/crystalgraphics/api/font/CgFontCapabilities;Ljava/util/function/Supplier;)V
+  method public capabilities ()Lcom/crystalgraphics/api/font/CgFontCapabilities;
+  method public source ()Ljava/util/function/Supplier;
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
-  method public,static lazy (Lcom/crystalgraphics/api/font/CgFontFamily;Ljava/util/function/Function;)Lcom/crystalgraphics/api/font/CgFontFamilyGroup;
-  method public,static ofRegular (Lcom/crystalgraphics/api/font/CgFontFamily;)Lcom/crystalgraphics/api/font/CgFontFamilyGroup;
+  method public,static lazy (Lcom/crystalgraphics/api/font/CgFontCapabilities;Ljava/util/function/Supplier;)Lcom/crystalgraphics/api/font/CgFontFamilyGroup$Face;
+  method public,static of (Lcom/crystalgraphics/api/font/CgFontCapabilities;Lcom/crystalgraphics/api/font/CgFontFamily;)Lcom/crystalgraphics/api/font/CgFontFamilyGroup$Face;
 com/crystalgraphics/api/font/CgFontFamilyGroup$Resolved
   access public,final,record
   extends java/lang/Record
@@ -2918,6 +2946,10 @@ com/crystalgraphics/api/font/CgFontMetrics
   method public hasUnderline ()Z
   method public hashCode ()I
   method public toString ()Ljava/lang/String;
+com/crystalgraphics/api/font/CgFontSelection
+  access public,final
+  extends java/lang/Object
+  method public,static best (Ljava/util/List;FF)I
 com/crystalgraphics/api/font/CgFontSource
   access public,final
   extends java/lang/Object
@@ -3060,6 +3092,7 @@ com/crystalgraphics/api/font/CgSystemFonts
   method public fallback (Ljava/util/Locale;)Lcom/crystalgraphics/api/font/CgFontFallback;
   method public fallbackFor (ILcom/crystalgraphics/api/font/CgFontStyle;Ljava/util/Locale;)Lcom/crystalgraphics/api/font/CgSystemFontFace;
   method public families ()Ljava/util/List;
+  method public family (Ljava/lang/String;)Ljava/util/List;
   method public find (Ljava/lang/String;Lcom/crystalgraphics/api/font/CgFontStyle;)Lcom/crystalgraphics/api/font/CgSystemFontFace;
   method public generic (Lcom/crystalgraphics/api/font/CgGenericFamily;Lcom/crystalgraphics/api/font/CgFontStyle;)Lcom/crystalgraphics/api/font/CgSystemFontFace;
   method public load (Lcom/crystalgraphics/api/font/CgSystemFontFace;Lcom/crystalgraphics/api/font/CgFontStyle;I)Lcom/crystalgraphics/api/font/CgFont;

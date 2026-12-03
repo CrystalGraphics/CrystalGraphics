@@ -171,6 +171,13 @@ Canonical identity for a sized font variant.
 
 This key is heavily used across cache and renderer code as the stable “font at this size/style/variation” identity.
 
+### `CgFontFamilyGroup` · `CgFontCapabilities` · `CgFontSelection`
+
+A family's faces, each with its weight and slant ranges, and CSS's matching over them (Blink's
+`FontSelectionAlgorithm`, Apple BSD-2). `resolve(weight, italic, oblique)` picks the face, sets a variable one's axes and
+says what to synthesise, by Blink's rules. A lazy face loads when first chosen; one whose source answers null drops out
+and the next best answers. CrystalGUI builds these from `@font-face` rules and from `CgSystemFonts.family`.
+
 ### `CgFontStyle`
 
 Public style descriptor.

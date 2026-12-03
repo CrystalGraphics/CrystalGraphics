@@ -1,90 +1,157 @@
 package com.crystalgraphics.api.font;
 
-import java.util.AbstractMap;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
- * A set of {@link CgFontFamily} instances keyed by {@link CgFontStyle} — the family a
- * bold or italic {@code CgStyleSpan} resolves against, instead of always shaping through
- * whichever single family a plain {@code layout(...)} call was given.
+ * A family's faces, each with the weights and slants it draws, which a styled span's weight and slant are matched
+ * against: CSS's font matching, as a browser chooses among a family's installed faces or its {@code @font-face} rules.
  *
  * <pre>{@code
- * CgFontFamilyGroup fixed = new CgFontFamilyGroup(Map.of(
- *         CgFontStyle.REGULAR, regular,
- *         CgFontStyle.BOLD, bold));
- *
- * // bold and italic built the first time a span asks; null means "this family has no such face"
- * CgFontFamilyGroup lazy = CgFontFamilyGroup.lazy(regular, style -> installedFamily(style));
+ * CgFontFamilyGroup one = CgFontFamilyGroup.ofRegular(family);                 // one file; a variable one draws its weights
+ * CgFontFamilyGroup four = CgFontFamilyGroup.of(Map.of(CgFontStyle.REGULAR, regular, CgFontStyle.BOLD, bold));
+ * CgFontFamilyGroup declared = CgFontFamilyGroup.of(List.of(                   // what @font-face rules declare
+ *         CgFontFamilyGroup.Face.of(CgFontCapabilities.of(300, 0), light),
+ *         CgFontFamilyGroup.Face.lazy(CgFontCapabilities.of(700, 0), () -> loadBold())));
+ * CgFontFamilyGroup.Resolved face = declared.resolve(600f, false, 0f);         // the 700 face: CSS looks heavier from 600
  * }</pre>
  *
- * <p>A style with no family of its own resolves to {@link CgFontStyle#REGULAR}, and the layout
- * engine synthesises the missing bold or italic (see {@code CgShapedRun#syntheticBold()}).</p>
- *
- * @param byStyle families by style; must contain at least {@link CgFontStyle#REGULAR}. For a
- *                {@link #lazy} group, the styles built so far
+ * <ul>
+ *   <li>A lazy face is loaded the first time it is chosen, from any thread; a {@code null} answer removes it, and the
+ *       next best face answers.</li>
+ *   <li>What the chosen face cannot draw is synthesised by the layout engine, by Blink's rules
+ *       ({@link #resolve(float, boolean, float)}).</li>
+ *   <li>At least one face must load: a group whose every face is absent throws when resolved.</li>
+ * </ul>
  */
-public record CgFontFamilyGroup(Map<CgFontStyle, CgFontFamily> byStyle) {
+public final class CgFontFamilyGroup {
 
-    public CgFontFamilyGroup {
-        if (byStyle == null || !byStyle.containsKey(CgFontStyle.REGULAR)) {
-            throw new IllegalArgumentException("byStyle must contain at least CgFontStyle.REGULAR");
-        }
-        byStyle = byStyle instanceof LazyStyles ? byStyle : Map.copyOf(byStyle);
-    }
-
-    /** A group with only a regular face — every style resolves to it. */
-    public static CgFontFamilyGroup ofRegular(CgFontFamily regular) {
-        return new CgFontFamilyGroup(Map.of(CgFontStyle.REGULAR, regular));
-    }
-
-    /**
-     * {@code regular} now, and each other style from {@code styled} the first time it is resolved,
-     * so a bold face is loaded only once something is bold. {@code styled} returns {@code null} for
-     * a style the family has no face for; either answer is remembered.
-     */
-    public static CgFontFamilyGroup lazy(CgFontFamily regular, Function<CgFontStyle, CgFontFamily> styled) {
-        if (regular == null || styled == null) {
-            throw new IllegalArgumentException("regular and styled must not be null");
-        }
-        return new CgFontFamilyGroup(new LazyStyles(regular, styled));
-    }
-
-    /**
-     * Resolves the family for {@code requested}, falling back to
-     * {@link CgFontStyle#REGULAR} if no exact match exists.
-     */
-    public CgFontFamily resolve(CgFontStyle requested) {
-        CgFontFamily exact = byStyle.get(requested);
-        return exact != null ? exact : byStyle.get(CgFontStyle.REGULAR);
-    }
-
-    /** CSS's weight from which a family with only regular and bold faces draws the bold one. */
+    /** CSS's weight from which a face lighter than it is drawn with synthetic bold. */
     public static final float BOLD_THRESHOLD = 600f;
 
     /** Chromium's fake italic: the skew a synthetic {@code italic} leans by, about 14 degrees. */
     public static final float SYNTHETIC_ITALIC_SKEW = 0.25f;
 
     /**
-     * The family for a CSS weight and style, and what the layout engine must synthesise because the face cannot do it:
-     * Blink's rules. A weight of {@link #BOLD_THRESHOLD} or more takes the bold face, else the regular; {@code italic}
-     * the italic face. A variable face gets {@code wght} set to the weight and {@code slnt} to the slant (OpenType's
-     * slant is CSS's angle negated), each clamped to its range, so its weight changes smoothly.
+     * One face: what it can draw, and the family that draws it.
+     *
+     * @param capabilities its weights and slants; for a variable face, the range its axes are set within
+     * @param source       the family, built when the face is first chosen; may answer {@code null} for a face that
+     *                     turns out not to exist
+     */
+    public record Face(CgFontCapabilities capabilities, Supplier<CgFontFamily> source) {
+
+        public Face {
+            if (capabilities == null || source == null) {
+                throw new IllegalArgumentException("capabilities and source must not be null");
+            }
+        }
+
+        /** A face already loaded. */
+        public static Face of(CgFontCapabilities capabilities, CgFontFamily family) {
+            if (family == null) throw new IllegalArgumentException("family must not be null");
+            return new Face(capabilities, () -> family);
+        }
+
+        /** A face loaded when first chosen. */
+        public static Face lazy(CgFontCapabilities capabilities, Supplier<CgFontFamily> source) {
+            return new Face(capabilities, source);
+        }
+    }
+
+    private final List<Face> faces;
+    /** Each face's family once loaded, or {@link #MISSING} for one whose source answered null. */
+    private final AtomicReferenceArray<Object> loaded;
+    private static final Object MISSING = new Object();
+
+    private CgFontFamilyGroup(List<Face> faces) {
+        if (faces == null || faces.isEmpty()) throw new IllegalArgumentException("a group needs at least one face");
+        this.faces = List.copyOf(faces);
+        this.loaded = new AtomicReferenceArray<>(this.faces.size());
+    }
+
+    /** A group of {@code faces}; on a tie between two, the earlier answers. */
+    public static CgFontFamilyGroup of(List<Face> faces) {
+        return new CgFontFamilyGroup(faces);
+    }
+
+    /** One family, which draws what its file can: every weight of a variable one, synthesis for the rest. */
+    public static CgFontFamilyGroup ofRegular(CgFontFamily regular) {
+        if (regular == null) throw new IllegalArgumentException("regular must not be null");
+        return of(List.of(Face.of(CgFontCapabilities.of(regular.getPrimaryFont()), regular)));
+    }
+
+    /** A family per style, each face drawing what its file says; must hold {@link CgFontStyle#REGULAR}. */
+    public static CgFontFamilyGroup of(Map<CgFontStyle, CgFontFamily> byStyle) {
+        if (byStyle == null || byStyle.get(CgFontStyle.REGULAR) == null) {
+            throw new IllegalArgumentException("byStyle must contain at least CgFontStyle.REGULAR");
+        }
+        List<Face> faces = new ArrayList<>();
+        for (CgFontStyle style : CgFontStyle.values()) {
+            CgFontFamily family = byStyle.get(style);
+            if (family != null) faces.add(Face.of(faceCapabilities(style, family), family));
+        }
+        return of(faces);
+    }
+
+    /**
+     * {@code regular} now, and each other style from {@code styled} the first time it is chosen, so a bold face is
+     * loaded only once something is bold. {@code styled} returns {@code null} for a style the family has no face for.
+     */
+    public static CgFontFamilyGroup lazy(CgFontFamily regular, Function<CgFontStyle, CgFontFamily> styled) {
+        if (regular == null || styled == null) throw new IllegalArgumentException("regular and styled must not be null");
+        List<Face> faces = new ArrayList<>();
+        faces.add(Face.of(CgFontCapabilities.of(regular.getPrimaryFont()), regular));
+        for (CgFontStyle style : CgFontStyle.values()) {
+            if (style != CgFontStyle.REGULAR) faces.add(Face.lazy(CgFontCapabilities.of(style), () -> styled.apply(style)));
+        }
+        return of(faces);
+    }
+
+    /** Every face, loaded or not, in the order given. */
+    public List<Face> faces() {
+        return faces;
+    }
+
+    /** The families loaded so far, by the style each face's capabilities name. */
+    public Map<CgFontStyle, CgFontFamily> loadedByStyle() {
+        Map<CgFontStyle, CgFontFamily> out = new EnumMap<>(CgFontStyle.class);
+        for (int i = 0; i < faces.size(); i++) {
+            Object family = loaded.get(i);
+            if (family instanceof CgFontFamily) out.putIfAbsent(styleOf(faces.get(i).capabilities()), (CgFontFamily) family);
+        }
+        return Collections.unmodifiableMap(out);
+    }
+
+    /** The family of the face that best draws {@code style}'s weight and slant, with nothing set on its axes. */
+    public CgFontFamily resolve(CgFontStyle style) {
+        CgFontCapabilities wanted = CgFontCapabilities.of(style);
+        return (CgFontFamily) loaded.get(choose(wanted.minWeight(), wanted.minSlope()));
+    }
+
+    /**
+     * The family for a CSS weight and style, and what the layout engine must synthesise because its face cannot draw
+     * it. The face is chosen by CSS's font matching ({@link CgFontSelection}); a variable one gets {@code wght} set to
+     * the weight and {@code slnt} to the slant (OpenType's slant is CSS's angle negated), each within its range.
      *
      * <pre>{@code
-     * CgFontFamilyGroup.Resolved r = group.resolve(550f, false, 0f);     // a variable face at 550; a static one, regular
+     * CgFontFamilyGroup.Resolved r = group.resolve(550f, false, 0f);       // a variable face at 550
      * CgFontFamilyGroup.Resolved leaning = group.resolve(400f, false, 20f); // oblique 20deg: slnt, or a 20-degree shear
      * }</pre>
      *
      * <ul>
-     *   <li>Synthetic bold: a weight of 600 or more on a face that is not bold and has no weights above normal.</li>
-     *   <li>Synthetic slant: {@code italic} on a face with no italic, no {@code ital} and no rightward {@code slnt}
-     *       leans by {@link #SYNTHETIC_ITALIC_SKEW}; an {@code oblique} angle with no {@code slnt} to give it leans by
-     *       that angle's tangent, at any angle.</li>
+     *   <li>Synthetic bold, as Blink: a weight of {@link #BOLD_THRESHOLD} or more on a face whose heaviest weight is
+     *       below it.</li>
+     *   <li>Synthetic italic, as Blink: {@code italic} on a face that cannot lean {@link CgFontCapabilities#ITALIC_SLOPE}
+     *       leans by {@link #SYNTHETIC_ITALIC_SKEW}. An {@code oblique} angle on an upright face with no {@code slnt} to
+     *       give it leans by that angle's tangent, at any angle; Blink fakes only past 14 degrees.</li>
      *   <li>The weight is rounded to a whole number: each value is a face of its own on a variable font.</li>
      * </ul>
      *
@@ -93,31 +160,30 @@ public record CgFontFamilyGroup(Map<CgFontStyle, CgFontFamily> byStyle) {
      * @param oblique {@code font-style: oblique}'s angle in degrees, positive leaning right; ignored when italic
      */
     public Resolved resolve(float weight, boolean italic, float oblique) {
-        boolean bold = weight >= BOLD_THRESHOLD;
-        CgFontStyle requested = bold ? (italic ? CgFontStyle.BOLD_ITALIC : CgFontStyle.BOLD)
-                : (italic ? CgFontStyle.ITALIC : CgFontStyle.REGULAR);
-        CgFontFamily family = resolve(requested);
+        float slope = italic ? CgFontCapabilities.ITALIC_SLOPE : oblique;
+        int index = choose(weight, slope);
+        CgFontCapabilities caps = faces.get(index).capabilities();
+        CgFontFamily family = (CgFontFamily) loaded.get(index);
         CgFont primary = family.getPrimaryFont();
-        CgFontStyle actual = primary.getStyle();
         CgFontAxisInfo wght = primary.axis("wght"), slnt = primary.axis("slnt"), ital = primary.axis("ital");
 
         Map<String, Float> axes = new HashMap<>();
-        if (wght != null) axes.put("wght", (float) Math.round(weight));
+        if (wght != null) axes.put("wght", (float) Math.round(caps.clampWeight(weight)));
         float skew = 0f;
         if (italic) {
             if (ital != null) axes.put("ital", 1f);
-            else if (slnt != null) axes.put("slnt", -14f);
-            boolean faceLeans = actual == CgFontStyle.ITALIC || actual == CgFontStyle.BOLD_ITALIC
-                    || ital != null || (slnt != null && slnt.getMinValue() < 0f);
-            if (!faceLeans) skew = SYNTHETIC_ITALIC_SKEW;
+            else if (slnt != null) axes.put("slnt", -CgFontCapabilities.ITALIC_SLOPE);
+            if (caps.maxSlope() < CgFontCapabilities.ITALIC_SLOPE) skew = SYNTHETIC_ITALIC_SKEW;
         } else if (oblique != 0f) {
-            boolean faceLeans = slnt != null && (oblique > 0f ? slnt.getMinValue() < 0f : slnt.getMaxValue() > 0f);
-            if (faceLeans) axes.put("slnt", -oblique);
-            else skew = (float) Math.tan(Math.toRadians(Math.max(-90f, Math.min(90f, oblique))));
+            boolean axisLeans = slnt != null && (oblique > 0f ? slnt.getMinValue() < 0f : slnt.getMaxValue() > 0f);
+            if (axisLeans) {
+                axes.put("slnt", -oblique);
+            } else if (caps.maxSlope() == 0f && caps.minSlope() == 0f) {
+                skew = (float) Math.tan(Math.toRadians(Math.max(-90f, Math.min(90f, oblique))));
+            }
         }
-        boolean faceIsBold = actual == CgFontStyle.BOLD || actual == CgFontStyle.BOLD_ITALIC
-                || (wght != null && wght.getMaxValue() > 400f);
-        return new Resolved(family.withAxes(axes), bold && !faceIsBold, skew);
+        boolean syntheticBold = weight >= BOLD_THRESHOLD && caps.maxWeight() < BOLD_THRESHOLD;
+        return new Resolved(family.withAxes(axes), syntheticBold, skew);
     }
 
     /**
@@ -129,45 +195,40 @@ public record CgFontFamilyGroup(Map<CgFontStyle, CgFontFamily> byStyle) {
     public record Resolved(CgFontFamily family, boolean syntheticBold, float syntheticSkew) {
     }
 
-    /** Regular up front; every other style built on its first {@code get}, from any thread. */
-    private static final class LazyStyles extends AbstractMap<CgFontStyle, CgFontFamily> {
-
-        private final Map<CgFontStyle, CgFontFamily> built = new ConcurrentHashMap<>();
-        private final Set<CgFontStyle> absent = ConcurrentHashMap.newKeySet();
-        private final Function<CgFontStyle, CgFontFamily> styled;
-
-        LazyStyles(CgFontFamily regular, Function<CgFontStyle, CgFontFamily> styled) {
-            this.styled = styled;
-            built.put(CgFontStyle.REGULAR, regular);
+    /** The index of the best face that loads, loading it if needed. */
+    private int choose(float weight, float slope) {
+        List<CgFontCapabilities> candidates = new ArrayList<>(faces.size());
+        for (int i = 0; i < faces.size(); i++) {
+            candidates.add(loaded.get(i) == MISSING ? null : faces.get(i).capabilities());
         }
-
-        @Override
-        public CgFontFamily get(Object key) {
-            if (!(key instanceof CgFontStyle)) {
-                return null;
-            }
-            CgFontStyle style = (CgFontStyle) key;
-            CgFontFamily known = built.get(style);
-            if (known != null || absent.contains(style)) {
-                return known;
-            }
-            CgFontFamily family = styled.apply(style);
-            if (family == null) {
-                absent.add(style);
-                return null;
-            }
-            CgFontFamily raced = built.putIfAbsent(style, family);
-            return raced != null ? raced : family;
+        while (true) {
+            int best = CgFontSelection.best(candidates, weight, slope);
+            if (best < 0) throw new IllegalStateException("no face of this group loads");
+            if (load(best) != null) return best;
+            candidates.set(best, null);
         }
+    }
 
-        @Override
-        public boolean containsKey(Object key) {
-            return get(key) != null;
-        }
+    private CgFontFamily load(int index) {
+        Object known = loaded.get(index);
+        if (known == MISSING) return null;
+        if (known != null) return (CgFontFamily) known;
+        CgFontFamily family = faces.get(index).source().get();
+        loaded.compareAndSet(index, null, family != null ? family : MISSING);
+        known = loaded.get(index);
+        return known == MISSING ? null : (CgFontFamily) known;
+    }
 
-        @Override
-        public Set<Entry<CgFontStyle, CgFontFamily>> entrySet() {
-            return Collections.unmodifiableMap(built).entrySet();
-        }
+    /** A style's face, with its file's axes when it has them. */
+    private static CgFontCapabilities faceCapabilities(CgFontStyle style, CgFontFamily family) {
+        CgFontCapabilities file = CgFontCapabilities.of(family.getPrimaryFont());
+        CgFontCapabilities named = CgFontCapabilities.of(style);
+        return file.minWeight() == file.maxWeight() && file.minSlope() == file.maxSlope() ? named : file;
+    }
+
+    private static CgFontStyle styleOf(CgFontCapabilities caps) {
+        boolean bold = caps.maxWeight() >= BOLD_THRESHOLD && caps.minWeight() >= BOLD_THRESHOLD;
+        boolean italic = caps.minSlope() >= CgFontCapabilities.ITALIC_SLOPE;
+        return bold ? (italic ? CgFontStyle.BOLD_ITALIC : CgFontStyle.BOLD) : (italic ? CgFontStyle.ITALIC : CgFontStyle.REGULAR);
     }
 }

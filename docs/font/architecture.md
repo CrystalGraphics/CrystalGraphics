@@ -19,7 +19,8 @@ Which package owns what. For how a string moves through them, read
 | `CgFontData` | Where a font's bytes live: memory, or a file the natives open themselves |
 | `CgFontFamily`, `CgFontSource` | A primary font and ordered fallbacks, resolved per character |
 | `CgFontFallback` | The last fallback step: a font for a character none of a family's own can draw |
-| `CgFontFamilyGroup` | A family per `CgFontStyle`, which a span's weight and slant resolve against: a variable face's `wght` and `slnt` axes set, and what no face draws synthesised |
+| `CgFontFamilyGroup` | A family's faces, which a span's weight and slant choose among: a variable face's `wght` and `slnt` axes set, and what the face does not draw synthesised |
+| `CgFontCapabilities`, `CgFontSelection` | One face's weight and slant ranges, and CSS's font matching over them, ported from Blink |
 | `CgSystemFonts`, `CgSystemFontFace`, `CgGenericFamily` | The installed fonts: by family name, by CSS generic family, and as per-script fallback |
 | `CgFontStyle`, `CgFontVariation`, `CgFontAxisInfo` | Style and variable-font axes |
 | `CgFontKey`, `CgGlyphKey` | Identity of a font registration, and of one glyph variant |
