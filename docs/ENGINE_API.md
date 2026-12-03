@@ -1079,9 +1079,9 @@ mine.end();
 - **Canonical docs**: `docs/font/README.md` (entry point) · `docs/font/api-guide.md` (usage) · `docs/font/architecture.md` (package boundaries)
 - **Public entry points**: `api/font/` · `api/text/`
 - **Internal**: `text/layout/` · `text/cache/` · `text/atlas/` · `text/msdf/` · `text/render/` · `text/font/` (font files without natives: `.ttc` faces, names, coverage; the per-script fallback tables)
-- **This jar ships two fonts**, each used only when asked:
+- **This jar ships two fonts**:
   - `crystalgraphics:ui/fonts/Minecraft.otf` and its bold, `Minecraft-Bold.otf` (`crystalgraphics:Minecraft.otf` in a CrystalGUI `font-family`, or the family `Minecraft`), Minecraft's letters at its own spacing, sharp at multiples of 10 px;
-  - `crystalgraphics:ui/fonts/emoji/Twemoji.ttf` (`crystalgraphics:emoji/Twemoji.ttf`, or the family `Twemoji`), Twemoji 17's emoji in their own colours (`CgColorGlyphs`), made by `tools/fonts/twemoji_font.py`.
+  - `crystalgraphics:ui/fonts/emoji/Twemoji.ttf` (`crystalgraphics:emoji/Twemoji.ttf`, or the family `Twemoji`), Twemoji 17's emoji in their own colours (`CgColorGlyphs`), made by `tools/fonts/twemoji_font.py`. `CgSystemFonts.fallback` draws every emoji a family lacks in it, before any installed font, on every platform; a family naming an installed emoji font draws its emoji there.
 - Text a caller's own fonts cannot draw falls back to the installed ones through `CgSystemFonts` / `CgFontFamily.withFallback`; tests read `core/src/test/resources/fonts/`.
 
 Do not rely on older font/text notes outside the `docs/font/` set — that is the current source of truth.

@@ -3091,6 +3091,7 @@ com/crystalgraphics/api/font/CgSystemFontFace
 com/crystalgraphics/api/font/CgSystemFonts
   access public,final
   extends java/lang/Object
+  field public,static,final EMOJI_FONT Ljava/lang/String;
   method public faces ()Ljava/util/List;
   method public fallback (Ljava/util/Locale;)Lcom/crystalgraphics/api/font/CgFontFallback;
   method public fallbackFor (ILcom/crystalgraphics/api/font/CgFontStyle;Ljava/util/Locale;)Lcom/crystalgraphics/api/font/CgSystemFontFace;

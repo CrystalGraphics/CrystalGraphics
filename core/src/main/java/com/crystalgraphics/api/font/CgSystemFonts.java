@@ -2,8 +2,10 @@ package com.crystalgraphics.api.font;
 
 import com.crystalgraphics.text.font.ScriptFallbacks;
 import com.crystalgraphics.text.font.Sfnt;
+import com.crystalgraphics.util.io.CgIO;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.FileVisitOption;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
@@ -46,7 +48,11 @@ import java.util.logging.Logger;
  * CgFontFamily family = CgFontFamily.of(bundled).withFallback(fonts.fallback(Locale.getDefault()));
  * }</pre>
  *
- * <p>A fallback for one character is chosen the way a browser chooses: the platform's table row
+ * <p><b>An emoji is drawn in Twemoji</b>, the colour font this jar ships ({@link #EMOJI_FONT}), on every platform:
+ * {@link #fallback} answers any character Twemoji has before asking the installed fonts. Name {@code emoji}'s
+ * installed font in a family to draw them in the system's instead.</p>
+ *
+ * <p>Any other character's fallback is chosen the way a browser chooses: the platform's table row
  * for its script, or for a symbol, math or emoji block, with Han drawn in the locale's convention
  * (Japanese, Simplified, Traditional or Korean) — the first installed face there that covers the
  * character; failing that, every installed face that covers it, the platform's broad fonts first.
@@ -284,6 +290,9 @@ public final class CgSystemFonts {
 
             @Override
             public CgFont fontFor(int codePoint, CgFontStyle style, int targetPx, Locale language) {
+                CgFont emoji = emojiFor(codePoint, targetPx);
+                if (emoji != null) return emoji;
+                
                 CgSystemFontFace face = fallbackFor(codePoint, style, language != null ? language : fixed);
                 if (face == null) {
                     return null;
@@ -296,6 +305,34 @@ public final class CgSystemFonts {
                 }
             }
         };
+    }
+
+    /** The Twemoji this jar ships, which {@link #fallback} draws every emoji with before any installed font. */
+    public static final String EMOJI_FONT = "crystalgraphics:ui/fonts/emoji/Twemoji.ttf";
+
+    private static volatile CgFont emojiFont;
+    private static volatile boolean emojiLoaded;
+
+    /**
+     * Twemoji at {@code targetPx} when it draws {@code codePoint}, else {@code null}. An installed emoji font is not
+     * used for this: Apple's and Noto's colour emoji are pictures this renderer cannot draw, Windows' Segoe UI Emoji
+     * lacks newer emoji, and the block table would pick a one-colour symbol font first.
+     */
+    private static CgFont emojiFor(int codePoint, int targetPx) {
+        if (!emojiLoaded) {
+            synchronized (CgSystemFonts.class) {
+                if (!emojiLoaded) {
+                    try (InputStream in = CgIO.openStream(EMOJI_FONT)) {
+                        emojiFont = in == null ? null : CgFont.load(in.readAllBytes(), EMOJI_FONT, CgFontStyle.REGULAR);
+                    } catch (IOException | RuntimeException e) {
+                        LOGGER.log(Level.WARNING, "Cannot load " + EMOJI_FONT, e);
+                    }
+                    emojiLoaded = true;
+                }
+            }
+        }
+        CgFont font = emojiFont;
+        return font != null && font.canDisplayCodePoint(codePoint) ? font.atSize(targetPx) : null;
     }
 
     // ── resolution ──────────────────────────────────────────────────────────

@@ -72,6 +72,9 @@ CgStyleSpan leaning  = CgStyleSpan.builder().start(5).end(9).oblique(20f).build(
   as Segoe UI Emoji and the Twemoji this jar ships store them: the layout bakes each emoji as its layers, ordinary outline glyphs at
   one pen position, each in its palette colour, which the draw's colour does not tint. An outline skips them; a shadow
   is cast from them. `COLR` version 1's gradients, and fonts of pictures (`sbix`, `CBDT`), are not drawn.
+- **An emoji a family lacks is drawn in Twemoji**: `CgSystemFonts.fallback` answers it before any installed font, so it is
+  the same colour emoji on every platform (Apple's and Noto's colour emoji are pictures, Windows 10's lack newer ones). A
+  family that lists an installed emoji font draws its emoji there, and Twemoji only the ones it lacks.
 - **A synthetic slant shears a distance-field glyph's quad, at any angle, with no glyph of its own**; a bitmap glyph is
   rasterised sheared. Shadows and outlines lean with it.
 

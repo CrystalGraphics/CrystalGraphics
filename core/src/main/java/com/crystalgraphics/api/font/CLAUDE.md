@@ -104,7 +104,8 @@ The engine's default font: the installed sans-serif (`CgSystemFonts.generic(SANS
 
 The installed fonts: found by name with CSS weight/italic matching, CSS's generic families per
 platform, and the per-character fallback an application uses — `fallback(Locale)` is a
-`CgFontFallback` for `CgFontFamily.withFallback`.
+`CgFontFallback` for `CgFontFamily.withFallback`. **It answers emoji with the shipped Twemoji
+(`EMOJI_FONT`) before any installed font**, so a family without an emoji font draws them in colour everywhere.
 
 The index is built without natives by `text/font/Sfnt`, which reads names, weights and cmap
 coverage straight from the files. A face is found by any family name its font gives, in every

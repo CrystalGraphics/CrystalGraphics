@@ -69,11 +69,20 @@ public final class ScreenInputModern {
                 CgInput.key(hostKey), pressed, false, System.currentTimeMillis()));
     }
 
-    /** A character with no key. */
+    /**
+     * A character with no key. A code point past U+FFFF, which most emoji are, goes as its two UTF-16 halves, one event
+     * each, as a {@code char} can hold only one: Minecraft splits it so for its own screens, and some loader events and
+     * GLFW hand it over whole.
+     */
     public static boolean character(int codepoint) {
-        if (noScreen() || givingBack) return false;
-        return CgInputStage.SCREEN.character(new CgSystemInput.Keyboard.Event((char) codepoint, CgKeyCodes.KEY_NONE,
-                true, false, System.currentTimeMillis()));
+        if (noScreen() || givingBack || !Character.isValidCodePoint(codepoint)) return false;
+        long millis = System.currentTimeMillis();
+        boolean taken = false;
+        for (char c : Character.toChars(codepoint)) {
+            taken |= CgInputStage.SCREEN.character(new CgSystemInput.Keyboard.Event(c, CgKeyCodes.KEY_NONE, true, false,
+                    millis));
+        }
+        return taken;
     }
 
     /**
