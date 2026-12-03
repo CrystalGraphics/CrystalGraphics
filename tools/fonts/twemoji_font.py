@@ -10,7 +10,7 @@ The SVGs are https://github.com/jdecked/twemoji at v17.0.3, the maintained Twemo
 - each emoji is one em wide, so two touch, as Discord draws them
 - U+FE0F is taken out of every sequence's name: HarfBuzz skips it when it matches a sequence, so text with or
   without it draws the same emoji
-- no space character, so a space between emoji is the next font's, as Mozilla's Twemoji font has none either
+- a space a quarter em wide: nanoemoji's is a whole em, and text in Twemoji alone draws its spaces from it
 """
 import os
 import shutil
@@ -39,12 +39,12 @@ style_name = "Regular"
 """
 
 
-def without_space(built, out):
-    """nanoemoji gives the font an em-wide space; text between emoji takes its space from the next font instead."""
+def narrow_space(built, out):
+    """Gives nanoemoji's em-wide space a quarter em, about a text font's: removed instead, a space fell to .notdef, an em wide too."""
     from fontTools.ttLib import TTFont
     font = TTFont(built)
-    for table in font["cmap"].tables:
-        table.cmap.pop(0x20, None)
+    space = font.getBestCmap()[0x20]
+    font["hmtx"][space] = (font["head"].unitsPerEm // 4, 0)
     font.save(out)
 
 
@@ -69,7 +69,7 @@ def main(svg_dir, out):
         with open(config, "w", encoding="utf-8", newline="\n") as f:
             f.write(CONFIG + "srcs = [" + ", ".join('"' + s + '"' for s in svgs) + "]\n")
         subprocess.run(["nanoemoji", "twemoji.toml"], cwd=work, check=True)
-        without_space(os.path.join(work, "build", "Twemoji.ttf"), out)
+        narrow_space(os.path.join(work, "build", "Twemoji.ttf"), out)
     print(f"{len(names)} emoji -> {out}")
 
 
