@@ -21,7 +21,9 @@ from fontTools.pens.t2CharStringPen import T2CharStringPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.ttLib import TTFont
 
-ORIGINAL = "ebc7a7be9f69479f02875af1fe79a2b93cc868b83be4f6369ecceb45fabe5ee6"
+# The SHA-256 of each original this was written for: Minecraft.otf and Minecraft-Bold.otf
+ORIGINALS = {"ebc7a7be9f69479f02875af1fe79a2b93cc868b83be4f6369ecceb45fabe5ee6",
+             "2a7216d047fd2991aa8a2fcbc002e0782a903d68de3cc248092ffa88aa941b4f"}
 EM = 1000
 PIXEL = EM // 10
 
@@ -29,7 +31,7 @@ PIXEL = EM // 10
 def main(original, output):
     with open(original, "rb") as file:
         digest = hashlib.sha256(file.read()).hexdigest()
-    if digest != ORIGINAL:
+    if digest not in ORIGINALS:
         sys.exit("not the original this was written for: its SHA-256 is " + digest)
 
     font = TTFont(original, recalcTimestamp=False)

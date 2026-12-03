@@ -38,7 +38,7 @@ JOML is **not** in this jar. It ships in `crystalgraphics-joml-<version>.jar`, w
 | **Inigo Quilez** filtered checkerboard | `assets/crystalgraphics/shaders/paint/grid.glsl` (`cg_grid_checker`) | MIT — © 2017 Inigo Quilez | Ported source. Licence below |
 | **Pristine grid** (Brandon Jones's WebGPU port of Ben Golus's technique) | `assets/crystalgraphics/shaders/paint/grid.glsl` (`cg_grid_lines`) | MIT — © 2023 Brandon Jones | Ported source. Licence below |
 | **Mantaflow** wavelet noise, inflow and UV grids | `com/crystalgraphics/noise/CgNoiseVolumes`, `assets/crystalgraphics/shaders/noise/bake.compute`, `assets/crystalgraphics/shaders/lib/vfx/wavelet.glsl`, `com/crystalgraphics/vfx/fluid/` | Apache 2.0 — © 2011 Tobias Pfaff, Nils Thuerey | Ported source, modified. Licence text: `META-INF/LICENSE` |
-| **Minecraft-Font** | `assets/crystalgraphics/ui/fonts/Minecraft.otf` | SIL OFL 1.1 — © 2022 Idrees Hassan | **Modified**: Minecraft's spacing, scale and line metrics. Licence: `Minecraft-OFL.txt`, beside it |
+| **Minecraft-Font** | `assets/crystalgraphics/ui/fonts/Minecraft.otf`, `Minecraft-Bold.otf` | SIL OFL 1.1 — © 2022 Idrees Hassan | **Modified**: Minecraft's spacing, scale and line metrics. Licence: `Minecraft-OFL.txt`, beside it |
 
 ## FreeType
 
