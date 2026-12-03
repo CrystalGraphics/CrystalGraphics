@@ -310,9 +310,14 @@ public final class CgTextBatch {
         }
         for (int r = 0; r < runs; r++) {
             CgTextLayer l = runLayer[r] >= 0 ? layers.get(runLayer[r]) : null;
+            CgMaterialDefinition paint = l != null ? paintMaterial(l) : null;
+            if (loading(l, paint)) {
+                degradedDraws++;   // not whole: captured again once its material has loaded
+                continue;
+            }
             into.add(runRank[r], runBatch[r], l == null ? CgTextCapture.Look.OVER
-                    : CgTextCapture.Look.of(l.blend() == CgTextLayer.Blend.ADDITIVE, paintMaterial(l, draw)),
-                    records, runFrom[r], runCount[r]);
+                    : CgTextCapture.Look.of(l.blend() == CgTextLayer.Blend.ADDITIVE, paint), records, runFrom[r],
+                    runCount[r]);
         }
         runs = 0;
         recordCount = 0;
@@ -395,15 +400,14 @@ public final class CgTextBatch {
 
     private static final Map<CgRenderState, CgRenderState[]> LABEL_STATES = new IdentityHashMap<>();
 
-    /** A layer's paint material, or null for a colour or gradient; a material layer must name a compiled one. */
+    /** A layer's paint material: null for a colour or gradient, and for a material still loading. */
     @Nullable
-    private static CgMaterialDefinition paintMaterial(CgTextLayer l, CgTextDraw draw) {
-        if (l.paint().kind() != CgTextPaint.Kind.MATERIAL) return null;
-        if (l.paint().definition() == null) {
-            throw new IllegalStateException(l + " of " + draw.style + " names a material no loader compiled: load the"
-                    + " style as an asset, or build it with CgTextPaint.material(definition)");
-        }
-        return l.paint().definition();
+    private static CgMaterialDefinition paintMaterial(CgTextLayer l) {
+        return l.paint().kind() == CgTextPaint.Kind.MATERIAL ? l.paint().drawnMaterial() : null;
+    }
+
+    private static boolean loading(@Nullable CgTextLayer l, @Nullable CgMaterialDefinition paint) {
+        return paint == null && l != null && l.paint().kind() == CgTextPaint.Kind.MATERIAL;
     }
 
     // ══════════════════════════════════════════════════════════════════════════════════════════
@@ -597,7 +601,11 @@ public final class CgTextBatch {
             boolean additive = l != null && l.blend() == CgTextLayer.Blend.ADDITIVE;
             CgMaterialInterface material;
             CgRenderState state = null;
-            CgMaterialDefinition paint = l != null ? paintMaterial(l, draw) : null;
+            CgMaterialDefinition paint = l != null ? paintMaterial(l) : null;
+            if (loading(l, paint)) {
+                incompleteDraws++;   // its material is still loading: painted again, as for a glyph still generating
+                continue;
+            }
             if (paint != null) {
                 material = CgTextMaterials.paint(paint, df);
                 state = CgTextMaterials.paintState(material, !world, additive);

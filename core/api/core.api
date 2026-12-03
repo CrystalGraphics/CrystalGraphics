@@ -20589,6 +20589,7 @@ com/crystalgraphics/text/style/CgTextPaint
   method public at (F)I
   method public colour ()I
   method public definition ()Lcom/crystalgraphics/api/material/CgMaterialDefinition;
+  method public drawnMaterial ()Lcom/crystalgraphics/api/material/CgMaterialDefinition;
   method public equals (Ljava/lang/Object;)Z
   method public hashCode ()I
   method public kind ()Lcom/crystalgraphics/text/style/CgTextPaint$Kind;

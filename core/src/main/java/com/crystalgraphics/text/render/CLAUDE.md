@@ -70,6 +70,9 @@ submit order**: a later label covers an earlier one, shadow and all.
 - **Each layer picks its material** (`land`): a colour or gradient takes `CgTextMaterials.of(df, screen, gamma,
   additive)`; a material paint its own Text-domain material (`paint`, `paintState`). A gradient's quads carry its
   ramp row in `CG_QUAD_CUSTOM0`; a material's, the run's UVs (Slate's font-material UVs span the run).
+- **A material paint named by id alone** (a style built from CSS) loads at its first draw
+  (`CgTextPaint.drawnMaterial`): until it has, its layer is skipped and the draw counts as incomplete, so the canvas
+  paints it again, as for a glyph still generating. One that failed to load throws, naming it.
 - **Every layer outputs premultiplied colour**, blended `ONE, ONE_MINUS_SRC_ALPHA`; an additive layer adds instead.
 - **Text gamma only where the blend is encoded**: a canvas drawing into a float target (the HDR scene,
   `blendsLinearly`) ignores the draw's gamma; its fills take the inverse correction instead (`text_linear_coverage`):

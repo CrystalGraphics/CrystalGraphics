@@ -12,6 +12,9 @@ import javax.annotation.Nullable;
 import com.crystalgraphics.api.material.CgMaterialDefinition;
 import com.crystalgraphics.api.material.CgMaterialDomain;
 import com.crystalgraphics.api.paint.CgColor;
+import com.crystalgraphics.asset.kind.CgLookKinds;
+import com.crystalgraphics.asset.load.CgAssetRef;
+import com.crystalgraphics.asset.load.CgVfxAssets;
 import com.crystalgraphics.asset.tree.CgAssetException;
 
 /**
@@ -60,6 +63,10 @@ public final class CgTextPaint {
     private final String material;
     @Nullable
     private final CgMaterialDefinition definition;
+    /** A material by id with no compiled definition: its ref, declared at the first draw that asks. Not in equals. */
+    @Nullable
+    private volatile CgAssetRef<CgMaterialDefinition> ref;
+    private volatile boolean asked;
 
     private CgTextPaint(Kind kind, int colour, Space space, float angle, float[] stops, int[] colours,
                         @Nullable String material, @Nullable CgMaterialDefinition definition) {
@@ -110,7 +117,10 @@ public final class CgTextPaint {
                 colours.clone(), null, null);
     }
 
-    /** A UI material on Primitive Text by id, as a file names one: the asset loader compiles it with the style. */
+    /**
+     * A UI material on Primitive Text by id, as a file or CSS names one. A style loaded as an asset has it compiled with
+     * the style; any other draw loads it at its first draw, and paints the layer once it has ({@link #drawnMaterial()}).
+     */
     public static CgTextPaint material(String id) {
         return new CgTextPaint(Kind.MATERIAL, 0xFFFFFFFF, Space.RUN, 0f, new float[0], new int[0],
                 Objects.requireNonNull(id, "id"), null);
@@ -187,6 +197,37 @@ public final class CgTextPaint {
     @Nullable
     public CgMaterialDefinition definition() {
         return definition;
+    }
+
+    /**
+     * The material a draw paints with: the compiled definition, else, for a paint named by id alone, the id's material
+     * once it has loaded. While it loads this answers null, and asks for it the first time; a draw then paints the
+     * layer's other glyphs and comes back, as for a glyph still generating. Any thread.
+     *
+     * <pre>{@code
+     * CgTextPaint fire = CgTextPaint.material("mymod:materials/fire");   // a style built from CSS, say
+     * CgMaterialDefinition d = fire.drawnMaterial();                       // null until it has loaded
+     * }</pre>
+     *
+     * @throws CgAssetException when the id failed to load, naming why, or is not a UI material
+     */
+    @Nullable
+    public CgMaterialDefinition drawnMaterial() {
+        if (definition != null || kind != Kind.MATERIAL) return definition;
+        CgAssetRef<CgMaterialDefinition> r = ref;
+        if (r == null) ref = r = CgVfxAssets.ref(CgLookKinds.MATERIAL, material);
+        CgMaterialDefinition d = r.loaded();
+        if (d != null) {
+            d.requireDomain(CgMaterialDomain.UI, "a text paint");
+            return d;
+        }
+        String failure = r.failure();
+        if (failure != null) throw new CgAssetException(material + ": " + failure);
+        if (!asked) {
+            asked = true;
+            CgVfxAssets.instance().prefetch(List.of(r));
+        }
+        return null;
     }
 
     /** As its file writes it: a colour, {@code { gradient: ... }} or {@code { material: id }}. */
