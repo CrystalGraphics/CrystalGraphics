@@ -41,6 +41,10 @@ Main responsibilities:
 - fallback gating when distance fields are not worth using
 - `trueDistance`: one glyph's single-channel true distance on a device-pixel raster, for text-shadow
   cells that spread or inset past what an atlas band stores
+- **Every glyph gets msdfgen's scanline sign pass** (`distanceSignCorrection`, nonzero), then its error
+  correction with no distance check: msdfgen's own order without Skia's geometry pass. Variable fonts keep
+  contours that cross themselves (JetBrains Mono's "e"), and the field draws their loops as notches without it.
+  Overlap support alone handles only separate contours that overlap (`CgSelfCrossingContourTest`)
 
 This class is the operational center of the package.
 

@@ -1,6 +1,7 @@
 package com.crystalgraphics.text.msdf;
 
 import com.crystalgraphics.msdfgen.MSDFBitmap;
+import com.crystalgraphics.msdfgen.MSDFConstants;
 import com.crystalgraphics.msdfgen.FreeTypeMSDFIntegration;
 import com.crystalgraphics.msdfgen.MSDFGenerator;
 import com.crystalgraphics.msdfgen.MSDFException;
@@ -268,22 +269,24 @@ public class CgMsdfGenerator {
                 }
                 CgTrace.counter(CgChannels.TEXT, "msdfgen.overlapUsed", overlapSupport ? 1 : 0);
 
+                // msdfgen's own order without Skia's geometry pass: generate, fix every pixel's sign by a nonzero
+                // scanline fill, then correct errors with no distance check, which the sign pass invalidates. A contour
+                // that crosses itself, as variable fonts keep them, otherwise draws its loop as a notch.
                 try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "msdfgen.generate")) {
                     if (config.mtsdf()) {
-                        MSDFGenerator.generateMtsdf(bitmap, shape, transform,
-                                overlapSupport,
-                                config.errorCorrectionMode(),
-                                config.distanceCheckMode(),
-                                config.minDeviationRatio(),
-                                config.minImproveRatio());
+                        MSDFGenerator.generateMtsdf(bitmap, shape, transform, overlapSupport,
+                                MSDFConstants.ERROR_CORRECTION_DISABLED, config.distanceCheckMode(),
+                                config.minDeviationRatio(), config.minImproveRatio());
                     } else {
-                        MSDFGenerator.generateMsdf(bitmap, shape, transform,
-                                overlapSupport,
-                                config.errorCorrectionMode(),
-                                config.distanceCheckMode(),
-                                config.minDeviationRatio(),
-                                config.minImproveRatio());
+                        MSDFGenerator.generateMsdf(bitmap, shape, transform, overlapSupport,
+                                MSDFConstants.ERROR_CORRECTION_DISABLED, config.distanceCheckMode(),
+                                config.minDeviationRatio(), config.minImproveRatio());
                     }
+                }
+                try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "msdfgen.signCorrection")) {
+                    MSDFGenerator.distanceSignCorrection(bitmap, shape, transform, FILL_NONZERO);
+                    MSDFGenerator.errorCorrection(bitmap, shape, transform, config.errorCorrectionMode(),
+                            MSDFConstants.DISTANCE_CHECK_NONE, config.minDeviationRatio(), config.minImproveRatio());
                 }
 
                 float[] pixelData;
@@ -433,6 +436,9 @@ public class CgMsdfGenerator {
      * never off it.
      */
     private static final double BOUNDS_TOUCH_EPSILON = 1e-6;
+
+    /** The bindings' fill rule for {@code distanceSignCorrection}: any value but 0 is non-zero, as FreeType fills. */
+    private static final int FILL_NONZERO = 1;
 
     public static void applyEdgeColoring(MSDFShape shape, CgMsdfAtlasConfig config) {
         CgMsdfEdgeColoringMode mode = config.edgeColoringMode();
