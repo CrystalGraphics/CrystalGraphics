@@ -18,6 +18,12 @@ import java.util.Map;
  * String crying = CgEmojiShortcodes.emoji("sob");                 // "😭"; null for a name Discord doesn't have
  * String brown = CgEmojiShortcodes.emoji("thumbsup_tone3");       // a skin tone's own name
  *
+ * // Discord's picker: its eight categories, each emoji once, in its order
+ * for (CgEmojiShortcodes.Category category : CgEmojiShortcodes.categories()) {
+ *     heading(category.name());                                    // "people", "nature" ... "flags"
+ *     for (CgEmojiShortcodes.Match emoji : category.emoji()) cell(emoji.emoji(), emoji.name());
+ * }
+ *
  * // what to offer while a player types ":so", in Discord's order
  * for (CgEmojiShortcodes.Match match : CgEmojiShortcodes.matching("so", 0)) {
  *     show(match.emoji(), ":" + match.name() + ":");               // 🆘 :sos:, 🧼 :soap:, 😭 :sob: ...
@@ -35,11 +41,23 @@ import java.util.Map;
  */
 public final class CgEmojiShortcodes {
 
-    /** The table: one emoji a line, its names and whether it is a skin-tone variant, tab-separated. */
+    /** The table: one emoji a line, its names, whether it is a skin-tone variant and its picker category, tab-separated. */
     public static final String TABLE = "crystalgraphics:ui/fonts/emoji/shortcodes.tsv";
 
     /** One emoji offered for what was typed: the name that matched it, without colons, and the emoji. */
     public record Match(String name, String emoji) {
+    }
+
+    /**
+     * One of Discord's picker categories: its id ({@code people}, {@code nature}, {@code food}, {@code activity},
+     * {@code travel}, {@code objects}, {@code symbols}, {@code flags}) and its emoji in picker order, each by its main name.
+     */
+    public record Category(String name, List<Match> emoji) {
+    }
+
+    /** Discord's picker, category by category in its order; each emoji once, skin-tone variants left out. Unmodifiable. */
+    public static List<Category> categories() {
+        return Table.CATEGORIES;
     }
 
     private CgEmojiShortcodes() {
@@ -111,8 +129,10 @@ public final class CgEmojiShortcodes {
     private static final class Table {
         static final Map<String, String> BY_NAME = new HashMap<>();
         static final List<Entry> LISTED = new ArrayList<>();
+        static final List<Category> CATEGORIES;
 
         static {
+            Map<String, List<Match>> byCategory = new java.util.LinkedHashMap<>();
             String text = CgIO.loadSource(TABLE);
             if (text != null) {
                 for (String line : text.split("\n")) {
@@ -124,8 +144,12 @@ public final class CgEmojiShortcodes {
                     String[] bare = new String[names.length];
                     for (int i = 0; i < names.length; i++) bare[i] = names[i].replace("_", "");
                     LISTED.add(new Entry(columns[0], names, bare));
+                    if (columns.length > 3) byCategory.computeIfAbsent(columns[3], c -> new ArrayList<>()).add(new Match(names[0], columns[0]));
                 }
             }
+            List<Category> categories = new ArrayList<>(byCategory.size());
+            byCategory.forEach((name, emoji) -> categories.add(new Category(name, List.copyOf(emoji))));
+            CATEGORIES = List.copyOf(categories);
         }
 
         private Table() {

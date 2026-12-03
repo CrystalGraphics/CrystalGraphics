@@ -30,6 +30,23 @@ public class CgEmojiShortcodesTest {
         assertNull(CgEmojiShortcodes.emoji("not_an_emoji"));
     }
 
+    /** Discord's picker: its eight categories in order, every listed emoji in exactly one, tone variants in none. */
+    @Test
+    public void categoriesAreDiscordsPicker() {
+        List<CgEmojiShortcodes.Category> categories = CgEmojiShortcodes.categories();
+        assertEquals(List.of("people", "nature", "food", "activity", "travel", "objects", "symbols", "flags"),
+                categories.stream().map(CgEmojiShortcodes.Category::name).toList());
+        assertEquals("grinning", categories.get(0).emoji().get(0).name());
+        assertEquals("by its main name", "sob", categories.get(0).emoji().stream()
+                .filter(m -> m.emoji().equals(of(0x1F62D))).findFirst().orElseThrow().name());
+        int total = categories.stream().mapToInt(c -> c.emoji().size()).sum();
+        assertEquals("every emoji once", total, categories.stream().flatMap(c -> c.emoji().stream())
+                .map(CgEmojiShortcodes.Match::emoji).distinct().count());
+        assertEquals("all of Discord's 1,940", 1940, total);
+        assertFalse("no skin-tone variant (headstone is fine)", categories.stream().flatMap(c -> c.emoji().stream())
+                .anyMatch(m -> m.name().matches(".*_tone[1-5].*|skin-tone-[1-5]")));
+    }
+
     private static List<String> names(String typed) {
         return CgEmojiShortcodes.matching(typed, 0).stream().map(CgEmojiShortcodes.Match::name).toList();
     }

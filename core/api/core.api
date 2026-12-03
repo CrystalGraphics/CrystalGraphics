@@ -2759,8 +2759,18 @@ com/crystalgraphics/api/font/CgEmojiShortcodes
   access public,final
   extends java/lang/Object
   field public,static,final TABLE Ljava/lang/String;
+  method public,static categories ()Ljava/util/List;
   method public,static emoji (Ljava/lang/String;)Ljava/lang/String;
   method public,static matching (Ljava/lang/String;I)Ljava/util/List;
+com/crystalgraphics/api/font/CgEmojiShortcodes$Category
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Ljava/lang/String;Ljava/util/List;)V
+  method public emoji ()Ljava/util/List;
+  method public name ()Ljava/lang/String;
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/api/font/CgEmojiShortcodes$Match
   access public,final,record
   extends java/lang/Record

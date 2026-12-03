@@ -51,6 +51,20 @@ def entries(script):
     return out
 
 
+def categories(script, found):
+    """Each listed emoji's picker category: emojisByCategory's ranges index the listed emoji, in picker order."""
+    at = script.find('"emojisByCategory":')
+    ranges, _ = json.JSONDecoder().raw_decode(script, at + len('"emojisByCategory":'))
+    listed = sum(1 for _, _, tone in found if not tone)
+    by_index = [None] * listed
+    for name, (start, end) in ranges.items():
+        for i in range(start, end):
+            by_index[i] = name
+    if None in by_index:
+        raise SystemExit(f"emojisByCategory leaves emoji {by_index.index(None)} of {listed} without a category")
+    return by_index
+
+
 def undrawn(found, font_path):
     import uharfbuzz as hb
     from fontTools.ttLib import TTFont
@@ -75,9 +89,11 @@ def main(out, script_path=None):
     bad = undrawn(found, os.path.join(os.path.dirname(out), "Twemoji.ttf"))
     if bad:
         raise SystemExit(f"{len(bad)} emoji Twemoji.ttf cannot draw as one glyph: {bad[:20]}")
+    category = iter(categories(script, found))
     with open(out, "w", encoding="utf-8", newline="\n") as f:
         for emoji, names, tone in found:
-            f.write(emoji + "\t" + " ".join(names) + "\t" + ("1" if tone else "0") + "\n")
+            # a tone variant has no category: the picker lists each emoji once, as Discord's does
+            f.write(emoji + "\t" + " ".join(names) + "\t" + ("1\t" if tone else "0\t" + next(category)) + "\n")
     print(f"{len(found)} emoji, {sum(len(n) for _, n, _ in found)} names -> {out}")
 
 

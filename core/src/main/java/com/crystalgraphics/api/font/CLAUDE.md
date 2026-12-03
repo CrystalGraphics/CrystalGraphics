@@ -127,7 +127,8 @@ one name), BMP coverage on 569. The whole scan takes 100–200 ms. The per-scrip
 
 ### `CgEmojiShortcodes`
 
-Emoji by Discord's names (`emoji("sob")`, `matching("so", 10)`), from `ui/fonts/emoji/shortcodes.tsv` beside the
+Emoji by Discord's names (`emoji("sob")`, `matching("so", 10)`) and its picker's categories (`categories()`), from
+`ui/fonts/emoji/shortcodes.tsv` beside the
 Twemoji that draws them. The table is generated from Discord's web client by `tools/fonts/discord_shortcodes.py`,
 which refuses an emoji Twemoji cannot draw: regenerate both together when either moves an Emoji version.
 
