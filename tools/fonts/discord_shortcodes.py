@@ -44,7 +44,9 @@ def entries(script):
     at = script.find('{"names":')
     while at >= 0:
         entry, end = decoder.raw_decode(script, at)
-        out.append((entry["surrogates"], entry["names"], bool(entry.get("hasDiversityParent"))))
+        # a tone of one person, or of each of two (couple_with_heart_person_person_tone1_tone2): resolvable, not listed
+        tone = bool(entry.get("hasDiversityParent") or entry.get("hasMultiDiversityParent"))
+        out.append((entry["surrogates"], entry["names"], tone))
         at = script.find('{"names":', end)
     return out
 

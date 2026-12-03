@@ -18,15 +18,15 @@ import java.util.Map;
  * String crying = CgEmojiShortcodes.emoji("sob");                 // "😭"; null for a name Discord doesn't have
  * String brown = CgEmojiShortcodes.emoji("thumbsup_tone3");       // a skin tone's own name
  *
- * // what to offer while a player types ":so"
- * for (CgEmojiShortcodes.Match match : CgEmojiShortcodes.matching("so", 10)) {
- *     show(match.emoji(), ":" + match.name() + ":");               // 😭 :sob:, ⚽ :soccer: ...
+ * // what to offer while a player types ":so", in Discord's order
+ * for (CgEmojiShortcodes.Match match : CgEmojiShortcodes.matching("so", 0)) {
+ *     show(match.emoji(), ":" + match.name() + ":");               // 🆘 :sos:, 🧼 :soap:, 😭 :sob: ...
  * }
  * }</pre>
  *
  * <ul>
  *   <li>Names are without colons, and lowercase as Discord's are; a lookup ignores case.</li>
- *   <li>{@link #matching} lists each emoji once and leaves skin-tone variants out, as Discord's list does;
+ *   <li>{@link #matching} lists each emoji once and leaves skin-tone variants out, one person's or two's, as Discord's does;
  *       {@link #emoji} still answers their names ({@code thumbsup_tone3}, {@code skin-tone-3}).</li>
  *   <li>{@code skin-tone-1} to {@code 5} are the tones alone: written after an emoji, as Discord's
  *       {@code :thumbsup::skin-tone-3:}, they draw as one.</li>
@@ -52,44 +52,59 @@ public final class CgEmojiShortcodes {
     }
 
     /**
-     * Up to {@code limit} emoji whose names match {@code typed}: a name equal to it first, then names starting with it,
-     * then names containing it, each in Discord's order. Empty for nothing typed.
+     * The emoji Discord's autocomplete offers for {@code typed}, in its order, up to {@code limit} ({@code 0} or less:
+     * all of them, as Discord lists them). Empty for nothing typed.
+     *
+     * <p>As Discord's client does it: an emoji matches when any of its names contains what was typed, underscores and
+     * spaces ignored ({@code :so} finds {@code glass_of_milk}). Its main name, the first, then ranks it: 1, plus 4 when
+     * it is exactly what was typed, plus 2 when that is a whole word of it, a plural {@code s} allowed ({@code sos}),
+     * plus 1 when it starts with it. Higher first, then alphabetical by main name. Discord also weighs how often each
+     * player used an emoji, which nothing here records.</p>
+     *
+     * <p>{@link Match#name} is the main name, as Discord shows: {@code :so} lists {@code older_adult}, found by its
+     * other name {@code older_person}.</p>
      */
     public static List<Match> matching(String typed, int limit) {
-        if (typed == null || typed.isEmpty() || limit <= 0) return Collections.emptyList();
+        if (typed == null) return Collections.emptyList();
         String query = typed.toLowerCase(Locale.ROOT);
-        List<Match> exact = new ArrayList<>();
-        List<Match> prefix = new ArrayList<>();
-        List<Match> contains = new ArrayList<>();
+        String bare = query.replace(" ", "").replace("_", "");
+        if (bare.isEmpty()) return Collections.emptyList();
+        List<Entry> found = new ArrayList<>();
         for (Entry entry : Table.LISTED) {
-            String starting = null;
-            String containing = null;
-            boolean equal = false;
-            for (String name : entry.names) {
-                if (name.equals(query)) {
-                    exact.add(new Match(name, entry.emoji));
-                    equal = true;
+            for (String name : entry.bareNames) {
+                if (name.contains(bare)) {
+                    found.add(entry);
                     break;
                 }
-                if (starting == null && name.startsWith(query)) starting = name;
-                else if (containing == null && name.contains(query)) containing = name;
-            }
-            if (equal) continue;
-            if (starting != null) prefix.add(new Match(starting, entry.emoji));
-            else if (containing != null) contains.add(new Match(containing, entry.emoji));
-            if (exact.size() + prefix.size() >= limit) break;
-        }
-        List<Match> out = new ArrayList<>(Math.min(limit, exact.size() + prefix.size() + contains.size()));
-        for (List<Match> bucket : List.of(exact, prefix, contains)) {
-            for (Match match : bucket) {
-                if (out.size() == limit) return out;
-                out.add(match);
             }
         }
+        found.sort((a, b) -> {
+            int byScore = Integer.compare(score(b.names[0], query), score(a.names[0], query));
+            return byScore != 0 ? byScore : a.names[0].compareTo(b.names[0]);
+        });
+        int count = limit > 0 ? Math.min(limit, found.size()) : found.size();
+        List<Match> out = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) out.add(new Match(found.get(i).names[0], found.get(i).emoji));
         return out;
     }
 
-    private record Entry(String emoji, String[] names) {
+    private static int score(String name, String query) {
+        return 1 + (name.equals(query) ? 4 : 0) + (isWord(name, query) ? 2 : 0) + (name.startsWith(query) ? 1 : 0);
+    }
+
+    /** Whether {@code query} is a whole {@code _}-separated word of {@code name}, or that word with an {@code s} after it. */
+    private static boolean isWord(String name, String query) {
+        if (query.isEmpty()) return false;
+        for (int at = name.indexOf(query); at >= 0; at = name.indexOf(query, at + 1)) {
+            if (at > 0 && name.charAt(at - 1) != '_') continue;
+            int end = at + query.length();
+            if (end == name.length() || name.charAt(end) == '_') return true;
+            if (name.charAt(end) == 's' && (end + 1 == name.length() || name.charAt(end + 1) == '_')) return true;
+        }
+        return false;
+    }
+
+    private record Entry(String emoji, String[] names, String[] bareNames) {
     }
 
     /** Read on first use. A missing table answers nothing rather than failing a text box. */
@@ -105,7 +120,10 @@ public final class CgEmojiShortcodes {
                     if (columns.length < 3) continue;
                     String[] names = columns[1].split(" ");
                     for (String name : names) BY_NAME.put(name, columns[0]);
-                    if (!"1".equals(columns[2])) LISTED.add(new Entry(columns[0], names));
+                    if ("1".equals(columns[2])) continue;
+                    String[] bare = new String[names.length];
+                    for (int i = 0; i < names.length; i++) bare[i] = names[i].replace("_", "");
+                    LISTED.add(new Entry(columns[0], names, bare));
                 }
             }
         }

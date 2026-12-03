@@ -30,23 +30,29 @@ public class CgEmojiShortcodesTest {
         assertNull(CgEmojiShortcodes.emoji("not_an_emoji"));
     }
 
+    private static List<String> names(String typed) {
+        return CgEmojiShortcodes.matching(typed, 0).stream().map(CgEmojiShortcodes.Match::name).toList();
+    }
+
+    /** Discord's autocomplete, as it lists :preg and :so on an account that has used no emoji. */
     @Test
-    public void matchingListsEachEmojiOnceAndNoTones() {
-        List<CgEmojiShortcodes.Match> so = CgEmojiShortcodes.matching("so", 50);
-        int sob = -1;
-        int soccer = -1;
-        for (int i = 0; i < so.size(); i++) {
-            CgEmojiShortcodes.Match match = so.get(i);
-            assertTrue(match.name() + " starts with or contains so", match.name().contains("so"));
-            assertFalse("no skin-tone variant: " + match.name(), match.name().contains("tone"));
-            if (match.name().equals("sob")) sob = i;
-            if (match.name().equals("soccer")) soccer = i;
-        }
-        assertTrue("sob is offered: " + so, sob >= 0);
-        assertTrue("soccer is offered", soccer >= 0);
-        assertEquals("each emoji once", so.size(), so.stream().map(CgEmojiShortcodes.Match::emoji).distinct().count());
-        assertEquals("an exact name comes first", "v", CgEmojiShortcodes.matching("v", 5).get(0).name());
+    public void matchesComeInDiscordsOrder() {
+        assertEquals("alphabetical where they score alike", List.of("pregnant_man", "pregnant_person", "pregnant_woman"),
+                names("preg"));
+
+        List<String> so = names("so");
+        assertEquals("a whole word and a start (sos), a whole word (flag_so), then starts, alphabetically",
+                List.of("sos", "flag_so", "soap", "sob", "soccer", "socks"), so.subList(0, 6));
+        assertTrue("found by another name, shown by its main one: " + so, so.contains("older_adult"));
+        assertTrue("underscores ignored: glass_of_milk is milk", so.contains("milk"));
+        assertTrue("found inside a name", so.indexOf("bison") > so.indexOf("sound"));
+        assertFalse("no skin-tone variant, of one person or two", so.stream().anyMatch(name -> name.contains("tone")));
+        assertEquals("each emoji once", so.size(),
+                CgEmojiShortcodes.matching("so", 0).stream().map(CgEmojiShortcodes.Match::emoji).distinct().count());
+
+        assertEquals("an exact name comes first", "v", names("v").get(0));
         assertEquals(3, CgEmojiShortcodes.matching("heart", 3).size());
-        assertTrue(CgEmojiShortcodes.matching("", 5).isEmpty());
+        assertTrue(CgEmojiShortcodes.matching("", 0).isEmpty());
+        assertTrue(CgEmojiShortcodes.matching("_", 0).isEmpty());
     }
 }
