@@ -811,6 +811,8 @@ public final class VulkanEncoder implements CgCommandList {
     public void copyTexture(CgGpuTexture src, CgTextureRegion sr, CgGpuTexture dst, CgTextureRegion dr) {
         outsidePass("copyTexture");
         VulkanTexture s = (VulkanTexture) src, d = (VulkanTexture) dst;
+        inside("copy from", s, sr.mip(), sr.x(), sr.y(), sr.x() + sr.width(), sr.y() + sr.height(), d);
+        inside("copy into", d, dr.mip(), dr.x(), dr.y(), dr.x() + sr.width(), dr.y() + sr.height(), s);
         use(s);
         use(d);
         int sl = volume(s) ? 0 : sr.z(), dl = volume(d) ? 0 : dr.z(), layers = volume(s) ? 1 : sr.depth();
@@ -838,6 +840,8 @@ public final class VulkanEncoder implements CgCommandList {
                      CgTextureView dst, int dx0, int dy0, int dx1, int dy1, CgGpuSampler.Filter filter) {
         outsidePass("blit");
         VulkanTexture s = (VulkanTexture) src.texture(), d = (VulkanTexture) dst.texture();
+        inside("blit from", s, src.baseMip(), sx0, sy0, sx1, sy1, d);
+        inside("blit into", d, dst.baseMip(), dx0, dy0, dx1, dy1, s);
         use(s);
         use(d);
         boolean copy = s.format == d.format && sx1 - sx0 == dx1 - dx0 && sy1 - sy0 == dy1 - dy0
@@ -874,6 +878,14 @@ public final class VulkanEncoder implements CgCommandList {
         rest(cmd, s, src.baseMip(), 1, src.baseLayer(), 1);
         rest(cmd, d, dst.baseMip(), 1, dst.baseLayer(), 1);
         after(cmd);
+    }
+
+    /** A region past an image's edge can lose the device, taking the driver with it: refused here, with the caller's stack. */
+    private static void inside(String what, VulkanTexture t, int mip, int x0, int y0, int x1, int y1, VulkanTexture other) {
+        int w = Math.max(1, t.desc.width() >> mip), h = Math.max(1, t.desc.height() >> mip);
+        if (Math.min(x0, x1) >= 0 && Math.min(y0, y1) >= 0 && Math.max(x0, x1) <= w && Math.max(y0, y1) <= h) return;
+        throw new IllegalStateException(what + " (" + x0 + ", " + y0 + ")-(" + x1 + ", " + y1 + ") is past mip " + mip
+                + " of " + t.desc + ", " + w + "x" + h + "; the other image is " + other.desc);
     }
 
     /**

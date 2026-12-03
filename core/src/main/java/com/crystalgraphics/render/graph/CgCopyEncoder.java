@@ -107,12 +107,22 @@ final class CgCopyEncoder {
         CgGraphStorage from = device.storage(copy.from), target = device.storage(copy.target);
         CgGpuTexture source = from.color(0);
         if (source == null) throw new IllegalStateException("copy " + copy.from.name() + " has no colour to read");
+        int w = copy.w, h = copy.h, tw = copy.tw, th = copy.th;
+        // The host's target has its size only at execution: a frame recorded before a resize, drawn after it, can ask
+        // for more than is there, which on Vulkan can lose the device
+        if (copy.from.isCurrent()) {
+            w = Math.min(w, from.width() - copy.x);
+            h = Math.min(h, from.height() - copy.y);
+            if (w <= 0 || h <= 0) return;
+            if (w != copy.w) tw = Math.max(1, Math.round((float) tw * w / copy.w));
+            if (h != copy.h) th = Math.max(1, Math.round((float) th * h / copy.h));
+        }
         execution.transitions.blitting(from, target);
         CgDeviceSection.begin();
         try {
             CgRHI.get().encoder().blit(CgTextureView.attachment(source, from.colorLevel(), from.colorLayer()), copy.x,
-                    copy.y, copy.x + copy.w, copy.y + copy.h, CgTextureView.attachment(target.color(0), 0, 0), copy.tx,
-                    copy.ty, copy.tx + copy.tw, copy.ty + copy.th,
+                    copy.y, copy.x + w, copy.y + h, CgTextureView.attachment(target.color(0), 0, 0), copy.tx,
+                    copy.ty, copy.tx + tw, copy.ty + th,
                     copy.linear ? CgGpuSampler.Filter.LINEAR : CgGpuSampler.Filter.NEAREST);
         } finally {
             CgDeviceSection.end();
