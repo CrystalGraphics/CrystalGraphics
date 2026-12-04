@@ -80,6 +80,10 @@ public class CgWebRouteTest {
             return scheduler.fetch(url, kind, CgWeb.Priority.VISIBLE, true);
         }
 
+        void allowSheets(String... urls) {
+            CgWebRoute.allowSheets(rig.client(index).id(), Arrays.asList(urls));
+        }
+
         void allow(String... urls) {
             CgWebRoute.allow(rig.client(index).id(), Arrays.asList(urls));
         }
@@ -227,24 +231,29 @@ public class CgWebRouteTest {
                 + ".a { background: url(a.png) }\n"
                 + ".b { background: url( '../b.png' ) }\n"
                 + ".c { background: image-set(\"c.png\" 1x) }\n").getBytes(StandardCharsets.UTF_8));
-        for (String name : new String[] {"sheets/base.css", "sheets/a.png", "b.png", "sheets/c.png",
+        for (String name : new String[] {"sheets/a.png", "b.png", "sheets/c.png", "sheets/deep.png",
                 "sheets/commented.png", "sheets/other.png"}) {
             files.put(name, name.getBytes(StandardCharsets.UTF_8));
         }
-        players.get(0).allow(url("sheets/main.css"));
+        files.put("sheets/base.css", ".d { background: url(deep.png) }".getBytes(StandardCharsets.UTF_8));
+        players.get(0).allowSheets(url("sheets/main.css"));
         assertEquals(CgWebResource.State.READY,
                 await(players.get(0).fetch(url("sheets/main.css"), CgWeb.Kind.STYLESHEET)).state());
-        for (String name : new String[] {"sheets/base.css", "sheets/a.png", "b.png", "sheets/c.png"}) {
+        for (String name : new String[] {"sheets/a.png", "b.png", "sheets/c.png"}) {
             assertEquals(name, CgWebResource.State.READY, await(players.get(0).fetch(url(name))).state());
         }
         for (String name : new String[] {"sheets/commented.png", "sheets/other.png"}) {
             assertEquals(name, CgWebResource.State.FAILED, await(players.get(0).fetch(url(name))).state());
             assertEquals(0, hits(name));
         }
-        // A picture's bytes allow nothing, whatever they look like
+        // What it imports is a sheet in turn
+        assertEquals(CgWebResource.State.READY,
+                await(players.get(0).fetch(url("sheets/base.css"), CgWeb.Kind.STYLESHEET)).state());
+        assertEquals(CgWebResource.State.READY, await(players.get(0).fetch(url("sheets/deep.png"))).state());
+        // What was not allowed as a sheet allows nothing, whatever its bytes look like or it is asked for as
         files.put("trick.png", "url(sheets/other.png)".getBytes(StandardCharsets.UTF_8));
         players.get(1).allow(url("trick.png"));
-        await(players.get(1).fetch(url("trick.png"), CgWeb.Kind.IMAGE));
+        await(players.get(1).fetch(url("trick.png"), CgWeb.Kind.STYLESHEET));
         assertEquals(CgWebResource.State.FAILED, await(players.get(1).fetch(url("sheets/other.png"))).state());
     }
 
@@ -283,6 +292,15 @@ public class CgWebRouteTest {
         CgWebResource off = await(players.get(0).fetch(url("a.png")));
         assertTrue(off.failure(), off.failure().contains("turned off"));
 
+        // A file the app itself may read is not made to fail by a server's UI naming it
+        String mine = Paths.get("src/test/resources/images/gif-87a.gif").toAbsolutePath().toString();
+        CgWebResource own = players.get(1).scheduler.fetch(mine, CgWeb.Kind.IMAGE, CgWeb.Priority.VISIBLE);
+        await(own);
+        assertEquals(CgWebResource.State.READY, own.state());
+        CgWebResource named = players.get(1).fetch(mine);
+        assertEquals(CgWebResource.State.FAILED, named.state());
+        assertEquals(CgWebResource.State.READY, own.state());
+
         CgWebResource inline = await(players.get(1).fetch("data:,still"));
         assertEquals("still", new String(inline.bytes(), StandardCharsets.UTF_8));
         for (String file : new String[] {"C:/Users/someone/secret.txt", "c:secret.txt", "/etc/passwd",
@@ -309,6 +327,16 @@ public class CgWebRouteTest {
                 CgNetwork.forPlayer(rig.client(0).id());
         for (String each : urls) server.serve(connection, new CgWebRoute.Ask(each, "IMAGE", ""), reply);
         assertEquals(Collections.singletonList(CgWebRoute.BUSY), refused);
+
+        // What is refused counts too, so a client cannot fill a server's log
+        refused.clear();
+        CgProtocolConnection<Object> other = CgNetwork.forPlayer(rig.client(1).id());
+        for (int i = 0; i <= CgWebRoute.MAX_PER_MINUTE; i++) {
+            server.serve(other, new CgWebRoute.Ask(url("never"), "IMAGE", ""), reply);
+        }
+        assertEquals(CgWebRoute.NOT_SENT, refused.get(0));
+        assertEquals("a refusal is over at once", CgWebRoute.NOT_SENT, refused.get(CgWebRoute.MAX_OUTSTANDING + 1));
+        assertEquals(CgWebRoute.BUSY, refused.get(refused.size() - 1));
     }
 
     @Test

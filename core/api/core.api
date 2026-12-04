@@ -20504,6 +20504,8 @@ com/crystalgraphics/storage/web/CgWebRoute
   field public,static,final MAX_BYTES I
   method public,static allow (Lcom/crystalgraphics/net/protocol/CgProtocolConnection;Ljava/util/Collection;)V
   method public,static allow (Ljava/util/UUID;Ljava/util/Collection;)V
+  method public,static allowSheets (Lcom/crystalgraphics/net/protocol/CgProtocolConnection;Ljava/util/Collection;)V
+  method public,static allowSheets (Ljava/util/UUID;Ljava/util/Collection;)V
   method public,static clientTick ()V
   method public,static install ()V
 com/crystalgraphics/storage/web/CgWebRouteProbe

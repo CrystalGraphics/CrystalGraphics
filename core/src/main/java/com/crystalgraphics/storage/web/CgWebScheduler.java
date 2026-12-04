@@ -206,11 +206,12 @@ final class CgWebScheduler {
         CgWebResource resource;
         Slot start = null;
         synchronized (this) {
+            // A refusal gets a slot of its own: what one caller may not name, another may
             String key = Slot.key(kind, routed, url);
-            Slot slot = slots.get(key);
+            Slot slot = bad == null ? slots.get(key) : null;
             if (slot == null) {
                 slot = new Slot(url, kind, routed, web);
-                slots.put(key, slot);
+                if (bad == null) slots.put(key, slot);
             }
             resource = new CgWebResource(this, slot, loop, priority);
             slot.holders.add(resource);
@@ -399,6 +400,9 @@ final class CgWebScheduler {
             if (!cancelled.getAsBoolean()) response = transport.send(slot.web, slot.kind, now, slot.held, cancelled);
         } catch (IOException | RuntimeException e) {
             error = e;
+        } catch (Throwable e) {
+            // Unreported, the slot would still be loading and so be asked again, for ever
+            error = new IOException(e.toString(), e);
         } finally {
             finish(slot, cancelled, response, error);
         }

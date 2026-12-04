@@ -62,7 +62,7 @@ public record CgWebEntry(String url, String answeredBy, String hash, long size, 
     public Use use(long now) {
         Map<String, String> control = cacheControl();
         if (control.containsKey("no-cache")) return Use.STALE_CHECK_FIRST;
-        if (control.containsKey("immutable") || age(now) < lifetime()) return Use.FRESH;
+        if (age(now) < lifetime()) return Use.FRESH;
         return control.containsKey("must-revalidate") ? Use.STALE_CHECK_FIRST : Use.STALE_SERVE_AND_CHECK;
     }
 

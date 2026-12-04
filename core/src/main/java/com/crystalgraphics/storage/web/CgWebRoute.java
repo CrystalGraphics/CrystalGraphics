@@ -44,15 +44,17 @@ import java.util.function.Supplier;
  * their server's UI links to. The server fetches only what it has said it will show that player.
  *
  * <pre>{@code
- * // server: before sending a UI, say what it links to
+ * // server: before sending a UI, say what it links to, its style sheets apart
  * CgWebRoute.allow(player.getUUID(), List.of("https://example.com/banner.webp"));
+ * CgWebRoute.allowSheets(player.getUUID(), List.of("https://example.com/menu.css"));
  *
  * // client: ask for what a server's UI links to like this, never as an ordinary fetch
  * CgWeb.fetch("https://example.com/banner.webp").fromServer().start().whenReady(this::show);
  * }</pre>
  *
  * <ul>
- *   <li>A URL not allowed for the player is refused, whoever asks. A style sheet sent allows what it links to.</li>
+ *   <li>A URL not allowed for the player is refused, whoever asks. What was allowed as a style sheet also allows
+ *       what it links to, once sent; an {@code @import} it holds is a sheet in turn.</li>
  *   <li>The server fetches public addresses only, keeps one cache for every player, and sends a GIF as the smaller
  *       animated WebP.</li>
  *   <li>A body over {@value #MAX_BYTES} bytes is refused.</li>
@@ -127,6 +129,21 @@ public final class CgWebRoute {
 
     /** {@link #allow(UUID, Collection)} for a caller holding the player's connection. */
     public static void allow(CgProtocolConnection<Object> connection, Collection<String> urls) {
+        allow(connection, urls, false);
+    }
+
+    /** {@link #allow(UUID, Collection)} for style sheets, whose own links are then allowed too. */
+    public static void allowSheets(UUID player, Collection<String> urls) {
+        CgProtocolConnection<Object> connection = CgNetwork.forPlayer(player);
+        if (connection != null) allowSheets(connection, urls);
+    }
+
+    /** {@link #allowSheets(UUID, Collection)} for a caller holding the player's connection. */
+    public static void allowSheets(CgProtocolConnection<Object> connection, Collection<String> urls) {
+        allow(connection, urls, true);
+    }
+
+    private static void allow(CgProtocolConnection<Object> connection, Collection<String> urls, boolean sheets) {
         Served served = served(connection);
         for (String url : urls) {
             String trimmed = url.trim();
@@ -134,7 +151,7 @@ public final class CgWebRoute {
                 continue;
             }
             try {
-                served.allow(CgWebUrl.parse(trimmed).toString());
+                served.allow(CgWebUrl.parse(trimmed).toString(), sheets);
             } catch (CgWebException bad) {
                 LOG.warn("Web route: {}", bad.getMessage());
             }
@@ -164,12 +181,16 @@ public final class CgWebRoute {
         private long bytes;
         private long windowStart;
 
-        synchronized void allow(String url) {
-            allowed.put(url, Boolean.TRUE);
+        synchronized void allow(String url, boolean sheet) {
+            allowed.put(url, sheet || sheet(url));
         }
 
         synchronized boolean allows(String url) {
             return allowed.get(url) != null;
+        }
+
+        synchronized boolean sheet(String url) {
+            return allowed.get(url) == Boolean.TRUE;
         }
 
         /** Counts an ask against the player's minute, or says it is over. */
@@ -222,6 +243,7 @@ public final class CgWebRoute {
             CgWeb.Kind kind;
             String url;
             try {
+                if (ask.url().length() > MAX_LINK) throw new IllegalArgumentException("too long");
                 kind = CgWeb.Kind.valueOf(ask.kind());
                 url = CgWebUrl.parse(ask.url()).toString();
             } catch (CgWebException | IllegalArgumentException bad) {
@@ -229,13 +251,15 @@ public final class CgWebRoute {
                 return;
             }
             Served served = served(connection);
-            if (!served.allows(url)) {
-                LOG.warn("Web route: {} asked for a URL no UI sent them: {}", connection.peer(), url);
-                reply.fail(NOT_SENT);
-                return;
-            }
+            // Counted before it is looked at, so what is refused is limited too, its warning with it
             if (!served.admit(clock.getAsLong())) {
                 reply.fail(BUSY);
+                return;
+            }
+            if (!served.allows(url)) {
+                served.outstanding--;
+                LOG.warn("Web route: {} asked for a URL no UI sent them: {}", connection.peer(), url);
+                reply.fail(NOT_SENT);
                 return;
             }
             try (CgTrace.Zone zone = CgTrace.zone(CgChannels.WEB, "web.route")) {
@@ -246,19 +270,26 @@ public final class CgWebRoute {
                 };
                 resource.whenReady(bytes -> {
                     // A sheet's own links are part of the UI that linked the sheet
-                    if (kind == CgWeb.Kind.STYLESHEET) allowLinks(served, resource.answeredBy(), bytes);
+                    if (kind == CgWeb.Kind.STYLESHEET && served.sheet(url)) {
+                        allowLinks(served, resource.answeredBy(), bytes);
+                    }
                     CgWebEntry entry = resource.slot.entry();
                     String type = resource.mimeType() == null ? "" : resource.mimeType();
                     String control = control(entry, clock.getAsLong());
                     String answeredBy = resource.answeredBy();
+                    // The cache's own, so up to MAX_BYTES are not hashed again on the server's thread
+                    String hash = entry != null ? entry.hash() : CgWebCache.sha256(bytes);
+                    Body asFetched = new Body(bytes, type, hash);
                     over.run();
                     if (kind == CgWeb.Kind.IMAGE && isGif(bytes)) {
-                        CgJob.run(() -> smaller(url, bytes))
-                                .then(out -> answer(served, ask, out == bytes ? type : "image/webp", answeredBy,
-                                        control, out, reply))
-                                .onError(error -> answer(served, ask, type, answeredBy, control, bytes, reply));
+                        CgJob.run(() -> {
+                            byte[] out = smaller(url, bytes);
+                            return out == bytes ? asFetched : new Body(out, "image/webp", CgWebCache.sha256(out));
+                        })
+                                .then(body -> answer(served, ask, answeredBy, control, body, reply))
+                                .onError(error -> answer(served, ask, answeredBy, control, asFetched, reply));
                     } else {
-                        answer(served, ask, type, answeredBy, control, bytes, reply);
+                        answer(served, ask, answeredBy, control, asFetched, reply);
                     }
                 }).onFailure(why -> {
                     over.run();
@@ -267,15 +298,19 @@ public final class CgWebRoute {
             }
         }
 
-        private void answer(Served served, Ask ask, String type, String answeredBy, String control, byte[] body,
+        /** What is to be sent, and its SHA-256. */
+        private record Body(byte[] bytes, String type, String hash) {
+        }
+
+        private void answer(Served served, Ask ask, String answeredBy, String control, Body body,
                             CgRequest.Reply<Answer> reply) {
-            if (body.length > MAX_BYTES) {
+            if (body.bytes.length > MAX_BYTES) {
                 reply.fail(TOO_LARGE);
                 return;
             }
-            boolean unchanged = ask.have().equals(CgWebCache.sha256(body));
-            if (!unchanged) served.sent(body.length);
-            reply.ok(new Answer(unchanged, type, answeredBy, control, unchanged ? new byte[0] : body));
+            boolean unchanged = ask.have().equals(body.hash);
+            if (!unchanged) served.sent(body.bytes.length);
+            reply.ok(new Answer(unchanged, body.type, answeredBy, control, unchanged ? new byte[0] : body.bytes));
         }
 
         /** How much longer what the server holds is good for, as the client should hold it. */
@@ -285,8 +320,7 @@ public final class CgWebRoute {
             if (!CgWebEntry.storable(entry.headers())) return "no-store";
             if (directives.containsKey("no-cache")) return "no-cache";
             String control = "max-age=" + Math.max(0, entry.lifetime() - entry.age(now)) / 1000;
-            if (directives.containsKey("must-revalidate")) control += ", must-revalidate";
-            return directives.containsKey("immutable") ? control + ", immutable" : control;
+            return directives.containsKey("must-revalidate") ? control + ", must-revalidate" : control;
         }
 
         /**
@@ -303,6 +337,8 @@ public final class CgWebRoute {
             }
             String text = new String(bytes, StandardCharsets.UTF_8);
             int length = text.length(), left = MAX_ALLOWED / 4;
+            // Between an @import and its semicolon, what is linked is a sheet
+            boolean importing = false;
             for (int i = 0; i < length && left > 0; ) {
                 char c = text.charAt(i);
                 int from = -1, to = -1;
@@ -340,12 +376,16 @@ public final class CgWebRoute {
                     }
                     // A quoted one is the string case's; either way nothing scanned is scanned again
                     i = end;
+                } else if (text.regionMatches(true, i, "@import", 0, 7)) {
+                    importing = true;
+                    i += 7;
                 } else {
+                    if (c == ';' || c == '{' || c == '}') importing = false;
                     i++;
                 }
                 if (to <= from || to - from > MAX_LINK || text.regionMatches(true, from, "data:", 0, 5)) continue;
                 try {
-                    served.allow(base.resolve(text.substring(from, to)).toString());
+                    served.allow(base.resolve(text.substring(from, to)).toString(), importing);
                     left--;
                 } catch (CgWebException notAUrl) {
                     // A string that is no URL

@@ -94,7 +94,9 @@ public class CgWebCacheTest {
         assertEquals(DAY, entry("date", AT_NOON, "last-modified", "Mon, 05 Jan 2026 00:00:00 GMT").lifetime());
         assertEquals(CgWebEntry.Use.STALE_SERVE_AND_CHECK, entry().use(NOON));
 
-        assertEquals(CgWebEntry.Use.FRESH, entry("cache-control", "max-age=1, immutable").use(NOON + DAY));
+        // Immutable speaks of the lifetime only (RFC 8246 section 2): past it, checked like any other
+        assertEquals(CgWebEntry.Use.STALE_SERVE_AND_CHECK,
+                entry("cache-control", "max-age=1, immutable").use(NOON + DAY));
         assertEquals(0, entry("cache-control", "max-age=soon").lifetime());
         assertEquals((1L << 31) * SECOND, entry("cache-control", "max-age=99999999999999999999").lifetime());
         assertEquals(5 * SECOND, entry("cache-control", "ext=\"a,max-age=1\", max-age=\"5\"").lifetime());

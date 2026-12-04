@@ -142,6 +142,24 @@ public class CgWebSchedulerTest {
     }
 
     @Test
+    public void anErrorInATransferFailsTheFetchOnce() {
+        answers.put(url("a"), (u, held, cancelled) -> {
+            throw new AssertionError("a linkage error, say");
+        });
+        CgWebResource a = fetch("a");
+        for (int i = 0; i < 5 && !network.isEmpty(); i++) {
+            try {
+                network.poll().run();
+            } catch (Throwable escaped) {
+                throw new AssertionError("escaped the network thread", escaped);
+            }
+        }
+        assertTrue("not asked again and again", network.isEmpty());
+        assertEquals(CgWebResource.State.FAILED, a.state());
+        assertEquals(1, sent.size());
+    }
+
+    @Test
     public void sixToAHostAndSixteenInAll() {
         for (int i = 0; i < 10; i++) fetch("a" + i);
         assertEquals(CgWebScheduler.PER_HOST, network.size());
