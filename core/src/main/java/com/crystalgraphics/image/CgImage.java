@@ -4,14 +4,20 @@ import com.crystalgraphics.image.cache.CgDecodedCache;
 import com.crystalgraphics.image.codec.CgDecodeRequest;
 import com.crystalgraphics.image.codec.CgImageCodecs;
 import com.crystalgraphics.image.codec.CgImageInfo;
+import com.crystalgraphics.platform.gl.CgCapabilities;
 import com.crystalgraphics.render.CgFrameClock;
 import com.crystalgraphics.settings.CgGraphicsSettings;
 import com.crystalgraphics.trace.CgTrace;
 import com.crystalgraphics.util.trace.CgChannels;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
 import javax.annotation.Nullable;
 import java.io.IOException;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.IntSupplier;
 
 /**
  * A picture at one size, from {@link CgImages}: its frames decoded whole ({@link #frames()}), or, for a large
@@ -53,8 +59,29 @@ public final class CgImage {
 
     private static final int RESIDENT_FRAMES = 256;
 
+    private static final Logger LOG = LogManager.getLogger("CrystalGraphics");
+
+    /** The most pixels a side the device's textures take; unbounded on a server, which has none. */
+    static IntSupplier deviceSide = () -> {
+        CgCapabilities caps = CgCapabilities.detected();
+        return caps == null ? Integer.MAX_VALUE : caps.getMaxTextureSize();
+    };
+
     /** What is shown: one of the two. */
     private record Content(int width, int height, @Nullable CgImageFrames frames, @Nullable CgImageStream stream) {
+    }
+
+    /** What every handle holds decoded now, for the trace. */
+    static final AtomicLong FRAMES_RESIDENT = new AtomicLong(), BYTES_RESIDENT = new AtomicLong(),
+            STREAMED = new AtomicLong();
+
+    private static void count(@Nullable Content c, int sign) {
+        if (c == null) return;
+        if (c.stream != null) STREAMED.addAndGet(sign);
+        if (c.frames != null) {
+            FRAMES_RESIDENT.addAndGet(sign * (long) c.frames.count());
+            BYTES_RESIDENT.addAndGet(sign * 4L * c.width * c.height * c.frames.count());
+        }
     }
 
     private final CgImageSource source;
@@ -351,6 +378,8 @@ public final class CgImage {
                 return;
             }
             close(content);
+            count(content, -1);
+            count(next, 1);
             content = next;
             version++;
             kept = attachment;
@@ -362,6 +391,7 @@ public final class CgImage {
     synchronized void drop() {
         generation++;
         close(content);
+        count(content, -1);
         content = null;
         timedFor = null;
         timeline = null;
@@ -381,8 +411,14 @@ public final class CgImage {
         source.info = info;
         int width = info.width(), height = info.height();
         int longer = Math.max(width, height);
-        if (bucket != FULL && side(bucket) < longer) {
-            double scale = side(bucket) / (double) longer;
+        int limit = bucket == FULL ? longer : side(bucket);
+        int device = deviceSide.getAsInt();
+        if (Math.min(limit, longer) > device) {
+            LOG.warn("{}: shrunk to {} a side, the most this device's textures take", name(), device);
+            limit = device;
+        }
+        if (limit < longer) {
+            double scale = limit / (double) longer;
             width = Math.max(1, (int) Math.round(width * scale));
             height = Math.max(1, (int) Math.round(height * scale));
         }

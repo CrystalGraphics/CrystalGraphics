@@ -1,5 +1,7 @@
 package com.crystalgraphics.image.cache;
 
+import com.crystalgraphics.trace.CgTrace;
+import com.crystalgraphics.util.trace.CgChannels;
 import com.crystalgraphics.image.codec.CgDecodeRequest;
 import com.crystalgraphics.image.codec.CgImageCodecs;
 import com.crystalgraphics.image.codec.CgImageException;
@@ -47,7 +49,10 @@ public final class CgWebpConversions {
             byte[] webp = read(kept, request);
             if (webp != null) return webp;
         }
-        byte[] webp = CgWebpMux.convert(file, request);
+        byte[] webp;
+        try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.IMAGE, "image.encode")) {
+            webp = CgWebpMux.convert(file, request);
+        }
         if (kept != null) {
             try {
                 Files.createDirectories(directory);

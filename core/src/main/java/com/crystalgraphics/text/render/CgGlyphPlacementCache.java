@@ -1,5 +1,7 @@
 package com.crystalgraphics.text.render;
 
+import lombok.Getter;
+import lombok.experimental.Accessors;
 import javax.annotation.Nullable;
 import com.crystalgraphics.api.text.CgGlyphPicture;
 import com.crystalgraphics.api.font.CgFontKey;
@@ -130,8 +132,8 @@ public final class CgGlyphPlacementCache {
     }
 
     /**
-     * Builds the lookup key for one draw. Callers should build this once and pass the same
-     * instance to both {@link #get} and {@link #put} rather than rebuilding it twice.
+     * A lookup key for one draw. {@link #get} and {@link #put} take the same instance, and {@code put} keeps a
+     * copy, so a caller may overwrite its key and use it again.
      */
     public static Key key(CgTextLayout layout, boolean wantMsdf, CgFontKey fontKey, int rgba, int posePhase) {
         return new Key(layout, wantMsdf, fontKey, rgba, posePhase);
@@ -160,7 +162,7 @@ public final class CgGlyphPlacementCache {
     }
 
     public static synchronized void put(Key key, Entry entry) {
-        Entry replaced = MAP.put(key, entry);
+        Entry replaced = MAP.put(new Key(key.layout, key.wantMsdf, key.fontKey, key.rgba, key.posePhase), entry);
         if (replaced != null) cachedBytes -= replaced.estimatedBytes();
         cachedBytes += entry.estimatedBytes();
         // removeEldestEntry already handled the count budget during put(); this handles the byte
@@ -266,8 +268,8 @@ public final class CgGlyphPlacementCache {
     }
 
     /**
-     * Cache key. {@code layout} compares/hashes by <strong>identity</strong> (overriding the
-     * record's default component-wise behavior) — deliberately not {@link CgTextLayout}'s own
+     * Cache key, mutable so a draw can reuse one for its lookups ({@link Key#set}); {@link #put} keeps a copy.
+     * {@code layout} compares/hashes by <strong>identity</strong> — deliberately not {@link CgTextLayout}'s own
      * generated {@code hashCode()}, a Lombok {@code @Value} type whose hash walks the entire
      * line/run/glyph tree, which would make a cache <em>lookup</em> cost as much as the
      * resolve it's avoiding. {@code fontKey} compares/hashes by value (a small type, cheap to
@@ -280,7 +282,28 @@ public final class CgGlyphPlacementCache {
      * per-glyph effective color (override color if the glyph's span had one, else this
      * {@code rgba}), so an entry built for one {@code rgba} is simply wrong for another.</p>
      */
-    public record Key(CgTextLayout layout, boolean wantMsdf, CgFontKey fontKey, int rgba, int posePhase) {
+    @Getter
+    @Accessors(fluent = true)
+    public static final class Key {
+        private CgTextLayout layout;
+        private boolean wantMsdf;
+        private CgFontKey fontKey;
+        private int rgba, posePhase;
+
+        public Key(CgTextLayout layout, boolean wantMsdf, CgFontKey fontKey, int rgba, int posePhase) {
+            set(layout, wantMsdf, fontKey, rgba, posePhase);
+        }
+
+        /** Overwrites every part, for a lookup. */
+        Key set(CgTextLayout layout, boolean wantMsdf, CgFontKey fontKey, int rgba, int posePhase) {
+            this.layout = layout;
+            this.wantMsdf = wantMsdf;
+            this.fontKey = fontKey;
+            this.rgba = rgba;
+            this.posePhase = posePhase;
+            return this;
+        }
+
         @Override
         public int hashCode() {
             int h = System.identityHashCode(layout);

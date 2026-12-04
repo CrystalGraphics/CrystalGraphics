@@ -10,7 +10,9 @@ import com.crystalgraphics.image.codec.CgImageInfo;
 import org.junit.Test;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
+import java.util.Comparator;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CancellationException;
@@ -139,6 +141,27 @@ public class CgImageCodecTest {
         assertThrows(CgImageException.class, () -> CgImageCodecs.info(file, request.caps(caps.withMaxSide(20))));
         assertThrows(CgImageException.class, () -> CgImageCodecs.info(file, request.caps(caps.withMaxFrames(4))));
         assertThrows(CancellationException.class,() -> CgImageCodecs.decode(file, request.cancelled(() -> true)));
+    }
+
+    @Test
+    public void aFramePastItsTimeIsRefused() throws IOException {
+        for (String extension : READ) {
+            CgImageFixtures.Fixture fixture = CgImageFixtures.of(extension).stream()
+                    .filter(f -> !f.expect().equals("refuse"))
+                    .max(Comparator.comparingInt(f -> length(f))).orElseThrow(AssertionError::new);
+            CgDecodeRequest request = CgDecodeRequest.of(fixture.name());
+            byte[] file = fixture.bytes();
+            assertThrows(fixture.name(), CgImageException.class,
+                    () -> CgImageCodecs.decode(file, request.caps(request.caps().withMaxFrameMillis(0))));
+        }
+    }
+
+    private static int length(CgImageFixtures.Fixture fixture) {
+        try {
+            return fixture.bytes().length;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     @Test

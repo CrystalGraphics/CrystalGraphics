@@ -1,5 +1,7 @@
 package com.crystalgraphics.text.render;
 
+import lombok.EqualsAndHashCode;
+import lombok.AllArgsConstructor;
 import com.crystalgraphics.material.CgMaterialProxy;
 import com.crystalgraphics.api.buffer.CgBufferLayout;
 import com.crystalgraphics.gpu.resource.CgBufferLifetime;
@@ -55,9 +57,28 @@ public final class CgTextMaterials {
     /** The alpha a label's depth pass writes from: half covered, so an antialiased edge stays see-through. */
     static final float DEPTH_PASS_CUT = 0.5f;
 
-    private record Key(boolean msdf, boolean screen, boolean label, boolean depthPass, CgTextGamma gamma,
-                       boolean additive, boolean linear) {
+    @EqualsAndHashCode
+    @AllArgsConstructor
+    private static final class Key {
+        boolean msdf, screen, label, depthPass;
+        CgTextGamma gamma;
+        boolean additive, linear;
+
+        Key set(boolean msdf, boolean screen, boolean label, boolean depthPass, CgTextGamma gamma, boolean additive,
+                boolean linear) {
+            this.msdf = msdf;
+            this.screen = screen;
+            this.label = label;
+            this.depthPass = depthPass;
+            this.gamma = gamma;
+            this.additive = additive;
+            this.linear = linear;
+            return this;
+        }
     }
+
+    /** What every draw looks a material up with, under the class's monitor: none is made per draw. */
+    private static final Key LOOKUP = new Key(false, false, false, false, null, false, false);
 
     private record PaintKey(CgMaterialDefinition definition, boolean msdf) {
     }
@@ -104,8 +125,9 @@ public final class CgTextMaterials {
      * A canvas glyph's material: {@code msdf} for distance-field atlases, {@code screen} under a screen camera,
      * {@code linear} into a float target, whose fills take the linear-blend correction in place of {@code gamma}.
      */
-    public static CgMaterialInstance of(boolean msdf, boolean screen, CgTextGamma gamma, boolean additive, boolean linear) {
-        return get(new Key(msdf, screen, false, false, linear ? CgTextGamma.NONE : gamma, additive, linear));
+    public static synchronized CgMaterialInstance of(boolean msdf, boolean screen, CgTextGamma gamma, boolean additive,
+                                                     boolean linear) {
+        return get(LOOKUP.set(msdf, screen, false, false, linear ? CgTextGamma.NONE : gamma, additive, linear));
     }
 
     /**
@@ -137,9 +159,10 @@ public final class CgTextMaterials {
      * A retained world label's material; {@code depthPass} discards below half coverage, {@code linear} as {@link #of},
      * {@code additive} for a glow layer.
      */
-    static CgMaterialInstance label(boolean msdf, boolean depthPass, CgTextGamma gamma, boolean linear, boolean additive) {
+    static synchronized CgMaterialInstance label(boolean msdf, boolean depthPass, CgTextGamma gamma, boolean linear,
+                                                 boolean additive) {
         boolean corrected = linear && !depthPass;
-        return get(new Key(msdf, false, true, depthPass, corrected ? CgTextGamma.NONE : gamma, additive, corrected));
+        return get(LOOKUP.set(msdf, false, true, depthPass, corrected ? CgTextGamma.NONE : gamma, additive, corrected));
     }
 
     /** A Text-domain material's instance for a world label's layer: {@link #paint}'s, {@code WORLD_LABEL} on. */
@@ -163,12 +186,12 @@ public final class CgTextMaterials {
     private static synchronized CgMaterialInstance get(Key key) {
         CgMaterialInstance m = MATERIALS.get(key);
         if (m == null) {
-            CgMaterialState state = key.screen() ? key.additive() ? SCREEN_ADDITIVE : SCREEN : key.additive() ? ADDITIVE : null;
+            CgMaterialState state = key.screen ? key.additive ? SCREEN_ADDITIVE : SCREEN : key.additive ? ADDITIVE : null;
             CgMaterial text = state != null ? CgMaterial.load(TEXT_SHADER, state) : CgMaterial.load(TEXT_SHADER);
-            m = text.keyword("MSDF_MODE", key.msdf()).keyword("WORLD_LABEL", key.label()).instance();
-            CgMaterialProxy.of(m).overrideBlock(TEXT_DATA_UBO, key.linear() ? linearBlock() : block(key.gamma(), key.depthPass() ? DEPTH_PASS_CUT : 0f));
+            m = text.keyword("MSDF_MODE", key.msdf).keyword("WORLD_LABEL", key.label).instance();
+            CgMaterialProxy.of(m).overrideBlock(TEXT_DATA_UBO, key.linear ? linearBlock() : block(key.gamma, key.depthPass ? DEPTH_PASS_CUT : 0f));
             m.sampler("_Gradients", 1, CgTextGradients.texture());
-            MATERIALS.put(key, m);
+            MATERIALS.put(new Key(key.msdf, key.screen, key.label, key.depthPass, key.gamma, key.additive, key.linear), m);
         }
         return m;
     }

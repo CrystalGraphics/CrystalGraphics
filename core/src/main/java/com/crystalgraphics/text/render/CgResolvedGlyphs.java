@@ -135,6 +135,7 @@ final class CgResolvedGlyphs {
      * those nulls — so the glyph would never be re-requested and would stay invisible forever rather
      * than for a frame. That is exactly what happened the first time this was attempted.
      */
+    private final CgGlyphPlacementCache.Key lookup = new CgGlyphPlacementCache.Key(null, false, null, 0, 0);
     private boolean hasDeferredGlyphs;
 
     int resolve(CgTextLayout layout, float x, float y, long frame,
@@ -170,11 +171,10 @@ final class CgResolvedGlyphs {
         // built for its old position, which is why a transform's offset never reached the glyphs.
         float posePhase = subPixelApplies ? rawPosePhase(posedOriginX) : 0f;
 
-        CgGlyphPlacementCache.Key key;
+        CgGlyphPlacementCache.Key key = lookup;
         CgGlyphPlacementCache.Entry hit;
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT_DETAIL, "placementCache.lookup")) {
-            key = CgGlyphPlacementCache.key(layout, wantMsdf, fontKey, rgba,
-                    subPixelApplies ? posePhaseKey(posedOriginX) : 0);
+            key.set(layout, wantMsdf, fontKey, rgba, subPixelApplies ? posePhaseKey(posedOriginX) : 0);
             hit = CgGlyphPlacementCache.get(key, effectiveTargetPx, contentGeneration, evictionGeneration, frame);
         }
         if (hit != null) {

@@ -9850,6 +9850,7 @@ com/crystalgraphics/image/CgImages
   method public,static of (Ljava/lang/String;)Lcom/crystalgraphics/image/CgImage;
   method public,static of (Ljava/lang/String;FF)Lcom/crystalgraphics/image/CgImage;
   method public,static of (Ljava/lang/String;[B)Lcom/crystalgraphics/image/CgImage;
+  method public,static traceCounters ()V
 com/crystalgraphics/image/cache/CgDecodedCache
   access public,final
   extends java/lang/Object
@@ -20801,9 +20802,9 @@ com/crystalgraphics/text/layout/CgTextLayoutCache
   method public,static put (Lcom/crystalgraphics/text/layout/CgTextLayoutCache$Key;Lcom/crystalgraphics/api/text/CgTextLayout;)V
   method public,static size ()I
 com/crystalgraphics/text/layout/CgTextLayoutCache$Key
-  access public,final,record
-  extends java/lang/Record
-  method public <init> (Ljava/lang/String;Ljava/lang/Object;FFFI)V
+  access public,final
+  extends java/lang/Object
+  method public <init> ()V
   method public emoji ()I
   method public equals (Ljava/lang/Object;)Z
   method public fontOrFamily ()Ljava/lang/Object;
@@ -20811,8 +20812,8 @@ com/crystalgraphics/text/layout/CgTextLayoutCache$Key
   method public letterSpacing ()F
   method public maxHeight ()F
   method public maxWidth ()F
+  method public set (Ljava/lang/String;Ljava/lang/Object;FFF)Lcom/crystalgraphics/text/layout/CgTextLayoutCache$Key;
   method public text ()Ljava/lang/String;
-  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/text/layout/CgTextLayoutEngine
   access public,final
   extends java/lang/Object
@@ -21039,8 +21040,8 @@ com/crystalgraphics/text/render/CgGlyphPlacementCache$Entry
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/text/render/CgGlyphPlacementCache$Key
-  access public,final,record
-  extends java/lang/Record
+  access public,final
+  extends java/lang/Object
   method public <init> (Lcom/crystalgraphics/api/text/CgTextLayout;ZLcom/crystalgraphics/api/font/CgFontKey;II)V
   method public equals (Ljava/lang/Object;)Z
   method public fontKey ()Lcom/crystalgraphics/api/font/CgFontKey;
@@ -21049,7 +21050,6 @@ com/crystalgraphics/text/render/CgGlyphPlacementCache$Key
   method public posePhase ()I
   method public rgba ()I
   method public wantMsdf ()Z
-  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/text/render/CgTextBatch
   access public,final
   extends java/lang/Object

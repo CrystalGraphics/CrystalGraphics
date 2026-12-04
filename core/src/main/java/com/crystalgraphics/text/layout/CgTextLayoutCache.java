@@ -1,5 +1,7 @@
 package com.crystalgraphics.text.layout;
 
+import lombok.experimental.Accessors;
+import lombok.Getter;
 import com.crystalgraphics.api.emoji.CgEmojiTokens;
 import com.crystalgraphics.api.font.CgFont;
 import com.crystalgraphics.api.font.CgFontFamily;
@@ -72,8 +74,8 @@ public final class CgTextLayoutCache {
     private CgTextLayoutCache() {}
 
     /**
-     * Builds the lookup key for one {@code layout(...)} call. Callers should build this once
-     * and reuse it for both {@link #get} and {@link #put} rather than rebuilding it twice.
+     * A lookup key for one {@code layout(...)} call, for both {@link #get} and {@link #put}; {@code put} keeps a copy.
+     * A caller on a per-frame path holds one {@link Key} and {@link Key#set sets} it instead.
      */
     public static Key key(String text, Object fontOrFamily, float maxWidth, float maxHeight) {
         return key(text, fontOrFamily, maxWidth, maxHeight, 0f);
@@ -81,8 +83,7 @@ public final class CgTextLayoutCache {
 
     /** {@link #key(String, Object, float, float)} for text laid out with {@code letterSpacing} pixels after each character. */
     public static Key key(String text, Object fontOrFamily, float maxWidth, float maxHeight, float letterSpacing) {
-        return new Key(text, fontOrFamily, maxWidth, maxHeight, letterSpacing,
-                CgEmojiTokens.cacheKey(text, true));
+        return new Key().set(text, fontOrFamily, maxWidth, maxHeight, letterSpacing);
     }
 
     /** @return the cached layout if present, else {@code null} */
@@ -110,7 +111,8 @@ public final class CgTextLayoutCache {
     }
 
     public static synchronized void put(Key key, CgTextLayout layout) {
-        CgTextLayout replaced = MAP.put(key, layout);
+        CgTextLayout replaced = MAP.put(new Key().set(key.text, key.fontOrFamily, key.maxWidth, key.maxHeight,
+                key.letterSpacing, key.emoji), layout);
         if (replaced != null) cachedBytes -= estimateBytes(replaced);
         cachedBytes += estimateBytes(layout);
         trimToByteBudget();
@@ -206,8 +208,34 @@ public final class CgTextLayoutCache {
      * otherwise: {@code CgTextLayout.Request.build} passes a key of the family's fonts and its knobs, since it is
      * handed a family built fresh each call.
      */
-    public record Key(String text, Object fontOrFamily, float maxWidth, float maxHeight, float letterSpacing,
-                      int emoji) {
+    @Getter
+    @Accessors(fluent = true)
+    public static final class Key {
+        private String text;
+        private Object fontOrFamily;
+        private float maxWidth, maxHeight, letterSpacing;
+        private int emoji;
+
+        /** An empty one, {@link #set} before it is looked up. */
+        public Key() {
+        }
+
+        /** Overwrites every part, so one key serves every lookup of its owner; {@link #put} keeps a copy. */
+        public Key set(String text, Object fontOrFamily, float maxWidth, float maxHeight, float letterSpacing) {
+            return set(text, fontOrFamily, maxWidth, maxHeight, letterSpacing, CgEmojiTokens.cacheKey(text, true));
+        }
+
+        private Key set(String text, Object fontOrFamily, float maxWidth, float maxHeight, float letterSpacing,
+                        int emoji) {
+            this.text = text;
+            this.fontOrFamily = fontOrFamily;
+            this.maxWidth = maxWidth;
+            this.maxHeight = maxHeight;
+            this.letterSpacing = letterSpacing;
+            this.emoji = emoji;
+            return this;
+        }
+
         @Override
         public int hashCode() {
             int h = text.hashCode();

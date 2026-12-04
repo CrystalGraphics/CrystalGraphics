@@ -1,5 +1,6 @@
 package com.crystalgraphics.lifecycle;
 
+import com.crystalgraphics.image.CgImages;
 import com.crystalgraphics.image.gpu.CgImageTexture;
 import com.crystalgraphics.render.ui.CgCanvasPrimitives;
 import com.crystalgraphics.render.ui.path.CgPathCache;
@@ -517,6 +518,7 @@ public final class CgGraphicsLifecycle {
                     CgPictureFields.buildQueued();   // the silhouettes this frame's canvases asked for, drawn from the next
                 }
             }
+            CgImages.traceCounters();
             if (initialized) {
                 try (CgTrace.Zone z = CgTrace.zone(CgChannels.MISC, SELF_TESTS)) {
                     CgComputeSelfTest.runIfAsked();

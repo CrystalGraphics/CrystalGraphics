@@ -11,6 +11,7 @@ import com.crystalgraphics.util.io.CgTextureIO;
 import javax.annotation.Nullable;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
+import javax.imageio.event.IIOReadProgressListener;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
@@ -104,7 +105,11 @@ public final class CgImageIoCodec implements CgImageCodec {
         ImageReader reader = reader(request);
         try (MemoryCacheImageInputStream in = new MemoryCacheImageInputStream(new ByteArrayInputStream(file))) {
             reader.setInput(in);
+            long deadline = request.deadline();
+            reader.addIIOReadProgressListener(new Overdue(request, deadline));
             BufferedImage image = reader.read(0);
+            // An aborted read answers a partial picture: this throws for it
+            request.checkpoint(format, deadline);
             int orientation = orientation(file);
             int width = image.getWidth(), height = image.getHeight();
             if ((orientation >= 5 ? height : width) != info.width() || (orientation >= 5 ? width : height) != info.height()) {
@@ -119,6 +124,31 @@ public final class CgImageIoCodec implements CgImageCodec {
         } finally {
             reader.dispose();
         }
+    }
+
+    /** Aborts a read that is cancelled or past its deadline. */
+    private static final class Overdue implements IIOReadProgressListener {
+        private final CgDecodeRequest request;
+        private final long deadline;
+
+        Overdue(CgDecodeRequest request, long deadline) {
+            this.request = request;
+            this.deadline = deadline;
+        }
+
+        private void check(ImageReader reader) {
+            if (request.cancelled().getAsBoolean() || System.nanoTime() - deadline > 0) reader.abort();
+        }
+
+        @Override public void imageProgress(ImageReader source, float percentageDone) { check(source); }
+        @Override public void imageStarted(ImageReader source, int imageIndex) { check(source); }
+        @Override public void imageComplete(ImageReader source) { }
+        @Override public void sequenceStarted(ImageReader source, int minIndex) { }
+        @Override public void sequenceComplete(ImageReader source) { }
+        @Override public void thumbnailStarted(ImageReader source, int imageIndex, int thumbnailIndex) { }
+        @Override public void thumbnailProgress(ImageReader source, float percentageDone) { }
+        @Override public void thumbnailComplete(ImageReader source) { }
+        @Override public void readAborted(ImageReader source) { }
     }
 
     private int orientation(byte[] file) {

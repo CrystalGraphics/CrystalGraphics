@@ -1,5 +1,6 @@
 package com.crystalgraphics.api.font;
 
+import static org.junit.Assert.assertNotSame;
 import org.junit.After;
 import org.junit.Test;
 
@@ -32,6 +33,16 @@ public class CgFontFamilyGroupTest {
             font.dispose();
         }
         createdFonts.clear();
+    }
+
+    @Test
+    public void aSizeIsMadeOnceUntilItsFontGoes() {
+        CgFontFamily family = familyOf(CgFontStyle.REGULAR);
+        CgFontFamily larger = family.atSize(40);
+        assertSame(larger, family.atSize(40));
+        assertNotSame(larger, family.atSize(41));
+        larger.getPrimaryFont().dispose();
+        assertNotSame(larger, family.atSize(40));
     }
 
     @Test

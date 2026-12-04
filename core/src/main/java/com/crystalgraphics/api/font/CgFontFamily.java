@@ -71,6 +71,9 @@ public final class CgFontFamily {
     @Getter(AccessLevel.NONE)
     @ToString.Exclude
     private final Map<Map<String, Float>, CgFontFamily> axisVariants = new ConcurrentHashMap<>();
+    @Getter(AccessLevel.NONE)
+    @ToString.Exclude
+    private final Map<Integer, CgFontFamily> sizes = new ConcurrentHashMap<>();
 
     public CgFontFamily(CgFontSource primarySource, List<CgFontSource> fallbackSources) {
         this(null, primarySource, fallbackSources, null);
@@ -139,7 +142,7 @@ public final class CgFontFamily {
 
     /**
      * This family at {@code targetPx}: every declared source re-sized, the same fallback. Returns
-     * this family when it is already that size.
+     * this family when it is already that size. Made once per size and kept.
      */
     public CgFontFamily atSize(int targetPx) {
         if (targetPx <= 0) {
@@ -148,13 +151,20 @@ public final class CgFontFamily {
         if (targetPx == this.targetPx) {
             return this;
         }
+        CgFontFamily kept = sizes.get(targetPx);
+        // A disposed font took its sized ones with it: made again
+        if (kept != null && kept.primarySource.hasLoadedFont()) {
+            return kept;
+        }
         List<CgFontSource> sized = new ArrayList<CgFontSource>(fallbackSources.size());
         for (CgFontSource source : fallbackSources) {
             sized.add(new CgFontSource(source.requireFont().atSize(targetPx), source.getSourceLabel()));
         }
-        return new CgFontFamily(familyId,
+        CgFontFamily made = new CgFontFamily(familyId,
                 new CgFontSource(primarySource.requireFont().atSize(targetPx), primarySource.getSourceLabel()),
                 sized, fallback);
+        sizes.put(targetPx, made);
+        return made;
     }
 
     /**

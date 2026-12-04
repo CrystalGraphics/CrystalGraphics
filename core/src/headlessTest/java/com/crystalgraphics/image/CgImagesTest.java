@@ -24,6 +24,7 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.Random;
 import java.util.concurrent.Executor;
+import java.util.function.IntSupplier;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -172,6 +173,25 @@ public class CgImagesTest {
         assertEquals(10, image.decodedWidth());
         assertEquals(6, image.decodedHeight());
         image.release();
+    }
+
+    @Test
+    public void aPictureOverTheDevicesTextureLimitIsShrunkToIt() throws IOException {
+        IntSupplier device = CgImage.deviceSide;
+        CgImage.deviceSide = () -> 48;
+        try {
+            CgImage image = CgImages.of(write("wide.webp", animation(128, 64, 2)));
+            assertTrue(image.ready());
+            assertEquals(48, image.decodedWidth());
+            assertEquals(24, image.decodedHeight());
+            assertEquals("its own size is still the file's", 128, image.width());
+            CgImage bucket = image.sized(100, 50);
+            assertTrue(bucket.ready());
+            assertEquals(48, bucket.decodedWidth());
+            image.release();
+        } finally {
+            CgImage.deviceSide = device;
+        }
     }
 
     @Test

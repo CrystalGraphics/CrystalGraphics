@@ -4,6 +4,7 @@ import org.junit.Test;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Random;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
@@ -71,6 +72,29 @@ public class CgDataUrlTest {
         } catch (IOException expected) {
             assertTrue(expected.getMessage(), expected.getMessage().contains("4 bytes"));
         }
+    }
+
+    @Test
+    public void anyInputIsABodyWithinTheCapOrRefused() {
+        String[] pieces = {"data:", ",", ";", "base64", "%", "%4", "=", " ", "\n", "#", "/", "text", "A", "f", "+",
+                String.valueOf((char) 0xE9), String.valueOf((char) 0xD800), String.valueOf((char) 0)};
+        Random random = new Random(20261204);
+        int read = 0;
+        for (int i = 0; i < 200_000; i++) {
+            StringBuilder url = new StringBuilder(random.nextInt(4) == 0 ? "" : "data:");
+            for (int n = random.nextInt(24); n > 0; n--) url.append(pieces[random.nextInt(pieces.length)]);
+            try {
+                CgDataUrl parsed = CgDataUrl.parse(url.toString(), 16);
+                assertTrue(url.toString(), parsed.body().length <= 16);
+                assertTrue(url.toString(), parsed.mimeType().indexOf('/') > 0);
+                read++;
+            } catch (IOException expected) {
+                // refused
+            } catch (RuntimeException e) {
+                throw new AssertionError(url.toString(), e);
+            }
+        }
+        assertTrue("read " + read, read > 5_000);
     }
 
     @Test

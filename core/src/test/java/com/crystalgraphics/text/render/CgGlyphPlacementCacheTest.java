@@ -30,6 +30,19 @@ public class CgGlyphPlacementCacheTest {
     private static final CgFontMetrics METRICS = new CgFontMetrics(10, 2, 1, 13, 6, 8);
 
     @Test
+    public void aKeyOverwrittenAfterAPutLeavesTheEntryWhereItWas() {
+        CgTextLayout layout = new CgTextLayout(List.of(), 0, 0, METRICS);
+        CgGlyphPlacementCache.Key reused = CgGlyphPlacementCache.key(layout, false, FONT_KEY, 0xFFFFFFFF, 0);
+        CgGlyphPlacementCache.put(reused, new CgGlyphPlacementCache.Entry(false, false, 16, 1L, 0L, 0L, 0,
+                new float[0], new float[0], new int[0], new CgGlyphPlacement[0], null, null));
+        reused.set(layout, false, FONT_KEY, 0xFFFF0000, 0);
+
+        assertNull(CgGlyphPlacementCache.get(reused, 16, 1L, 0L, 0L));
+        assertNotNull(CgGlyphPlacementCache.get(
+                CgGlyphPlacementCache.key(layout, false, FONT_KEY, 0xFFFFFFFF, 0), 16, 1L, 0L, 0L));
+    }
+
+    @Test
     public void testKey_sameFieldsIncludingRgba_areEqual() {
         CgTextLayout layout = new CgTextLayout(List.of(), 0, 0, METRICS);
 

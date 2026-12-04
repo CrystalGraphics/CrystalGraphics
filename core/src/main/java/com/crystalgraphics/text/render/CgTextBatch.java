@@ -1,5 +1,8 @@
 package com.crystalgraphics.text.render;
 
+import lombok.NoArgsConstructor;
+import lombok.experimental.Accessors;
+import lombok.Getter;
 import static com.crystalgraphics.render.ui.effect.CgEffectQuads.*;
 import com.crystalgraphics.api.material.CgMaterialDefinition;
 import com.crystalgraphics.material.CgMaterialProxy;
@@ -214,7 +217,7 @@ public final class CgTextBatch {
     public static CgTextLayout measure(CgText text) {
         CgTextDraw draw = MEASURING.get().reset().of(text).constraints(text.maxWidth(), text.maxHeight());
         draw.validate("measure");
-        return layoutOf(draw, fonts(draw), 1f);
+        return layoutOf(draw, fonts(draw, new Fonts()), 1f);
     }
 
     /** A thread's draw for {@link #measure}: filled and read, never submitted. */
@@ -431,15 +434,41 @@ public final class CgTextBatch {
     // ══════════════════════════════════════════════════════════════════════════════════════════
 
     /** What a draw and its measure share, so a measure never drifts from the draw. */
-    private record ResolvedDraw(CgFontKey fontKey, int effectiveTargetPx, boolean wantMsdf, CgTextLayout layout,
-                                boolean moving) {
+    /** One per batch, filled per draw. */
+    @Getter
+    @Accessors(fluent = true)
+    private static final class ResolvedDraw {
+        private CgFontKey fontKey;
+        private int effectiveTargetPx;
+        private boolean wantMsdf, moving;
+        private CgTextLayout layout;
+
+        ResolvedDraw set(CgFontKey fontKey, int effectiveTargetPx, boolean wantMsdf, CgTextLayout layout, boolean moving) {
+            this.fontKey = fontKey;
+            this.effectiveTargetPx = effectiveTargetPx;
+            this.wantMsdf = wantMsdf;
+            this.layout = layout;
+            this.moving = moving;
+            return this;
+        }
     }
+
+    private final ResolvedDraw resolution = new ResolvedDraw();
 
     /** A draw's fonts, sized: a family, or one font as a family, and the key its raster history goes by. */
-    private record Fonts(@Nullable CgFontFamily family, @Nullable CgFont font, CgFontKey key) {
+    @Getter
+    @Accessors(fluent = true)
+    @NoArgsConstructor
+    private static final class Fonts {
+        @Nullable private CgFontFamily family;
+        @Nullable private CgFont font;
+        private CgFontKey key;
     }
 
-    private static Fonts fonts(CgTextDraw draw) {
+    /** {@link #resolveDraw}'s, filled per draw. */
+    private final Fonts drawFonts = new Fonts();
+
+    private static Fonts fonts(CgTextDraw draw, Fonts out) {
         CgFontFamily resolvedFamily = null;
         CgFont resolvedFont = null;
         CgFontKey fontKey;
@@ -455,8 +484,7 @@ public final class CgTextBatch {
             } else {
                 resolvedFont = font;
             }
-            resolvedFamily = CgFontFamily.of(resolvedFont);
-            fontKey = resolvedFamily.getPrimarySource().getKey();
+            fontKey = resolvedFont.getKey();
         } else {
             // A laid-out layout names its fonts: its first glyph's stands for the raster history.
             CgFontKey[] bakedKeys = draw.layout.baked().fontKeys();
@@ -465,7 +493,10 @@ public final class CgTextBatch {
             }
             fontKey = bakedKeys[0];
         }
-        return new Fonts(resolvedFamily, resolvedFont, fontKey);
+        out.family = resolvedFamily;
+        out.font = resolvedFont;
+        out.key = fontKey;
+        return out;
     }
 
     /**
@@ -486,7 +517,7 @@ public final class CgTextBatch {
 
     /** Font, raster tier and layout for {@code draw}, wrapped for the pose; {@link #useCamera} first. */
     private ResolvedDraw resolveDraw(CgTextDraw draw) {
-        Fonts fonts = fonts(draw);
+        Fonts fonts = fonts(draw, drawFonts);
         CgFontKey fontKey = fonts.key();
         int basePx = fontKey.getTargetPx();
         // Constraints are screen pixels: divided by the pose's own scale, not effective/base px, which is clamped at
@@ -534,7 +565,7 @@ public final class CgTextBatch {
             CgTrace.add(CgChannels.TEXT, "text.msdfForcedByStroke", 1);
         }
 
-        return new ResolvedDraw(fontKey, effectiveTargetPx, wantMsdf, layout, moving);
+        return resolution.set(fontKey, effectiveTargetPx, wantMsdf, layout, moving);
     }
 
     /** {@code layout}'s raster motion, made the first time it draws; null for a layout with no state to keep. */
@@ -867,14 +898,15 @@ public final class CgTextBatch {
         float[] penX = layout.baked().penX(), penY = layout.baked().penY();
         List<CgEffect.Step> layers = draw.style.effect().steps();
 
-        List<CgResolvedGlyphs.ResolvedDecoration> resolvedDecorations;
-        try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT_DETAIL, "glyph.resolveDecorations")) {
-            synchronized (registry) {
-                resolvedDecorations = resolvedGlyphs.resolveDecorations(decorations, draw.originX(), draw.originY(),
-                        decorationArgb(draw), effectiveTargetPx, wantMsdf);
+        List<CgResolvedGlyphs.ResolvedDecoration> resolvedDecorations = List.of();
+        if (decorations.length > 0) {
+            try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT_DETAIL, "glyph.resolveDecorations")) {
+                synchronized (registry) {
+                    resolvedDecorations = resolvedGlyphs.resolveDecorations(decorations, draw.originX(), draw.originY(),
+                            decorationArgb(draw), effectiveTargetPx, wantMsdf);
+                }
             }
         }
-
         int perStage = glyphCount + resolvedDecorations.size();
         if (perStage == 0) return;
         planSteps(draw.style);
@@ -1371,9 +1403,12 @@ public final class CgTextBatch {
     // ══════════════════════════════════════════════════════════════════════════════════════════
 
     /** The layout of {@code text}, from {@link CgTextLayoutCache}; shared, never mutate it. */
+    /** A layout lookup's key, per thread: text is laid out on any. */
+    private static final ThreadLocal<CgTextLayoutCache.Key> LOOKUP = ThreadLocal.withInitial(CgTextLayoutCache.Key::new);
+
     static CgTextLayout layout(String text, CgFont font, float maxWidth, float maxHeight, float letterSpacing) {
         if (text == null) throw new IllegalArgumentException("text must not be null");
-        CgTextLayoutCache.Key key = CgTextLayoutCache.key(text, font, maxWidth, maxHeight, letterSpacing);
+        CgTextLayoutCache.Key key = LOOKUP.get().set(text, font, maxWidth, maxHeight, letterSpacing);
         CgTextLayout cached = CgTextLayoutCache.get(key);
         if (cached != null) return cached;
         CgTextLayout built = CgTextLayout.of(text, font).maxWidth(maxWidth).maxHeight(maxHeight)
@@ -1384,7 +1419,7 @@ public final class CgTextBatch {
 
     static CgTextLayout layout(String text, CgFontFamily family, float maxWidth, float maxHeight, float letterSpacing) {
         if (text == null) throw new IllegalArgumentException("text must not be null");
-        CgTextLayoutCache.Key key = CgTextLayoutCache.key(text, family, maxWidth, maxHeight, letterSpacing);
+        CgTextLayoutCache.Key key = LOOKUP.get().set(text, family, maxWidth, maxHeight, letterSpacing);
         CgTextLayout cached = CgTextLayoutCache.get(key);
         if (cached != null) return cached;
         CgTextLayout built = CgTextLayout.of(text, family).maxWidth(maxWidth).maxHeight(maxHeight)

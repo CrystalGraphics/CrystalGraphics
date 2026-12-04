@@ -1,5 +1,6 @@
 package com.crystalgraphics.text.render;
 
+import java.util.List;
 import com.crystalgraphics.render.ui.effect.CgEffectQuads;
 import com.crystalgraphics.api.font.CgFont;
 import com.crystalgraphics.api.font.CgFontFamily;
@@ -448,7 +449,9 @@ public final class CgTextDraw {
     /** How far its outermost outline reaches past the glyphs, local pixels. */
     float outlineReach() {
         float reach = 0f;
-        for (CgEffect.Step l : style.effect().steps()) {
+        List<CgEffect.Step> steps = style.effect().steps();
+        for (int i = 0; i < steps.size(); i++) {
+            CgEffect.Step l = steps.get(i);
             if (l.kind() != CgEffect.Kind.STROKE) continue;
             float share = l.align() == CgEffect.Align.INSIDE ? 0f : l.align() == CgEffect.Align.CENTRE ? 0.5f : 1f;
             reach = Math.max(reach, l.width() * share);
@@ -459,7 +462,9 @@ public final class CgTextDraw {
     /** The outer shadows' furthest offset along one axis, before the text ({@code before}) or after it. */
     private float shadowReach(boolean horizontal, boolean before) {
         float reach = 0f;
-        for (CgEffect.Step l : style.effect().steps()) {
+        List<CgEffect.Step> steps = style.effect().steps();
+        for (int i = 0; i < steps.size(); i++) {
+            CgEffect.Step l = steps.get(i);
             if (!l.isShadow() || l.inset()) continue;
             float offset = horizontal ? l.offsetX() : l.offsetY();
             reach = Math.max(reach, before ? -offset : offset);
@@ -470,7 +475,9 @@ public final class CgTextDraw {
     /** How far the style paints past the layout, local pixels: the cull's slack. */
     float reach() {
         float reach = outlineReach();
-        for (CgEffect.Step l : style.effect().steps()) {
+        List<CgEffect.Step> steps = style.effect().steps();   // by index: a draw allocates no iterator
+        for (int i = 0; i < steps.size(); i++) {
+            CgEffect.Step l = steps.get(i);
             if (!l.isShadow()) continue;
             float offset = Math.max(Math.abs(l.offsetX()), Math.abs(l.offsetY()));
             reach = Math.max(reach, (offset + (float) Math.ceil(3f * l.blur()) + l.spread()) * unit());

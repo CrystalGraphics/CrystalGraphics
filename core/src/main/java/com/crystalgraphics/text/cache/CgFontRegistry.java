@@ -393,9 +393,11 @@ public class CgFontRegistry {
      * @see #getAtlasEvictionGeneration()
      */
     public synchronized long getAtlasContentGeneration() {
-        long sum = 0;
-        for (CgGlyphAtlas atlas : liveAtlases()) sum += atlas.getContentGeneration();
-        return sum;
+        // Once a draw: no list of the atlases
+        CgGlyphAtlas emoji = emojiGlyphs.atlas();
+        return (BITMAP_ATLAS == null ? 0 : BITMAP_ATLAS.getContentGeneration())
+                + (MSDF_ATLAS == null ? 0 : MSDF_ATLAS.getContentGeneration())
+                + (emoji == null ? 0 : emoji.getContentGeneration());
     }
 
     /**
@@ -411,9 +413,10 @@ public class CgFontRegistry {
      * fully-converged cache entries need no revalidation at all.</p>
      */
     public synchronized long getAtlasEvictionGeneration() {
-        long sum = 0;
-        for (CgGlyphAtlas atlas : liveAtlases()) sum += atlas.getEvictionGeneration();
-        return sum;
+        CgGlyphAtlas emoji = emojiGlyphs.atlas();
+        return (BITMAP_ATLAS == null ? 0 : BITMAP_ATLAS.getEvictionGeneration())
+                + (MSDF_ATLAS == null ? 0 : MSDF_ATLAS.getEvictionGeneration())
+                + (emoji == null ? 0 : emoji.getEvictionGeneration());
     }
 
     // ────────────────────────────────────────────────────────────────────

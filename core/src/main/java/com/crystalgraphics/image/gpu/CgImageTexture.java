@@ -120,7 +120,9 @@ public final class CgImageTexture implements CgImageAttachment {
         if (frame != streamed) {
             ByteBuffer next = stream.frame(frame);
             if (next != null) {
-                upload(0, next);
+                try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.IMAGE, "image.upload")) {
+                    upload(0, next);
+                }
                 streamed = stream.shown();
             }
         }

@@ -1,5 +1,7 @@
 package com.crystalgraphics.image;
 
+import com.crystalgraphics.trace.CgTrace;
+import com.crystalgraphics.util.trace.CgChannels;
 import com.crystalgraphics.image.codec.CgImageCaps;
 import com.crystalgraphics.job.CgJob;
 import com.crystalgraphics.job.CgJobLane;
@@ -56,6 +58,13 @@ public final class CgImages {
     private static final Map<String, CgImageSource> SHARED = new HashMap<>();
 
     private CgImages() {
+    }
+
+    /** The engine's, once a frame: how much is decoded, on the {@code crystalgraphics.image} channel. */
+    public static void traceCounters() {
+        CgTrace.counter(CgChannels.IMAGE, "image-frames-resident", CgImage.FRAMES_RESIDENT.get());
+        CgTrace.counter(CgChannels.IMAGE, "image-bytes-resident", CgImage.BYTES_RESIDENT.get());
+        CgTrace.counter(CgChannels.IMAGE, "image-streamed", CgImage.STREAMED.get());
     }
 
     /** The picture at {@code path}: a resource id, a file or a {@code data:} URL; at its own size. */
