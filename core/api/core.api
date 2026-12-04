@@ -16845,6 +16845,16 @@ com/crystalgraphics/render/ui/path/CgPathTriangulator$Fill
   method public <init> ([F[I[I)V
   method public cells ()[F
   method public count ()I
+com/crystalgraphics/render/ui/path/CgPathCoverage
+  access public,final
+  extends java/lang/Object
+  method public <init> (II)V
+  method public close ()V
+  method public cubicTo (FFFFFF)V
+  method public lineTo (FF)V
+  method public moveTo (FF)V
+  method public quadTo (FFFF)V
+  method public resolve ([F[IZ)V
   method public edges ()[I
   method public slice ()[I
   method public,final equals (Ljava/lang/Object;)Z
@@ -17056,6 +17066,10 @@ com/crystalgraphics/render/ui/svg/CgSvgScene
   method public nodes ()Ljava/util/List;
   method public width ()F
   method public,final equals (Ljava/lang/Object;)Z
+com/crystalgraphics/render/ui/svg/CgSvgRaster
+  access public,final
+  extends java/lang/Object
+  method public,static draw (Lcom/crystalgraphics/render/ui/svg/CgSvgScene;Lcom/crystalgraphics/render/ui/svg/CgSvgTransform;III)[B
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/render/ui/svg/CgSvgScene$DropShadow

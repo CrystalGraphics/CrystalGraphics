@@ -9,12 +9,15 @@ import com.crystalgraphics.image.CgImageFrames;
 import com.crystalgraphics.image.codec.CgImageException;
 import com.crystalgraphics.image.codec.CgDecodeRequest;
 import com.crystalgraphics.image.codec.CgImageCodecs;
+import com.crystalgraphics.render.ui.svg.CgSvgScene;
 import com.crystalgraphics.util.io.CgTextureIO.CgImageData;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import javax.annotation.Nullable;
+import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
@@ -22,7 +25,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * A font's colour glyphs as pictures, read through HarfBuzz's paint call: {@code CBDT} and {@code sbix} strikes, and
- * {@code COLR} version 1 paintings, rasterised at the size drawn. {@code COLR} version 0 stays layers
+ * {@code COLR} version 1 paintings and {@code SVG} documents, rasterised at the size drawn. {@code COLR} version 0 stays layers
  * ({@code CgColorGlyphs}), which draw sharp at any size.
  *
  * <pre>{@code
@@ -41,26 +44,36 @@ public final class CgColorFont {
     private static final int PROBE_PPEM = 64;
     /** The largest side a stored picture is made at: strikes stop below this. */
     private static final int MAX_PX = 256;
-    /** The largest em a painting is rasterised at; drawn larger, it is magnified. */
-    private static final int MAX_PAINT_PX = 512;
+    /** The largest em a painting or document is rasterised at; drawn larger, it is magnified. */
+    private static final int MAX_VECTOR_PX = 512;
     /** A painting's text-colour parts draw in this: a picture is cached for every text colour at once. */
     private static final int FOREGROUND = 0xFF000000;
 
     // Threads: guarded by CgColorFont.class
     private static final Map<CgFontData, CgColorFont> BY_DATA = new WeakHashMap<>();
-    private static final CgColorFont NONE = new CgColorFont(null, 0, false);
+    private static final CgColorFont NONE = new CgColorFont(null, 0, false, null, new int[0], new int[0]);
 
     @Nullable
     private final HBFont font;
     private final float upem;
     /** Whether the font paints, {@code COLR} version 1. */
     private final boolean paints;
+    @Nullable
+    private final CgSvgGlyphs svg;
+    /** Which glyphs have an {@code SVG} document. */
+    private final int[] svgRanges;
+    /** Palette 0's colours, ARGB. */
+    private final int[] palette;
     private final Map<Integer, CgGlyphPicture> pictures = new ConcurrentHashMap<>();
 
-    private CgColorFont(@Nullable HBFont font, int upem, boolean paints) {
+    private CgColorFont(@Nullable HBFont font, int upem, boolean paints, @Nullable CgSvgGlyphs svg, int[] svgRanges,
+                        int[] palette) {
+        this.svgRanges = svgRanges;
+        this.palette = palette;
         this.font = font;
         this.upem = upem;
         this.paints = paints;
+        this.svg = svg;
     }
 
     /** {@code font}'s colour pictures, or null where it has none. */
@@ -94,7 +107,7 @@ public final class CgColorFont {
     public static boolean storesPictures(CgFontData data) {
         HBFont hb = open(data);
         try {
-            return (hb.colourFormats() & HBFont.PNG) != 0;
+            return (hb.colourFormats() & (HBFont.PNG | HBFont.SVG)) != 0;
         } finally {
             hb.destroy();
         }
@@ -113,16 +126,25 @@ public final class CgColorFont {
         try {
             HBFont hb = open(data);
             int formats = hb.colourFormats();
-            if ((formats & (HBFont.PNG | HBFont.PAINT)) == 0) {
+            if ((formats & (HBFont.PNG | HBFont.PAINT | HBFont.SVG)) == 0) {
                 hb.destroy();
                 return NONE;
             }
             hb.setPpem(PROBE_PPEM, PROBE_PPEM);
-            return new CgColorFont(hb, hb.upem(), (formats & HBFont.PAINT) != 0);
+            CgSvgGlyphs svg = (formats & HBFont.SVG) != 0 ? new CgSvgGlyphs() : null;
+            return new CgColorFont(hb, hb.upem(), (formats & HBFont.PAINT) != 0, svg,
+                    svg == null ? new int[0] : CgSvgGlyphs.ranges(data), firstPalette(hb.palettes()));
         } catch (RuntimeException e) {
             LOGGER.warn("[crystalgraphics] colour glyphs of a font would not open: {}", e.toString());
             return NONE;
         }
+    }
+
+    /** Palette 0's colours, ARGB; none for a font with no {@code CPAL}. */
+    private static int[] firstPalette(int[] palettes) {
+        if (palettes.length < 2 || palettes[0] == 0) return new int[0];
+        int count = palettes[0], each = palettes[1];
+        return Arrays.copyOfRange(palettes, 2 + count, 2 + count + each);
     }
 
     /** The picture glyph {@code glyphId} is, or null for one the font draws another way. */
@@ -134,8 +156,12 @@ public final class CgColorFont {
 
     /** {@code BLANK} for "not a picture": the map holds no nulls. */
     private CgGlyphPicture probe(int glyphId) {
+        // Asked of the index before painting, which would copy the glyph's whole document; a painting still wins
+        if (!paints && CgSvgGlyphs.within(svgRanges, glyphId)) return probeSvg(glyphId);
         HBPaintList paint = paint(glyphId, PROBE_PPEM);
-        int at = imageAt(paint);
+        int at = imageAt(paint, HBPaintList.FORMAT_SVG);
+        if (at >= 0) return svg == null ? BLANK : probeSvg(glyphId);
+        at = imageAt(paint, HBPaintList.FORMAT_PNG);
         if (at >= 0) {
             int[] ops = paint.ops();
             // index, width, height, format, slant, hasExtents, xBearing, yBearing, boxWidth, boxHeight (negative)
@@ -148,6 +174,42 @@ public final class CgColorFont {
             if (!font.glyphExtents(glyphId, box) || box[2] <= 0 || box[3] >= 0) return BLANK;
         }
         return new Painting(glyphId, box[0] / upem, box[1] / upem, box[2] / upem, -box[3] / upem);
+    }
+
+    /**
+     * The advance by the font's ascent and descent, widened to the glyph's fallback outline: reading the document to
+     * measure it would cost milliseconds on the thread laying out.
+     */
+    private CgGlyphPicture probeSvg(int glyphId) {
+        float left, right, top, bottom;
+        synchronized (this) {
+            int[] line = new int[3], outline = new int[4];
+            boolean hasLine = font.horizontalExtents(line);
+            left = 0f;
+            right = font.glyphAdvance(glyphId) / upem;
+            top = hasLine ? line[0] / upem : 0.9f;
+            bottom = hasLine ? line[1] / upem : -0.25f;
+            if (font.glyphExtents(glyphId, outline) && outline[2] > 0) {
+                left = Math.min(left, outline[0] / upem);
+                right = Math.max(right, (outline[0] + outline[2]) / upem);
+                top = Math.max(top, outline[1] / upem);
+                bottom = Math.min(bottom, (outline[1] + outline[3]) / upem);
+            }
+        }
+        // Colour art overshoots its fallback by strokes and shading
+        float margin = 0.08f;
+        if (!(right > left && top > bottom)) return BLANK;
+        return new Drawing(glyphId, left - margin, top + margin, right - left + 2f * margin, top - bottom + 2f * margin);
+    }
+
+    @Nullable
+    private CgSvgScene svgScene(int glyphId, byte[] document, int steps) {
+        try {
+            return svg.glyph(document, glyphId, (int) upem, steps, palette);
+        } catch (IOException | RuntimeException e) {
+            LOGGER.warn("[crystalgraphics] SVG glyph {} would not read: {}", glyphId, e.toString());
+            return null;
+        }
     }
 
     private HBPaintList paint(int glyphId, int ppem) {
@@ -185,13 +247,13 @@ public final class CgColorFont {
         return true;
     }
 
-    /** The first operand of the list's PNG image, or -1: a stored picture paints as its image alone. */
-    private static int imageAt(HBPaintList paint) {
+    /** The first operand of the list's image in {@code format}, or -1: a stored picture paints as its image alone. */
+    private static int imageAt(HBPaintList paint, int format) {
         int[] ops = paint.ops();
         for (int i = 0; i < ops.length; ) {
             switch (ops[i++]) {
                 case HBPaintList.IMAGE:
-                    return ops[i + 3] == HBPaintList.FORMAT_PNG ? i : -1;
+                    return ops[i + 3] == format ? i : -1;
                 case HBPaintList.PUSH_TRANSFORM:
                     i += 6;
                     break;
@@ -211,7 +273,7 @@ public final class CgColorFont {
     @Nullable
     private CgImageData decode(int glyphId, int emPx) {
         HBPaintList paint = paint(glyphId, emPx);
-        int at = imageAt(paint);
+        int at = imageAt(paint, HBPaintList.FORMAT_PNG);
         if (at < 0) return null;
         try {
             CgImageFrames frames = CgImageCodecs.decode(paint.image(paint.ops()[at]),
@@ -280,15 +342,16 @@ public final class CgColorFont {
         }
     }
 
-    private final class Painting extends Picture {
+    /** A picture drawn for the size asked: its pixels cover the box rounded outward to whole pixels. */
+    private abstract class Vector extends Picture {
 
-        private Painting(int glyphId, float left, float top, float width, float height) {
+        private Vector(int glyphId, float left, float top, float width, float height) {
             super(glyphId, left, top, width, height);
         }
 
         @Override
         public int maxPx() {
-            return MAX_PAINT_PX;
+            return MAX_VECTOR_PX;
         }
 
         @Override
@@ -301,12 +364,44 @@ public final class CgColorFont {
             int left = (int) Math.floor(boxLeft() * emPx), top = (int) Math.ceil(boxTop() * emPx);
             int width = (int) Math.ceil((boxLeft() + boxWidth()) * emPx) - left;
             int height = top - (int) Math.floor((boxTop() - boxHeight()) * emPx);
+            byte[] rgba = draw(emPx, left, top, width, height);
+            return rgba == null ? null : new CgImageData(ByteBuffer.wrap(rgba), width, height, 4);
+        }
+
+        @Nullable
+        abstract byte[] draw(int emPx, int left, int top, int width, int height);
+    }
+
+    private final class Painting extends Vector {
+
+        private Painting(int glyphId, float left, float top, float width, float height) {
+            super(glyphId, left, top, width, height);
+        }
+
+        @Override
+        byte[] draw(int emPx, int left, int top, int width, int height) {
             HBPaintList paint = paint(glyphId, emPx);
-            byte[] rgba;
             synchronized (CgColorFont.this) {
-                rgba = new CgPaintRaster(font, width, height, emPx / upem, left, top).draw(paint);
+                return new CgPaintRaster(font, width, height, emPx / upem, left, top).draw(paint);
             }
-            return new CgImageData(ByteBuffer.wrap(rgba), width, height, 4);
+        }
+    }
+
+    private final class Drawing extends Vector {
+
+        private Drawing(int glyphId, float left, float top, float width, float height) {
+            super(glyphId, left, top, width, height);
+        }
+
+        @Override
+        byte[] draw(int emPx, int left, int top, int width, int height) {
+            HBPaintList paint = paint(glyphId, emPx);
+            int at = imageAt(paint, HBPaintList.FORMAT_SVG);
+            if (at < 0) return null;
+            // Curves in more segments the larger it draws
+            CgSvgScene scene = svgScene(glyphId, paint.image(paint.ops()[at]), Math.max(4, Math.min(32, emPx / 12)));
+            return scene == null ? null
+                    : CgSvgGlyphs.draw(scene, (int) upem, emPx, left, top, width, height, FOREGROUND);
         }
     }
 }

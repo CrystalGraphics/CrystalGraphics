@@ -490,8 +490,16 @@ public final class CgSvgResolver {
                                          CgSvgTransform transform, float alpha, int argb) {
         CgSvgGradient gradient = paint.reference() == null ? null : servers.get(paint.reference());
         if (gradient == null || gradient.colours().length < 2) return null;
-        return new CgSvgScene.Gradient(gradient.resolvedAgainst(CgSvgGeometry.boundsOf(contours)),
-                transform, alpha, argb, paint.currentColor());
+        // The ramp stays as authored, and what maps it goes in the matrix: gradientTransform, then the box of
+        // objectBoundingBox units, then the element. Folded into the axis instead, a stretched radial stays round
+        CgSvgTransform mapping = gradient.transform();
+        if (!gradient.userSpace()) {
+            float[] box = CgSvgGeometry.boundsOf(contours);
+            mapping = mapping.then(new CgSvgTransform(box[2], 0f, 0f, box[3], box[0], box[1]));
+        }
+        CgSvgGradient authored = new CgSvgGradient(gradient.radial(), true, CgSvgTransform.IDENTITY, gradient.x1(),
+                gradient.y1(), gradient.x2(), gradient.y2(), gradient.offsets(), gradient.colours(), gradient.spread());
+        return new CgSvgScene.Gradient(authored, mapping.then(transform), alpha, argb, paint.currentColor());
     }
 
     // ── Tokens ──────────────────────────────────────────────────────────────────────────────────────

@@ -5,6 +5,7 @@ import com.crystalgraphics.api.font.CgFontFamily;
 import com.crystalgraphics.api.font.CgFontStyle;
 import com.crystalgraphics.api.text.CgGlyphPicture;
 import com.crystalgraphics.api.text.CgTextLayout;
+import com.crystalgraphics.render.ui.path.CgPathCoverage;
 import com.crystalgraphics.text.font.CgColourFontPaintTest;
 import com.crystalgraphics.util.io.CgTextureIO.CgImageData;
 import org.junit.Test;
@@ -26,7 +27,7 @@ public class CgPaintRasterTest {
         path.lineTo(3f, 0f);
         path.lineTo(3f, 4f);
         path.lineTo(0.5f, 4f);
-        path.resolve(out, new int[4]);
+        path.resolve(out, new int[4], false);
         assertEquals(0.5f, out[0], 1e-4f);
         assertEquals(1f, out[1], 1e-4f);
         assertEquals(1f, out[2], 1e-4f);
@@ -41,7 +42,7 @@ public class CgPaintRasterTest {
         path.moveTo(-20f, -20f);
         path.lineTo(60f, -20f);
         path.lineTo(-20f, 60f);
-        path.resolve(out, new int[4]);
+        path.resolve(out, new int[4], false);
         for (float value : out) assertEquals(1f, value, 1e-4f);
     }
 

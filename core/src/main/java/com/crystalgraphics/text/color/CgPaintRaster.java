@@ -2,6 +2,7 @@ package com.crystalgraphics.text.color;
 
 import com.crystalgraphics.harfbuzz.HBFont;
 import com.crystalgraphics.harfbuzz.HBPaintList;
+import com.crystalgraphics.render.ui.path.CgPathCoverage;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -160,7 +161,7 @@ final class CgPaintRaster {
     private void pushClip() {
         float[] mask = spare.isEmpty() ? new float[pixels] : pop(spare);
         int[] bounds = new int[4];
-        path.resolve(mask, bounds);
+        path.resolve(mask, bounds, false);
         if (!clips.isEmpty()) {
             Clip outer = top(clips);
             for (int i = 0; i < pixels; i++) mask[i] *= outer.mask()[i];

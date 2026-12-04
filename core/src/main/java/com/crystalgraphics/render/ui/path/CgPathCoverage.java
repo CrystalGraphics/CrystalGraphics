@@ -1,20 +1,20 @@
-package com.crystalgraphics.text.color;
+package com.crystalgraphics.render.ui.path;
 
 import java.util.Arrays;
 
 /**
- * A path's anti-aliased coverage of a pixel grid, non-zero winding: each line adds the signed area it sweeps, and a
+ * A path's anti-aliased coverage of a pixel grid, on the CPU: each line adds the signed area it sweeps, and a
  * row's running sum is its coverage. Pixel coordinates, y down; anything outside the grid is clipped.
  *
  * <pre>{@code
  * CgPathCoverage path = new CgPathCoverage(w, h);
  * path.moveTo(1, 1);  path.lineTo(9, 1);  path.quadTo(9, 9, 1, 9);  path.close();
- * path.resolve(coverage, bounds);            // w*h values in [0, 1]; the path is empty again
+ * path.resolve(coverage, bounds, false);     // w*h values in [0, 1]; the path is empty again
  * }</pre>
  *
  * <p>The accumulation is ported from font-rs's {@code raster.rs} (Raph Levien, Apache-2.0).</p>
  */
-final class CgPathCoverage {
+public final class CgPathCoverage {
 
     /** How far a flattened curve may stray from the curve, in pixels. */
     private static final float TOLERANCE = 0.1f;
@@ -26,14 +26,14 @@ final class CgPathCoverage {
     private float minX = Float.POSITIVE_INFINITY, minY = Float.POSITIVE_INFINITY;
     private float maxX = Float.NEGATIVE_INFINITY, maxY = Float.NEGATIVE_INFINITY;
 
-    CgPathCoverage(int width, int height) {
+    public CgPathCoverage(int width, int height) {
         this.width = width;
         this.height = height;
         this.stride = width + 2;
         this.area = new float[stride * height];
     }
 
-    void moveTo(float toX, float toY) {
+    public void moveTo(float toX, float toY) {
         close();
         startX = x = toX;
         startY = y = toY;
@@ -41,14 +41,14 @@ final class CgPathCoverage {
         reach(toX, toY);
     }
 
-    void lineTo(float toX, float toY) {
+    public void lineTo(float toX, float toY) {
         reach(toX, toY);
         line(x, y, toX, toY);
         x = toX;
         y = toY;
     }
 
-    void quadTo(float cx, float cy, float toX, float toY) {
+    public void quadTo(float cx, float cy, float toX, float toY) {
         float dx = x - 2f * cx + toX, dy = y - 2f * cy + toY;
         int n = Math.max(1, (int) Math.ceil(Math.sqrt(Math.sqrt(dx * dx + dy * dy) / (4f * TOLERANCE))));
         float fromX = x, fromY = y;
@@ -58,7 +58,7 @@ final class CgPathCoverage {
         }
     }
 
-    void cubicTo(float ax, float ay, float bx, float by, float toX, float toY) {
+    public void cubicTo(float ax, float ay, float bx, float by, float toX, float toY) {
         float d1x = x - 2f * ax + bx, d1y = y - 2f * ay + by;
         float d2x = ax - 2f * bx + toX, d2y = ay - 2f * by + toY;
         double most = Math.max(Math.hypot(d1x, d1y), Math.hypot(d2x, d2y));
@@ -71,15 +71,15 @@ final class CgPathCoverage {
         }
     }
 
-    void close() {
+    public void close() {
         if (open && (x != startX || y != startY)) lineTo(startX, startY);
     }
 
     /**
      * Writes the coverage, row by row from the top, and empties the path. {@code bounds} takes the pixels that may be
-     * covered, {x0, y0, x1, y1}; everything outside them is written 0.
+     * covered, {x0, y0, x1, y1}; everything outside them is written 0. {@code evenOdd} for SVG's other fill rule.
      */
-    void resolve(float[] out, int[] bounds) {
+    public void resolve(float[] out, int[] bounds, boolean evenOdd) {
         close();
         open = false;
         int x0 = clamp((float) Math.floor(minX), width), y0 = clamp((float) Math.floor(minY), height);
@@ -89,7 +89,12 @@ final class CgPathCoverage {
             float sum = 0f;
             for (int col = x0; col < x1; col++) {
                 sum += area[row * stride + col];
-                out[row * width + col] = Math.min(1f, Math.abs(sum));
+                float winding = Math.abs(sum);
+                if (evenOdd) {
+                    winding %= 2f;
+                    if (winding > 1f) winding = 2f - winding;
+                }
+                out[row * width + col] = Math.min(1f, winding);
             }
         }
         Arrays.fill(area, y0 * stride, Math.max(y0, y1) * stride, 0f);
