@@ -9792,6 +9792,7 @@ com/crystalgraphics/image/CgImage
   method public playback ()Lcom/crystalgraphics/image/CgImagePlayback;
   method public ready ()Z
   method public release ()V
+  method public remote ()Z
   method public sized (FF)Lcom/crystalgraphics/image/CgImage;
   method public stream ()Lcom/crystalgraphics/image/CgImageStream;
   method public timeline ()Lcom/crystalgraphics/image/CgImageTimeline;

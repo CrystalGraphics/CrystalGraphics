@@ -173,8 +173,17 @@ public final class CgImage {
         return source.error;
     }
 
+    /**
+     * Whether it is a web picture, whose file may be replaced while it is held: keep a drawing of it as you would an
+     * animation's, redrawn when {@link CgImagePlayback#epoch()} moves.
+     */
+    public boolean remote() {
+        return source.remote();
+    }
+
     /** The file's width; 0 until its header is read, which asking starts. */
     public int width() {
+        source.used();                                // every draw asks this
         CgImageInfo info = info();
         if (info != null) return info.width();
         int[] cached = source.cachedSize();
@@ -390,11 +399,13 @@ public final class CgImage {
 
     private void publish(int load, Content next) {
         CgImageAttachment kept;
+        boolean replaced;
         synchronized (this) {
             if (load != generation || source.disposed) {
                 close(next);
                 return;
             }
+            replaced = content != null;
             close(content);
             count(content, -1);
             count(next, 1);
@@ -402,6 +413,8 @@ public final class CgImage {
             version++;
             kept = attachment;
         }
+        // Newer frames in place of others: what kept a drawing of them draws it again
+        if (replaced) CgImagePlayback.moved();
         // Outside the lock: it reads this handle back, under its own
         if (kept != null) kept.changed();
     }

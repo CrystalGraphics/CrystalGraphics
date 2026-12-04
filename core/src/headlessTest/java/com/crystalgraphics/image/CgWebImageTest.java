@@ -151,6 +151,32 @@ public class CgWebImageTest {
     }
 
     @Test
+    public void aPictureHeldForeverIsStillAskedForAgainAsItIsDrawn() throws IOException {
+        cacheControl = "max-age=0";
+        files.put("a.png", fixture("gif-87a.gif"));
+        long recheck = CgImageSource.recheckNanos, retry = CgImageSource.retryNanos;
+        try {
+            CgImage held = CgImages.of(url("a.png"));
+            held.ready();
+            await("decoded", held::loaded);
+            int version = held.version(), epoch = CgImagePlayback.epoch();
+            files.put("a.png", fixture("emoji-bounce.gif"));
+            held.width();
+            assertEquals("not before it has been held a while", 1, hits("a.png"));
+
+            CgImageSource.recheckNanos = 0;
+            await("swapped", () -> held.width() > 0 && held.version() != version);
+            assertEquals(30, held.count());
+            assertTrue("what kept a drawing of it redraws", CgImagePlayback.epoch() != epoch);
+            assertTrue(held.remote());
+            held.release();
+        } finally {
+            CgImageSource.recheckNanos = recheck;
+            CgImageSource.retryNanos = retry;
+        }
+    }
+
+    @Test
     public void aMissingFileSaysSoAndIsNotAskedForAtOnceAgain() throws IOException {
         CgImage missing = CgImages.of(url("gone.png"));
         missing.ready();

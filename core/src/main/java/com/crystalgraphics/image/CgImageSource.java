@@ -17,6 +17,7 @@ import org.apache.logging.log4j.Logger;
 
 import javax.annotation.Nullable;
 import java.io.IOException;
+import java.util.concurrent.TimeUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CancellationException;
@@ -41,11 +42,17 @@ final class CgImageSource implements CgReloadable {
     volatile String error;
     private boolean headerAsked;
 
+    /** How long a drawn web picture goes before it is asked for again: sooner once it has failed. */
+    static volatile long recheckNanos = TimeUnit.MINUTES.toNanos(5), retryNanos = TimeUnit.SECONDS.toNanos(30);
+
+    /** When the web was last asked. */
+    private volatile long askedAt;
+
     /** An http(s) path: its bytes come from {@link CgWeb}, and may be replaced by newer ones. */
     private final boolean web;
     /** Under this object's lock. */
     @Nullable
-    private CgWebResource resource;
+    private volatile CgWebResource resource;
     private boolean fetchStarted;
     private CgWeb.Priority priority = CgWeb.Priority.PREFETCH;
     /** The web's bytes once here. */
@@ -69,6 +76,10 @@ final class CgImageSource implements CgReloadable {
         this.name = name;
         this.given = file;
         this.web = false;
+    }
+
+    boolean remote() {
+        return web;
     }
 
     CgImage full() {
@@ -118,14 +129,25 @@ final class CgImageSource implements CgReloadable {
         }
         if (fetchStarted) return;
         fetchStarted = true;
+        askedAt = System.nanoTime();
         // From a worker, so its news arrives with no thread's job loop to drain
         CgImages.workers.execute(this::start);
+    }
+
+    /**
+     * A draw asks about it: a web picture held for long is asked for again, since what holds it may never let go.
+     */
+    void used() {
+        if (!web || resource == null) return;
+        if (System.nanoTime() - askedAt < (error != null ? retryNanos : recheckNanos)) return;
+        recheck();
     }
 
     /** Someone else asks for a web picture already held: asked again, which revalidates a stale one, as a page does. */
     synchronized void recheck() {
         // Not asked yet, or being asked: that fetch is as new as any
         if (!web || disposed || resource == null || resource.state() == CgWebResource.State.LOADING) return;
+        askedAt = System.nanoTime();
         CgImages.workers.execute(this::start);
     }
 

@@ -216,8 +216,8 @@ final class CgCanvasBoxes {
         }
         pictureLayer = kept.layer();
         if (image.animating()) cv.live();
-        // Held still or not, a pause, seek or setting can change what an animation shows
-        if (image.count() > 1) cv.playbackDraws++;
+        // Held still or not, a pause, seek or setting can change what an animation shows, and the web a remote one
+        if (image.count() > 1 || image.remote()) cv.playbackDraws++;
         return array;
     }
 
