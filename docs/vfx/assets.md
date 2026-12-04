@@ -41,6 +41,8 @@ emitters:
 | `actor` | `actors` | | `net_type` | `net_types` |
 | `emoji_pack` | `ui/emoji` | | | |
 
+`tools/emoji/` makes a player's pack from a Discord server's emoji ([README](../../tools/emoji/README.md)).
+
 ### Shipping them in your mod
 
 Put the files in your mod's jar under `assets/<your namespace>/`, by kind folder, and register nothing. As the game
