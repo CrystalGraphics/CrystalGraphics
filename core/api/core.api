@@ -10166,6 +10166,7 @@ com/crystalgraphics/job/CgJobLoop
   method public name ()Ljava/lang/String;
   method public nowMillis ()J
   method public pendingCount ()I
+  method public post (Ljava/lang/Runnable;)V
   method public toString ()Ljava/lang/String;
   method public,static create (Ljava/lang/String;)Lcom/crystalgraphics/job/CgJobLoop;
   method public,static create (Ljava/lang/String;Ljava/util/concurrent/Executor;Ljava/util/function/LongSupplier;)Lcom/crystalgraphics/job/CgJobLoop;
@@ -19244,6 +19245,10 @@ com/crystalgraphics/settings/CgGraphicsSettings
   field public,static,final QUALITY Lcom/crystalgraphics/settings/CgSetting$Choice;
   field public,static,final SHAKE Lcom/crystalgraphics/settings/CgSetting$Number;
   field public,static,final SUBTITLES Lcom/crystalgraphics/settings/CgSetting$Toggle;
+  field public,static,final WEB Lcom/crystalgraphics/settings/CgSetting$Toggle;
+  field public,static,final WEB_CACHE_MB Lcom/crystalgraphics/settings/CgSetting$Number;
+  field public,static,final WEB_FROM_SERVERS Lcom/crystalgraphics/settings/CgSetting$Toggle;
+  field public,static,final WEB_HTTP Lcom/crystalgraphics/settings/CgSetting$Toggle;
 com/crystalgraphics/settings/CgQuality
   access public,final,enum
   extends java/lang/Enum
@@ -20347,6 +20352,10 @@ com/crystalgraphics/storage/web/CgDataUrl
 com/crystalgraphics/storage/web/CgWeb
   access public,final
   extends java/lang/Object
+  method public,static clearCache ()V
+  method public,static fetch (Ljava/lang/String;)Lcom/crystalgraphics/storage/web/CgWeb$Request;
+  method public,static preload (Lcom/crystalgraphics/loading/task/CgLoadPlan;Ljava/lang/String;Ljava/util/Collection;)V
+  method public,static traceCounters ()V
 com/crystalgraphics/storage/web/CgWeb$Kind
   access public,final,enum
   extends java/lang/Enum
@@ -20358,6 +20367,20 @@ com/crystalgraphics/storage/web/CgWeb$Kind
   method public maxBytes ()I
   method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/storage/web/CgWeb$Kind;
   method public,static values ()[Lcom/crystalgraphics/storage/web/CgWeb$Kind;
+com/crystalgraphics/storage/web/CgWeb$Priority
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final PREFETCH Lcom/crystalgraphics/storage/web/CgWeb$Priority;
+  field public,static,final SOON Lcom/crystalgraphics/storage/web/CgWeb$Priority;
+  field public,static,final VISIBLE Lcom/crystalgraphics/storage/web/CgWeb$Priority;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/storage/web/CgWeb$Priority;
+  method public,static values ()[Lcom/crystalgraphics/storage/web/CgWeb$Priority;
+com/crystalgraphics/storage/web/CgWeb$Request
+  access public,final
+  extends java/lang/Object
+  method public kind (Lcom/crystalgraphics/storage/web/CgWeb$Kind;)Lcom/crystalgraphics/storage/web/CgWeb$Request;
+  method public priority (Lcom/crystalgraphics/storage/web/CgWeb$Priority;)Lcom/crystalgraphics/storage/web/CgWeb$Request;
+  method public start ()Lcom/crystalgraphics/storage/web/CgWebResource;
 com/crystalgraphics/storage/web/CgWebCache
   access public,final
   extends java/lang/Object
@@ -20436,6 +20459,28 @@ com/crystalgraphics/storage/web/CgWebPolicy$Mode
   field public,static,final SERVER Lcom/crystalgraphics/storage/web/CgWebPolicy$Mode;
   method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/storage/web/CgWebPolicy$Mode;
   method public,static values ()[Lcom/crystalgraphics/storage/web/CgWebPolicy$Mode;
+com/crystalgraphics/storage/web/CgWebResource
+  access public,final
+  extends java/lang/Object
+  method public answeredBy ()Ljava/lang/String;
+  method public bytes ()[B
+  method public failure ()Ljava/lang/String;
+  method public mimeType ()Ljava/lang/String;
+  method public onChange (Ljava/util/function/Consumer;)Lcom/crystalgraphics/storage/web/CgWebResource;
+  method public onFailure (Ljava/util/function/Consumer;)Lcom/crystalgraphics/storage/web/CgWebResource;
+  method public release ()V
+  method public state ()Lcom/crystalgraphics/storage/web/CgWebResource$State;
+  method public url ()Ljava/lang/String;
+  method public version ()I
+  method public whenReady (Ljava/util/function/Consumer;)Lcom/crystalgraphics/storage/web/CgWebResource;
+com/crystalgraphics/storage/web/CgWebResource$State
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final FAILED Lcom/crystalgraphics/storage/web/CgWebResource$State;
+  field public,static,final LOADING Lcom/crystalgraphics/storage/web/CgWebResource$State;
+  field public,static,final READY Lcom/crystalgraphics/storage/web/CgWebResource$State;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/storage/web/CgWebResource$State;
+  method public,static values ()[Lcom/crystalgraphics/storage/web/CgWebResource$State;
 com/crystalgraphics/storage/web/CgWebResponse
   access public,final,record
   extends java/lang/Record
@@ -21671,6 +21716,7 @@ com/crystalgraphics/util/trace/CgChannels
   field public,static,final TEXT Lcom/crystalgraphics/trace/CgTraceChannel;
   field public,static,final TEXT_DETAIL Lcom/crystalgraphics/trace/CgTraceChannel;
   field public,static,final VFX Lcom/crystalgraphics/trace/CgTraceChannel;
+  field public,static,final WEB Lcom/crystalgraphics/trace/CgTraceChannel;
   field public,static,final WORLD Lcom/crystalgraphics/trace/CgTraceChannel;
 com/crystalgraphics/vfx/CgVfx
   access public,final

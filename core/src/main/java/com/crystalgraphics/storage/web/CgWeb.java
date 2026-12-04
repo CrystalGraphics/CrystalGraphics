@@ -1,15 +1,50 @@
 package com.crystalgraphics.storage.web;
 
+import com.crystalgraphics.job.CgJob;
+import com.crystalgraphics.job.CgJobLane;
+import com.crystalgraphics.job.reply.CgPendingReply;
+import com.crystalgraphics.loading.task.CgLoadPlan;
+import com.crystalgraphics.platform.service.CgCacheDirectory;
+import com.crystalgraphics.settings.CgGraphicsSettings;
+import com.crystalgraphics.trace.CgTrace;
+import com.crystalgraphics.util.trace.CgChannels;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
 /**
- * What a web file is fetched as, which sets its size cap and whether it may arrive compressed.
+ * Files by URL: {@code https:} (and {@code http:} where the player allows it) from the web through a cache,
+ * {@code data:} URLs decoded, and resource ids and file paths read. Fetched off the calling thread, once however many
+ * ask.
  *
  * <pre>{@code
- * long cap = CgWeb.Kind.IMAGE.maxBytes();      // 16 MB
+ * CgWebResource banner = CgWeb.fetch("https://example.com/banner.webp").start();
+ * banner.whenReady(bytes -> show(bytes));
+ *
+ * CgWeb.fetch(sheetUrl).kind(CgWeb.Kind.STYLESHEET).priority(CgWeb.Priority.SOON).start();
+ * CgWeb.fetch("mymod:textures/gui/panel.png").start();          // a resource id, the same way
+ *
+ * // At loading, so the first screen has them
+ * CgWeb.preload(plan, "mymod:web", List.of("https://example.com/a.png", "https://example.com/b.png"));
  * }</pre>
+ *
+ * <ul>
+ *   <li>Release a resource when done with it; the cache keeps the file.</li>
+ *   <li>A cached file past its freshness is handed over at once and checked behind, so listen with
+ *       {@code onChange} where a newer one matters.</li>
+ *   <li>A URL that failed answers failed, without asking, until its backoff passes.</li>
+ *   <li>The player can turn web files off, or plain {@code http} on: {@code CgGraphicsSettings}' web section.</li>
+ * </ul>
  */
 public final class CgWeb {
 
-    /** What is fetched. */
+    /** What is fetched, which sets its size cap and whether it may arrive compressed. */
     public enum Kind {
         IMAGE(16 << 20, false),
         STYLESHEET(2 << 20, true),
@@ -32,6 +67,138 @@ public final class CgWeb {
         /** Whether gzip and deflate are asked for: an image is compressed already. */
         public boolean compressed() {
             return compressed;
+        }
+    }
+
+    /** How urgently: the highest first, and within one, the first asked. */
+    public enum Priority {
+        /** On screen now. */
+        VISIBLE,
+        /** Laid out, off screen. */
+        SOON,
+        /** Loading screens and a mod's preloads. */
+        PREFETCH
+    }
+
+    /** A fetch being described; {@link #start} begins it. */
+    public static final class Request {
+        private final String url;
+        private Kind kind = Kind.IMAGE;
+        private Priority priority = Priority.VISIBLE;
+
+        private Request(String url) {
+            this.url = url;
+        }
+
+        /** {@code IMAGE} unless said. */
+        public Request kind(Kind kind) {
+            this.kind = kind;
+            return this;
+        }
+
+        /** {@code VISIBLE} unless said. */
+        public Request priority(Priority priority) {
+            this.priority = priority;
+            return this;
+        }
+
+        /** Begins, or joins, the fetch. Any thread. */
+        public CgWebResource start() {
+            return Shared.SCHEDULER.fetch(url, kind, priority);
+        }
+    }
+
+    public static Request fetch(String url) {
+        return new Request(url);
+    }
+
+    /**
+     * Fetches {@code urls} into the cache as a loading-screen task named {@code task} ({@code <owner>:<name>}). A URL
+     * that cannot be fetched does not fail the task: whoever shows it says so. Render thread, as in {@code onLoad}.
+     */
+    public static void preload(CgLoadPlan plan, String task, Collection<String> urls) {
+        CgPendingReply<Void> all = new CgPendingReply<>(null);
+        plan.track(task, all);
+        preload(Shared.SCHEDULER, urls, all);
+    }
+
+    static void preload(CgWebScheduler scheduler, Collection<String> urls, CgPendingReply<Void> all) {
+        if (urls.isEmpty()) {
+            all.resolve(null);
+            return;
+        }
+        List<CgWebResource> held = new ArrayList<>();
+        for (String url : urls) held.add(scheduler.fetch(url, Kind.IMAGE, Priority.PREFETCH));
+        int[] left = {held.size()};
+        for (CgWebResource each : held) {
+            Runnable one = () -> {
+                each.release();
+                if (--left[0] == 0) all.resolve(null);
+            };
+            each.whenReady(bytes -> one.run()).onFailure(why -> one.run());
+        }
+    }
+
+    /** Deletes every cached file no resource holds. */
+    public static void clearCache() {
+        Shared.SCHEDULER.clear();
+    }
+
+    /** The engine's, once a frame, on the {@code crystalgraphics.web} channel. */
+    public static void traceCounters() {
+        if (CgTrace.isEnabled(CgChannels.WEB)) trace(Shared.SCHEDULER);
+    }
+
+    static void trace(CgWebScheduler scheduler) {
+        CgTrace.counter(CgChannels.WEB, "web-hits", scheduler.hits.get());
+        CgTrace.counter(CgChannels.WEB, "web-misses", scheduler.misses.get());
+        CgTrace.counter(CgChannels.WEB, "web-revalidated", scheduler.revalidated.get());
+        CgTrace.counter(CgChannels.WEB, "web-not-modified", scheduler.notModified.get());
+        CgTrace.counter(CgChannels.WEB, "web-failed", scheduler.failed.get());
+        CgTrace.counter(CgChannels.WEB, "web-bytes-in", scheduler.bytesIn.get());
+        CgTrace.counter(CgChannels.WEB, "web-in-flight", scheduler.inFlight.get());
+    }
+
+    /** The engine's one scheduler, made at the first use; its cache is opened on a worker. */
+    private static final class Shared {
+
+        static final CgWebScheduler SCHEDULER = new CgWebScheduler(Shared::cache,
+                CgJob.executor(CgJobLane.LATENCY), threads(), System::currentTimeMillis, Shared::policy,
+                CgWebScheduler.HTTP);
+
+        private static CgWebCache cache;
+
+        private static CgWebPolicy policy() {
+            return CgGraphicsSettings.WEB.get()
+                    ? CgWebPolicy.client().allowHttp(CgGraphicsSettings.WEB_HTTP.get()) : null;
+        }
+
+        private static synchronized CgWebCache cache() {
+            if (cache != null) return cache;
+            Path directory = CgCacheDirectory.of("web");
+            CgWebCache opened = directory == null ? CgWebCache.inMemory() : CgWebCache.open(directory);
+            long automatic = opened.limit();
+            CgGraphicsSettings.WEB_CACHE_MB.var().onChange(mb -> CgJob.executor(CgJobLane.BACKGROUND)
+                    .execute(() -> opened.limit(mb > 0 ? (long) (mb * (1 << 20)) : automatic)));
+            float mb = CgGraphicsSettings.WEB_CACHE_MB.get();
+            if (mb > 0) opened.limit((long) (mb * (1 << 20)));
+            Runtime.getRuntime().addShutdownHook(new Thread(opened::flush, "crystalgraphics-web-flush"));
+            cache = opened;
+            return cache;
+        }
+
+        /** Transfers wait on sockets: on the job pool they would starve the CPU work queued behind them. */
+        private static ThreadPoolExecutor threads() {
+            AtomicInteger count = new AtomicInteger();
+            ThreadPoolExecutor pool = new ThreadPoolExecutor(CgWebScheduler.OVERALL, CgWebScheduler.OVERALL, 10,
+                    TimeUnit.SECONDS, new LinkedBlockingQueue<>(), work -> {
+                        Thread thread = new Thread(work, "crystalgraphics-web-" + count.incrementAndGet());
+                        thread.setDaemon(true);
+                        thread.setPriority(Thread.NORM_PRIORITY - 1);
+                        return thread;
+                    });
+            pool.allowCoreThreadTimeOut(true);
+            return pool;
         }
     }
 

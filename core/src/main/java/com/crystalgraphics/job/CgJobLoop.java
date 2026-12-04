@@ -1,5 +1,7 @@
 package com.crystalgraphics.job;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import com.crystalgraphics.lifecycle.CgEngineLifecycle;
 import com.crystalgraphics.job.progress.CgProgressState;
 import com.crystalgraphics.net.CgNetwork;
@@ -8,6 +10,7 @@ import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.LongSupplier;
@@ -51,6 +54,8 @@ import java.util.function.LongSupplier;
  */
 public final class CgJobLoop {
 
+    private static final Logger LOG = LogManager.getLogger("CrystalGraphics");
+
     private static final ThreadLocal<Slot> SLOT = ThreadLocal.withInitial(Slot::new);
     /** Bumped when this process leaves its world: a thread's own loop cancels the jobs from before. */
     private static final AtomicInteger SESSION = new AtomicInteger();
@@ -78,7 +83,9 @@ public final class CgJobLoop {
     @Nullable
     private HashMap<CgJobKey, CgJobBase> byKey;
     private boolean draining;
-    private boolean closed;
+    private volatile boolean closed;
+
+    private final ConcurrentLinkedQueue<Runnable> posted = new ConcurrentLinkedQueue<>();
 
     private CgJobLoop(String name, @Nullable Executor executor, LongSupplier clockMillis, boolean endsWithSession) {
         this.name = name;
@@ -147,12 +154,49 @@ public final class CgJobLoop {
     }
 
     /**
+     * Runs {@code task} on this loop's thread at its next {@link #drain}, from any thread: how work that is no job
+     * reports back.
+     *
+     * <pre>{@code
+     * CgJobLoop caller = CgJobLoop.current();
+     * socket.onMessage(text -> caller.post(() -> chat.add(text)));
+     * }</pre>
+     *
+     * A loop on a thread that never drains holds its tasks for ever; a closed one drops them.
+     */
+    public void post(Runnable task) {
+        if (!closed) posted.add(Objects.requireNonNull(task, "task"));
+    }
+
+    private void runPosted() {
+        // Bounded, so a task that posts again cannot hold the thread
+        for (int n = 1024; n > 0; n--) {
+            Runnable task = posted.poll();   // one posted meanwhile waits no longer than the next drain
+            if (task == null) return;
+            try {
+                task.run();
+            } catch (RuntimeException e) {
+                LOG.error("[cg-job] a task posted to {} failed", name, e);
+            }
+        }
+    }
+
+    /**
      * Steps each job once in start order: delivers what finished, starts what is due, settles what was cancelled.
      * A job started by a {@code then} waits for the next drain. Allocates nothing.
      */
     public void drain() {
-        if (draining || pending.isEmpty()) return;
+        if (draining) return;
+        if (posted.isEmpty() && pending.isEmpty()) return;
         draining = true;
+        if (!posted.isEmpty()) {
+            try {
+                runPosted();
+            } catch (Error e) {
+                draining = false;
+                throw e;
+            }
+        }
         long now = clockMillis.getAsLong();
         int n = pending.size(), kept = 0;
         try {
@@ -191,6 +235,7 @@ public final class CgJobLoop {
     /** Cancels every job and refuses new ones, which settle cancelled at once. */
     public void close() {
         closed = true;
+        posted.clear();
         for (int i = 0, n = pending.size(); i < n; i++) {
             CgJobBase job = pending.get(i);
             if (job != null) job.cancel();

@@ -79,6 +79,9 @@ public final class CgChannels {
     /** Pictures decoded, encoded and uploaded ({@code com.crystalgraphics.image}). */
     public static final CgTraceChannel IMAGE = CgTrace.channel("crystalgraphics.image");
 
+    /** Web files fetched and revalidated ({@code com.crystalgraphics.storage.web}). */
+    public static final CgTraceChannel WEB = CgTrace.channel("crystalgraphics.web");
+
     /** Everything else, and anything a harness or a test records. */
     public static final CgTraceChannel MISC = CgTrace.channel("crystalgraphics.misc");
 }

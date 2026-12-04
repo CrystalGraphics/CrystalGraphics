@@ -109,6 +109,18 @@ public final class CgGraphicsSettings {
     public static final CgSetting.Toggle ANIMATE_PICTURES = FILE.toggle("pictures", "animate", "Animated pictures",
             "Plays animated pictures and emoji; off, each shows its first frame.", true);
 
+    public static final CgSetting.Toggle WEB = FILE.toggle("web", "enabled", "Web pictures and files",
+            "Fetches pictures, style sheets and fonts that UIs and mods link to on the web.", true);
+
+    public static final CgSetting.Toggle WEB_FROM_SERVERS = FILE.toggle("web", "servers", "Web files from servers",
+            "Loads what a server's UI links to, through that server.", true);
+
+    public static final CgSetting.Toggle WEB_HTTP = FILE.toggle("web", "http", "Plain http",
+            "Fetches http:// links, which anyone between you and the site can read or change.", false);
+
+    public static final CgSetting.Number WEB_CACHE_MB = FILE.number("web", "cache_mb", "Web cache size (MB)",
+            "The most disk web files are kept in; 0 for a share of the free space.", 0f, 0f, 4096f, 64f);
+
     private CgGraphicsSettings() {
     }
 }

@@ -615,11 +615,13 @@ jobs.close();                                          // cancels everything and
 | `enter()` | makes it the thread's current loop until the scope closes |
 | `drain()` | steps each job once in start order: delivers, starts what is due, settles what was cancelled; allocates nothing |
 | `cancel(owner, kind)`, `cancelAll(owner)` | cancels by key |
+| `post(task)` | from any thread: runs `task` on the loop at its next drain, for an answer that is not a job's (a socket, a callback) |
 | `pendingCount()` | jobs not yet ended |
 | `close()` | cancels every job and refuses new ones |
 | `CgJob.on(loop)` | starts a job reporting to that loop rather than the current one |
 
-- **Start, drain and cancel on the loop's own thread or sequence**, never two threads at once.
+- **Start, drain and cancel on the loop's own thread or sequence**, never two threads at once; `post` alone is for any
+  thread.
 - **A thread's own loop ends its jobs with the game session**; a loop from `create` does not, and ends them at
   `close()`.
 - A job started by a `then` waits for the next drain.

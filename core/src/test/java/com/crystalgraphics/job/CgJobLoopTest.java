@@ -44,6 +44,42 @@ public class CgJobLoopTest {
     }
 
     @Test
+    public void aPostedTaskRunsAtTheNextDrainOnly() throws InterruptedException {
+        List<String> ran = new ArrayList<>();
+        Thread other = new Thread(() -> loop.post(() -> ran.add("posted")));
+        other.start();
+        other.join();
+        assertTrue(ran.isEmpty());
+        loop.post(() -> {
+            throw new IllegalStateException("a task's own bug");
+        });
+        loop.post(() -> {
+            loop.drain();                                       // re-entered: runs nothing
+            ran.add("second");
+        });
+        loop.post(() -> ran.add("third"));
+        loop.drain();
+        assertEquals(List.of("posted", "second", "third"), ran);
+
+        // One that posts again cannot hold the thread
+        int[] times = {0};
+        Runnable[] again = new Runnable[1];
+        again[0] = () -> {
+            times[0]++;
+            loop.post(again[0]);
+        };
+        loop.post(again[0]);
+        loop.drain();
+        assertEquals(1024, times[0]);
+
+        loop.close();
+        loop.post(() -> ran.add("after close"));
+        loop.drain();
+        assertEquals(3, ran.size());
+        assertEquals(1024, times[0]);
+    }
+
+    @Test
     public void startingAWaitingKeyAgainReplacesIt() {
         AtomicInteger ran = new AtomicInteger();
         List<Integer> landed = new ArrayList<>();

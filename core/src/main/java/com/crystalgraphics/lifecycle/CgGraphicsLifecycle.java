@@ -1,5 +1,6 @@
 package com.crystalgraphics.lifecycle;
 
+import com.crystalgraphics.storage.web.CgWeb;
 import com.crystalgraphics.image.CgImages;
 import com.crystalgraphics.image.gpu.CgImageTexture;
 import com.crystalgraphics.render.ui.CgCanvasPrimitives;
@@ -519,6 +520,7 @@ public final class CgGraphicsLifecycle {
                 }
             }
             CgImages.traceCounters();
+            CgWeb.traceCounters();
             if (initialized) {
                 try (CgTrace.Zone z = CgTrace.zone(CgChannels.MISC, SELF_TESTS)) {
                     CgComputeSelfTest.runIfAsked();
