@@ -1,5 +1,6 @@
 package com.crystalgraphics.lifecycle;
 
+import com.crystalgraphics.image.gpu.CgImageTexture;
 import com.crystalgraphics.render.ui.CgCanvasPrimitives;
 import com.crystalgraphics.render.ui.path.CgPathCache;
 import com.crystalgraphics.platform.rhi.CgRHI;
@@ -600,6 +601,7 @@ public final class CgGraphicsLifecycle {
         CgMaterialShaderRegistry.get().deleteAll();
 
         // Step 7a2: Kernel programs and their blocks; the parsed files stay for the next context.
+        CgImageTexture.releaseAll();
         CgCompute.releaseAll();
         CgStreamBuffer.releaseShared();   // the staging every retained shader buffer copies through
         CgReadback.releaseAll();

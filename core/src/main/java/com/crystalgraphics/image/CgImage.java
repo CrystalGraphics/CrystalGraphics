@@ -4,6 +4,7 @@ import com.crystalgraphics.image.cache.CgDecodedCache;
 import com.crystalgraphics.image.codec.CgDecodeRequest;
 import com.crystalgraphics.image.codec.CgImageCodecs;
 import com.crystalgraphics.image.codec.CgImageInfo;
+import com.crystalgraphics.render.CgFrameClock;
 import com.crystalgraphics.trace.CgTrace;
 import com.crystalgraphics.util.trace.CgChannels;
 
@@ -28,6 +29,14 @@ import java.util.concurrent.CancellationException;
  * } else if (image.error() != null) {
  *     drawMissing();
  * }
+ * }</pre>
+ *
+ * <p>An animation plays by the frame clock, from the first time a frame is asked for; every size of one file stays in
+ * step.</p>
+ *
+ * <pre>{@code
+ * int frame = image.currentFrame();                    // the frame showing now
+ * boolean more = image.animating();                    // false for a still, and once a finite one has played
  * }</pre>
  *
  * <ul>
@@ -55,6 +64,16 @@ public final class CgImage {
     private volatile int version;
     /** Counts loads, so an older one finishing late is not taken. */
     private int generation;
+    @Nullable
+    private CgImageAttachment attachment;
+    /** Under this object's lock: the timeline of {@link #timedFor}'s frames. */
+    @Nullable
+    private CgImageTimeline timeline;
+    @Nullable
+    private Content timedFor;
+    /** Where a streamed animation is: its frame, when the next is due, plays finished. */
+    private int streamFrame, streamPlays;
+    private long streamNextMs;
 
     CgImage(CgImageSource source, int bucket) {
         this.source = source;
@@ -133,6 +152,92 @@ public final class CgImage {
         return version;
     }
 
+    /** The frame showing now; 0 for a still and until {@link #ready()}. */
+    public int currentFrame() {
+        return frameAt(CgFrameClock.seconds());
+    }
+
+    /** Whether it will show another frame: false for a still, and once a finite animation has played. */
+    public boolean animating() {
+        return animatingAt(CgFrameClock.seconds());
+    }
+
+    /** When each frame shows, or null while loading and for a streamed picture. */
+    @Nullable
+    public synchronized CgImageTimeline timeline() {
+        Content c = content;
+        if (c == null || c.frames == null) return null;
+        if (timedFor != c) {
+            timeline = CgImageTimeline.of(c.frames);
+            timedFor = c;
+        }
+        return timeline;
+    }
+
+    synchronized int frameAt(double now) {
+        Content c = content;
+        if (c == null) return 0;
+        if (c.frames != null) {
+            if (c.frames.count() == 1) return 0;
+            return timeline().frameAt(source.playback.elapsedMs(now));
+        }
+        return step(c, source.playback.elapsedMs(now));
+    }
+
+    synchronized boolean animatingAt(double now) {
+        Content c = content;
+        if (c == null) return false;
+        if (c.frames != null) {
+            return c.frames.count() > 1 && !timeline().endedAt(source.playback.elapsedMs(now));
+        }
+        int plays = loopCount();
+        return c.stream.count() > 1 && !(plays > 0 && streamPlays >= plays);
+    }
+
+    /** A streamed animation shows each frame in turn, as far as {@code ms} asks and as fast as they decode. */
+    private int step(Content c, long ms) {
+        CgImageStream stream = c.stream;
+        if (timedFor != c) {
+            timedFor = c;
+            streamFrame = 0;
+            streamPlays = 0;
+            stream.frame(0);
+            streamNextMs = ms + stream.durationMs();
+        }
+        int plays = loopCount();
+        while (ms >= streamNextMs) {
+            int count = stream.count();
+            if (count <= 1) break;
+            int next = streamFrame + 1 >= count ? 0 : streamFrame + 1;
+            if (next == 0 && plays > 0 && streamPlays + 1 >= plays) {
+                streamPlays = plays;
+                break;
+            }
+            stream.frame(next);
+            if (stream.shown() != next) break;               // still decoding: hold the one shown
+            if (next == 0) streamPlays++;
+            streamFrame = next;
+            streamNextMs += stream.durationMs();
+            // Not drawn for a while: carry on from here rather than race to catch up
+            if (ms - streamNextMs > 1000) streamNextMs = ms + stream.durationMs();
+        }
+        return streamFrame;
+    }
+
+    /** The engine's: what it keeps beside this handle, or null. */
+    @Nullable
+    public synchronized CgImageAttachment attachment() {
+        return attachment;
+    }
+
+    /** The engine's: keeps {@code made} beside this handle unless something is there already; answers what is kept. */
+    @Nullable
+    public synchronized CgImageAttachment attach(CgImageAttachment made) {
+        if (source.disposed) return null;
+        if (attachment == null) attachment = made;
+        return attachment;
+    }
+
     /**
      * This picture decoded for drawing at {@code width x height} pixels: the longer side rounded up to a half-octave,
      * never past the file's. The handle for the file's own size where that is no smaller.
@@ -179,20 +284,32 @@ public final class CgImage {
         });
     }
 
-    private synchronized void publish(int load, Content next) {
-        if (load != generation || source.disposed) {
-            close(next);
-            return;
+    private void publish(int load, Content next) {
+        CgImageAttachment kept;
+        synchronized (this) {
+            if (load != generation || source.disposed) {
+                close(next);
+                return;
+            }
+            close(content);
+            content = next;
+            version++;
+            kept = attachment;
         }
-        close(content);
-        content = next;
-        version++;
+        // Outside the lock: it reads this handle back, under its own
+        if (kept != null) kept.changed();
     }
 
     synchronized void drop() {
         generation++;
         close(content);
         content = null;
+        timedFor = null;
+        timeline = null;
+        if (attachment != null) {
+            attachment.close();
+            attachment = null;
+        }
     }
 
     private static void close(@Nullable Content c) {

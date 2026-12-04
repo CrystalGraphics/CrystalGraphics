@@ -251,6 +251,7 @@ public final class CgMaterialProperties implements CgMaterialValues {
     public CgMaterialValues sampler(String name, int unit, CgTexture texture, CgSampler sampler) {
         CgMaterialProperty p = propsByName.get(name);
         if (p != null && p.getType().isSampler()) {
+            // A null texture goes back to the property's default
             if (p.getSamplerUnit() != unit) samplerUnitChanged = true;
             if (p.boundTexture() != texture || !Objects.equals(p.getSampler(), sampler)) texturesChanged = true;
             p.setTexture(unit, texture, sampler);

@@ -111,7 +111,7 @@ public final class CgShaderSpec {
     final float sceneColorMargin;
     final Lighting lighting;
     final ColorSpace colorSpace;
-    final boolean fog, media, handedLights, handedSun, handedScene, writesCustomData;
+    final boolean fog, media, handedLights, handedSun, handedScene, writesCustomData, handedImages, imageTimes;
     /** A translucent shader's {@code TranslucencyPass}; null for an opaque one. */
     @Nullable final CgTranslucencyPass translucencyPass;
     /** {@code DitherOpacityMask On}: a Masked material clipped at a noise rather than its threshold. */
@@ -159,6 +159,8 @@ public final class CgShaderSpec {
         this.handedLights = b.handedLights;
         this.handedSun = b.handedSun;
         this.handedScene = b.handedScene;
+        this.handedImages = b.handedImages;
+        this.imageTimes = b.imageTimes;
         this.templateReadsSceneColor = b.templateReadsSceneColor;
         this.writesCustomData = b.writesCustomData;
         this.translucencyPass = b.translucencyPass;
@@ -199,6 +201,8 @@ public final class CgShaderSpec {
         this.handedLights = of.handedLights;
         this.handedSun = of.handedSun;
         this.handedScene = of.handedScene;
+        this.handedImages = of.handedImages;
+        this.imageTimes = of.imageTimes;
         this.templateReadsSceneColor = of.templateReadsSceneColor;
         this.writesCustomData = of.writesCustomData;
         this.translucencyPass = of.translucencyPass;
@@ -312,6 +316,16 @@ public final class CgShaderSpec {
     /** Whether it names the world's lights ({@code cg_LightRun}, {@code cg_NearestLights}, {@code CG_DRAW_POINT_LIGHT_*}): handed the grid. */
     public boolean handedLights() {
         return handedLights;
+    }
+
+    /** Whether it names an image macro ({@code CG_IMAGE_FRAME}): each 2D array property has a timeline sampler. */
+    public boolean handedImages() {
+        return handedImages;
+    }
+
+    /** Whether it asks for frames at times of its own ({@code CG_IMAGE_FRAME_AT}), which a streamed picture cannot. */
+    public boolean imageTimes() {
+        return imageTimes;
     }
 
     /** Whether it names the sun's shadow ({@code CG_DIRECTIONAL_SHADOW}): handed the map. */

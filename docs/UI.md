@@ -150,6 +150,24 @@ canvas.box(x, y, 64, 64).fill(spark).blend(CgBlendMode.ADDITIVE).draw();       /
 - **A box reuses one builder.** Describe and draw it in one statement; never keep a `CgCanvasBox`.
 - **What a fill can be** (colours, gradients, brushes with nine-slices and tiling, grids) is [`PAINT.md`](PAINT.md).
 
+### Pictures, still and animated
+
+A `CgImage` is a picture file the engine decodes for the size it is drawn at, and plays if it is an animation (GIF,
+APNG, WebP):
+
+```java
+static final CgImage PARTY = CgImages.of("mymod:textures/emoji/party.gif");
+
+canvas.image(PARTY, x, y, 32, 32);                                   // playing
+canvas.box(x, y, 48, 48).fill(PARTY).radius(8).draw();               // any box can be filled with one
+CgBrush corner = CgBrush.image(PARTY).region(0, 0, 16, 16);          // part of it, in the file's pixels
+```
+
+- It draws nothing until it has decoded.
+- Every drawing of one file is in step, from the first time it was drawn.
+- A kept layer or cached paint that holds one is redrawn while it plays.
+- The handle is counted: `release()` it when you are done with the file.
+
 ### How a box blends
 
 A box lays itself over what is behind it (`PREMULTIPLIED`, normal "over") unless `blend(...)` says otherwise:

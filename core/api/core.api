@@ -2487,6 +2487,7 @@ com/crystalgraphics/api/canvas/CgCanvas
   method public fill (Lcom/crystalgraphics/api/vector/CgVectorPath;Lcom/crystalgraphics/api/paint/CgPaint;)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public image (Lcom/crystalgraphics/api/paint/brush/CgBrush;FFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public image (Lcom/crystalgraphics/api/texture/CgTexture;FFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;
+  method public image (Lcom/crystalgraphics/image/CgImage;FFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public incompleteDraws ()J
   method public intensity (F)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public kept (Lcom/crystalgraphics/api/canvas/CgKeptLayer;FFFFJ)Lcom/crystalgraphics/api/canvas/CgKeptLayer$Walk;
@@ -2550,6 +2551,7 @@ com/crystalgraphics/api/canvas/CgCanvasBox
   method public fill (I)Lcom/crystalgraphics/api/canvas/CgCanvasBox;
   method public fill (Lcom/crystalgraphics/api/paint/CgPaint;)Lcom/crystalgraphics/api/canvas/CgCanvasBox;
   method public fill (Lcom/crystalgraphics/api/texture/CgTexture;)Lcom/crystalgraphics/api/canvas/CgCanvasBox;
+  method public fill (Lcom/crystalgraphics/image/CgImage;)Lcom/crystalgraphics/api/canvas/CgCanvasBox;
   method public mask (Lcom/crystalgraphics/api/paint/brush/CgBrush;I)Lcom/crystalgraphics/api/canvas/CgCanvasBox;
   method public mask (Lcom/crystalgraphics/api/texture/CgTexture;I)Lcom/crystalgraphics/api/canvas/CgCanvasBox;
   method public material (Lcom/crystalgraphics/api/material/CgMaterialInterface;)Lcom/crystalgraphics/api/canvas/CgCanvasBox;
@@ -3421,6 +3423,8 @@ com/crystalgraphics/api/material/CgMaterialInstance
   method public properties ()Ljava/util/List;
   method public sampler (Ljava/lang/String;ILcom/crystalgraphics/api/texture/CgTexture;)Lcom/crystalgraphics/api/material/CgMaterialInstance;
   method public sampler (Ljava/lang/String;ILcom/crystalgraphics/api/texture/CgTexture;Lcom/crystalgraphics/api/texture/CgSampler;)Lcom/crystalgraphics/api/material/CgMaterialInstance;
+  method public sampler (Ljava/lang/String;ILcom/crystalgraphics/image/CgImage;)Lcom/crystalgraphics/api/material/CgMaterialInstance;
+  method public sampler (Ljava/lang/String;ILcom/crystalgraphics/image/CgImage;Lcom/crystalgraphics/api/texture/CgSampler;)Lcom/crystalgraphics/api/material/CgMaterialInstance;
   method public set1f (Ljava/lang/String;F)Lcom/crystalgraphics/api/material/CgMaterialInstance;
   method public set1i (Ljava/lang/String;I)Lcom/crystalgraphics/api/material/CgMaterialInstance;
   method public toString ()Ljava/lang/String;
@@ -4197,6 +4201,7 @@ com/crystalgraphics/api/paint/brush/CgBrush
   method public material ()Lcom/crystalgraphics/api/material/CgMaterialDefinition;
   method public nineSlice ()Lcom/crystalgraphics/api/paint/brush/CgNineSlice;
   method public nineSlice (Lcom/crystalgraphics/api/paint/brush/CgNineSlice;)Lcom/crystalgraphics/api/paint/brush/CgBrush;
+  method public picture ()Lcom/crystalgraphics/image/CgImage;
   method public premultiplied ()Z
   method public premultiplied (Z)Lcom/crystalgraphics/api/paint/brush/CgBrush;
   method public region (IIII)Lcom/crystalgraphics/api/paint/brush/CgBrush;
@@ -4218,6 +4223,7 @@ com/crystalgraphics/api/paint/brush/CgBrush
   method public tint (I)Lcom/crystalgraphics/api/paint/brush/CgBrush;
   method public tint (Lcom/crystalgraphics/api/paint/CgColor;)Lcom/crystalgraphics/api/paint/brush/CgBrush;
   method public toString ()Ljava/lang/String;
+  method public,static image (Lcom/crystalgraphics/image/CgImage;)Lcom/crystalgraphics/api/paint/brush/CgBrush;
   method public,static material (Lcom/crystalgraphics/api/material/CgMaterialDefinition;)Lcom/crystalgraphics/api/paint/brush/CgBrush;
   method public,static sprite (Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/api/paint/brush/CgBrush;
   method public,static svg (Lcom/crystalgraphics/api/vector/svg/CgSvg;)Lcom/crystalgraphics/api/paint/brush/CgBrush;
@@ -9747,6 +9753,9 @@ com/crystalgraphics/i18n/CgLangFiles$Opener
 com/crystalgraphics/image/CgImage
   access public,final
   extends java/lang/Object
+  method public animating ()Z
+  method public attach (Lcom/crystalgraphics/image/CgImageAttachment;)Lcom/crystalgraphics/image/CgImageAttachment;
+  method public attachment ()Lcom/crystalgraphics/image/CgImageAttachment;
   method public count ()I
   method public currentFrame ()I
   method public decodedHeight ()I
@@ -9760,8 +9769,14 @@ com/crystalgraphics/image/CgImage
   method public release ()V
   method public sized (FF)Lcom/crystalgraphics/image/CgImage;
   method public stream ()Lcom/crystalgraphics/image/CgImageStream;
+  method public timeline ()Lcom/crystalgraphics/image/CgImageTimeline;
   method public version ()I
   method public width ()I
+com/crystalgraphics/image/CgImageAttachment
+  access public,abstract,interface
+  extends java/lang/Object
+  method public,abstract changed ()V
+  method public,abstract close ()V
 com/crystalgraphics/image/CgImageFrames
   access public,final
   extends java/lang/Object
@@ -9780,6 +9795,18 @@ com/crystalgraphics/image/CgImageStream
   method public durationMs ()I
   method public frame (I)Ljava/nio/ByteBuffer;
   method public shown ()I
+com/crystalgraphics/image/CgImageTimeline
+  access public,final
+  extends java/lang/Object
+  method public count ()I
+  method public eachMs ()I
+  method public endedAt (J)Z
+  method public frameAt (J)I
+  method public plays ()I
+  method public startMs (I)I
+  method public totalMs ()J
+  method public,static of (Lcom/crystalgraphics/image/CgImageFrames;)Lcom/crystalgraphics/image/CgImageTimeline;
+  method public,static of ([II)Lcom/crystalgraphics/image/CgImageTimeline;
 com/crystalgraphics/image/CgImages
   access public,final
   extends java/lang/Object
@@ -9960,6 +9987,19 @@ com/crystalgraphics/image/codec/webp/CgWebpMux
   method public add ([BI)Lcom/crystalgraphics/image/codec/webp/CgWebpMux;
   method public finish (I)[B
   method public,static convert ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)[B
+com/crystalgraphics/image/gpu/CgImageTexture
+  access public,final
+  extends java/lang/Object
+  implements com/crystalgraphics/image/CgImageAttachment
+  method public changed ()V
+  method public close ()V
+  method public image ()Lcom/crystalgraphics/image/CgImage;
+  method public layer ()I
+  method public texture ()Lcom/crystalgraphics/gpu/resource/CgTexture2DArray;
+  method public timeline ()Lcom/crystalgraphics/gpu/resource/CgTexture2D;
+  method public,static clear ()Lcom/crystalgraphics/gpu/resource/CgTexture2DArray;
+  method public,static of (Lcom/crystalgraphics/image/CgImage;)Lcom/crystalgraphics/image/gpu/CgImageTexture;
+  method public,static releaseAll ()V
 com/crystalgraphics/job/CgHostThread
   access public,final,enum
   extends java/lang/Enum
@@ -10598,6 +10638,7 @@ com/crystalgraphics/material/CgMaterialProxy
   method public overrideBlock (Lcom/crystalgraphics/gpu/resource/CgUniformBuffer;Lcom/crystalgraphics/gpu/staging/CgBufferWriter;)Lcom/crystalgraphics/material/CgMaterialProxy;
   method public owner (Lcom/crystalgraphics/api/material/CgMaterial;)V
   method public permutations ()Lcom/crystalgraphics/material/shader/CgShaderPermutations;
+  method public picture (Ljava/lang/String;ILcom/crystalgraphics/image/CgImage;Lcom/crystalgraphics/api/texture/CgSampler;)V
   method public pipeline (Lcom/crystalgraphics/api/material/CgRenderPassVariant;Lcom/crystalgraphics/render/draw/CgInstanceKind;)Lcom/crystalgraphics/render/draw/CgPipeline;
   method public pipeline (Lcom/crystalgraphics/render/draw/CgInstanceKind;)Lcom/crystalgraphics/render/draw/CgPipeline;
   method public pipeline (Ljava/lang/String;Lcom/crystalgraphics/render/draw/CgInstanceKind;)Lcom/crystalgraphics/render/draw/CgPipeline;
@@ -10815,9 +10856,11 @@ com/crystalgraphics/material/shader/CgShaderSpec
   method public features ()Ljava/util/List;
   method public fog ()Z
   method public fogged ()Z
+  method public handedImages ()Z
   method public handedLights ()Z
   method public handedScene ()Z
   method public handedSun ()Z
+  method public imageTimes ()Z
   method public implicitFeatures ()Ljava/util/List;
   method public lighting ()Lcom/crystalgraphics/material/shader/CgShaderSpec$Lighting;
   method public linearColor ()Z

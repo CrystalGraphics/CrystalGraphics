@@ -16,6 +16,7 @@ import com.crystalgraphics.api.paint.pattern.CgGrid;
 import com.crystalgraphics.api.text.CgText;
 import com.crystalgraphics.api.texture.CgSampler;
 import com.crystalgraphics.api.texture.CgTexture;
+import com.crystalgraphics.image.CgImage;
 import com.crystalgraphics.api.vector.CgCornerRadii;
 import com.crystalgraphics.api.vector.CgStroke;
 import com.crystalgraphics.api.vector.CgVectorPath;
@@ -23,6 +24,7 @@ import com.crystalgraphics.api.vector.svg.CgSvg;
 import com.crystalgraphics.camera.CgCamera;
 import com.crystalgraphics.compute.ops.CgGpuOps;
 import com.crystalgraphics.platform.rhi.format.CgFormat;
+import com.crystalgraphics.render.CgFrameClock;
 import com.crystalgraphics.render.CgRenderer;
 import com.crystalgraphics.render.draw.CgDrawChunk;
 import com.crystalgraphics.render.draw.CgInstanceKind;
@@ -241,7 +243,8 @@ public final class CgCanvas {
         end();
         if (nowRecording == null) nowRecording = new CgRecording();
         nowRecording.reset();
-        begin(nowRecording, CgGraphTexture.current(), CgLoad.load(), nowCamera.screenLens(width, height), 1f);
+        begin(nowRecording, CgGraphTexture.current(), CgLoad.load(),
+                nowCamera.screenLens(width, height).time(CgFrameClock.seconds()), 1f);
         executeAtEnd = true;
         return this;
     }
@@ -1015,6 +1018,18 @@ public final class CgCanvas {
     /** An image stretched over a rect. */
     public CgCanvas image(CgTexture texture, float x, float y, float w, float h) {
         return box(x, y, w, h).fill(texture).draw();
+    }
+
+    /**
+     * A picture stretched over a rect, decoded at the size it shows; an animation plays.
+     *
+     * <pre>{@code
+     * static final CgImage PARTY = CgImages.of("mymod:textures/emoji/party.gif");
+     * canvas.image(PARTY, x, y, 32, 32);          // nothing until decoded, then playing
+     * }</pre>
+     */
+    public CgCanvas image(CgImage picture, float x, float y, float w, float h) {
+        return box(x, y, w, h).fill(picture).draw();
     }
 
     /** A brush over a rect: its region, nine-slice, tiling, sampler and tint; an SVG brush's document fitted to it. */

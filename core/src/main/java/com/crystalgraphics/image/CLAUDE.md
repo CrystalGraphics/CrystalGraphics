@@ -16,12 +16,19 @@ image.release();
 | `CgImage` | One size of a source: loads on a worker, publishes frames or a stream, `version()` |
 | `CgImageStream` | A large animation: a ring of frames decoded ahead, `crystalgraphics.image.ringFrames` |
 | `CgImageFrames` | Decoded frames, immutable |
+| `CgImageTimeline`, `CgImagePlayback` | Which frame shows when; one clock per file, from the first frame asked |
+| `gpu/CgImageTexture` | The frames as a 2D array and the frame table materials read, kept on the handle |
 | `cache/CgDecodedCache` | Resident animations' frames on disk, by content hash and size |
 | `codec/` | `CgImageCodecs` and one codec per format, `CgImageCaps`, and the WebP encoder and mux |
 
 ## Rules
 
-- **Nothing here touches the GPU or the host**: it runs on a dedicated server and in `headlessTest`.
+- **Nothing outside `gpu/` touches the GPU or the host**: it runs on a dedicated server and in `headlessTest`.
+  `gpu/` reaches a handle only through `CgImageAttachment`.
+- **A draw asks for the frame; nothing ticks.** Canvases and materials call `currentFrame()` as they record, so an
+  animation nobody draws costs nothing.
+- **Materials** (`env/handed/image.glsl`): the CPU writes the frame showing into the table, so a material matches the
+  canvas in any scene; only `CG_IMAGE_FRAME_AT` computes in the shader. Checked by the harness's `animated-pictures`.
 - **A size is a half-octave bucket** of the longer side, never above the file's. A still is resident whatever its size;
   an animation streams past `residentBytes` or 256 frames (a texture array's layers).
 - **Every file is untrusted**: sizes checked against `CgImageCaps` before allocating, a cancel checkpoint per frame,

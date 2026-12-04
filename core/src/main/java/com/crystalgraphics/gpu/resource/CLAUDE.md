@@ -112,19 +112,9 @@ material or its pass (`pass.texture(CgBindingModel.LIGHTMAP, t)`), never by a bi
 - Never call `glGet*` here; the `Texels` is the source of truth.
 - `delete()` is idempotent (second call is silent no-op).
 
-## TODO — Animatable Textures
+## Animated pictures
 
-> **Future work: `ITickable` / animatable texture support**
-
-Add an `AnimatedCgTexture2D` (or similar) that:
-- Implements `CgTexture` (delegates bind/getId/etc. to the underlying `CgTexture2D`).
-- Holds a sequence of frames (array of `CgImageData` or pre-uploaded `CgTexture2D` ids).
-- Implements an `ITickable.tick(float deltaTime)` interface so the Minecraft adapter
-  (`mc/` package) can advance frames each game tick or render tick.
-- Frame scheduling options: fixed FPS, per-frame duration list (like MC's `.mcmeta` format).
-- Could integrate with `CgAssetReloader` to reload all frames on F3+T.
-- Manager interaction: register under a synthetic key; `reloadAll()` already calls `reload()`
-  which can reload all frames in-place.
+Not a texture kind: `image/gpu/CgImageTexture` keeps a `CgImage`'s frames as a 2D array (`image/CLAUDE.md`).
 
 ---
 

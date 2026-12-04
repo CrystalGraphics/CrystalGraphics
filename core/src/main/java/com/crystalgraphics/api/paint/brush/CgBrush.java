@@ -7,6 +7,7 @@ import javax.annotation.Nullable;
 import com.crystalgraphics.api.material.CgMaterialDefinition;
 import com.crystalgraphics.api.material.CgMaterialDomain;
 import com.crystalgraphics.asset.tree.CgAssetException;
+import com.crystalgraphics.image.CgImage;
 import com.crystalgraphics.api.paint.CgColor;
 import com.crystalgraphics.api.paint.CgPaint;
 import com.crystalgraphics.api.texture.CgSampler;
@@ -21,6 +22,7 @@ import com.crystalgraphics.api.vector.svg.CgSvg;
  *
  * <pre>{@code
  * static final CgBrush ICON = CgBrush.texture(CgTextures.of("mymod:textures/gui/save.png"));
+ * static final CgBrush PARTY = CgBrush.image(CgImages.of("mymod:textures/emoji/party.gif"));   // plays
  * static final CgBrush DIGIT = CgBrush.texture(digits).region(16, 0, 8, 12);               // pixels of the image
  * static final CgBrush PANEL = CgBrush.texture(frame).nineSlice(CgNineSlice.uniform(4));   // corners stay put
  * static final CgBrush BUTTON = CgBrush.sprite("crystalgui:ore", "button");                // a sprite sheet's entry
@@ -46,6 +48,8 @@ import com.crystalgraphics.api.vector.svg.CgSvg;
  *       region, nine-slice and tiling are in that layer's pixels.</li>
  *   <li>{@link #size} is the image size a widget desires (Slate's {@code ImageSize}); unset, a texture's region, or
  *       Slate's 32 x 32 where none is known yet.</li>
+ *   <li>An {@link #image} brush draws nothing until its picture has decoded, and keeps playing while drawn; its
+ *       region and slices are in the file's pixels.</li>
  *   <li>{@link #WHITE} has no image and draws a plain box in its tint; {@link #NONE} draws nothing, its size still
  *       desired.</li>
  *   <li>A brush is a value: every setter answers a new one. Build it once.</li>
@@ -63,6 +67,8 @@ public final class CgBrush implements CgPaint {
     private CgTexture texture;
     @Nullable
     private String texturePath;
+    @Nullable
+    private CgImage picture;
     @Nullable
     private CgSvg svg;
     @Nullable
@@ -101,6 +107,7 @@ public final class CgBrush implements CgPaint {
         CgBrush b = new CgBrush();
         b.texture = texture;
         b.texturePath = texturePath;
+        b.picture = picture;
         b.svg = svg;
         b.svgPath = svgPath;
         b.material = material;
@@ -131,6 +138,26 @@ public final class CgBrush implements CgPaint {
         CgBrush b = new CgBrush();
         b.texture = Objects.requireNonNull(texture, "texture");
         return b;
+    }
+
+    /**
+     * {@code picture}, stretched, bilinear, untinted: a still or an animation, which plays.
+     *
+     * <pre>{@code
+     * CgBrush party = CgBrush.image(CgImages.of("mymod:textures/emoji/party.gif"));
+     * CgBrush corner = CgBrush.image(sheet).region(0, 0, 16, 16);   // in the file's pixels
+     * }</pre>
+     */
+    public static CgBrush image(CgImage picture) {
+        CgBrush b = new CgBrush();
+        b.picture = Objects.requireNonNull(picture, "picture");
+        return b;
+    }
+
+    /** The picture an {@link #image} brush draws; null for any other. */
+    @Nullable
+    public CgImage picture() {
+        return picture;
     }
 
     /** The texture at {@code path} ({@code CgTextures.of}'s), loaded at its first draw and shared: what a data file names. */
@@ -190,7 +217,7 @@ public final class CgBrush implements CgPaint {
         if (x < 0 || y < 0 || width <= 0 || height <= 0) {
             throw new IllegalArgumentException("region " + x + ", " + y + ", " + width + " x " + height);
         }
-        image("a region");
+        requireImage("a region");
         CgBrush b = copy();
         b.x = x;
         b.y = y;
@@ -205,7 +232,7 @@ public final class CgBrush implements CgPaint {
      * @throws IllegalStateException when its texture is not an array
      */
     public CgBrush layer(int layer) {
-        image("a layer");
+        requireImage("a layer");
         CgTexture t = texture();
         if (t == null || !t.isArray()) throw new IllegalStateException("a layer is a 2D array's; " + t + " is not one");
         if (layer < 0) throw new IllegalArgumentException("layer " + layer);
@@ -216,7 +243,7 @@ public final class CgBrush implements CgPaint {
 
     /** This brush nine-sliced: its corners keep their size, its edges and middle stretch or tile. */
     public CgBrush nineSlice(CgNineSlice slice) {
-        image("a nine-slice");
+        requireImage("a nine-slice");
         CgBrush b = copy();
         b.nineSlice = Objects.requireNonNull(slice, "slice");
         return b;
@@ -224,7 +251,7 @@ public final class CgBrush implements CgPaint {
 
     /** This brush covering larger shapes by {@code tiling}; with a nine-slice, how its middle fills. */
     public CgBrush tiling(CgTiling tiling) {
-        image("tiling");
+        requireImage("tiling");
         CgBrush b = copy();
         b.tiling = Objects.requireNonNull(tiling, "tiling");
         return b;
@@ -232,7 +259,7 @@ public final class CgBrush implements CgPaint {
 
     /** With a nine-slice, how its edges cover their length: CSS's {@code border-image-repeat}. */
     public CgBrush edges(CgTiling edges) {
-        image("edge tiling");
+        requireImage("edge tiling");
         CgBrush b = copy();
         b.edges = Objects.requireNonNull(edges, "edges");
         return b;
@@ -240,7 +267,7 @@ public final class CgBrush implements CgPaint {
 
     /** This brush sampled by {@code sampler}: {@link CgSampler#NEAREST_CLAMP} for pixel art. */
     public CgBrush sampler(CgSampler sampler) {
-        image("a sampler");
+        requireImage("a sampler");
         CgBrush b = copy();
         b.sampler = Objects.requireNonNull(sampler, "sampler");
         return b;
@@ -272,7 +299,7 @@ public final class CgBrush implements CgPaint {
 
     /** This brush's texture read as premultiplied: an image another pass rendered, or one baked that way. */
     public CgBrush premultiplied(boolean premultiplied) {
-        image("premultiplied");
+        requireImage("premultiplied");
         CgBrush b = copy();
         b.premultiplied = premultiplied;
         return b;
@@ -311,7 +338,7 @@ public final class CgBrush implements CgPaint {
         return b;
     }
 
-    private void image(String what) {
+    private void requireImage(String what) {
         if (material != null) throw new IllegalStateException(what + " is an image brush's; this one is a material: " + this);
         if (isSvg()) throw new IllegalStateException(what + " is an image brush's; an SVG brush is drawn whole: " + this);
     }
@@ -361,12 +388,14 @@ public final class CgBrush implements CgPaint {
 
     /** The width an image of it desires: {@link #size}'s, else its texture's region, else 32. */
     public float imageWidth() {
-        return imageWidth >= 0f ? imageWidth : texture != null ? regionWidth() : 32f;
+        if (imageWidth >= 0f) return imageWidth;
+        return (texture != null || picture != null) && regionWidth() > 0 ? regionWidth() : 32f;
     }
 
     /** The height an image of it desires, as {@link #imageWidth}. */
     public float imageHeight() {
-        return imageHeight >= 0f ? imageHeight : texture != null ? regionHeight() : 32f;
+        if (imageHeight >= 0f) return imageHeight;
+        return (texture != null || picture != null) && regionHeight() > 0 ? regionHeight() : 32f;
     }
 
     /** Whether it shows only a region of its image. */
@@ -386,12 +415,14 @@ public final class CgBrush implements CgPaint {
     /** The region's width in pixels; the image's own width when there is no region (it reads the texture). */
     public int regionWidth() {
         if (width > 0) return width;
+        if (picture != null) return picture.width();
         CgTexture t = texture();
         return t == null ? 0 : t.getWidth();
     }
 
     public int regionHeight() {
         if (height > 0) return height;
+        if (picture != null) return picture.height();
         CgTexture t = texture();
         return t == null ? 0 : t.getHeight();
     }
@@ -463,7 +494,7 @@ public final class CgBrush implements CgPaint {
     public boolean equals(Object o) {
         if (this == o) return true;
         if (!(o instanceof CgBrush b)) return false;
-        return texture == b.texture && Objects.equals(texturePath, b.texturePath) && svg == b.svg
+        return texture == b.texture && picture == b.picture && Objects.equals(texturePath, b.texturePath) && svg == b.svg
                 && Objects.equals(svgPath, b.svgPath) && Objects.equals(material, b.material) && draws == b.draws
                 && Float.compare(imageWidth, b.imageWidth) == 0 && Float.compare(imageHeight, b.imageHeight) == 0
                 && color == b.color && flat == b.flat
@@ -476,6 +507,7 @@ public final class CgBrush implements CgPaint {
     public int hashCode() {
         int h = System.identityHashCode(texture);
         h = 31 * h + Objects.hashCode(texturePath);
+        h = 31 * h + System.identityHashCode(picture);
         h = 31 * h + System.identityHashCode(svg);
         h = 31 * h + Objects.hashCode(svgPath);
         h = 31 * h + Objects.hashCode(material);
@@ -504,14 +536,14 @@ public final class CgBrush implements CgPaint {
         if (!draws) return "CgBrush[none]";
         String size = hasSize() ? " size " + imageWidth + "x" + imageHeight : "";
         if (material != null) return "CgBrush[" + material + String.format(" tint #%08X", tintArgb) + size + ']';
-        if (texture == null && texturePath == null && !isSvg()) {
+        if (texture == null && texturePath == null && picture == null && !isSvg()) {
             return "CgBrush[" + String.format("#%08X", tintArgb) + size + ']';
         }
         if (isSvg()) {
             return "CgBrush[" + (svg != null ? svg : svgPath) + String.format(" color #%08X tint #%08X", color, tintArgb)
                     + (flat ? " flat " + strokeWidth : "") + " " + fit + size + ']';
         }
-        return "CgBrush[" + (texture != null ? texture : texturePath)
+        return "CgBrush[" + (texture != null ? texture : texturePath != null ? texturePath : picture.name())
                 + (texture != null && texture.isArray() ? " layer " + layer : "")
                 + (hasRegion() ? " " + x + "," + y + " " + width + "x" + height : "")
                 + (nineSlice != null ? " " + nineSlice : "") + " " + tiling + String.format(" #%08X", tintArgb)

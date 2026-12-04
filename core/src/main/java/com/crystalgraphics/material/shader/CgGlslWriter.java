@@ -74,6 +74,7 @@ public final class CgGlslWriter {
     private static final String HANDED_LIGHTS_INCLUDE = "crystalgraphics:shaders/env/handed/lights.glsl";
     private static final String HANDED_SUN_INCLUDE = "crystalgraphics:shaders/env/handed/sun.glsl";
     private static final String HANDED_SCENE_INCLUDE = "crystalgraphics:shaders/env/handed/scene.glsl";
+    private static final String HANDED_IMAGE_INCLUDE = "crystalgraphics:shaders/env/handed/image.glsl";
     private static final String BONES_ENV = "crystalgraphics:shaders/factories/bones.glsl";
 
     /** First in each generated main: an arena material's values, read from the draw's slot. */
@@ -611,6 +612,7 @@ public final class CgGlslWriter {
         if (spec.handedLights()) sb.append("#include \"").append(HANDED_LIGHTS_INCLUDE).append("\"\n");
         if (spec.handedSun()) sb.append("#include \"").append(HANDED_SUN_INCLUDE).append("\"\n");
         if (spec.handedScene()) sb.append("#include \"").append(HANDED_SCENE_INCLUDE).append("\"\n");
+        if (spec.handedImages()) sb.append("#include \"").append(HANDED_IMAGE_INCLUDE).append("\"\n");
     }
 
     /** {@code struct v2f}: GLSL has no empty struct, so a pass passing nothing declares one member, never a varying. */

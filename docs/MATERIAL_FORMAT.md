@@ -151,6 +151,7 @@ What the engine hands every material, by name:
 | `gl_FragCoord.xy / CG_RESOLUTION` | this pixel's screen UV | Screen Position |
 | `CG_SCENE_COLOR(uv)`, `CG_SCENE_EYE_DEPTH(uv)` | the scene's colour and depth behind it | Scene Color, Scene Depth |
 | `CG_TIME` | seconds | Time |
+| `CG_IMAGE_FRAME(name)`, `CG_IMAGE_FRAME_AT(name, seconds)` | an animated picture's layer to sample (§ 4, *Animated pictures*) | Flipbook |
 
 Naming a scene read is enough: the engine copies the scene for you. A surface reading `CG_SCENE_COLOR` says how far past itself it reads, `Material {
 SceneColorMargin 0.05 }`, so the copy covers it.
@@ -279,6 +280,25 @@ Properties {
 
 Types: `float`, `int`, `vec2`, `vec4`, `color`, `sampler2D`, `sampler2DArray`, `sampler3D`, `samplerCube` (no `vec3`:
 use `vec4`). A material instance sets them by name (`instance.set1f("_Rough", 0.2f)`).
+
+**Animated pictures.** A `sampler2DArray` property takes a picture (GIF, APNG, WebP, or a still), one layer per frame.
+Name the property to ask which layer to sample:
+
+```glsl
+Properties { _Flames ("Flames", sampler2DArray) = "black" }
+...
+vec4 c = texture(_Flames, vec3(uv, CG_IMAGE_FRAME(_Flames)));                          // the frame showing now
+vec4 p = texture(_Flames, vec3(uv, CG_IMAGE_FRAME_AT(_Flames, CG_TIME - i.birth)));    // so long after its first
+```
+
+```java
+flames.sampler("_Flames", 0, CgImages.of("mymod:textures/flame.gif"));
+```
+
+- `CG_IMAGE_FRAME` is the frame every other drawing of the picture shows, whatever clock the scene runs on.
+- `CG_IMAGE_FRAME_AT` works the frame out in the shader, so each pixel or particle can have its own time. It needs
+  every frame uploaded: a streamed picture (past `crystalgraphics.image.residentBytes` or 256 frames) is refused.
+- A picture still decoding samples clear.
 
 `Buffers { }` reads what a compute kernel wrote:
 
@@ -975,6 +995,7 @@ Write a `surface`, `post` or `ui` material instead wherever one fits.
 | write `emissive`, `refraction`, … | draws the passes those need, and none it does not |
 | name `CG_SCENE_COLOR`, `CG_SCENE_EYE_DEPTH`, … | copies or binds the scene for you |
 | name `CG_GLOBAL_skill_darken` | binds the global parameters |
+| name `CG_IMAGE_FRAME`, `CG_IMAGE_FRAME_AT` | keeps and binds a frame table beside each `sampler2DArray` property |
 | name `cg_Particle.relativeTime` | passes that field, and only it, to the pixel |
 | set `VertexFactory`, `Primitive` | binds what that factory or primitive reads |
 | set `PerDrawValues On` | reads each property from the draw's row where its renderer gives one |

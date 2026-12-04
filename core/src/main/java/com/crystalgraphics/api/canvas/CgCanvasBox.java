@@ -12,6 +12,7 @@ import com.crystalgraphics.api.paint.effect.CgBackdropFilter;
 import com.crystalgraphics.api.paint.effect.CgShadow;
 import com.crystalgraphics.api.texture.CgTexture;
 import com.crystalgraphics.api.vector.CgCornerRadii;
+import com.crystalgraphics.image.CgImage;
 
 /**
  * A box being described on a {@link CgCanvas}: its fill, corners, border, shadow and material, drawn by {@link #draw}.
@@ -21,6 +22,7 @@ import com.crystalgraphics.api.vector.CgCornerRadii;
  * canvas.box(x, y, 160, 32).fill(0xFF202630).radius(6).border(1, 0x30FFFFFF).draw();
  * canvas.box(x, y, 160, 32).fill(CgGradient.linear(180).stop(0, top).stop(1, bottom)).radii(CgCornerRadii.of(8, 8, 0, 0)).draw();
  * canvas.box(x, y, 48, 48).fill(avatar).radius(24).shadow(CgShadow.of(0, 2, 6, 0x60000000)).draw();
+ * canvas.box(x, y, 48, 48).fill(CgImages.of("mymod:textures/party.gif")).radius(8).draw();   // plays
  * canvas.box(x, y, w, h).material(myUiMaterial).fill(0xFFFFFFFF).draw();      // a #domain ui material, Primitive Element
  * canvas.box(x, y, 64, 64).fill(spark).blend(CgBlendMode.ADDITIVE).draw();     // added onto what is behind
  * canvas.box(x, y, 12, 16).mask(CgBrush.texture(digits).layer(7), 0xFFFFD040).draw();   // a 2D array's layer
@@ -42,6 +44,7 @@ public final class CgCanvasBox {
     int argb;
     @Nullable CgPaint paint;
     @Nullable CgTexture texture;
+    @Nullable CgImage image;
     boolean mask, premultiplied;
     float u0, v0, u1 = 1f, v1 = 1f;
     @Nullable CgCornerRadii radii;
@@ -66,6 +69,7 @@ public final class CgCanvasBox {
         argb = 0xFFFFFFFF;
         paint = null;
         texture = null;
+        image = null;
         mask = false;
         premultiplied = false;
         u0 = v0 = 0f;
@@ -86,6 +90,7 @@ public final class CgCanvasBox {
         this.argb = argb;
         this.paint = null;
         this.texture = null;
+        this.image = null;
         this.mask = false;
         return this;
     }
@@ -95,6 +100,7 @@ public final class CgCanvasBox {
         this.filled = true;
         this.paint = paint;
         this.texture = null;
+        this.image = null;
         this.mask = false;
         return this;
     }
@@ -102,7 +108,21 @@ public final class CgCanvasBox {
     /** Filled by a texture, stretched, times the box's colour ({@link #tint}). */
     public CgCanvasBox fill(CgTexture texture) {
         this.filled = true;
+        this.image = null;
         this.texture = texture;
+        this.paint = null;
+        this.mask = false;
+        return this;
+    }
+
+    /**
+     * Filled by a picture, stretched, times the box's colour: decoded at the size shown, playing if it is an animation,
+     * clear until it has decoded. {@link #region} applies to it.
+     */
+    public CgCanvasBox fill(CgImage picture) {
+        this.filled = true;
+        this.image = Objects.requireNonNull(picture, "picture");
+        this.texture = null;
         this.paint = null;
         this.mask = false;
         return this;
@@ -111,6 +131,7 @@ public final class CgCanvasBox {
     /** Filled by the box's colour where {@code texture} is opaque: a silhouette in any colour. */
     public CgCanvasBox mask(CgTexture texture, int argb) {
         this.filled = true;
+        this.image = null;
         this.texture = texture;
         this.paint = null;
         this.mask = true;
@@ -129,6 +150,7 @@ public final class CgCanvasBox {
         this.filled = true;
         this.paint = brush;
         this.texture = null;
+        this.image = null;
         this.mask = true;
         this.argb = argb;
         return this;

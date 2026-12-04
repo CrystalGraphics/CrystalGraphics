@@ -45,6 +45,9 @@ final class SpecBuilder {
     private static final String[] HANDED_SUN = {"CG_DIRECTIONAL_SHADOW"};
     private static final String[] HANDED_SCENE = {"CG_CUSTOM_STENCIL(", "CG_SCENE_WORLD_NORMAL(", "CG_CUSTOM_DATA(",
             "CG_SHADING_MODEL_ID("};
+    /** Names either image macro ({@code env/handed/image.glsl}). */
+    private static final String[] HANDED_IMAGES = {"CG_IMAGE_FRAME"};
+    private static final String[] IMAGE_TIMES = {"CG_IMAGE_FRAME_AT"};
     private static final String[] WRITES_CUSTOM_DATA = {"CG_CUSTOM_DATA_OUT", "CG_SHADING_MODEL_OUT"};
 
     /** Where the light grid a handed program reads lies this firing ({@code CgSceneLights.hand}). */
@@ -124,7 +127,7 @@ final class SpecBuilder {
     List<String> implicitFeatures = List.of(), engineBuffers;
     CgShaderPermutations permutations;
     float sceneColorMargin = Float.NaN;
-    boolean handedLights, handedSun, handedScene, writesCustomData;
+    boolean handedLights, handedSun, handedScene, writesCustomData, handedImages, imageTimes;
     /** Whether the domain's own code around the material reads the scene's colour (a post step's s.color). */
     boolean templateReadsSceneColor;
     List<CgBufferDecl> buffers = List.of();
@@ -262,6 +265,11 @@ final class SpecBuilder {
         if (handedSun) props.addAll(CgPropertyGrammar.read(HANDED_SUN_PROPERTIES, "handed sun", true));
         handedScene = new CgShaderPreprocessor().mentions(source, path, HANDED_SCENE);
         if (handedScene) props.addAll(CgPropertyGrammar.read(HANDED_SCENE_PROPERTIES, "handed scene textures", true));
+        handedImages = new CgShaderPreprocessor().mentions(source, path, HANDED_IMAGES);
+        if (handedImages) {
+            imageTimes = new CgShaderPreprocessor().mentions(source, path, IMAGE_TIMES);
+            props.addAll(imageTimelines(props));
+        }
         writesCustomData = new CgShaderPreprocessor().mentions(source, path, WRITES_CUSTOM_DATA);
         properties = Collections.unmodifiableList(props);
 
@@ -366,6 +374,17 @@ final class SpecBuilder {
         }
         buffers = Collections.unmodifiableList(read);
         bufferStructs = structs.toString();
+    }
+
+    /** A timeline sampler beside every 2D array property, which a bound picture fills. */
+    private static List<CgMaterialProperty> imageTimelines(List<CgMaterialProperty> props) {
+        StringBuilder text = new StringBuilder();
+        for (CgMaterialProperty p : props) {
+            if (p.getType() != CgMaterialProperty.Type.SAMPLER2D_ARRAY) continue;
+            text.append("_cg_timeline").append(p.getName()).append(" (\"The timeline of ").append(p.getName())
+                    .append("\", sampler2D) = \"black\"\n");
+        }
+        return text.length() == 0 ? List.of() : CgPropertyGrammar.read(text.toString(), "image timelines", true);
     }
 
     /** Its buffers followed by the light grid's three, for a program handed the world's lights. */

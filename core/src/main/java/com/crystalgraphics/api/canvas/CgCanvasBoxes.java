@@ -14,6 +14,8 @@ import com.crystalgraphics.api.paint.pattern.CgGrid;
 import com.crystalgraphics.api.texture.CgSampler;
 import com.crystalgraphics.api.texture.CgTexture;
 import com.crystalgraphics.api.vector.CgCornerRadii;
+import com.crystalgraphics.image.CgImage;
+import com.crystalgraphics.image.gpu.CgImageTexture;
 import com.crystalgraphics.render.ui.CgCanvasTables;
 import com.crystalgraphics.render.ui.element.CgUiElements;
 
@@ -29,6 +31,8 @@ final class CgCanvasBoxes {
 
     private final CgCanvas canvas;
     private final Tiles tiles = new Tiles();
+    /** The layer of the array {@link #picture} last answered. */
+    private int pictureLayer;
 
     CgCanvasBoxes(CgCanvas canvas) {
         this.canvas = canvas;
@@ -63,7 +67,8 @@ final class CgCanvasBoxes {
         if (paint instanceof CgBrush brush && brush.isSvg()) {
             cv.svg.draw(brush, box.x, box.y, w, h, CgCanvas.mul(brush.tint(), box.argb));
             borderOver(box, material);
-        } else if (paint instanceof CgBrush brush && (brush.nineSlice() != null || brush.tiling() != CgTiling.STRETCH)) {
+        } else if (paint instanceof CgBrush brush && brush.draws()
+                && (brush.nineSlice() != null || brush.tiling() != CgTiling.STRETCH)) {
             brushTiles(box, brush, material);
         } else {
             fill(box, material, box.x, box.y, w, h);
@@ -94,6 +99,30 @@ final class CgCanvasBoxes {
             CgUiElements.uv(record, 0, grid.cellWidth() * kx, grid.cellHeight() * ky, grid.lineWidth() * kx,
                     grid.lineHeight() * ky);
             CgUiElements.flag(record, 0, CgUiElements.FLAG_CHECKER, grid.checker());
+        } else if (box.image != null
+                || paint instanceof CgBrush pictured && pictured.draws() && pictured.picture() != null) {
+            CgBrush brush = box.image == null ? (CgBrush) paint : null;
+            CgImage image = brush == null ? box.image : brush.picture();
+            // A region is in the file's pixels, so only a whole picture is decoded at the size shown
+            texture = picture(image, brush == null || !brush.hasRegion(), w, h);
+            if (texture == null) {
+                CgUiElements.fill(record, 0, CgUiElements.FILL_COLOR, 0, 0f);
+            } else {
+                CgUiElements.fill(record, 0, box.mask ? CgUiElements.FILL_MASK : CgUiElements.FILL_TEXTURE,
+                        brush == null ? argb : CgCanvas.mul(brush.tint(), argb), 0f);
+                CgUiElements.layer(record, 0, pictureLayer);
+                if (brush == null) {
+                    CgUiElements.uv(record, 0, box.u0, box.v0, box.u1, box.v1);
+                } else {
+                    sampler = brush.sampler();
+                    if (brush.hasRegion()) {
+                        float tw = image.width(), th = image.height();
+                        CgUiElements.uv(record, 0, brush.regionX() / tw, brush.regionY() / th,
+                                (brush.regionX() + brush.regionWidth()) / tw,
+                                (brush.regionY() + brush.regionHeight()) / th);
+                    }
+                }
+            }
         } else if (paint instanceof CgBrush brush && (!brush.draws() || brush.texture() == null)) {
             // NONE draws nothing; a plain or material brush is its tint over the box, the material's surface on it
             CgUiElements.fill(record, 0, CgUiElements.FILL_COLOR, brush.draws() ? CgCanvas.mul(brush.tint(), argb) : 0, 0f);
@@ -133,6 +162,16 @@ final class CgCanvasBoxes {
             cv.save();
             cv.clip(box.x + bl, box.y + bt, box.w - bl - br, box.h - bt - bb, rounded ? box.radii.inset(bt, br, bb, bl) : null);
         }
+        CgImage image = brush.picture();
+        // Slices and tiles are sized in the file's pixels, so it is decoded whole
+        CgTexture texture = image == null ? brush.texture() : picture(image, false, box.w, box.h);
+        if (texture == null) {
+            if (clipped) cv.restore();
+            borderOver(box, material);
+            return;
+        }
+        tiles.texture = texture;
+        tiles.layer = image != null ? pictureLayer : texture.isArray() ? brush.layer() : -1;
         tiles.brush = brush;
         tiles.argb = CgCanvas.mul(brush.tint(), box.argb);
         tiles.mask = box.mask;
@@ -141,11 +180,40 @@ final class CgCanvasBoxes {
         tiles.y0 = box.y;
         tiles.x1 = box.x + box.w;
         tiles.y1 = box.y + box.h;
-        CgCanvasTiles.of(brush, box.x, box.y, box.w, box.h, MAX_TILES, tiles);
+        CgCanvasTiles.of(brush, image == null ? texture.getWidth() : image.width(),
+                image == null ? texture.getHeight() : image.height(), box.x, box.y, box.w, box.h, MAX_TILES, tiles);
+        tiles.texture = null;
         tiles.brush = null;
         tiles.material = null;
         if (clipped) cv.restore();
         borderOver(box, material);
+    }
+
+    /**
+     * The array {@code image} draws from over {@code w x h} units, its layer in {@link #pictureLayer}; null until it
+     * has decoded, counted as loading, and for one that cannot be read. One still playing counts as live.
+     */
+    @Nullable
+    private CgTexture picture(CgImage image, boolean sized, float w, float h) {
+        CgCanvas cv = canvas;
+        // The size is asked first: until the header is read there is no bucket to pick
+        if (image.width() == 0) {
+            if (image.error() == null) cv.loading();
+            return null;
+        }
+        if (sized) {
+            float scale = cv.linearScale();
+            image = image.sized(w * scale, h * scale);
+        }
+        CgImageTexture kept = CgImageTexture.of(image);
+        CgTexture array = kept.texture();
+        if (array == null) {
+            if (image.error() == null) cv.loading();
+            return null;
+        }
+        pictureLayer = kept.layer();
+        if (image.animating()) cv.live();
+        return array;
     }
 
     /** A box's border over what its brush drew: one more element, transparent but its border. */
@@ -163,6 +231,9 @@ final class CgCanvasBoxes {
      */
     private final class Tiles implements CgCanvasTiles.Sink {
         @Nullable CgBrush brush;
+        @Nullable CgTexture texture;
+        /** The layer drawn of an array; -1 for a plain texture. */
+        int layer;
         @Nullable CgMaterialInterface material;
         int argb;
         boolean mask;
@@ -175,7 +246,7 @@ final class CgCanvasBoxes {
             float[] record = cv.clear();
             CgUiElements.fill(record, 0, mask ? CgUiElements.FILL_MASK : CgUiElements.FILL_TEXTURE, argb, 0f);
             CgUiElements.flag(record, 0, CgUiElements.FLAG_PREMULTIPLIED, brush.premultiplied());
-            if (brush.texture().isArray()) CgUiElements.layer(record, 0, brush.layer());
+            if (layer >= 0) CgUiElements.layer(record, 0, layer);
             CgUiElements.uv(record, 0, u0, v0, u1, v1);
             float e = 1e-3f;
             int at = cv.spatial();
@@ -186,7 +257,7 @@ final class CgCanvasBoxes {
             hardSides(record, aligned || x > x0 + e, aligned || y > y0 + e, aligned || x + w < x1 - e,
                     aligned || y + h < y1 - e);
             cv.finish(at, 1f);
-            cv.element(material, brush.texture(), brush.sampler(), at, r[0], r[1], r[2], r[3]);
+            cv.element(material, texture, brush.sampler(), at, r[0], r[1], r[2], r[3]);
         }
     }
 

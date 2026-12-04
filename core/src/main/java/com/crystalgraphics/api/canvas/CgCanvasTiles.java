@@ -22,7 +22,12 @@ final class CgCanvasTiles {
     /** Lays {@code brush} over the rect into {@code sink}, at most {@code most} pieces. */
     static void of(CgBrush brush, float x, float y, float w, float h, int most, Sink sink) {
         CgTexture t = brush.texture();
-        float tw = Math.max(1f, t.getWidth()), th = Math.max(1f, t.getHeight());
+        of(brush, t.getWidth(), t.getHeight(), x, y, w, h, most, sink);
+    }
+
+    /** {@link #of(CgBrush, float, float, float, float, int, Sink)} for an image of {@code width x height} pixels. */
+    static void of(CgBrush brush, int width, int height, float x, float y, float w, float h, int most, Sink sink) {
+        float tw = Math.max(1f, width), th = Math.max(1f, height);
         float rx = brush.hasRegion() ? brush.regionX() : 0f, ry = brush.hasRegion() ? brush.regionY() : 0f;
         float rw = brush.hasRegion() ? brush.regionWidth() : tw, rh = brush.hasRegion() ? brush.regionHeight() : th;
         CgNineSlice nine = brush.nineSlice();

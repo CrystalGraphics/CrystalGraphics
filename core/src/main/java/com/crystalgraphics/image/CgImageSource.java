@@ -34,6 +34,7 @@ final class CgImageSource implements CgReloadable {
     volatile String error;
     private boolean headerAsked;
 
+    final CgImagePlayback playback = new CgImagePlayback();
     private final CgImage full = new CgImage(this, CgImage.FULL);
     /** By bucket, made when first asked for; under this object's lock for writes. */
     private final CgImage[] buckets = new CgImage[CgImage.BUCKETS];

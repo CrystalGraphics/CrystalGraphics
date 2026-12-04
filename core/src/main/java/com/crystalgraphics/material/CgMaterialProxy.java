@@ -26,6 +26,8 @@ import com.crystalgraphics.material.shader.CgShaderSpec;
 import com.crystalgraphics.render.CgWarmBudget;
 import com.crystalgraphics.render.draw.CgMaterialBindings;
 import com.crystalgraphics.render.draw.CgBlockVersion;
+import com.crystalgraphics.image.CgImage;
+import com.crystalgraphics.image.gpu.CgImageTexture;
 import com.crystalgraphics.api.buffer.CgBuffer;
 import com.crystalgraphics.render.draw.CgBufferHandle;
 import com.crystalgraphics.render.draw.CgInstanceKind;
@@ -476,11 +478,67 @@ public final class CgMaterialProxy {
 
         @Override
         public CgMaterialValues sampler(String name, int unit, CgTexture texture, @Nullable CgSampler sampler) {
+            forgetPicture(name);
             CgMaterialValues to = open();
             if (to == null) return hold(name, new Held(Held.SAMPLER, null, unit, texture, sampler));
             to.sampler(name, unit, texture, sampler);
             return done();
         }
+    }
+
+    /** Pictures bound to array samplers, bound afresh at each capture as they load and play. */
+    @Nullable
+    private List<Picture> pictures;
+
+    private record Picture(String name, String timeline, int unit, CgImage image, @Nullable CgSampler sampler) {
+    }
+
+    /** What {@code CgMaterialInstance.sampler(name, unit, image)} binds. */
+    public synchronized void picture(String name, int unit, CgImage image, @Nullable CgSampler sampler) {
+        checkNotDeleted();
+        forgetPicture(name);
+        if (pictures == null) pictures = new ArrayList<>(2);
+        pictures.add(new Picture(name, "_cg_timeline" + name, unit, Objects.requireNonNull(image, "image"), sampler));
+        changes++;
+    }
+
+    private synchronized void forgetPicture(String name) {
+        if (pictures == null) return;
+        for (int i = 0; i < pictures.size(); i++) {
+            if (!pictures.get(i).name().equals(name)) continue;
+            Picture gone = pictures.remove(i);
+            // Its timeline falls back to the property's default, which reads frame 0
+            if (propStore != null) propStore.sampler(gone.timeline(), 0, null, null);
+            return;
+        }
+    }
+
+    /** Binds what each picture is now; nothing where nothing moved. */
+    private void refreshPictures() {
+        if (propStore == null) return;
+        for (int i = 0; i < pictures.size(); i++) {
+            Picture p = pictures.get(i);
+            CgImageTexture kept = CgImageTexture.of(p.image());
+            CgTexture array = kept.texture();
+            if (array == null) {
+                propStore.sampler(p.name(), p.unit(), CgImageTexture.clear(), p.sampler());
+                continue;
+            }
+            // Uploads a streamed picture's frame for now
+            kept.layer();
+            propStore.sampler(p.name(), p.unit(), array, p.sampler());
+            if (propsParse == null || !propsParse.handedImages()) continue;
+            if (propsParse.imageTimes() && p.image().stream() != null) {
+                throw new IllegalStateException(p.image().name() + " streams, and a material reading CG_IMAGE_FRAME_AT"
+                        + " needs its frames whole: " + p.name());
+            }
+            propStore.sampler(p.timeline(), 0, kept.timeline(), CgSampler.NEAREST_CLAMP);
+        }
+        if (propStore.consumeTexturesChanged()) {
+            capturePropsDirty = true;
+            changes++;
+        }
+        propStore.consumeSamplerUnitChanged();
     }
 
     /** Makes this the proxy of {@code material}: once, as the material is made. */
@@ -937,6 +995,7 @@ public final class CgMaterialProxy {
     public synchronized CgMaterialBindings bindings() {
         checkNotDeleted();
         syncPropsToParse();
+        if (pictures != null) refreshPictures();
         boolean engine = engineBlocksMoved();
         if (bindings != null && !engine && bindingsChanges == changes && bindingsParse == propsParse
                 && !capturePropsDirty) {

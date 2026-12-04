@@ -2,6 +2,7 @@ package com.crystalgraphics.api.material;
 
 import com.crystalgraphics.api.texture.CgSampler;
 import com.crystalgraphics.api.texture.CgTexture;
+import com.crystalgraphics.image.CgImage;
 import com.crystalgraphics.material.CgMaterialProxy;
 import com.crystalgraphics.render.draw.CgBufferHandle;
 import org.joml.Vector2f;
@@ -140,6 +141,34 @@ public final class CgMaterialInstance implements CgMaterialInterface, CgMaterial
     @Override
     public CgMaterialInstance sampler(String name, int unit, CgTexture texture, @Nullable CgSampler sampler) {
         writer.sampler(name, unit, texture, sampler);
+        return this;
+    }
+
+    /**
+     * Binds a picture to a {@code sampler2DArray} property: a still, or an animation that plays. The shader picks the
+     * frame with the property's name.
+     *
+     * <pre>{@code
+     * // flames.shader: Properties { _Flames ("Flames", sampler2DArray) = "white" }
+     * //   vec4 c = texture(_Flames, vec3(uv, CG_IMAGE_FRAME(_Flames)));
+     * //   vec4 p = texture(_Flames, vec3(uv, CG_IMAGE_FRAME_AT(_Flames, CG_TIME - birth)));   // from its own start
+     * flames.sampler("_Flames", 0, CgImages.of("mymod:textures/flame.gif"));
+     * }</pre>
+     *
+     * <ul>
+     *   <li>Clear until the picture has decoded.</li>
+     *   <li>{@code CG_IMAGE_FRAME_AT} needs the frames whole: a streamed picture (a large one) is refused at the draw.</li>
+     *   <li>The picture stays yours to release; keep it while the material draws it.</li>
+     * </ul>
+     */
+    public CgMaterialInstance sampler(String name, int unit, CgImage image) {
+        proxy.picture(name, unit, image, null);
+        return this;
+    }
+
+    /** {@link #sampler(String, int, CgImage)}, sampled by {@code sampler}. */
+    public CgMaterialInstance sampler(String name, int unit, CgImage image, @Nullable CgSampler sampler) {
+        proxy.picture(name, unit, image, sampler);
         return this;
     }
 
