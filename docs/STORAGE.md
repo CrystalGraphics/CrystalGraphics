@@ -386,6 +386,8 @@ rules.release();
 
 Listeners run when your thread next drains its jobs. The client's frame thread and the server thread do; a thread of
 your own that never calls the job loop hears nothing.
+A thread that ends takes its listeners with it, as a closed UI document does: what must outlive it asks from a worker
+(`CgJob.executor`).
 
 | `kind(...)` | Largest body | For |
 |---|---|---|
