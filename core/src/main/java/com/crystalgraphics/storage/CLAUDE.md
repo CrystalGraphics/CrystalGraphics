@@ -14,7 +14,7 @@ CgDownloads.located(MY_LOCATIONS, "jdk-sources/17").named("JDK sources").reporti
 |---|---|
 | `config/` | `CgConfigStorage` (named bytes, text and codec values by extension through `CgFiles`; `scoped` corners) over a directory (`CgLocalConfigStorage`), a key prefix (`CgScopedConfigStorage`) or a map (`CgInMemoryConfigStorage`). Atomic writes are `CgFiles.writeAtomic`, shared with every format |
 | `cache/` | `CgCacheFiles` (verified, atomic installs; digests `sha1:`, `md5:`, `gitblob:`), `CgTarArchive` (forward-only `.tar.gz`) |
-| `web/` | `CgDataUrl`, a `data:` URL's bytes and MIME type (Fetch's processor) |
+| `web/` | `CgDataUrl` (`data:`, Fetch's processor), `CgWebUrl` (http(s), WHATWG), `CgWebPolicy` (schemes, redirects, a server's public addresses only), `CgWebTrust` (the JVM's roots plus the shipped Mozilla list) |
 | `download/` | `CgDownloads` (a described transfer: named, reported, cancellable, resumed, retried, verified), `CgDownload`, `CgDownloadLocations` (a `download/locations.json` per product: the jar's pins, master's addresses, an override), `CgDownloadTool` (the build's check, verify and mirror staging over that reader; `cgbuildlogic.registerDownloadTasks`) |
 
 - CrystalGraphics' own locations file is `assets/crystalgraphics/download/locations.json`, `CgDownloads.LOCATIONS`.

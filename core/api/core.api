@@ -20344,6 +20344,74 @@ com/crystalgraphics/storage/web/CgDataUrl
   method public,static describe (Ljava/lang/String;)Ljava/lang/String;
   method public,static is (Ljava/lang/String;)Z
   method public,static parse (Ljava/lang/String;I)Lcom/crystalgraphics/storage/web/CgDataUrl;
+com/crystalgraphics/storage/web/CgWeb
+  access public,final
+  extends java/lang/Object
+com/crystalgraphics/storage/web/CgWeb$Kind
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final DATA Lcom/crystalgraphics/storage/web/CgWeb$Kind;
+  field public,static,final FONT Lcom/crystalgraphics/storage/web/CgWeb$Kind;
+  field public,static,final IMAGE Lcom/crystalgraphics/storage/web/CgWeb$Kind;
+  field public,static,final STYLESHEET Lcom/crystalgraphics/storage/web/CgWeb$Kind;
+  method public compressed ()Z
+  method public maxBytes ()I
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/storage/web/CgWeb$Kind;
+  method public,static values ()[Lcom/crystalgraphics/storage/web/CgWeb$Kind;
+com/crystalgraphics/storage/web/CgWebException
+  access public
+  extends java/io/IOException
+  method public <init> (Ljava/lang/String;)V
+  method public <init> (Ljava/lang/String;Ljava/lang/Throwable;)V
+com/crystalgraphics/storage/web/CgWebPolicy
+  access public,final,record
+  extends java/lang/Record
+  field public,static,final BODY_TIMEOUT_MS I
+  field public,static,final CONNECT_TIMEOUT_MS I
+  field public,static,final MAX_REDIRECTS I
+  field public,static,final READ_TIMEOUT_MS I
+  method public <init> (Lcom/crystalgraphics/storage/web/CgWebPolicy$Mode;Z)V
+  method public allowHttp ()Z
+  method public allowHttp (Z)Lcom/crystalgraphics/storage/web/CgWebPolicy;
+  method public check (Lcom/crystalgraphics/storage/web/CgWebUrl;)V
+  method public mode ()Lcom/crystalgraphics/storage/web/CgWebPolicy$Mode;
+  method public resolve (Lcom/crystalgraphics/storage/web/CgWebUrl;)[Ljava/net/InetAddress;
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+  method public,static client ()Lcom/crystalgraphics/storage/web/CgWebPolicy;
+  method public,static server ()Lcom/crystalgraphics/storage/web/CgWebPolicy;
+com/crystalgraphics/storage/web/CgWebPolicy$Mode
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final CLIENT Lcom/crystalgraphics/storage/web/CgWebPolicy$Mode;
+  field public,static,final SERVER Lcom/crystalgraphics/storage/web/CgWebPolicy$Mode;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/storage/web/CgWebPolicy$Mode;
+  method public,static values ()[Lcom/crystalgraphics/storage/web/CgWebPolicy$Mode;
+com/crystalgraphics/storage/web/CgWebTrust
+  access public,final
+  extends java/lang/Object
+  method public,static apply (Ljava/lang/Object;)V
+  method public,static socketFactory ()Ljavax/net/ssl/SSLSocketFactory;
+com/crystalgraphics/storage/web/CgWebUrl
+  access public,final
+  extends java/lang/Object
+  method public effectivePort ()I
+  method public equals (Ljava/lang/Object;)Z
+  method public fragment ()Ljava/lang/String;
+  method public hashCode ()I
+  method public host ()Ljava/lang/String;
+  method public href ()Ljava/lang/String;
+  method public isSecure ()Z
+  method public password ()Ljava/lang/String;
+  method public path ()Ljava/lang/String;
+  method public port ()I
+  method public query ()Ljava/lang/String;
+  method public resolve (Ljava/lang/String;)Lcom/crystalgraphics/storage/web/CgWebUrl;
+  method public scheme ()Ljava/lang/String;
+  method public toString ()Ljava/lang/String;
+  method public username ()Ljava/lang/String;
+  method public,static parse (Ljava/lang/String;)Lcom/crystalgraphics/storage/web/CgWebUrl;
 com/crystalgraphics/tag/CgGameplayTag
   access public,final
   extends java/lang/Object

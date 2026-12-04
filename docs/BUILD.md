@@ -130,6 +130,9 @@ Gradle's own JVMs, where it hooks nothing.
 
 ### Releasing
 
+**Before releasing**, refresh the shipped root certificates (`core/src/main/resources/assets/crystalgraphics/web/cacert.pem`)
+from <https://curl.se/ca/cacert.pem>, checked against its `.sha256`.
+
 **One button: Actions → Release → Run workflow** (`.github/workflows/release.yml`). It runs from `master`
 on GitHub, never from a local checkout. From a terminal:
 
