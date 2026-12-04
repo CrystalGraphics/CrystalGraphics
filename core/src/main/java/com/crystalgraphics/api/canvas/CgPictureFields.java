@@ -184,6 +184,7 @@ public final class CgPictureFields {
      * Called once a frame by the engine's frame tick, on the render thread; never by anyone else.
      */
     public static void buildQueued() {
+        CgPictureFieldKernels.runChecks();
         Entry[] batch;
         synchronized (CgPictureFields.class) {
             if (QUEUE.isEmpty()) return;

@@ -1,0 +1,5 @@
+# The text demo's plasma station: demo/text.shader as effect 0. CSS paints with it as material(crystalgraphics:demo/text_plasma).
+_v: 1
+shader: crystalgraphics:shaders/demo/text.shader
+values:
+  _Effect: 0

@@ -1,0 +1,5 @@
+# The text demo's rainbow station: demo/text.shader as effect 2. CSS paints with it as material(crystalgraphics:demo/text_rainbow).
+_v: 1
+shader: crystalgraphics:shaders/demo/text.shader
+values:
+  _Effect: 2

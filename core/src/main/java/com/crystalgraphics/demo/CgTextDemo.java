@@ -5,7 +5,6 @@ import com.crystalgraphics.render.scene.renderer.CgFrameText;
 import com.crystalgraphics.api.font.CgDefaultFont;
 import com.crystalgraphics.api.font.CgFont;
 import com.crystalgraphics.api.material.CgMaterial;
-import com.crystalgraphics.api.material.CgMaterialDefinition;
 import com.crystalgraphics.asset.kind.CgLookKinds;
 import com.crystalgraphics.asset.load.CgAssetRef;
 import com.crystalgraphics.asset.load.CgLoadPriority;
@@ -145,7 +144,7 @@ public final class CgTextDemo {
 
     private final CgFont font = CgDefaultFont.bold(PX);
     private final CgFont labelFont;
-    /** One program for every shader station: each its definition of demo/text.shader with its own effect. */
+    /** One program for every shader station: each a material asset of demo/text.shader with its own effect. */
     private final CgMaterial warm;
     private final CgTextStyle[] styles;
     /** Kakarot's "Critical!" as live text: an asset, so an edit to its file draws on the next frame (hot reload). */
@@ -166,60 +165,56 @@ public final class CgTextDemo {
 
     public CgTextDemo(CgFont labelFont) {
         this.labelFont = labelFont;
-        CgMaterialDefinition plasma = fx("plasma", 0);
-        styles = stations(plasma).toArray(new CgTextStyle[0]);
-        warm = CgMaterial.of(plasma).keyword("MSDF_MODE", true);
+        styles = stations().toArray(new CgTextStyle[0]);
+        warm = CgMaterial.load(TEXT_SHADER).keyword("MSDF_MODE", true);
     }
 
     /**
      * Every station's style, in the grid's order: the critical's word, an asset, is null at its place. The shader
-     * stations' materials are defined anew on each call.
+     * stations paint with material assets by id ({@code crystalgraphics:demo/text_<name>}), as CSS's
+     * {@code material()} names them.
      *
      * <pre>{@code
      * CgTextStyle neon = CgTextDemo.stations().get(1);
      * }</pre>
      */
     public static List<CgTextStyle> stations() {
-        return stations(fx("plasma", 0));
-    }
-
-    private static List<CgTextStyle> stations(CgMaterialDefinition plasma) {
-        CgMaterialDefinition hologram = fx("hologram", 1), rainbow = fx("rainbow", 2),
-                fire = fx("fire", 3), electric = fx("electric", 4), glitch = fx("glitch", 5), galaxy = fx("galaxy", 6);
+        CgEffectPaint plasma = fx("plasma"), hologram = fx("hologram"), rainbow = fx("rainbow"), fire = fx("fire"),
+                electric = fx("electric"), glitch = fx("glitch"), galaxy = fx("galaxy");
         CgTextStyle galaxyStyle = style("galaxy").letterSpacing(60)
                 .effect(CgEffect.outerGlow("halo").spread(3f).blur(12f).blend(Blend.ADDITIVE).paint(0x907040FF))
                 .effect(CgEffect.stroke("rim").width(2.5f).paint(0xFFE8D8FF))
-                .effect(CgEffect.fill("space").paint(CgEffectPaint.material(galaxy)))
+                .effect(CgEffect.fill("space").paint(galaxy))
                 .build();
         CgTextStyle infernoStyle = style("inferno")
                 .effect(CgEffect.dropShadow("heat").offset(0f, -8f).spread(2f).blur(10f).blend(Blend.ADDITIVE)
                         .paint(0xC0FF4A00))
                 .effect(CgEffect.stroke("char").width(2.5f).paint(0xFF2A0600))
-                .effect(CgEffect.fill("flames").paint(CgEffectPaint.material(fire)))
+                .effect(CgEffect.fill("flames").paint(fire))
                 .build();
         CgTextStyle rainbowStyle = style("rainbow")
                 .effect(CgEffect.dropShadow("drop").offset(3f, 4f).blur(3f).paint(0x90000000))
                 .effect(CgEffect.stroke("outline").width(3f).paint(0xFF101010))
-                .effect(CgEffect.fill("spectrum").paint(CgEffectPaint.material(rainbow)))
+                .effect(CgEffect.fill("spectrum").paint(rainbow))
                 .build();
         CgTextStyle electricStyle = style("electric").skew(0.08f)
                 .effect(CgEffect.outerGlow("charge").spread(3f).blur(10f).blend(Blend.ADDITIVE).paint(0xA040A0FF))
                 .effect(CgEffect.stroke("insulation").width(2f).paint(0xFF020818))
-                .effect(CgEffect.fill("bolts").paint(CgEffectPaint.material(electric)))
+                .effect(CgEffect.fill("bolts").paint(electric))
                 .build();
         CgTextStyle plasmaStyle = style("plasma")
                 .effect(CgEffect.dropShadow("drop").offset(3f, 4f).blur(4f).paint(0xA0000000))
                 .effect(CgEffect.stroke("outline").width(3.5f).paint(0xFF120820))
-                .effect(CgEffect.fill("plasma").paint(CgEffectPaint.material(plasma)))
+                .effect(CgEffect.fill("plasma").paint(plasma))
                 .build();
         CgTextStyle hologramStyle = style("hologram").letterSpacing(80)
                 .effect(CgEffect.outerGlow("bloom").spread(2f).blur(10f).blend(Blend.ADDITIVE).paint(0x6020C0FF))
-                .effect(CgEffect.fill("projection").blend(Blend.ADDITIVE).paint(CgEffectPaint.material(hologram)))
+                .effect(CgEffect.fill("projection").blend(Blend.ADDITIVE).paint(hologram))
                 .build();
         CgTextStyle glitchStyle = style("glitch").letterSpacing(40)
                 .effect(CgEffect.dropShadow("red").offset(-5f, 0f).blend(Blend.ADDITIVE).paint(0xC0FF2040))
                 .effect(CgEffect.dropShadow("blue").offset(5f, 1f).blend(Blend.ADDITIVE).paint(0xC02080FF))
-                .effect(CgEffect.fill("signal").paint(CgEffectPaint.material(glitch)))
+                .effect(CgEffect.fill("signal").paint(glitch))
                 .build();
         return Arrays.asList(DAMAGE, NEON, HOLLOW, galaxyStyle, infernoStyle, rainbowStyle, electricStyle, EMBOSSED,
                 COMIC, STACKED, plasmaStyle, hologramStyle, UPPER, SPEED, glitchStyle, EXTRUDE, null);
@@ -229,6 +224,10 @@ public final class CgTextDemo {
     public void precache() {
         DAMAGE.font(Math.round(DAMAGE.px()));
         CRITICAL_WORD.request(CgLoadPriority.PLAYING);
+        for (CgTextStyle style : styles) {
+            if (style == null) continue;
+            for (CgEffect.Step step : style.effect().steps()) step.paint().drawnMaterial();   // asks for its asset
+        }
         ready();
     }
 
@@ -247,10 +246,11 @@ public final class CgTextDemo {
         return style;
     }
 
-    /** {@code demo/text.shader} as effect {@code effect}: a station's Text-domain material. */
-    private static CgMaterialDefinition fx(String name, int effect) {
-        return CgMaterialDefinition.of("crystalgraphics:materials/demo_text_" + name,
-                "crystalgraphics:shaders/demo/text.shader").value("_Effect", effect).build();
+    private static final String TEXT_SHADER = "crystalgraphics:shaders/demo/text.shader";
+
+    /** A shader station's paint: its material asset, {@code demo/text.shader} with the station's effect. */
+    private static CgEffectPaint fx(String name) {
+        return CgEffectPaint.material("crystalgraphics:demo/text_" + name);
     }
 
     /**

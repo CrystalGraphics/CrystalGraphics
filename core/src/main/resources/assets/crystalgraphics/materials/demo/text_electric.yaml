@@ -1,0 +1,5 @@
+# The text demo's electric station: demo/text.shader as effect 4. CSS paints with it as material(crystalgraphics:demo/text_electric).
+_v: 1
+shader: crystalgraphics:shaders/demo/text.shader
+values:
+  _Effect: 4

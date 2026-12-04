@@ -1,0 +1,5 @@
+# The text demo's glitch station: demo/text.shader as effect 5. CSS paints with it as material(crystalgraphics:demo/text_glitch).
+_v: 1
+shader: crystalgraphics:shaders/demo/text.shader
+values:
+  _Effect: 5

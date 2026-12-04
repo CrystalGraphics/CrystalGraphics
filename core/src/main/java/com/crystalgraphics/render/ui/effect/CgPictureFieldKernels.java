@@ -19,6 +19,7 @@ import com.crystalgraphics.render.graph.CgRecording;
 import javax.annotation.Nullable;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Consumer;
 
 /**
@@ -143,16 +144,34 @@ public final class CgPictureFieldKernels {
                 .set("_Field", fw, fh, size.pad(), size.scale()).set("_Target", x, y, range, 0f);
     }
 
+    // Threads: any thread adds, the render thread drains
+    private static final ConcurrentLinkedQueue<Consumer<Float>> CHECKS = new ConcurrentLinkedQueue<>();
+
     /**
      * Builds the field of a set picture on the GPU and on the CPU and compares them, reporting the largest difference
-     * in field texels to {@code result} frames later (a readback): NaN where the read failed. Render thread, once the
-     * kernels are {@link #ready}. The harness's picture effects scene runs it.
+     * in field texels to {@code result}: NaN where the read failed. Asked on any thread; built at a frame's end once the
+     * kernels are {@link #ready}, and answered on the render thread frames later (a readback).
      *
      * <pre>{@code
      * CgPictureFieldKernels.check(worst -> LOG.info("GPU field within {} texels of the CPU's", worst));
      * }</pre>
      */
     public static void check(Consumer<Float> result) {
+        CHECKS.add(result);
+    }
+
+    /** Runs the checks asked for, once the kernels are built. Render thread, from the frame's end. */
+    public static void runChecks() {
+        if (CHECKS.isEmpty()) return;
+        if (!ready()) {
+            precache();
+            return;
+        }
+        Consumer<Float> next;
+        while ((next = CHECKS.poll()) != null) checkNow(next);
+    }
+
+    private static void checkNow(Consumer<Float> result) {
         int w = 200, h = 120;   // past 96 texels, so each texel averages 3 x 3 pixels
         byte[] alpha = testPicture(w, h);
         float range = 48f;

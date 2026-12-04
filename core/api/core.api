@@ -4357,8 +4357,10 @@ com/crystalgraphics/api/paint/effect/CgEffectPaint
   method public at (F)I
   method public colour ()I
   method public definition ()Lcom/crystalgraphics/api/material/CgMaterialDefinition;
+  method public drawable ()Lcom/crystalgraphics/api/material/CgMaterialDefinition;
   method public drawnMaterial ()Lcom/crystalgraphics/api/material/CgMaterialDefinition;
   method public equals (Ljava/lang/Object;)Z
+  method public failed ()Z
   method public hashCode ()I
   method public kind ()Lcom/crystalgraphics/api/paint/effect/CgEffectPaint$Kind;
   method public material ()Ljava/lang/String;
@@ -16309,6 +16311,7 @@ com/crystalgraphics/render/ui/effect/CgPictureFieldKernels
   method public,static precache ()V
   method public,static ready ()Z
   method public,static record (Lcom/crystalgraphics/render/graph/CgComputePass;Lcom/crystalgraphics/render/ui/effect/CgPictureFieldKernels$Source;Lcom/crystalgraphics/render/ui/effect/CgAlphaDistanceField$Size;FLcom/crystalgraphics/render/graph/CgGraphTexture;III)V
+  method public,static runChecks ()V
 com/crystalgraphics/render/ui/effect/CgPictureFieldKernels$Source
   access public,final,record
   extends java/lang/Record

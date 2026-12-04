@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.logging.Logger;
 
 import javax.annotation.Nullable;
 
@@ -229,6 +230,38 @@ public final class CgEffectPaint {
         }
         return null;
     }
+
+    /**
+     * {@link #drawnMaterial()} for a draw: the material, or null while it loads and, for one that failed, null for
+     * good, the failure logged once naming why. A draw skips the step and counts only a loading one as incomplete
+     * ({@link #failed()} tells them apart), so a bad id in a style draws the rest of it rather than failing the frame.
+     *
+     * <pre>{@code
+     * CgMaterialDefinition d = paint.drawable();
+     * if (d == null && !paint.failed()) incomplete++;   // painted again once it has loaded
+     * }</pre>
+     */
+    @Nullable
+    public CgMaterialDefinition drawable() {
+        if (failure != null) return null;
+        try {
+            return drawnMaterial();
+        } catch (CgAssetException e) {
+            failure = e.getMessage();
+            LOGGER.warning("a material step draws nothing: " + failure);
+            return null;
+        }
+    }
+
+    /** Whether {@link #drawable()} found its material failed to load: it never draws. */
+    public boolean failed() {
+        return failure != null;
+    }
+
+    private static final Logger LOGGER = Logger.getLogger(CgEffectPaint.class.getName());
+    /** Why its material failed, once {@link #drawable()} met it. */
+    @Nullable
+    private volatile String failure;
 
     /** As its file writes it: a colour, {@code { gradient: ... }} or {@code { material: id }}. */
     Object toTree() {

@@ -1,0 +1,5 @@
+# The text demo's fire station: demo/text.shader as effect 3. CSS paints with it as material(crystalgraphics:demo/text_fire).
+_v: 1
+shader: crystalgraphics:shaders/demo/text.shader
+values:
+  _Effect: 3

@@ -68,9 +68,9 @@ public final class CgPictureEffects {
             CgRenderState state = null;
             CgEffectPaint paint = stepOf[i].paint();
             if (paint.kind() == CgEffectPaint.Kind.MATERIAL) {
-                CgMaterialDefinition definition = paint.drawnMaterial();
+                CgMaterialDefinition definition = paint.drawable();
                 if (definition == null) {
-                    loading = true;   // painted again once it has loaded, as a glyph still generating
+                    if (!paint.failed()) loading = true;   // painted again once it has loaded; a failed one never draws
                     continue;
                 }
                 material = CgTextMaterials.paint(definition, true);

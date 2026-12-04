@@ -397,14 +397,14 @@ public final class CgTextBatch {
 
     private static final Map<CgRenderState, CgRenderState[]> LABEL_STATES = new IdentityHashMap<>();
 
-    /** A layer's paint material: null for a colour or gradient, and for a material still loading. */
+    /** A layer's paint material: null for a colour or gradient, for a material still loading, and for one that failed. */
     @Nullable
     private static CgMaterialDefinition paintMaterial(CgEffect.Step l) {
-        return l.paint().kind() == CgEffectPaint.Kind.MATERIAL ? l.paint().drawnMaterial() : null;
+        return l.paint().kind() == CgEffectPaint.Kind.MATERIAL ? l.paint().drawable() : null;
     }
 
     private static boolean loading(@Nullable CgEffect.Step l, @Nullable CgMaterialDefinition paint) {
-        return paint == null && l != null && l.paint().kind() == CgEffectPaint.Kind.MATERIAL;
+        return paint == null && l != null && l.paint().kind() == CgEffectPaint.Kind.MATERIAL && !l.paint().failed();
     }
 
     // ══════════════════════════════════════════════════════════════════════════════════════════

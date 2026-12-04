@@ -1,0 +1,5 @@
+# The text demo's hologram station: demo/text.shader as effect 1. CSS paints with it as material(crystalgraphics:demo/text_hologram).
+_v: 1
+shader: crystalgraphics:shaders/demo/text.shader
+values:
+  _Effect: 1
