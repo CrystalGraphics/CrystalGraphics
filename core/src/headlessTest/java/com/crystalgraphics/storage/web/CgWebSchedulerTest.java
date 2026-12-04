@@ -361,6 +361,37 @@ public class CgWebSchedulerTest {
         assertEquals(3, sent.size());
     }
 
+    /** Take the bytes and release at once, as a font does: the next ask still gets the newer file. */
+    @Test
+    public void theCheckBehindAStaleFileOutlivesItsHolders() {
+        CgWebResource first = fetch("a", CgWeb.Kind.FONT, CgWeb.Priority.VISIBLE);
+        settle();
+        first.release();
+        clock.addAndGet(61_000);
+
+        answers.put(url("a"), (url, held, cancelled) -> ok(url, "newer"));
+        CgWebResource queued = fetch("a", CgWeb.Kind.FONT, CgWeb.Priority.VISIBLE);
+        assertEquals("a", text(queued));
+        queued.release();
+        settle();
+        assertEquals("released while the check was queued", 2, sent.size());
+        assertEquals(0, scheduler.slots());
+        CgWebResource next = fetch("a", CgWeb.Kind.FONT, CgWeb.Priority.VISIBLE);
+        assertEquals("newer", text(next));
+        next.release();
+
+        clock.addAndGet(61_000);
+        CgWebResource[] holder = new CgWebResource[1];
+        answers.put(url("a"), (url, held, cancelled) -> {
+            holder[0].release();
+            assertTrue("released while the check ran", !cancelled.getAsBoolean());
+            return ok(url, "newest");
+        });
+        holder[0] = fetch("a", CgWeb.Kind.FONT, CgWeb.Priority.VISIBLE);
+        settle();
+        assertEquals("newest", text(fetch("a", CgWeb.Kind.FONT, CgWeb.Priority.VISIBLE)));
+    }
+
     @Test
     public void aSheetThatMustBeCheckedWaitsAndAPictureShowsItsOldOne() {
         answers.put(url("a"), (url, held, cancelled) -> ok(url, "v1", "cache-control", "max-age=60, must-revalidate"));

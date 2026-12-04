@@ -92,6 +92,8 @@ final class CgWebScheduler {
         /** Whether the held copy may be shown before it is checked: always, but for one the server has yet to vouch for. */
         private boolean trusted;
         private volatile boolean wanted = true;
+        /** A stale copy has been handed out: the check behind it is for the next ask, so it outlives its holders. */
+        private boolean refreshing;
 
         private Slot(String url, CgWeb.Kind kind, boolean routed, @Nullable CgWebUrl web) {
             this.url = url;
@@ -283,6 +285,9 @@ final class CgWebScheduler {
                 revalidated.incrementAndGet();
                 // A picture never goes blank while it is checked; a sheet or a font is not handed over unchecked
                 if (slot.trusted && (use == CgWebEntry.Use.STALE_SERVE_AND_CHECK || slot.kind == CgWeb.Kind.IMAGE)) {
+                    synchronized (this) {
+                        slot.refreshing = true;
+                    }
                     ready(slot, entry, bytes);
                 }
             }
@@ -507,6 +512,7 @@ final class CgWebScheduler {
         boolean again = false, idle;
         synchronized (this) {
             slot.busy = false;
+            slot.refreshing = false;
             if (slot.holders.isEmpty()) {
                 slots.remove(slot.key(), slot);
             } else if (slot.news.state == CgWebResource.State.LOADING) {
@@ -522,7 +528,7 @@ final class CgWebScheduler {
 
     synchronized void released(CgWebResource resource) {
         Slot slot = resource.slot;
-        if (!slot.holders.remove(resource) || !slot.holders.isEmpty()) return;
+        if (!slot.holders.remove(resource) || !slot.holders.isEmpty() || slot.refreshing) return;
         slot.wanted = false;
         // A queued request is dropped here; a running one sees it is unwanted at its next read
         if (queue.remove(slot)) slot.busy = false;
