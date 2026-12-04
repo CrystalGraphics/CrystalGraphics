@@ -106,6 +106,9 @@ public final class CgGraphicsSettings {
             "Shows the lines moves and mods give their sounds at the bottom of the screen.",
             true);
 
+    public static final CgSetting.Toggle ANIMATE_PICTURES = FILE.toggle("pictures", "animate", "Animated pictures",
+            "Plays animated pictures and emoji; off, each shows its first frame.", true);
+
     private CgGraphicsSettings() {
     }
 }

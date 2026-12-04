@@ -295,7 +295,9 @@ vec4 p = texture(_Flames, vec3(uv, CG_IMAGE_FRAME_AT(_Flames, CG_TIME - i.birth)
 flames.sampler("_Flames", 0, CgImages.of("mymod:textures/flame.gif"));
 ```
 
-- `CG_IMAGE_FRAME` is the frame every other drawing of the picture shows, whatever clock the scene runs on.
+- `CG_IMAGE_FRAME` is the frame every other drawing of the picture shows, whatever clock the scene runs on, so
+  `image.playback()` pauses and seeks it too. `CG_IMAGE_FRAME_AT` has its own time and ignores playback.
+- With the player's animation turned off, both answer the first frame.
 - `CG_IMAGE_FRAME_AT` works the frame out in the shader, so each pixel or particle can have its own time. It needs
   every frame uploaded: a streamed picture (past `crystalgraphics.image.residentBytes` or 256 frames) is refused.
 - A picture still decoding samples clear.

@@ -4,6 +4,7 @@ import com.crystalgraphics.image.codec.CgImageCaps;
 import com.crystalgraphics.job.CgJob;
 import com.crystalgraphics.job.CgJobLane;
 import com.crystalgraphics.util.io.CgIO;
+import com.crystalgraphics.settings.CgGraphicsSettings;
 import com.crystalgraphics.variable.CgVar;
 
 import java.io.ByteArrayOutputStream;
@@ -53,6 +54,11 @@ public final class CgImages {
     static volatile Executor workers = CgJob.executor(CgJobLane.LATENCY);
 
     private static final Map<String, CgImageSource> SHARED = new HashMap<>();
+
+    static {
+        // A still frame is never redrawn on its own, so turning the setting on or off says so
+        CgGraphicsSettings.ANIMATE_PICTURES.var().onChange(on -> CgImagePlayback.moved());
+    }
 
     private CgImages() {
     }

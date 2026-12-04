@@ -2,6 +2,7 @@ package com.crystalgraphics.image;
 
 import com.crystalgraphics.image.codec.webp.CgWebpMux;
 import com.crystalgraphics.render.CgFrameClock;
+import com.crystalgraphics.settings.CgGraphicsSettings;
 import com.crystalgraphics.variable.CgVar;
 import org.junit.After;
 import org.junit.Before;
@@ -122,6 +123,103 @@ public class CgImagePlaybackTest {
         double now = CgFrameClock.seconds();
         assertEquals(0, image.currentFrame());
         assertEquals("100 ms frames, counted from that first ask", 2, image.frameAt(now + 0.25));
+        image.release();
+    }
+
+    @Test
+    public void pausingHoldsTheFrameAndPlayingGoesOn() throws IOException {
+        CgImage image = CgImages.of("pause.webp", animation(8, 4, 0));
+        assertTrue(image.ready());
+        assertEquals(0, image.frameAt(20.0));
+        CgImagePlayback playback = image.playback();
+        playback.pause(20.15);
+        assertTrue(playback.paused());
+        assertEquals("held", 1, image.frameAt(25.0));
+        assertEquals(150, playback.positionMs());
+        assertFalse("a held picture is not live", image.animatingAt(25.0));
+        playback.play(30.0);
+        assertEquals("on from where it was", 1, image.frameAt(30.0));
+        assertEquals(2, image.frameAt(30.06));
+        assertTrue(image.animatingAt(30.06));
+        image.release();
+    }
+
+    @Test
+    public void seekingMovesAPausedAndAPlayingPicture() throws IOException {
+        CgImage image = CgImages.of("seek.webp", animation(8, 4, 1));
+        assertTrue(image.ready());
+        CgImagePlayback playback = image.playback();
+        playback.seek(250, 40.0, false);
+        assertEquals(2, image.frameAt(40.0));
+        assertEquals(3, image.frameAt(40.06));
+        assertEquals("a finite one holds its last", 3, image.frameAt(45.0));
+        assertFalse(image.animatingAt(45.0));
+        playback.seek(0, 50.0, false);
+        assertEquals("played again from the start", 0, image.frameAt(50.0));
+        assertTrue(image.animatingAt(50.0));
+        playback.pause(50.0);
+        playback.seek(350);
+        assertTrue("a seek keeps it paused", playback.paused());
+        assertEquals(3, image.frameAt(60.0));
+        playback.restart();
+        assertFalse(playback.paused());
+        image.release();
+    }
+
+    @Test
+    public void aStreamedSeekDecodesItsWayThere() throws IOException {
+        CgImages.RESIDENT_BYTES.set(CgVar.Source.CODE, 0);
+        CgImage image = CgImages.of("seek-stream.webp", animation(8, 30, 0));
+        assertTrue(image.ready());
+        assertTrue(image.stream() != null);
+        assertEquals(0, image.frameAt(70.0));
+        image.playback().seek(2050, 70.0, true);
+        int frame = 0;
+        for (int asks = 0; asks < 40 && frame != 20; asks++) frame = image.frameAt(70.0);
+        assertEquals("a long seek is not cut short by the gap rule", 20, frame);
+        image.playback().seek(550, 80.0, true);
+        for (int asks = 0; asks < 40 && frame != 5; asks++) frame = image.frameAt(80.0);
+        assertEquals("and back", 5, frame);
+        image.release();
+    }
+
+    @Test
+    public void everyControlMovesTheEpoch() throws IOException {
+        CgImage image = CgImages.of("epoch.webp", animation(8, 3, 0));
+        assertTrue(image.ready());
+        CgImagePlayback playback = image.playback();
+        int at = CgImagePlayback.epoch();
+        image.frameAt(1.0);
+        assertEquals("playing alone moves nothing", at, CgImagePlayback.epoch());
+        playback.pause();
+        assertTrue(CgImagePlayback.epoch() != at);
+        at = CgImagePlayback.epoch();
+        playback.pause();
+        assertEquals("pausing the paused is nothing", at, CgImagePlayback.epoch());
+        playback.seek(100);
+        assertTrue(CgImagePlayback.epoch() != at);
+        at = CgImagePlayback.epoch();
+        playback.play();
+        assertTrue(CgImagePlayback.epoch() != at);
+        image.release();
+    }
+
+    /** The player's "never": every picture shows its first frame, still. */
+    @Test
+    public void animationTurnedOffShowsTheFirstFrame() throws IOException {
+        CgImage image = CgImages.of("off.webp", animation(8, 3, 0));
+        assertTrue(image.ready());
+        assertEquals(0, image.frameAt(90.0));
+        int at = CgImagePlayback.epoch();
+        CgGraphicsSettings.ANIMATE_PICTURES.var().set(CgVar.Source.CONSOLE, false);
+        try {
+            assertTrue("what was kept redraws", CgImagePlayback.epoch() != at);
+            assertEquals(0, image.frameAt(90.15));
+            assertFalse(image.animatingAt(90.15));
+        } finally {
+            CgGraphicsSettings.ANIMATE_PICTURES.var().clear(CgVar.Source.CONSOLE);
+        }
+        assertEquals("on again, the clock carried on", 1, image.frameAt(90.15));
         image.release();
     }
 

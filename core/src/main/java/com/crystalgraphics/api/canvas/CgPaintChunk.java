@@ -1,5 +1,6 @@
 package com.crystalgraphics.api.canvas;
 
+import com.crystalgraphics.image.CgImagePlayback;
 import com.crystalgraphics.render.ui.CgCanvasTables;
 import com.crystalgraphics.render.ui.path.CgCurveRecords;
 import java.util.Arrays;
@@ -42,6 +43,8 @@ import com.crystalgraphics.render.ui.property.CgSpatialTree;
  *       what the chunk drew is recorded as it was, against the clip and node current at replay.</li>
  *   <li>A chunk is refused, with its reason, when the drawing opened another pass, stamped a clip or a node from
  *       outside itself, or bound a texture that lives one frame.</li>
+ *   <li>One holding an animated picture that is paused or switched off replays until its playback changes; replay then
+ *       answers false, so draw it.</li>
  *   <li>{@link #differs} is the check mode: a fresh paint captured into a second chunk must match the kept one.</li>
  * </ul>
  */
@@ -69,6 +72,8 @@ public final class CgPaintChunk {
         STALE_TEXT,
         /** Replayed after the path atlas filled and was placed again: its paths' cells are gone. */
         STALE_PATHS,
+        /** Replayed after a picture's playback was changed: its animated pictures may show another frame. */
+        STALE_PICTURES,
         /** A draw of a kind a chunk does not keep. */
         KIND
     }
@@ -106,6 +111,8 @@ public final class CgPaintChunk {
     /** For a chunk holding text: the gamma it drew under and the atlases' eviction generation then; else null. */
     @Nullable private CgTextGamma textGamma;
     private long evictions;
+    /** The playback epoch an animated picture in it was drawn at; -1 with none. */
+    private int pictureEpoch = -1;
     /** For a chunk drawing cached paths: the path atlas's resets then; else -1. */
     private int pathResets = -1;
 
@@ -156,7 +163,7 @@ public final class CgPaintChunk {
      */
     Refusal capture(CgCanvas canvas, int count, CgRecording recording, int clipsBefore, int nodesBefore,
                     int effectsBefore, int baseClip, int baseNode, int baseEffect, boolean onePass, boolean degraded,
-                    boolean live,
+                    boolean live, int pictureEpoch,
                     @Nullable CgTextGamma textGamma, boolean paths, float bx0, float by0, float bx1, float by1) {
         clear();
         refusal = degraded ? Refusal.DEGRADED : live ? Refusal.LIVE
@@ -166,6 +173,7 @@ public final class CgPaintChunk {
             clear();
             return refusal;
         }
+        this.pictureEpoch = pictureEpoch;
         this.baseClip = baseClip;
         this.baseNode = baseNode;
         this.baseEffect = baseEffect;
@@ -261,6 +269,11 @@ public final class CgPaintChunk {
      */
     boolean replay(CgCanvas canvas, CgRecording recording, int clip, int node, int effect, CgTextGamma gamma) {
         if (!kept) return false;
+        if (pictureEpoch >= 0 && pictureEpoch != CgImagePlayback.epoch()) {
+            clear();
+            refusal = Refusal.STALE_PICTURES;
+            return false;
+        }
         if (textGamma != null && (!textGamma.equals(gamma) || CgFontRegistry.get().getAtlasEvictionGeneration() != evictions)) {
             clear();
             refusal = Refusal.STALE_TEXT;

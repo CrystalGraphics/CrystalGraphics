@@ -5,6 +5,7 @@ import com.crystalgraphics.image.codec.CgDecodeRequest;
 import com.crystalgraphics.image.codec.CgImageCodecs;
 import com.crystalgraphics.image.codec.CgImageInfo;
 import com.crystalgraphics.render.CgFrameClock;
+import com.crystalgraphics.settings.CgGraphicsSettings;
 import com.crystalgraphics.trace.CgTrace;
 import com.crystalgraphics.util.trace.CgChannels;
 
@@ -74,6 +75,8 @@ public final class CgImage {
     /** Where a streamed animation is: its frame, when the next is due, plays finished. */
     private int streamFrame, streamPlays;
     private long streamNextMs;
+    private int streamRevision;
+    private boolean seeking;
 
     CgImage(CgImageSource source, int bucket) {
         this.source = source;
@@ -152,12 +155,23 @@ public final class CgImage {
         return version;
     }
 
-    /** The frame showing now; 0 for a still and until {@link #ready()}. */
+    /** Its file's clock, to pause, restart or seek. */
+    public CgImagePlayback playback() {
+        return source.playback;
+    }
+
+    /**
+     * The frame showing now: 0 for a still, until {@link #ready()}, and while the player has animation turned off
+     * ({@code CgGraphicsSettings.ANIMATE_PICTURES}).
+     */
     public int currentFrame() {
         return frameAt(CgFrameClock.seconds());
     }
 
-    /** Whether it will show another frame: false for a still, and once a finite animation has played. */
+    /**
+     * Whether it will show another frame on its own: false for a still, once a finite animation has played, while
+     * paused, and while the player has animation turned off.
+     */
     public boolean animating() {
         return animatingAt(CgFrameClock.seconds());
     }
@@ -176,7 +190,7 @@ public final class CgImage {
 
     synchronized int frameAt(double now) {
         Content c = content;
-        if (c == null) return 0;
+        if (c == null || !CgGraphicsSettings.ANIMATE_PICTURES.get()) return 0;
         if (c.frames != null) {
             if (c.frames.count() == 1) return 0;
             return timeline().frameAt(source.playback.elapsedMs(now));
@@ -186,7 +200,7 @@ public final class CgImage {
 
     synchronized boolean animatingAt(double now) {
         Content c = content;
-        if (c == null) return false;
+        if (c == null || !CgGraphicsSettings.ANIMATE_PICTURES.get() || source.playback.paused()) return false;
         if (c.frames != null) {
             return c.frames.count() > 1 && !timeline().endedAt(source.playback.elapsedMs(now));
         }
@@ -197,12 +211,16 @@ public final class CgImage {
     /** A streamed animation shows each frame in turn, as far as {@code ms} asks and as fast as they decode. */
     private int step(Content c, long ms) {
         CgImageStream stream = c.stream;
-        if (timedFor != c) {
+        int revision = source.playback.revision();
+        if (timedFor != c || streamRevision != revision) {
+            // A fresh stream plays from now; after a seek it plays from the start and catches up to where it was put
+            seeking = streamRevision != revision && timedFor == c;
             timedFor = c;
+            streamRevision = revision;
             streamFrame = 0;
             streamPlays = 0;
             stream.frame(0);
-            streamNextMs = ms + stream.durationMs();
+            streamNextMs = (seeking ? 0 : ms) + stream.durationMs();
         }
         int plays = loopCount();
         while (ms >= streamNextMs) {
@@ -219,8 +237,9 @@ public final class CgImage {
             streamFrame = next;
             streamNextMs += stream.durationMs();
             // Not drawn for a while: carry on from here rather than race to catch up
-            if (ms - streamNextMs > 1000) streamNextMs = ms + stream.durationMs();
+            if (!seeking && ms - streamNextMs > 1000) streamNextMs = ms + stream.durationMs();
         }
+        if (ms < streamNextMs) seeking = false;
         return streamFrame;
     }
 

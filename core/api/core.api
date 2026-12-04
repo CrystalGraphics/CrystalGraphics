@@ -2513,6 +2513,7 @@ com/crystalgraphics/api/canvas/CgCanvas
   method public pictureEffects (Lcom/crystalgraphics/api/canvas/CgPictureField;FFFFLcom/crystalgraphics/api/paint/effect/CgEffect;IZ)Z
   method public picturesPending ()I
   method public pixelSnap (Z)Lcom/crystalgraphics/api/canvas/CgCanvas;
+  method public playbackDraws ()J
   method public recording ()Z
   method public rectilinear ()Z
   method public replay (Lcom/crystalgraphics/api/canvas/CgPaintChunk;)Z
@@ -2718,6 +2719,7 @@ com/crystalgraphics/api/canvas/CgPaintChunk$Refusal
   field public,static,final OUTER_NODE Lcom/crystalgraphics/api/canvas/CgPaintChunk$Refusal;
   field public,static,final PASS Lcom/crystalgraphics/api/canvas/CgPaintChunk$Refusal;
   field public,static,final STALE_PATHS Lcom/crystalgraphics/api/canvas/CgPaintChunk$Refusal;
+  field public,static,final STALE_PICTURES Lcom/crystalgraphics/api/canvas/CgPaintChunk$Refusal;
   field public,static,final STALE_TEXT Lcom/crystalgraphics/api/canvas/CgPaintChunk$Refusal;
   method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/api/canvas/CgPaintChunk$Refusal;
   method public,static values ()[Lcom/crystalgraphics/api/canvas/CgPaintChunk$Refusal;
@@ -9765,6 +9767,7 @@ com/crystalgraphics/image/CgImage
   method public height ()I
   method public loopCount ()I
   method public name ()Ljava/lang/String;
+  method public playback ()Lcom/crystalgraphics/image/CgImagePlayback;
   method public ready ()Z
   method public release ()V
   method public sized (FF)Lcom/crystalgraphics/image/CgImage;
@@ -9788,6 +9791,16 @@ com/crystalgraphics/image/CgImageFrames
   method public pixels (I)Ljava/nio/ByteBuffer;
   method public totalMs ()J
   method public width ()I
+com/crystalgraphics/image/CgImagePlayback
+  access public,final
+  extends java/lang/Object
+  method public pause ()V
+  method public paused ()Z
+  method public play ()V
+  method public positionMs ()J
+  method public restart ()V
+  method public seek (J)V
+  method public,static epoch ()I
 com/crystalgraphics/image/CgImageStream
   access public,final
   extends java/lang/Object
@@ -19182,6 +19195,7 @@ com/crystalgraphics/settings/CgGraphicsSettings
   field public,static,final AMBIENT_OCCLUSION_LEVELS Lcom/crystalgraphics/settings/CgSetting$Number;
   field public,static,final AMBIENT_OCCLUSION_MAX_QUALITY Lcom/crystalgraphics/settings/CgSetting$Number;
   field public,static,final AMBIENT_OCCLUSION_METHOD Lcom/crystalgraphics/settings/CgSetting$Number;
+  field public,static,final ANIMATE_PICTURES Lcom/crystalgraphics/settings/CgSetting$Toggle;
   field public,static,final ANTI_ALIASING Lcom/crystalgraphics/settings/CgSetting$Choice;
   field public,static,final DENSITY Lcom/crystalgraphics/settings/CgSetting$Number;
   field public,static,final FILE Lcom/crystalgraphics/settings/CgSettings;

@@ -165,7 +165,11 @@ CgBrush corner = CgBrush.image(PARTY).region(0, 0, 16, 16);          // part of 
 
 - It draws nothing until it has decoded.
 - Every drawing of one file is in step, from the first time it was drawn.
-- A kept layer or cached paint that holds one is redrawn while it plays.
+- A kept layer or cached paint that holds one is redrawn while it plays, and again when it is paused, sought or
+  switched off.
+- `PARTY.playback()` pauses, plays, restarts and seeks it. The clock is the file's, so this reaches every drawing of it.
+- The player can turn animation off (`CgGraphicsSettings.ANIMATE_PICTURES`, *Animated pictures* in
+  `config/crystalgraphics.toml`): every picture and emoji then shows its first frame.
 - The handle is counted: `release()` it when you are done with the file.
 
 ### How a box blends

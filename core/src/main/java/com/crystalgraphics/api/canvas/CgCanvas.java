@@ -17,6 +17,7 @@ import com.crystalgraphics.api.text.CgText;
 import com.crystalgraphics.api.texture.CgSampler;
 import com.crystalgraphics.api.texture.CgTexture;
 import com.crystalgraphics.image.CgImage;
+import com.crystalgraphics.image.CgImagePlayback;
 import com.crystalgraphics.api.vector.CgCornerRadii;
 import com.crystalgraphics.api.vector.CgStroke;
 import com.crystalgraphics.api.vector.CgVectorPath;
@@ -147,7 +148,8 @@ public final class CgCanvas {
     // A paint chunk being taken: what the tables held at its start, and the union of what it drew
     private boolean chunking;
     private int chunkClips, chunkNodes, chunkClip, chunkNode, chunkEffects, chunkEffect;
-    private long chunkTextDraws, chunkDegraded, chunkLive, chunkPathDraws;
+    private long chunkTextDraws, chunkDegraded, chunkLive, chunkPathDraws, chunkPlayback;
+    private int chunkEpoch;
     private long chunkPasses;
     private float chunkX0, chunkY0, chunkX1, chunkY1;
 
@@ -853,6 +855,8 @@ public final class CgCanvas {
         chunkPathDraws = pathDraws;
         chunkDegraded = degradedDraws();
         chunkLive = liveDraws();
+        chunkPlayback = playbackDraws;
+        chunkEpoch = CgImagePlayback.epoch();
         return this;
     }
 
@@ -866,6 +870,7 @@ public final class CgCanvas {
         int count = recorder.untape();
         return into.capture(this, count, recording, chunkClips, chunkNodes, chunkEffects, chunkClip, chunkNode, chunkEffect,
                 recorder.passes() == chunkPasses, degradedDraws() != chunkDegraded, liveDraws() != chunkLive,
+                playbackDraws != chunkPlayback ? chunkEpoch : -1,
                 text.draws != chunkTextDraws ? text.gamma : null, pathDraws != chunkPathDraws, chunkX0, chunkY0, chunkX1,
                 chunkY1);
     }
@@ -1167,6 +1172,14 @@ public final class CgCanvas {
         return this;
     }
 
+    /**
+     * Engine side: animated pictures drawn since the canvas was made, playing or not. Whoever keeps a drawing that
+     * counted one draws it again when {@code CgImagePlayback.epoch()} moves. Rises only.
+     */
+    public long playbackDraws() {
+        return playbackDraws;
+    }
+
     /** Items drawn with a material since the canvas was made: see {@link #live()}. Rises only. */
     public long liveDraws() {
         return live + text.live();
@@ -1242,6 +1255,8 @@ public final class CgCanvas {
 
     /** Items that drew nothing yet, still loading: {@link #loading()}. Rises only. */
     private long loading, live;
+    /** Pictures with more than one frame drawn: what was kept with one is drawn again when playback is changed. */
+    long playbackDraws;
 
     // ── Paths ──────────────────────────────────────────────────────────
 

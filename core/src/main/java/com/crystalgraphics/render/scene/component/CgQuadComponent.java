@@ -1,5 +1,6 @@
 package com.crystalgraphics.render.scene.component;
 
+import com.crystalgraphics.image.CgImagePlayback;
 import com.crystalgraphics.render.precache.CgPipelineList;
 import java.util.Objects;
 
@@ -154,6 +155,8 @@ public final class CgQuadComponent extends CgPrimitiveComponent<CgQuadComponent>
     private long widgetChanges;
     private long revision;
     private long paintedRevision = -1;
+    /** The playback epoch an animated picture in the painted one was drawn at; -1 with none. */
+    private int paintedEpoch = -1;
     @Nullable
     private CgRenderTarget picture;
     @Nullable
@@ -314,7 +317,8 @@ public final class CgQuadComponent extends CgPrimitiveComponent<CgQuadComponent>
         double aspect = columnLength(world(), 0) / Math.max(1e-6, columnLength(world(), 1));
         int width = Math.max(1, Math.min(MAX_PICTURE * 2, (int) Math.round(height * aspect)));
         boolean resized = picture == null || picture.height() != height || picture.width() != width;
-        if (!resized && paintedRevision == revision) return;
+        if (!resized && paintedRevision == revision
+                && (paintedEpoch < 0 || paintedEpoch == CgImagePlayback.epoch())) return;
         if (resized) {
             if (picture != null) picture.release();
             picture = CgRenderTarget.create("quad_picture", width, height, CgRenderTarget.Format.RGBA16F)
@@ -325,9 +329,11 @@ public final class CgQuadComponent extends CgPrimitiveComponent<CgQuadComponent>
         boolean again;
         try (CgExecutor.Into ignored = CgExecutor.into(picture.beginDraw(false))) {
             canvas.beginNow(width, height);
-            long degraded = canvas.degradedDraws(), live = canvas.liveDraws();
+            long degraded = canvas.degradedDraws(), live = canvas.liveDraws(), playback = canvas.playbackDraws();
+            int epoch = CgImagePlayback.epoch();
             painter.paint(canvas, width, height);
             again = canvas.degradedDraws() != degraded || canvas.liveDraws() != live;
+            paintedEpoch = canvas.playbackDraws() != playback ? epoch : -1;
             canvas.end();
         }
         picture.drawn();

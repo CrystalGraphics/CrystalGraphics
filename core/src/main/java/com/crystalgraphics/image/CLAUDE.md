@@ -16,7 +16,7 @@ image.release();
 | `CgImage` | One size of a source: loads on a worker, publishes frames or a stream, `version()` |
 | `CgImageStream` | A large animation: a ring of frames decoded ahead, `crystalgraphics.image.ringFrames` |
 | `CgImageFrames` | Decoded frames, immutable |
-| `CgImageTimeline`, `CgImagePlayback` | Which frame shows when; one clock per file, from the first frame asked |
+| `CgImageTimeline`, `CgImagePlayback` | Which frame shows when; one clock per file, from the first frame asked, with pause, restart and seek |
 | `gpu/CgImageTexture` | The frames as a 2D array and the frame table materials read, kept on the handle |
 | `cache/CgDecodedCache` | Resident animations' frames on disk, by content hash and size |
 | `codec/` | `CgImageCodecs` and one codec per format, `CgImageCaps`, and the WebP encoder and mux |
@@ -25,6 +25,9 @@ image.release();
 
 - **Nothing outside `gpu/` touches the GPU or the host**: it runs on a dedicated server and in `headlessTest`.
   `gpu/` reaches a handle only through `CgImageAttachment`.
+- **A drawing that stops changing is still kept**: `CgImagePlayback.epoch()` moves with every control and the player's
+  `ANIMATE_PICTURES`, and whatever keeps a drawing that counted `CgCanvas.playbackDraws()` redraws it then (paint
+  chunks, kept layers, quad components). A new cache of canvas drawing does the same.
 - **A draw asks for the frame; nothing ticks.** Canvases and materials call `currentFrame()` as they record, so an
   animation nobody draws costs nothing.
 - **Materials** (`env/handed/image.glsl`): the CPU writes the frame showing into the table, so a material matches the

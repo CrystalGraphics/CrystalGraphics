@@ -135,7 +135,8 @@ public final class CgKeptLayer implements CgPicture {
         long revision;
         /** The canvas's degraded, incomplete and material draws as the walk opened: more at its close and it walks
          * again, or has holes. */
-        long degradedAtOpen, incompleteAtOpen, liveAtOpen;
+        long degradedAtOpen, incompleteAtOpen, liveAtOpen, playbackAtOpen;
+        int epochAtOpen;
 
         /** Where its picture's top-left lands, in the device pixels of the node it was opened under. */
         public int x() {
@@ -207,6 +208,8 @@ public final class CgKeptLayer implements CgPicture {
 
     // The walk's damage in texels, top-down, and its tenants
     long walkFrame;
+    /** The playback epoch an animated picture in its last walk was drawn at; -1 with none. */
+    int playbackEpoch = -1;
     boolean full;
     float damageX0, damageY0, damageX1, damageY1;
     private Tenant[] visited = new Tenant[16], held = new Tenant[16];

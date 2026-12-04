@@ -1,5 +1,6 @@
 package com.crystalgraphics.api.canvas;
 
+import com.crystalgraphics.image.CgImagePlayback;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -67,11 +68,16 @@ final class CgCanvasKeptLayers {
         walk.y0 = y0;
         walk.opacity = 1f;
         walk.revision = revision;
+        if (kept.playbackEpoch >= 0 && kept.playbackEpoch != CgImagePlayback.epoch()) kept.invalidate();
         // Held, unless a picture it drew moved since: then it walks again, damaged only where that picture lies
         boolean held = kept.holds(revision, pw, ph);
         boolean moved = held && kept.picturesMoved();
         walk.draws = !held || moved;
-        if (!walk.draws) return walk;
+        if (!walk.draws) {
+            // Held inside another walk: that one's picture holds this one's animations too
+            if (kept.playbackEpoch >= 0) cv.playbackDraws++;
+            return walk;
+        }
 
         CgRecording recording = cv.recording;
         CgKeptLayer.Shown shown = kept.shown;
@@ -100,6 +106,8 @@ final class CgCanvasKeptLayers {
         walk.degradedAtOpen = cv.degradedDraws();
         walk.incompleteAtOpen = cv.incompleteDraws();
         walk.liveAtOpen = cv.liveDraws();
+        walk.playbackAtOpen = cv.playbackDraws;
+        walk.epochAtOpen = CgImagePlayback.epoch();
         if (moved && !full) kept.damageMoved();
         CgCanvasLayer l = cv.layers.open(Float.NaN, 0f, 0f, 0f);
         l.kept = walk;
@@ -220,6 +228,7 @@ final class CgCanvasKeptLayers {
             kept.drawCount++;
         }
         // A degraded picture, or one drawn with a material, shown or not, walks again next frame
+        kept.playbackEpoch = canvas.playbackDraws != walk.playbackAtOpen ? walk.epochAtOpen : -1;
         kept.revision = canvas.degradedDraws() == walk.degradedAtOpen && canvas.liveDraws() == walk.liveAtOpen
                 ? walk.revision : CgKeptLayer.NONE;
         composite(walk);

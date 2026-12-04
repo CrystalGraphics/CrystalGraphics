@@ -11,6 +11,7 @@ import com.crystalgraphics.image.CgImageFrames;
 import com.crystalgraphics.image.CgImageStream;
 import com.crystalgraphics.image.CgImageTimeline;
 import com.crystalgraphics.platform.rhi.format.CgFormat;
+import com.crystalgraphics.settings.CgGraphicsSettings;
 import com.crystalgraphics.trace.CgTrace;
 import com.crystalgraphics.util.trace.CgChannels;
 
@@ -58,6 +59,7 @@ public final class CgImageTexture implements CgImageAttachment {
     private CgTexture2D timeline;
     private int uploaded = -1;
     private int timelineVersion = -1, timelineFrame = -1;
+    private boolean timelinePlays;
     /** Texel 1 as it is rewritten, reused. */
     private final ByteBuffer now = ByteBuffer.allocateDirect(16).order(ByteOrder.nativeOrder());
     /** The streamed frame in the layer; -1 before one. */
@@ -135,7 +137,8 @@ public final class CgImageTexture implements CgImageAttachment {
         if (texture() == null) return null;
         // A streamed animation's one layer is always the frame now
         int frame = image.stream() != null ? 0 : image.currentFrame();
-        if (timelineVersion == uploaded) {
+        boolean plays = CgGraphicsSettings.ANIMATE_PICTURES.get();
+        if (timelineVersion == uploaded && timelinePlays == plays) {
             if (frame != timelineFrame) {
                 now.putFloat(0, frame);
                 timeline.uploadRegion(0, 1, 0, 1, 1, now, GL_RGBA, GL_FLOAT);
@@ -153,7 +156,8 @@ public final class CgImageTexture implements CgImageAttachment {
         }
         ByteBuffer texels = ByteBuffer.allocateDirect(width * 16).order(ByteOrder.nativeOrder());
         FloatBuffer data = texels.asFloatBuffer();
-        data.put(0, count).put(1, times == null ? 0 : times.plays());
+        // One frame where animation is off, so CG_IMAGE_FRAME_AT answers the first
+        data.put(0, plays ? count : 1).put(1, times == null ? 0 : times.plays());
         data.put(2, times == null ? 0 : times.eachMs()).put(3, times == null ? 0 : times.totalMs());
         data.put(4, frame);
         if (times != null) {
@@ -162,6 +166,7 @@ public final class CgImageTexture implements CgImageAttachment {
         timeline.uploadRegion(0, 0, 0, width, 1, texels, GL_RGBA, GL_FLOAT);
         timelineVersion = uploaded;
         timelineFrame = frame;
+        timelinePlays = plays;
         return timeline;
     }
 
