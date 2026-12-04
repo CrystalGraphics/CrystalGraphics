@@ -2917,6 +2917,7 @@ com/crystalgraphics/api/font/CgFont
   method public getTargetPx ()I
   method public getVariationAxes ()Ljava/util/List;
   method public getVariations ()Ljava/util/List;
+  method public isColourGlyph (I)Z
   method public isDisposed ()Z
   method public isPictureOnly ()Z
   method public isSizeBound ()Z
@@ -3003,6 +3004,7 @@ com/crystalgraphics/api/font/CgFontFamily
   method public requireShapingFont (Lcom/crystalgraphics/api/font/CgFontKey;)Lcom/crystalgraphics/harfbuzz/HBFont;
   method public resolveLoadedFont (Lcom/crystalgraphics/api/font/CgFontKey;)Lcom/crystalgraphics/api/font/CgFont;
   method public resolveRuns (Ljava/lang/String;II)Ljava/util/List;
+  method public resolveRuns (Ljava/lang/String;IILcom/crystalgraphics/api/text/CgFontVariantEmoji;)Ljava/util/List;
   method public resolveSourceForCodePoint (I)Lcom/crystalgraphics/api/font/CgFontSource;
   method public toString ()Ljava/lang/String;
   method public withAxes (Ljava/util/Map;)Lcom/crystalgraphics/api/font/CgFontFamily;
@@ -4850,6 +4852,29 @@ com/crystalgraphics/api/text/CgFontFeature
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
   method public,static enable (Ljava/lang/String;)Lcom/crystalgraphics/api/text/CgFontFeature;
+com/crystalgraphics/api/text/CgFontPalette
+  access public,final
+  extends java/lang/Object
+  field public,static,final DARK Lcom/crystalgraphics/api/text/CgFontPalette;
+  field public,static,final LIGHT Lcom/crystalgraphics/api/text/CgFontPalette;
+  field public,static,final NORMAL Lcom/crystalgraphics/api/text/CgFontPalette;
+  method public colours ([I)[I
+  method public equals (Ljava/lang/Object;)Z
+  method public hashCode ()I
+  method public override (II)Lcom/crystalgraphics/api/text/CgFontPalette;
+  method public overrides ()[I
+  method public select ([I)I
+  method public toString ()Ljava/lang/String;
+  method public,static base (I)Lcom/crystalgraphics/api/text/CgFontPalette;
+com/crystalgraphics/api/text/CgFontVariantEmoji
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final EMOJI Lcom/crystalgraphics/api/text/CgFontVariantEmoji;
+  field public,static,final NORMAL Lcom/crystalgraphics/api/text/CgFontVariantEmoji;
+  field public,static,final TEXT Lcom/crystalgraphics/api/text/CgFontVariantEmoji;
+  field public,static,final UNICODE Lcom/crystalgraphics/api/text/CgFontVariantEmoji;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/api/text/CgFontVariantEmoji;
+  method public,static values ()[Lcom/crystalgraphics/api/text/CgFontVariantEmoji;
 com/crystalgraphics/api/text/CgGlyphPicture
   access public,abstract,interface
   extends java/lang/Object
@@ -4865,7 +4890,7 @@ com/crystalgraphics/api/text/CgParagraphKnobs
   access public,final,record
   extends java/lang/Record
   field public,static,final DEFAULT Lcom/crystalgraphics/api/text/CgParagraphKnobs;
-  method public <init> (Lcom/crystalgraphics/api/text/CgTextDirection;FLcom/crystalgraphics/api/text/CgTextAlign;ILjava/lang/String;FFZ)V
+  method public <init> (Lcom/crystalgraphics/api/text/CgTextDirection;FLcom/crystalgraphics/api/text/CgTextAlign;ILjava/lang/String;FFZLcom/crystalgraphics/api/text/CgFontPalette;Lcom/crystalgraphics/api/text/CgFontVariantEmoji;)V
   method public align ()Lcom/crystalgraphics/api/text/CgTextAlign;
   method public direction ()Lcom/crystalgraphics/api/text/CgTextDirection;
   method public ellipsisMarker ()Ljava/lang/String;
@@ -4873,7 +4898,9 @@ com/crystalgraphics/api/text/CgParagraphKnobs
   method public letterSpacing ()F
   method public lineHeightOverride ()F
   method public maxLines ()I
+  method public palette ()Lcom/crystalgraphics/api/text/CgFontPalette;
   method public tabStopWidth ()F
+  method public variantEmoji ()Lcom/crystalgraphics/api/text/CgFontVariantEmoji;
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
@@ -5089,8 +5116,10 @@ com/crystalgraphics/api/text/CgTextLayout$Request
   method public maxHeight (F)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
   method public maxLines (I)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
   method public maxWidth (F)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
+  method public palette (Lcom/crystalgraphics/api/text/CgFontPalette;)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
   method public shape ()Lcom/crystalgraphics/api/text/CgShapedParagraph;
   method public tabStopWidth (F)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
+  method public variantEmoji (Lcom/crystalgraphics/api/text/CgFontVariantEmoji;)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
 com/crystalgraphics/api/texture/CgSampler
   access public,final
   extends java/lang/Object
@@ -9712,6 +9741,7 @@ com/crystalgraphics/image/CgImage
   access public,final
   extends java/lang/Object
   method public count ()I
+  method public currentFrame ()I
   method public decodedHeight ()I
   method public decodedWidth ()I
   method public error ()Ljava/lang/String;
@@ -16855,11 +16885,6 @@ com/crystalgraphics/render/ui/path/CgPathCoverage
   method public moveTo (FF)V
   method public quadTo (FFFF)V
   method public resolve ([F[IZ)V
-  method public edges ()[I
-  method public slice ()[I
-  method public,final equals (Ljava/lang/Object;)Z
-  method public,final hashCode ()I
-  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/render/ui/path/CgPathDash
   access public,final
   extends java/lang/Object
@@ -16899,6 +16924,11 @@ com/crystalgraphics/render/ui/path/CgPathTriangulator$Fill
   method public <init> ([F[I[I)V
   method public cells ()[F
   method public count ()I
+  method public edges ()[I
+  method public slice ()[I
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/render/ui/property/CgClipTree
   access public,final
   extends java/lang/Object
@@ -17070,8 +17100,6 @@ com/crystalgraphics/render/ui/svg/CgSvgRaster
   access public,final
   extends java/lang/Object
   method public,static draw (Lcom/crystalgraphics/render/ui/svg/CgSvgScene;Lcom/crystalgraphics/render/ui/svg/CgSvgTransform;III)[B
-  method public,final hashCode ()I
-  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/render/ui/svg/CgSvgResolver
   access public,final
   extends java/lang/Object
@@ -17111,6 +17139,8 @@ com/crystalgraphics/render/ui/svg/CgSvgScene
   method public nodes ()Ljava/util/List;
   method public width ()F
   method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/render/ui/svg/CgSvgScene$DropShadow
   access public,final,record
   extends java/lang/Record
@@ -20513,7 +20543,7 @@ com/crystalgraphics/text/color/CgColorFont
   access public,final
   extends java/lang/Object
   field public,static,final BLANK Lcom/crystalgraphics/api/text/CgGlyphPicture;
-  method public picture (I)Lcom/crystalgraphics/api/text/CgGlyphPicture;
+  method public picture (ILcom/crystalgraphics/api/text/CgFontPalette;)Lcom/crystalgraphics/api/text/CgGlyphPicture;
   method public,static of (Lcom/crystalgraphics/api/font/CgFont;)Lcom/crystalgraphics/text/color/CgColorFont;
   method public,static open (Lcom/crystalgraphics/api/font/CgFontData;)Lcom/crystalgraphics/harfbuzz/HBFont;
   method public,static storesPictures (Lcom/crystalgraphics/api/font/CgFontData;)Z
@@ -20522,12 +20552,18 @@ com/crystalgraphics/text/font/CgColorGlyphs
   extends java/lang/Object
   field public,static,final FOREGROUND I
   field public,static,final NONE Lcom/crystalgraphics/text/font/CgColorGlyphs;
+  method public colours (Lcom/crystalgraphics/api/text/CgFontPalette;)[I
   method public find (I)I
   method public isEmpty ()Z
-  method public layerArgb (II)I
+  method public layerArgb (II[I)I
   method public layerCount (I)I
   method public layerGlyph (II)I
   method public,static of (Lcom/crystalgraphics/api/font/CgFont;)Lcom/crystalgraphics/text/font/CgColorGlyphs;
+com/crystalgraphics/text/font/CgEmojiData
+  access public,final
+  extends java/lang/Object
+  method public,static isEmoji (I)Z
+  method public,static isEmojiPresentation (I)Z
 com/crystalgraphics/text/font/CodePointCoverage
   access public,final
   extends java/lang/Object
@@ -20636,7 +20672,7 @@ com/crystalgraphics/text/layout/CgShapedRunCache
   extends java/lang/Object
   method public,static clear ()V
   method public,static familyKey (Lcom/crystalgraphics/api/font/CgFontFamily;)Lcom/crystalgraphics/text/layout/CgShapedRunCache$FamilyKey;
-  method public,static runs (Ljava/lang/String;Lcom/crystalgraphics/api/font/CgFontFamily;Lcom/crystalgraphics/api/text/CgTextDirection;FZLjava/util/function/Supplier;)Ljava/util/List;
+  method public,static runs (Ljava/lang/String;Lcom/crystalgraphics/api/font/CgFontFamily;Lcom/crystalgraphics/api/text/CgTextDirection;FZLcom/crystalgraphics/api/text/CgFontVariantEmoji;Ljava/util/function/Supplier;)Ljava/util/List;
   method public,static size ()I
 com/crystalgraphics/text/layout/CgShapedRunCache$FamilyKey
   access public,final,record

@@ -1,6 +1,7 @@
 package com.crystalgraphics.text.layout;
 
 import com.crystalgraphics.api.emoji.CgEmojiTokens;
+import com.crystalgraphics.api.text.CgFontVariantEmoji;
 import com.crystalgraphics.api.font.CgFontFamily;
 import com.crystalgraphics.api.font.CgFontKey;
 import com.crystalgraphics.api.font.CgFontSource;
@@ -23,8 +24,8 @@ import java.util.function.Supplier;
  *
  * <pre>{@code
  * // CgTextLayoutEngine.shape, per paragraph: a HUD whose clip time changes each frame shapes that line only
- * List<CgShapedRun> runs = CgShapedRunCache.runs(paragraph, family, direction, tabStop, emoji,
- *         () -> shapeParagraphText(paragraph, family, direction, tabStop, emoji));
+ * List<CgShapedRun> runs = CgShapedRunCache.runs(paragraph, family, direction, tabStop, emoji, variant,
+ *         () -> shapeParagraphText(paragraph, family, direction, tabStop, emoji, variant));
  * }</pre>
  *
  * <ul>
@@ -54,9 +55,10 @@ public final class CgShapedRunCache {
 
     /** {@code paragraph}'s runs in {@code family}, shaped by {@code shape} on a miss. */
     public static List<CgShapedRun> runs(String paragraph, CgFontFamily family, CgTextDirection direction,
-                                         float tabStopWidth, boolean emoji, Supplier<List<CgShapedRun>> shape) {
+                                         float tabStopWidth, boolean emoji, CgFontVariantEmoji variant,
+                                         Supplier<List<CgShapedRun>> shape) {
         Key key = new Key(paragraph, familyKey(family), direction, tabStopWidth,
-                CgEmojiTokens.cacheKey(paragraph, emoji));
+                CgEmojiTokens.cacheKey(paragraph, emoji), variant);
         synchronized (CgShapedRunCache.class) {
             List<CgShapedRun> cached = MAP.get(key);
             if (cached != null && live(cached)) {
@@ -140,6 +142,7 @@ public final class CgShapedRunCache {
         }
     }
 
-    private record Key(String text, FamilyKey family, CgTextDirection direction, float tabStop, int emoji) {
+    private record Key(String text, FamilyKey family, CgTextDirection direction, float tabStop, int emoji,
+                       CgFontVariantEmoji variant) {
     }
 }

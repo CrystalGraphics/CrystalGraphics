@@ -32,6 +32,8 @@ package com.crystalgraphics.api.text;
  *                          each advance as it shapes; 0 is none, negative tightens
  * @param emoji             draws a {@code <namespace:name>} naming a loaded emoji as its picture ({@code api.emoji});
  *                          false leaves it as written, as a code editor does
+ * @param palette           which palette colour fonts draw in, CSS {@code font-palette}
+ * @param variantEmoji      which presentation a character with both takes, CSS {@code font-variant-emoji}
  */
 public record CgParagraphKnobs(
         CgTextDirection direction,
@@ -41,13 +43,17 @@ public record CgParagraphKnobs(
         String ellipsisMarker,
         float lineHeightOverride,
         float letterSpacing,
-        boolean emoji
+        boolean emoji,
+        CgFontPalette palette,
+        CgFontVariantEmoji variantEmoji
 ) {
-    public static final CgParagraphKnobs DEFAULT =
-            new CgParagraphKnobs(CgTextDirection.AUTO, 0f, CgTextAlign.LEFT, 0, null, 0f, 0f, true);
+    public static final CgParagraphKnobs DEFAULT = new CgParagraphKnobs(CgTextDirection.AUTO, 0f, CgTextAlign.LEFT, 0,
+            null, 0f, 0f, true, CgFontPalette.NORMAL, CgFontVariantEmoji.NORMAL);
 
     public CgParagraphKnobs {
         if (direction == null) direction = CgTextDirection.AUTO;
         if (align == null) align = CgTextAlign.LEFT;
+        if (palette == null) palette = CgFontPalette.NORMAL;
+        if (variantEmoji == null) variantEmoji = CgFontVariantEmoji.NORMAL;
     }
 }

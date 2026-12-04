@@ -3,6 +3,7 @@ package com.crystalgraphics.text.color;
 import com.crystalgraphics.api.font.CgFont;
 import com.crystalgraphics.api.font.CgFontFamily;
 import com.crystalgraphics.api.font.CgFontStyle;
+import com.crystalgraphics.api.text.CgFontPalette;
 import com.crystalgraphics.api.text.CgGlyphPicture;
 import com.crystalgraphics.api.text.CgTextLayout;
 import com.crystalgraphics.render.ui.path.CgPathCoverage;
@@ -80,7 +81,7 @@ public class CgPaintRasterTest {
                 assertTrue(name + " opaque " + opaque, opaque > 64 * 64 / 3);
                 assertTrue(name + " yellow " + yellow, yellow > opaque / 3);
                 CgColorFont colour = CgColorFont.of(font);
-                assertNull(name + " space", colour.picture(font.getGlyphIndex(' ')));
+                assertNull(name + " space", colour.picture(font.getGlyphIndex(' '), CgFontPalette.NORMAL));
             } finally {
                 font.dispose();
             }

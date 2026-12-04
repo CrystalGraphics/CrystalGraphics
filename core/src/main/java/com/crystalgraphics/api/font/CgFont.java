@@ -1,5 +1,7 @@
 package com.crystalgraphics.api.font;
 
+import com.crystalgraphics.text.font.CgColorGlyphs;
+import com.crystalgraphics.api.text.CgFontPalette;
 import com.crystalgraphics.text.color.CgColorFont;
 import com.crystalgraphics.freetype.FTFace;
 import com.crystalgraphics.freetype.FTLoadFlags;
@@ -463,7 +465,16 @@ public class CgFont {
             return true;
         }
         CgColorFont colour = CgColorFont.of(this);
-        return colour != null && colour.picture(glyph) != null;
+        return colour != null && colour.picture(glyph, CgFontPalette.NORMAL) != null;
+    }
+
+    /** Whether this face draws {@code codePoint} in colours of its own: layers, a painting or a stored picture. */
+    public boolean isColourGlyph(int codePoint) {
+        int glyph = getGlyphIndex(codePoint);
+        if (glyph == 0) return false;
+        if (CgColorGlyphs.of(this).find(glyph) >= 0) return true;
+        CgColorFont colour = CgColorFont.of(this);
+        return colour != null && colour.picture(glyph, CgFontPalette.NORMAL) != null;
     }
 
     /** Whether this face holds stored pictures alone: FreeType cannot size or rasterise it. */

@@ -2,6 +2,7 @@ package com.crystalgraphics.text.font;
 
 import com.crystalgraphics.api.font.CgFont;
 import com.crystalgraphics.api.font.CgFontData;
+import com.crystalgraphics.api.text.CgFontPalette;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -11,14 +12,15 @@ import java.util.WeakHashMap;
 
 /**
  * A font's colour glyphs, from its {@code COLR} version 0 and {@code CPAL} tables (the OpenType specification): each is a
- * stack of ordinary outline glyphs, drawn bottom to top, each in one colour of the font's first palette. Colour emoji
+ * stack of ordinary outline glyphs, drawn bottom to top, each in one colour of a palette. Colour emoji
  * fonts such as Segoe UI Emoji and Twemoji Mozilla are made this way.
  *
  * <pre>{@code
  * CgColorGlyphs colour = CgColorGlyphs.of(font);
  * int glyph = colour.find(glyphId);                     // -1: an ordinary glyph
+ * int[] colours = colour.colours(CgFontPalette.NORMAL);
  * for (int i = 0; i < colour.layerCount(glyph); i++) {
- *     draw(colour.layerGlyph(glyph, i), colour.layerArgb(glyph, i));   // 0: the text's own colour
+ *     draw(colour.layerGlyph(glyph, i), colour.layerArgb(glyph, i, colours));   // 0: the text's own colour
  * }
  * }</pre>
  *
@@ -41,11 +43,11 @@ public final class CgColorGlyphs {
     public static final int FOREGROUND = 0;
 
     /** A font with no colour glyphs. */
-    public static final CgColorGlyphs NONE = new CgColorGlyphs(new int[0], new int[0], new int[0], new int[0], new int[0]);
+    public static final CgColorGlyphs NONE = new CgColorGlyphs(new int[0], new int[0], new int[0], new int[0], new int[0],
+            new int[0]);
 
     private static final int COLR = Sfnt.tag("COLR");
     private static final int CPAL = Sfnt.tag("CPAL");
-    private static final int FOREGROUND_INDEX = 0xFFFF;
 
     // Threads: guarded by CgColorGlyphs.class
     private static final Map<CgFontData, CgColorGlyphs> BY_DATA = new WeakHashMap<CgFontData, CgColorGlyphs>();
@@ -55,14 +57,18 @@ public final class CgColorGlyphs {
     private final int[] firstLayer;
     private final int[] layerCount;
     private final int[] layerGlyphs;
-    private final int[] layerArgb;
+    private final int[] layerColour;
+    /** CPAL as {@link CgFontPalette#select} reads it: count, colours each, a type each, then every palette's ARGB. */
+    private final int[] palettes;
 
-    private CgColorGlyphs(int[] baseGlyphs, int[] firstLayer, int[] layerCount, int[] layerGlyphs, int[] layerArgb) {
+    private CgColorGlyphs(int[] baseGlyphs, int[] firstLayer, int[] layerCount, int[] layerGlyphs, int[] layerColour,
+                          int[] palettes) {
         this.baseGlyphs = baseGlyphs;
         this.firstLayer = firstLayer;
         this.layerCount = layerCount;
         this.layerGlyphs = layerGlyphs;
-        this.layerArgb = layerArgb;
+        this.layerColour = layerColour;
+        this.palettes = palettes;
     }
 
     /** {@code font}'s colour glyphs; {@link #NONE} for a font without them, or one whose tables cannot be read. */
@@ -101,9 +107,17 @@ public final class CgColorGlyphs {
         return layerGlyphs[firstLayer[glyph] + i];
     }
 
-    /** Layer {@code i}'s colour as straight ARGB, or {@link #FOREGROUND}. */
-    public int layerArgb(int glyph, int i) {
-        return layerArgb[firstLayer[glyph] + i];
+    /** The colours {@code palette} gives this font: what {@link #layerArgb} reads. */
+    public int[] colours(CgFontPalette palette) {
+        return palette.colours(palettes);
+    }
+
+    /** Layer {@code i}'s colour from {@code colours} as straight ARGB, or {@link #FOREGROUND}. */
+    public int layerArgb(int glyph, int i, int[] colours) {
+        int index = layerColour[firstLayer[glyph] + i];
+        if (index >= colours.length) return FOREGROUND;
+        // Clear black would read as the text's colour
+        return colours[index] == FOREGROUND ? 0x00FFFFFF : colours[index];
     }
 
     private static CgColorGlyphs read(CgFontData data) {
@@ -119,21 +133,19 @@ public final class CgColorGlyphs {
         }
     }
 
-    /** COLR's version 0 records and CPAL's first palette; version 1 keeps the version 0 header and records. */
+    /** COLR's version 0 records and CPAL's palettes; version 1 keeps the version 0 header and records. */
     static CgColorGlyphs parse(ByteBuffer colr, ByteBuffer cpal) {
         int baseCount = u16(colr, 2);
         int baseOffset = (int) u32(colr, 4);
         int layerOffset = (int) u32(colr, 8);
         int layerTotal = u16(colr, 12);
 
-        int[] palette = palette(cpal);
         int[] layerGlyphs = new int[layerTotal];
-        int[] layerArgb = new int[layerTotal];
+        int[] layerColour = new int[layerTotal];
         for (int i = 0; i < layerTotal; i++) {
             int record = layerOffset + 4 * i;
             layerGlyphs[i] = u16(colr, record);
-            int index = u16(colr, record + 2);
-            layerArgb[i] = index == FOREGROUND_INDEX || index >= palette.length ? FOREGROUND : palette[index];
+            layerColour[i] = u16(colr, record + 2);   // 0xFFFF is past every palette: the text's colour
         }
         int[] baseGlyphs = new int[baseCount];
         int[] firstLayer = new int[baseCount];
@@ -145,20 +157,28 @@ public final class CgColorGlyphs {
             int count = u16(colr, record + 4);
             layerCount[i] = firstLayer[i] + count <= layerTotal ? count : 0;
         }
-        return new CgColorGlyphs(baseGlyphs, firstLayer, layerCount, layerGlyphs, layerArgb);
+        return new CgColorGlyphs(baseGlyphs, firstLayer, layerCount, layerGlyphs, layerColour, palettes(cpal));
     }
 
-    /** The first palette, as straight ARGB; CPAL stores each colour as blue, green, red, alpha. */
-    private static int[] palette(ByteBuffer cpal) {
+    /** Every palette as straight ARGB with its type; CPAL stores each colour as blue, green, red, alpha. */
+    private static int[] palettes(ByteBuffer cpal) {
+        int version = u16(cpal, 0);
         int entries = u16(cpal, 2);
+        int count = u16(cpal, 4);
         int recordsOffset = (int) u32(cpal, 8);
-        int first = u16(cpal, 12);
-        int[] out = new int[entries];
-        for (int i = 0; i < entries; i++) {
-            int at = recordsOffset + 4 * (first + i);
-            int b = cpal.get(at) & 0xFF, g = cpal.get(at + 1) & 0xFF, r = cpal.get(at + 2) & 0xFF, a = cpal.get(at + 3) & 0xFF;
-            int argb = (a << 24) | (r << 16) | (g << 8) | b;
-            out[i] = argb == FOREGROUND ? 0x00FFFFFF : argb;   // clear black would read as the text's colour
+        int[] out = new int[2 + count + count * entries];
+        out[0] = count;
+        out[1] = entries;
+        // Version 1 follows the index array with offsets, the first to a type per palette
+        long types = version >= 1 ? u32(cpal, 12 + 2 * count) : 0;
+        for (int p = 0; p < count; p++) {
+            if (types != 0) out[2 + p] = (int) u32(cpal, (int) types + 4 * p);
+            int first = u16(cpal, 12 + 2 * p);
+            for (int i = 0; i < entries; i++) {
+                int at = recordsOffset + 4 * (first + i);
+                int b = cpal.get(at) & 0xFF, g = cpal.get(at + 1) & 0xFF, r = cpal.get(at + 2) & 0xFF, a = cpal.get(at + 3) & 0xFF;
+                out[2 + count + p * entries + i] = (a << 24) | (r << 16) | (g << 8) | b;
+            }
         }
         return out;
     }

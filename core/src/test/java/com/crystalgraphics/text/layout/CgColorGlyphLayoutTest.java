@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
+import com.crystalgraphics.api.text.CgFontPalette;
 import com.crystalgraphics.api.font.CgFont;
 import com.crystalgraphics.api.font.CgFontFamily;
 import com.crystalgraphics.api.font.CgFontStyle;
@@ -46,7 +47,7 @@ public class CgColorGlyphLayoutTest {
         int grinning = colour.find(font.getGlyphIndex(0x1F600));
         assertTrue(grinning >= 0);
         assertEquals(3, colour.layerCount(grinning));
-        assertEquals("the face is Twemoji's yellow", 0xFFFFCC4D, colour.layerArgb(grinning, 0));
+        assertEquals("the face is Twemoji's yellow", 0xFFFFCC4D, colour.layerArgb(grinning, 0, colour.colours(CgFontPalette.NORMAL)));
         assertEquals("an ordinary glyph has no layers", -1, colour.find(font.getGlyphIndex('A')));
         assertTrue("Twemoji's base glyphs are empty, so a layer is never the base",
                 colour.layerGlyph(grinning, 0) != font.getGlyphIndex(0x1F600));

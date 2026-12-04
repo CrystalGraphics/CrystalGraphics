@@ -1,6 +1,8 @@
 package com.crystalgraphics.text.layout;
 
 import com.crystalgraphics.text.color.CgColorFont;
+import com.crystalgraphics.api.text.CgFontPalette;
+import com.crystalgraphics.api.text.CgFontVariantEmoji;
 import com.crystalgraphics.api.text.CgGlyphPicture;
 import com.crystalgraphics.api.emoji.CgEmojiTokens;
 import java.util.Arrays;
@@ -83,10 +85,11 @@ public final class CgTextLayoutEngine {
                 CgTextDirection direction = knobs.direction();
                 float tabStop = knobs.tabStopWidth();
                 boolean emoji = knobs.emoji();
+                CgFontVariantEmoji variant = knobs.variantEmoji();
                 List<CgShapedRun> runs = paragraph.isEmpty()
                         ? new ArrayList<>()
-                        : CgShapedRunCache.runs(paragraph, family, direction, tabStop, emoji,
-                                () -> shapeParagraphText(paragraph, family, direction, tabStop, emoji));
+                        : CgShapedRunCache.runs(paragraph, family, direction, tabStop, emoji, variant,
+                                () -> shapeParagraphText(paragraph, family, direction, tabStop, emoji, variant));
                 slices.add(new CgShapedParagraph.Slice(paragraph, spaced(runs, knobs.letterSpacing()),
                         new CgReshapeContext(paragraph)));
             }
@@ -98,7 +101,8 @@ public final class CgTextLayoutEngine {
         }
         List<CgShapedRun> ellipsisRuns;
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "shape.ellipsis")) {
-            ellipsisRuns = shapeEllipsis(knobs.ellipsisMarker(), family, knobs.direction(), knobs.emoji());
+            ellipsisRuns = shapeEllipsis(knobs.ellipsisMarker(), family, knobs.direction(), knobs.emoji(),
+                    knobs.variantEmoji());
         }
 
         return new CgShapedParagraph(slices, family.getLayoutMetrics(), reshaper, ellipsisRuns, knobs);
@@ -132,14 +136,16 @@ public final class CgTextLayoutEngine {
                 runs = new ArrayList<>();
             } else {
                 List<CgStyleSpan> paragraphSpans = rebaseSpans(text.spans(), range[0], range[1]);
-                runs = splitAndShapeRunsStyled(paragraph, paragraphSpans, group, knobs.direction(), knobs.emoji());
+                runs = splitAndShapeRunsStyled(paragraph, paragraphSpans, group, knobs.direction(), knobs.emoji(),
+                        knobs.variantEmoji());
             }
             slices.add(new CgShapedParagraph.Slice(paragraph, spaced(runs, knobs.letterSpacing()),
                     new CgReshapeContext(paragraph)));
         }
 
         RunReshaper reshaper = createRunReshaper(knobs.letterSpacing());
-        List<CgShapedRun> ellipsisRuns = shapeEllipsis(knobs.ellipsisMarker(), regular, knobs.direction(), knobs.emoji());
+        List<CgShapedRun> ellipsisRuns = shapeEllipsis(knobs.ellipsisMarker(), regular, knobs.direction(), knobs.emoji(),
+                knobs.variantEmoji());
 
         return new CgShapedParagraph(slices, regular.getLayoutMetrics(), reshaper, ellipsisRuns, knobs);
     }
@@ -222,7 +228,8 @@ public final class CgTextLayoutEngine {
 
         CgBakedGlyphs baked;
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "wrap.bakeGlyphs")) {
-            baked = bakeGlyphs(allLines, justifiableByLine, metrics, knobs.lineHeightOverride());
+            baked = bakeGlyphs(allLines, justifiableByLine, metrics, knobs.lineHeightOverride(),
+                    knobs.palette());
         }
 
         float boxWidth = maxWidth > 0 ? maxWidth : totalWidth;
@@ -352,7 +359,7 @@ public final class CgTextLayoutEngine {
     }
 
     private static List<CgShapedRun> splitAndShapeRuns(String text, CgFontFamily family, CgTextDirection direction,
-                                                       boolean emoji) {
+                                                       boolean emoji, CgFontVariantEmoji variant) {
         List<CgEmojiTokens.Token> tokens = emoji ? CgEmojiTokens.find(text) : List.of();
         Bidi bidi;
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "shape.bidi")) {
@@ -367,7 +374,7 @@ public final class CgTextLayoutEngine {
                 int end = bidi.getRunLimit(i);
                 int level = bidi.getRunLevel(i);
                 boolean rtl = (level % 2) != 0;
-                collectWithPictures(text, start, end, rtl, family, runs, null, tokens);
+                collectWithPictures(text, start, end, rtl, family, runs, null, tokens, variant);
             }
         }
 
@@ -392,7 +399,8 @@ public final class CgTextLayoutEngine {
      * takes the style of whichever slice holds its first character.</p>
      */
     private static List<CgShapedRun> splitAndShapeRunsStyled(String text, List<CgStyleSpan> spans, CgFontFamilyGroup group,
-                                                       CgTextDirection direction, boolean emoji) {
+                                                       CgTextDirection direction, boolean emoji,
+                                                       CgFontVariantEmoji variant) {
         List<CgEmojiTokens.Token> tokens = emoji ? CgEmojiTokens.find(text) : List.of();
         Bidi bidi = new Bidi(neutral(text, tokens), bidiFlagFor(direction));
         int runCount = bidi.getRunCount();
@@ -416,7 +424,7 @@ public final class CgTextLayoutEngine {
                 // after shaping the way argbColor/decorations are applied would do nothing at all.
                 List<CgShapedRun> shaped = new ArrayList<>();
                 collectWithPictures(text, shapeRange[0], shapeRange[1], rtl, resolvedFamily, shaped,
-                        shaping == null ? null : shaping.fontFeatures(), tokens);
+                        shaping == null ? null : shaping.fontFeatures(), tokens, variant);
 
                 for (CgShapedRun run : shaped) {
                     for (int[] styleRange : intersectWithSpans(run.sourceStart(), run.sourceEnd(), spans)) {
@@ -501,11 +509,11 @@ public final class CgTextLayoutEngine {
      * matching its own "no re-shape" contract.
      */
     private static List<CgShapedRun> shapeEllipsis(String marker, CgFontFamily family, CgTextDirection direction,
-                                                   boolean emoji) {
+                                                   boolean emoji, CgFontVariantEmoji variant) {
         if (marker == null || marker.isEmpty()) {
             return List.of();
         }
-        return splitAndShapeRuns(marker, family, direction, emoji);
+        return splitAndShapeRuns(marker, family, direction, emoji, variant);
     }
 
     /**
@@ -520,9 +528,10 @@ public final class CgTextLayoutEngine {
      * tracked. See {@link CgParagraphKnobs#tabStopWidth()}.</p>
      */
     private static List<CgShapedRun> shapeParagraphText(String paragraph, CgFontFamily family, CgTextDirection direction,
-                                                        float tabStopWidth, boolean emoji) {
+                                                        float tabStopWidth, boolean emoji,
+                                                        CgFontVariantEmoji variant) {
         if (tabStopWidth <= 0 || paragraph.indexOf('\t') < 0) {
-            return splitAndShapeRuns(paragraph, family, direction, emoji);
+            return splitAndShapeRuns(paragraph, family, direction, emoji, variant);
         }
 
         List<CgShapedRun> result = new ArrayList<>();
@@ -535,7 +544,7 @@ public final class CgTextLayoutEngine {
 
             if (i > segmentStart) {
                 String segment = paragraph.substring(segmentStart, i);
-                for (CgShapedRun r : splitAndShapeRuns(segment, family, direction, emoji)) {
+                for (CgShapedRun r : splitAndShapeRuns(segment, family, direction, emoji, variant)) {
                     CgShapedRun offset = offsetRunSource(r, segmentStart);
                     result.add(offset);
                     column += offset.totalAdvance();
@@ -551,7 +560,7 @@ public final class CgTextLayoutEngine {
 
         if (segmentStart < len) {
             String segment = paragraph.substring(segmentStart, len);
-            for (CgShapedRun r : splitAndShapeRuns(segment, family, direction, emoji)) {
+            for (CgShapedRun r : splitAndShapeRuns(segment, family, direction, emoji, variant)) {
                 result.add(offsetRunSource(r, segmentStart));
             }
         }
@@ -717,9 +726,9 @@ public final class CgTextLayoutEngine {
      */
     private static void collectWithPictures(String text, int start, int end, boolean rtl, CgFontFamily family,
                                             List<CgShapedRun> out, List<CgFontFeature> features,
-                                            List<CgEmojiTokens.Token> tokens) {
+                                            List<CgEmojiTokens.Token> tokens, CgFontVariantEmoji variant) {
         if (tokens.isEmpty()) {
-            collectShapedRuns(text, start, end, rtl, family, out, features);
+            collectShapedRuns(text, start, end, rtl, family, out, features, variant);
             return;
         }
         List<List<CgShapedRun>> pieces = new ArrayList<>();
@@ -727,20 +736,20 @@ public final class CgTextLayoutEngine {
         for (CgEmojiTokens.Token t : tokens) {
             if (t.end() <= at || t.start() >= end) continue;
             if (t.start() >= start) {
-                if (t.start() > at) pieces.add(shaped(text, at, t.start(), rtl, family, features));
+                if (t.start() > at) pieces.add(shaped(text, at, t.start(), rtl, family, features, variant));
                 pieces.add(List.of(pictureRun(family, t, rtl)));
             }
             at = t.end();
         }
-        if (at < end) pieces.add(shaped(text, at, end, rtl, family, features));
+        if (at < end) pieces.add(shaped(text, at, end, rtl, family, features, variant));
         if (rtl) Collections.reverse(pieces);
         for (List<CgShapedRun> piece : pieces) out.addAll(piece);
     }
 
     private static List<CgShapedRun> shaped(String text, int start, int end, boolean rtl, CgFontFamily family,
-                                            List<CgFontFeature> features) {
+                                            List<CgFontFeature> features, CgFontVariantEmoji variant) {
         List<CgShapedRun> out = new ArrayList<>();
-        collectShapedRuns(text, start, end, rtl, family, out, features);
+        collectShapedRuns(text, start, end, rtl, family, out, features, variant);
         return out;
     }
 
@@ -762,10 +771,6 @@ public final class CgTextLayoutEngine {
      * (splitting the range by glyph coverage across {@code family}'s primary and fallback
      * sources), then shapes each resulting {@link CgFontFamily.ResolvedFontRun} through HarfBuzz.
      */
-    private static void collectShapedRuns(String text, int start, int end, boolean rtl, CgFontFamily family, List<CgShapedRun> out) {
-        collectShapedRuns(text, start, end, rtl, family, out, null);
-    }
-
     /**
      * @param features OpenType features to enable for this range's shaping, or {@code null}/empty
      *                 for none. Applied at shaping time because they determine which glyphs exist
@@ -773,10 +778,11 @@ public final class CgTextLayoutEngine {
      *                 afterwards.
      */
     private static void collectShapedRuns(String text, int start, int end, boolean rtl, CgFontFamily family,
-                                          List<CgShapedRun> out, List<CgFontFeature> features) {
+                                          List<CgShapedRun> out, List<CgFontFeature> features,
+                                          CgFontVariantEmoji variant) {
         List<CgFontFamily.ResolvedFontRun> resolvedRuns;
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "shape.resolveRuns")) {
-            resolvedRuns = family.resolveRuns(text, start, end);
+            resolvedRuns = family.resolveRuns(text, start, end, variant);
         }
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "shape.harfbuzz")) {
             for (CgFontFamily.ResolvedFontRun resolvedRun : resolvedRuns) {
@@ -843,10 +849,16 @@ public final class CgTextLayoutEngine {
      * resolved font (hand-built fixtures in tests). {@code lineHeightOverride > 0} replaces
      * every line's height uniformly instead (see {@link CgParagraphKnobs#lineHeightOverride()}).</p>
      */
+    static CgBakedGlyphs bakeGlyphs(List<List<CgShapedRun>> lines, List<boolean[]> justifiableByLine,
+                                    CgFontMetrics fallbackMetrics, float lineHeightOverride) {
+        return bakeGlyphs(lines, justifiableByLine, fallbackMetrics, lineHeightOverride, CgFontPalette.NORMAL);
+    }
+
     static CgBakedGlyphs bakeGlyphs(List<List<CgShapedRun>> lines,
                                      List<boolean[]> justifiableByLine,
                                      CgFontMetrics fallbackMetrics,
-                                     float lineHeightOverride) {
+                                     float lineHeightOverride,
+                                    CgFontPalette palette) {
         int glyphCount = 0;
         for (List<CgShapedRun> line : lines) {
             for (CgShapedRun run : line) {
@@ -905,11 +917,12 @@ public final class CgTextLayoutEngine {
                 float baselineShift = run.baselineShift();
                 CgGlyphPicture token = run.emoji();
                 CgColorGlyphs colour = font == null || token != null ? CgColorGlyphs.NONE : CgColorGlyphs.of(font);
+                int[] layerColours = colour.isEmpty() ? null : colour.colours(palette);
                 CgColorFont strikes = font == null || token != null ? null : CgColorFont.of(font);
                 for (int i = 0; i < ids.length; i++) {
                     // A pack token is its picture, and so is a colour font's strike or painting, which wins over
                     // layers as in a browser; otherwise a colour emoji is its layers, bottom first, at one position
-                    CgGlyphPicture picture = token != null || strikes == null ? token : strikes.picture(ids[i]);
+                    CgGlyphPicture picture = token != null || strikes == null ? token : strikes.picture(ids[i], palette);
                     int colourGlyph = picture != null || colour.isEmpty() ? -1 : colour.find(ids[i]);
                     int layers = colourGlyph < 0 ? 1 : colour.layerCount(colourGlyph);
                     if (picture == null && font != null && font.isPictureOnly()) picture = CgColorFont.BLANK;
@@ -925,7 +938,7 @@ public final class CgTextLayoutEngine {
                         syntheticBold[index] = run.syntheticBold();
                         syntheticSkew[index] = run.syntheticSkew();
                         if (colourGlyph >= 0) {
-                            int argb = colour.layerArgb(colourGlyph, layer);
+                            int argb = colour.layerArgb(colourGlyph, layer, layerColours);
                             colourLayer[index] = argb == CgColorGlyphs.FOREGROUND
                                     ? CgBakedGlyphs.LAYER : (byte) (CgBakedGlyphs.LAYER | CgBakedGlyphs.OWN_COLOUR);
                             if (argb != CgColorGlyphs.FOREGROUND) argbColor[index] = argb;

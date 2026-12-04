@@ -1,5 +1,7 @@
 package com.crystalgraphics.api.font;
 
+import com.crystalgraphics.text.font.CgEmojiData;
+import com.crystalgraphics.api.text.CgFontVariantEmoji;
 import com.crystalgraphics.harfbuzz.HBFont;
 import com.crystalgraphics.text.font.ScriptFallbacks;
 import lombok.AccessLevel;
@@ -271,6 +273,11 @@ public final class CgFontFamily {
      * Public because the layout engine lives in {@code text/layout}, not this package.
      */
     public List<ResolvedFontRun> resolveRuns(String text, int start, int end) {
+        return resolveRuns(text, start, end, CgFontVariantEmoji.NORMAL);
+    }
+
+    /** {@link #resolveRuns(String, int, int)}, with the presentation of characters that have both. */
+    public List<ResolvedFontRun> resolveRuns(String text, int start, int end, CgFontVariantEmoji variant) {
         if (text == null) {
             throw new IllegalArgumentException("text must not be null");
         }
@@ -289,7 +296,7 @@ public final class CgFontFamily {
         int index = start;
         while (index < end) {
             int clusterEnd = advanceCluster(text, index, end);
-            CgFontSource source = resolveSourceForCluster(text, index, clusterEnd, activeSource, textLanguage);
+            CgFontSource source = resolveSourceForCluster(text, index, clusterEnd, activeSource, textLanguage, variant);
             if (activeSource == null) {
                 activeSource = source;
                 segmentStart = index;
@@ -367,8 +374,14 @@ public final class CgFontFamily {
                                                  int clusterStart,
                                                  int clusterEnd,
                                                  CgFontSource previousSource,
-                                                 TextLanguage textLanguage) {
+                                                 TextLanguage textLanguage,
+                                                 CgFontVariantEmoji variant) {
         int firstCodePoint = Character.codePointAt(text, clusterStart);
+        Boolean emoji = presentation(text, clusterStart, clusterEnd, firstCodePoint, variant);
+        if (emoji != null) {
+            CgFontSource preferred = presenting(text, clusterStart, clusterEnd, firstCodePoint, emoji);
+            if (preferred != null) return preferred;
+        }
 
         for (CgFontSource source : allSources) {
             if (!source.canDisplayCodePoint(firstCodePoint)) {
@@ -400,6 +413,44 @@ public final class CgFontFamily {
         }
 
         return previousSource != null ? previousSource : primarySource;
+    }
+
+    /**
+     * Emoji (true) or text (false) presentation, or null where the family's order decides: a variation selector says
+     * first, then {@code variant}, for a character that has both.
+     */
+    private static Boolean presentation(String text, int start, int end, int first, CgFontVariantEmoji variant) {
+        for (int i = start + Character.charCount(first); i < end; ) {
+            int codePoint = Character.codePointAt(text, i);
+            if (codePoint == 0xFE0F) return Boolean.TRUE;
+            if (codePoint == 0xFE0E) return Boolean.FALSE;
+            i += Character.charCount(codePoint);
+        }
+        if (variant == CgFontVariantEmoji.NORMAL || !CgEmojiData.isEmoji(first)) return null;
+        return switch (variant) {
+            case EMOJI -> Boolean.TRUE;
+            case TEXT -> Boolean.FALSE;
+            default -> CgEmojiData.isEmojiPresentation(first);
+        };
+    }
+
+    /** The first face, declared, then discovered, then the fallback's, that draws the cluster as presented. */
+    private CgFontSource presenting(String text, int start, int end, int first, boolean emoji) {
+        for (CgFontSource source : allSources) {
+            if (presents(source, text, start, end, first, emoji)) return source;
+        }
+        for (CgFontSource source : discovered) {
+            if (presents(source, text, start, end, first, emoji)) return source;
+        }
+        // The fallback answers emoji with a colour face; asking it for text would only find that again
+        if (!emoji) return null;
+        CgFontSource found = discover(first, null);
+        return found != null && presents(found, text, start, end, first, true) ? found : null;
+    }
+
+    private static boolean presents(CgFontSource source, String text, int start, int end, int first, boolean emoji) {
+        return source.canDisplayCodePoint(first) && source.requireFont().isColourGlyph(first) == emoji
+                && clusterFitsSource(text, start, end, source);
     }
 
     /**
