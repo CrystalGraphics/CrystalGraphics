@@ -1,0 +1,36 @@
+package com.crystalgraphics.image.codec.png;
+
+import com.crystalgraphics.image.codec.CgDecodeRequest;
+import com.crystalgraphics.image.codec.CgFrameReader;
+import com.crystalgraphics.image.codec.CgImageCodec;
+import com.crystalgraphics.image.codec.CgImageException;
+import com.crystalgraphics.image.codec.CgImageFormat;
+import com.crystalgraphics.image.codec.CgImageInfo;
+
+/**
+ * PNG and animated PNG: every colour type and depth, {@code PLTE} and {@code tRNS}, Adam7, and APNG's {@code acTL},
+ * {@code fcTL} and {@code fdAT}. Sixteen-bit samples keep their high byte; gamma and colour profiles are ignored.
+ *
+ * <p>Ported from the {@code png} crate 0.18.1 (MIT or Apache-2.0): {@code decoder/stream.rs} for the chunk rules,
+ * {@code filter/} and {@code adam7.rs} for the rows; the animation's compositing from the {@code image} crate 0.25.10
+ * (MIT or Apache-2.0), {@code codecs/png.rs}. Inflating is {@code java.util.zip}'s.</p>
+ *
+ * <p>Use it through {@link com.crystalgraphics.image.codec.CgImageCodecs}.</p>
+ */
+public final class CgPngCodec implements CgImageCodec {
+
+    @Override
+    public CgImageFormat format() {
+        return CgImageFormat.PNG;
+    }
+
+    @Override
+    public CgImageInfo info(byte[] file, CgDecodeRequest request) throws CgImageException {
+        return CgPngChunks.info(file, request);
+    }
+
+    @Override
+    public CgFrameReader open(byte[] file, CgImageInfo info, CgDecodeRequest request) throws CgImageException {
+        return new CgPngReader(CgPngChunks.read(file, info, request), info, request);
+    }
+}

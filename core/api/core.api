@@ -9688,6 +9688,153 @@ com/crystalgraphics/i18n/CgLangFiles$Opener
   access public,abstract,interface
   extends java/lang/Object
   method public,abstract open (Ljava/lang/String;Ljava/lang/String;)Ljava/util/List;
+com/crystalgraphics/image/CgImageFrames
+  access public,final
+  extends java/lang/Object
+  method public <init> (IIILjava/util/List;[I)V
+  method public count ()I
+  method public durationMs (I)I
+  method public height ()I
+  method public loopCount ()I
+  method public pixels (I)Ljava/nio/ByteBuffer;
+  method public totalMs ()J
+  method public width ()I
+com/crystalgraphics/image/codec/CgDecodeRequest
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Ljava/lang/String;Lcom/crystalgraphics/image/codec/CgImageCaps;IILjava/util/function/BooleanSupplier;)V
+  method public cancelled ()Ljava/util/function/BooleanSupplier;
+  method public cancelled (Ljava/util/function/BooleanSupplier;)Lcom/crystalgraphics/image/codec/CgDecodeRequest;
+  method public caps ()Lcom/crystalgraphics/image/codec/CgImageCaps;
+  method public caps (Lcom/crystalgraphics/image/codec/CgImageCaps;)Lcom/crystalgraphics/image/codec/CgDecodeRequest;
+  method public checkpoint (Lcom/crystalgraphics/image/codec/CgImageFormat;J)V
+  method public deadline ()J
+  method public height ()I
+  method public name ()Ljava/lang/String;
+  method public size (II)Lcom/crystalgraphics/image/codec/CgDecodeRequest;
+  method public width ()I
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+  method public,static of (Ljava/lang/String;)Lcom/crystalgraphics/image/codec/CgDecodeRequest;
+com/crystalgraphics/image/codec/CgDecodedImage
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Lcom/crystalgraphics/image/codec/CgImageInfo;Lcom/crystalgraphics/image/CgImageFrames;Ljava/lang/String;)V
+  method public frames ()Lcom/crystalgraphics/image/CgImageFrames;
+  method public info ()Lcom/crystalgraphics/image/codec/CgImageInfo;
+  method public problem ()Ljava/lang/String;
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/image/codec/CgFrameCanvas
+  access public,final
+  extends java/lang/Object
+  method public <init> (II)V
+  method public draw ([BIIIILcom/crystalgraphics/image/codec/CgFrameCanvas$Blend;Lcom/crystalgraphics/image/codec/CgFrameCanvas$Disposal;)V
+  method public pixels ()[B
+com/crystalgraphics/image/codec/CgFrameCanvas$Blend
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final OVER Lcom/crystalgraphics/image/codec/CgFrameCanvas$Blend;
+  field public,static,final SOURCE Lcom/crystalgraphics/image/codec/CgFrameCanvas$Blend;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/image/codec/CgFrameCanvas$Blend;
+  method public,static values ()[Lcom/crystalgraphics/image/codec/CgFrameCanvas$Blend;
+com/crystalgraphics/image/codec/CgFrameCanvas$Disposal
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final BACKGROUND Lcom/crystalgraphics/image/codec/CgFrameCanvas$Disposal;
+  field public,static,final NONE Lcom/crystalgraphics/image/codec/CgFrameCanvas$Disposal;
+  field public,static,final PREVIOUS Lcom/crystalgraphics/image/codec/CgFrameCanvas$Disposal;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/image/codec/CgFrameCanvas$Disposal;
+  method public,static values ()[Lcom/crystalgraphics/image/codec/CgFrameCanvas$Disposal;
+com/crystalgraphics/image/codec/CgFrameReader
+  access public,abstract,interface
+  extends java/lang/Object
+  implements java/lang/AutoCloseable
+  method public,abstract close ()V
+  method public,abstract durationMs ()I
+  method public,abstract info ()Lcom/crystalgraphics/image/codec/CgImageInfo;
+  method public,abstract next ()Z
+  method public,abstract pixels ()[B
+  method public,abstract problem ()Ljava/lang/String;
+com/crystalgraphics/image/codec/CgImageCaps
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (IJIII)V
+  method public maxDecodedBytes ()J
+  method public maxEncodedBytes ()I
+  method public maxFrameMillis ()I
+  method public maxFrames ()I
+  method public maxSide ()I
+  method public withMaxDecodedBytes (J)Lcom/crystalgraphics/image/codec/CgImageCaps;
+  method public withMaxEncodedBytes (I)Lcom/crystalgraphics/image/codec/CgImageCaps;
+  method public withMaxFrameMillis (I)Lcom/crystalgraphics/image/codec/CgImageCaps;
+  method public withMaxFrames (I)Lcom/crystalgraphics/image/codec/CgImageCaps;
+  method public withMaxSide (I)Lcom/crystalgraphics/image/codec/CgImageCaps;
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+  method public,static local ()Lcom/crystalgraphics/image/codec/CgImageCaps;
+  method public,static web ()Lcom/crystalgraphics/image/codec/CgImageCaps;
+com/crystalgraphics/image/codec/CgImageCodec
+  access public,abstract,interface
+  extends java/lang/Object
+  method public sniff (Ljava/nio/ByteBuffer;)Z
+  method public,abstract format ()Lcom/crystalgraphics/image/codec/CgImageFormat;
+  method public,abstract info ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgImageInfo;
+  method public,abstract open ([BLcom/crystalgraphics/image/codec/CgImageInfo;Lcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgFrameReader;
+com/crystalgraphics/image/codec/CgImageCodecs
+  access public,final
+  extends java/lang/Object
+  method public,static decode ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgDecodedImage;
+  method public,static info ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgImageInfo;
+  method public,static open ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgFrameReader;
+com/crystalgraphics/image/codec/CgImageException
+  access public,final
+  extends java/io/IOException
+  method public <init> (Ljava/lang/String;Lcom/crystalgraphics/image/codec/CgImageFormat;Ljava/lang/String;)V
+com/crystalgraphics/image/codec/CgImageFormat
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final BMP Lcom/crystalgraphics/image/codec/CgImageFormat;
+  field public,static,final GIF Lcom/crystalgraphics/image/codec/CgImageFormat;
+  field public,static,final JPEG Lcom/crystalgraphics/image/codec/CgImageFormat;
+  field public,static,final PNG Lcom/crystalgraphics/image/codec/CgImageFormat;
+  field public,static,final WEBP Lcom/crystalgraphics/image/codec/CgImageFormat;
+  method public title ()Ljava/lang/String;
+  method public,static sniff (Ljava/nio/ByteBuffer;)Lcom/crystalgraphics/image/codec/CgImageFormat;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/image/codec/CgImageFormat;
+  method public,static values ()[Lcom/crystalgraphics/image/codec/CgImageFormat;
+com/crystalgraphics/image/codec/CgImageInfo
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Lcom/crystalgraphics/image/codec/CgImageFormat;IIII)V
+  method public animated ()Z
+  method public format ()Lcom/crystalgraphics/image/codec/CgImageFormat;
+  method public frames ()I
+  method public height ()I
+  method public loopCount ()I
+  method public width ()I
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/image/codec/jpeg/CgImageIoCodec
+  access public,final
+  extends java/lang/Object
+  implements com/crystalgraphics/image/codec/CgImageCodec
+  method public <init> (Lcom/crystalgraphics/image/codec/CgImageFormat;)V
+  method public format ()Lcom/crystalgraphics/image/codec/CgImageFormat;
+  method public info ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgImageInfo;
+  method public open ([BLcom/crystalgraphics/image/codec/CgImageInfo;Lcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgFrameReader;
+com/crystalgraphics/image/codec/png/CgPngCodec
+  access public,final
+  extends java/lang/Object
+  implements com/crystalgraphics/image/codec/CgImageCodec
+  method public <init> ()V
+  method public format ()Lcom/crystalgraphics/image/codec/CgImageFormat;
+  method public info ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgImageInfo;
+  method public open ([BLcom/crystalgraphics/image/codec/CgImageInfo;Lcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgFrameReader;
 com/crystalgraphics/job/CgHostThread
   access public,final,enum
   extends java/lang/Enum

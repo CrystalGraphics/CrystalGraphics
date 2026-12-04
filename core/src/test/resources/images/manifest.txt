@@ -73,6 +73,9 @@ jpeg-baseline.jpg	48	32	1	0	4	ok
 jpeg-progressive.jpg	48	32	1	0	4	ok
 jpeg-grey.jpg	48	32	1	0	4	ok
 bmp-24.bmp	13	11	1	0	0	ok
+jpeg-orientation-3.jpg	48	32	1	0	4	ok
+jpeg-orientation-6.jpg	32	48	1	0	4	ok
+jpeg-orientation-8.jpg	32	48	1	0	4	ok
 jpeg-cmyk.jpg	48	32	1	-	0	refuse
 emoji-bounce.webp	128	128	0	33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33,33	0	ok
 emoji-bounce.gif	128	128	0	30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30	0	ok
