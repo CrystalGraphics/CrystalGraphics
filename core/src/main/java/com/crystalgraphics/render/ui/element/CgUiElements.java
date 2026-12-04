@@ -82,8 +82,8 @@ public final class CgUiElements {
     }
 
     /**
-     * The texture's region drawn over the rect; for an inset shadow the hole, in the rect's units from its corner;
-     * for a grid its cell width and height and its line width and height.
+     * The texture's region drawn over the rect; for an outer shadow the box casting it and for an inset shadow the hole,
+     * both in the rect's units from its corner; for a grid its cell width and height and its line width and height.
      */
     public static void uv(float[] r, int at, float u0, float v0, float u1, float v1) {
         r[at + UV] = u0;
@@ -128,6 +128,24 @@ public final class CgUiElements {
         r[at + RADII + 2] = Float.intBitsToFloat(half2(brx, bry));
         r[at + RADII + 3] = Float.intBitsToFloat(half2(blx, bly));
         flag(r, at, FLAG_ROUNDED, tlx > 0 || tly > 0 || trx > 0 || try_ > 0 || brx > 0 || bry > 0 || blx > 0 || bly > 0);
+    }
+
+    /**
+     * A shadow's second set of corners, in {@link #radii}' order and in the border colours' place: for an outer shadow
+     * the box it is clipped out of, for an inset one the padding box it is clipped to. Sets no flag.
+     */
+    public static void clipRadii(float[] r, int at, float tlx, float tly, float trx, float try_, float brx, float bry,
+                                 float blx, float bly) {
+        r[at + BORDER_COLOR] = Float.intBitsToFloat(half2(tlx, tly));
+        r[at + BORDER_COLOR + 1] = Float.intBitsToFloat(half2(trx, try_));
+        r[at + BORDER_COLOR + 2] = Float.intBitsToFloat(half2(brx, bry));
+        r[at + BORDER_COLOR + 3] = Float.intBitsToFloat(half2(blx, bly));
+    }
+
+    /** An inset shadow's box's border widths, top, right, bottom, left: where its padding box is. Draws no border. */
+    public static void clipWidths(float[] r, int at, float top, float right, float bottom, float left) {
+        r[at + WIDTHS_TR] = Float.intBitsToFloat(half2(top, right));
+        r[at + WIDTHS_BL] = Float.intBitsToFloat(half2(bottom, left));
     }
 
     /**

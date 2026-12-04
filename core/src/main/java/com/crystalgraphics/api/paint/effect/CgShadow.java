@@ -14,7 +14,9 @@ package com.crystalgraphics.api.paint.effect;
  * <ul>
  *   <li>{@code blur} is CSS's blur radius, twice the Gaussian's sigma; 0 is a hard shadow.</li>
  *   <li>A negative spread shrinks the shape before blurring.</li>
- *   <li>An outer shadow draws only outside the box, an inset one only inside it, as CSS clips them.</li>
+ *   <li>An outer shadow draws only outside the box, an inset one only inside its border, as CSS clips them.</li>
+ *   <li>A corner radius smaller than the spread grows by less than the spread, and a square corner stays square.</li>
+ *   <li>Several on one box: {@code CgCanvasBox.shadows}, the first on top.</li>
  * </ul>
  *
  * @param dx     offset right, in the box's units

@@ -2549,6 +2549,7 @@ com/crystalgraphics/api/canvas/CgCanvasBox
   method public blend (Lcom/crystalgraphics/api/material/CgBlendMode;)Lcom/crystalgraphics/api/canvas/CgCanvasBox;
   method public border (FFFFIIII)Lcom/crystalgraphics/api/canvas/CgCanvasBox;
   method public border (FI)Lcom/crystalgraphics/api/canvas/CgCanvasBox;
+  method public covered ()Lcom/crystalgraphics/api/canvas/CgCanvasBox;
   method public draw ()Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public fill (I)Lcom/crystalgraphics/api/canvas/CgCanvasBox;
   method public fill (Lcom/crystalgraphics/api/paint/CgPaint;)Lcom/crystalgraphics/api/canvas/CgCanvasBox;
@@ -2562,6 +2563,7 @@ com/crystalgraphics/api/canvas/CgCanvasBox
   method public radius (F)Lcom/crystalgraphics/api/canvas/CgCanvasBox;
   method public region (FFFF)Lcom/crystalgraphics/api/canvas/CgCanvasBox;
   method public shadow (Lcom/crystalgraphics/api/paint/effect/CgShadow;)Lcom/crystalgraphics/api/canvas/CgCanvasBox;
+  method public shadows ([Lcom/crystalgraphics/api/paint/effect/CgShadow;)Lcom/crystalgraphics/api/canvas/CgCanvasBox;
   method public tint (I)Lcom/crystalgraphics/api/canvas/CgCanvasBox;
 com/crystalgraphics/api/canvas/CgCanvasFrame
   access public,final
@@ -16865,6 +16867,8 @@ com/crystalgraphics/render/ui/element/CgUiElements
   field public,static,final WIDTHS_TR I
   method public,static border ([FIFFFFIIII)V
   method public,static buffer ()Lcom/crystalgraphics/gpu/resource/CgShaderBuffer;
+  method public,static clipRadii ([FIFFFFFFFF)V
+  method public,static clipWidths ([FIFFFF)V
   method public,static fill ([FIIIF)V
   method public,static flag ([FIIZ)V
   method public,static half2 (FF)I

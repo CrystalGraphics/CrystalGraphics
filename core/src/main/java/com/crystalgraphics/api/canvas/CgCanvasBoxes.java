@@ -21,6 +21,8 @@ import com.crystalgraphics.image.gpu.CgImageTexture;
 import com.crystalgraphics.render.ui.CgCanvasTables;
 import com.crystalgraphics.render.ui.element.CgUiElements;
 
+import java.util.Arrays;
+
 /**
  * A canvas's boxes, each as elements: its shadow under it, its fill (a colour, a gradient, a grid, an image, a brush's
  * nine-slice or tiles, an SVG brush), its corners and border, an inset shadow over it; glass first when it has a
@@ -49,7 +51,7 @@ final class CgCanvasBoxes {
         if (box.backdrop != null) {
             cv.backdrop.pane(box);
             // Over the glass, the box's own paint only where it was given one
-            if (!box.filled && box.shadow == null
+            if (!box.filled && box.shadow == null && box.shadows == null
                     && box.borderTop + box.borderRight + box.borderBottom + box.borderLeft <= 0f) {
                 return;
             }
@@ -66,7 +68,12 @@ final class CgCanvasBoxes {
         if (own != null) cv.live();   // its picture may change every frame: never kept
         CgMaterialInterface material = own != null ? own
                 : CgUiMaterials.element(box.blend != null ? box.blend : CgBlendMode.PREMULTIPLIED);
-        if (box.shadow != null && !box.shadow.inside()) shadow(box, material);
+        shadows(box, material, false);
+        // A box given shadows and nothing to paint is its shadows alone
+        if (!box.filled && own == null && (box.shadow != null || box.shadows != null) && !bordered(box)) {
+            shadows(box, material, true);
+            return;
+        }
         if (paint instanceof CgBrush brush && brush.isSvg()) {
             cv.svg.draw(brush, box.x, box.y, w, h, CgCanvas.mul(brush.tint(), box.argb));
             borderOver(box, material);
@@ -76,7 +83,26 @@ final class CgCanvasBoxes {
         } else {
             fill(box, material, box.x, box.y, w, h);
         }
-        if (box.shadow != null && box.shadow.inside()) shadow(box, material);
+        shadows(box, material, true);
+    }
+
+    /** Whether any side of {@code box}'s border would show. */
+    private static boolean bordered(CgCanvasBox box) {
+        return box.borderTop > 0f && box.borderTopColor >>> 24 != 0 || box.borderRight > 0f && box.borderRightColor >>> 24 != 0
+                || box.borderBottom > 0f && box.borderBottomColor >>> 24 != 0
+                || box.borderLeft > 0f && box.borderLeftColor >>> 24 != 0;
+    }
+
+    /** {@code box}'s shadows of one side, the last listed first, so the first is on top. */
+    private void shadows(CgCanvasBox box, CgMaterialInterface material, boolean inside) {
+        CgShadow[] list = box.shadows;
+        if (list == null) {
+            if (box.shadow != null && box.shadow.inside() == inside) shadow(box, material, box.shadow);
+            return;
+        }
+        for (int i = list.length - 1; i >= 0; i--) {
+            if (list[i].inside() == inside) shadow(box, material, list[i]);
+        }
     }
 
     /** One element of {@code box}'s paint over a rect of it, its corners and border the box's where they touch. */
@@ -322,39 +348,112 @@ final class CgCanvasBoxes {
         }
     }
 
-    private void shadow(CgCanvasBox box, CgMaterialInterface material) {
+    /**
+     * One shadow as an element. An outer one is its shape, the box moved and grown by the spread, drawn outside the box;
+     * an inset one is the box's own rect, lit by a hole (the padding box shrunk by the spread and moved), drawn inside
+     * the padding box. Both are laid out from the box as {@link #fill} snaps it, so their clips meet its edge.
+     */
+    private void shadow(CgCanvasBox box, CgMaterialInterface material, CgShadow s) {
+        if (s.argb() >>> 24 == 0) return;
         CgCanvas cv = canvas;
-        CgShadow s = box.shadow;
-        float[] record = cv.clear();
-        boolean inside = s.inside();
         int at = cv.spatial();
+        boolean inside = s.inside();
+        float kx = cv.kx(at), ky = cv.ky(at);
         // A blur is in the record's units: device pixels where the transform is baked
         float sigma = s.sigma() * (at == cv.base ? cv.linearScale() : 1f);
-        float x = box.x, y = box.y, w = box.w, h = box.h;
-        if (inside) {
-            // The hole is the box less its border and spread, offset; in the box's units from its corner
-            float hx0 = box.borderLeft + s.spread() + s.dx(), hy0 = box.borderTop + s.spread() + s.dy();
-            float hx1 = w - box.borderRight - s.spread() + s.dx(), hy1 = h - box.borderBottom - s.spread() + s.dy();
-            float kx = cv.kx(at), ky = cv.ky(at);
-            CgUiElements.fill(record, 0, CgUiElements.FILL_INSET_SHADOW, s.argb(), sigma);
-            CgUiElements.uv(record, 0, hx0 * kx, hy0 * ky, hx1 * kx, hy1 * ky);
-            emitShadow(box, material, at, x, y, w, h, 0f, 0f);
+        float reach = inside ? 0f : 3f * sigma;
+        float moved = inside ? 0f : Math.max(Math.abs(s.dx() * kx), Math.abs(s.dy() * ky))
+                + Math.max(s.spread(), 0f) * Math.max(Math.abs(kx), Math.abs(ky));
+        float[] record = cv.clear();
+        float[] r = cv.rect(at, box.x, box.y, box.w, box.h, true, reach + moved);
+        if (r == null) return;
+        float x0 = r[0], y0 = r[1], x1 = r[2], y1 = r[3];
+        CgCornerRadii fit = box.radii == null || box.radii.isNone() ? null : box.radii.fitted(box.w, box.h);
+        float[] c = corners;
+        if (fit == null) {
+            Arrays.fill(c, 0f);
         } else {
-            CgUiElements.fill(record, 0, CgUiElements.FILL_SHADOW, s.argb(), sigma);
-            emitShadow(box, material, at, x + s.dx() - s.spread(), y + s.dy() - s.spread(), w + 2 * s.spread(),
-                    h + 2 * s.spread(), s.spread(), 3f * sigma);
+            c[0] = fit.topLeftX();
+            c[1] = fit.topLeftY();
+            c[2] = fit.topRightX();
+            c[3] = fit.topRightY();
+            c[4] = fit.bottomRightX();
+            c[5] = fit.bottomRightY();
+            c[6] = fit.bottomLeftX();
+            c[7] = fit.bottomLeftY();
+        }
+        float spread = s.spread();
+        if (inside) {
+            CgUiElements.fill(record, 0, CgUiElements.FILL_INSET_SHADOW, s.argb(), sigma);
+            float bt = box.borderTop, br = box.borderRight, bb = box.borderBottom, bl = box.borderLeft;
+            // The padding box's corners, CSS's inner border radius
+            inset(c, 0, bl, bt);
+            inset(c, 2, br, bt);
+            inset(c, 4, br, bb);
+            inset(c, 6, bl, bb);
+            CgUiElements.clipRadii(record, 0, c[0] * kx, c[1] * ky, c[2] * kx, c[3] * ky, c[4] * kx, c[5] * ky,
+                    c[6] * kx, c[7] * ky);
+            CgUiElements.clipWidths(record, 0, bt * ky, br * kx, bb * ky, bl * kx);
+            CgUiElements.uv(record, 0, (bl + spread + s.dx()) * kx, (bt + spread + s.dy()) * ky,
+                    x1 - x0 - (br + spread - s.dx()) * kx, y1 - y0 - (bb + spread - s.dy()) * ky);
+            spread(c, box.w - bl - br, box.h - bt - bb, -spread);
+            CgUiElements.radii(record, 0, c[0] * kx, c[1] * ky, c[2] * kx, c[3] * ky, c[4] * kx, c[5] * ky,
+                    c[6] * kx, c[7] * ky);
+            cv.finish(at, 1f);
+            cv.element(material, null, null, at, x0, y0, x1, y1);
+            return;
+        }
+        float sx0 = x0 + (s.dx() - spread) * kx, sy0 = y0 + (s.dy() - spread) * ky;
+        float sx1 = x1 + (s.dx() + spread) * kx, sy1 = y1 + (s.dy() + spread) * ky;
+        if (!(sx1 > sx0 && sy1 > sy0)) return;
+        // Under an opaque box the clip stands a device pixel inside it, as Blink's does, so no seam shows
+        CgPaint paint = box.paint;
+        boolean opaque = box.covered || box.filled && box.texture == null && box.image == null && !box.mask
+                && box.blend == null && cv.opacity >= 1f
+                && (paint == null ? box.argb >>> 24 == 255 : paint instanceof CgPaint.Solid solid && solid.argb() >>> 24 == 255);
+        float under = opaque ? (at == cv.base ? 1f : 1f / Math.max(cv.deviceScale(), 1e-4f)) : 0f;
+        CgUiElements.fill(record, 0, CgUiElements.FILL_SHADOW, s.argb(), sigma);
+        CgUiElements.rect(record, 0, sx0, sy0, sx1, sy1);
+        CgUiElements.uv(record, 0, x0 - sx0 + under, y0 - sy0 + under, x1 - sx0 - under, y1 - sy0 - under);
+        CgUiElements.clipRadii(record, 0, Math.max(0f, c[0] * kx - under), Math.max(0f, c[1] * ky - under),
+                Math.max(0f, c[2] * kx - under), Math.max(0f, c[3] * ky - under), Math.max(0f, c[4] * kx - under),
+                Math.max(0f, c[5] * ky - under), Math.max(0f, c[6] * kx - under), Math.max(0f, c[7] * ky - under));
+        spread(c, box.w, box.h, spread);
+        CgUiElements.radii(record, 0, c[0] * kx, c[1] * ky, c[2] * kx, c[3] * ky, c[4] * kx, c[5] * ky,
+                c[6] * kx, c[7] * ky);
+        cv.finish(at, 1f);
+        cv.element(material, null, null, at, sx0 - reach, sy0 - reach, sx1 + reach, sy1 + reach);
+    }
+
+    /** A shadow's working corners: x and y radius each, top-left, top-right, bottom-right, bottom-left. */
+    private final float[] corners = new float[8];
+
+    /** The corner at {@code at} less the borders either side of it; square once either radius is used up. */
+    private static void inset(float[] c, int at, float side, float end) {
+        c[at] = Math.max(0f, c[at] - side);
+        c[at + 1] = Math.max(0f, c[at + 1] - end);
+    }
+
+    /**
+     * The corners of a {@code w} by {@code h} shape grown by {@code spread} on every side, negative to shrink: CSS
+     * Backgrounds' outset-adjusted radius, Blink's {@code ComputeOutsetAdjustedBorderRadius}. A radius smaller than the
+     * spread grows by less than it, and a square corner stays square.
+     */
+    static void spread(float[] c, float w, float h, float spread) {
+        if (spread == 0f || !(w > 0f && h > 0f)) return;
+        for (int i = 0; i < 8; i += 2) {
+            float rx = c[i], ry = c[i + 1];
+            if (rx == 0f && ry == 0f) continue;
+            float coverage = 2f * Math.min(rx / w, ry / h);
+            c[i] = spreadRadius(rx, spread, coverage);
+            c[i + 1] = spreadRadius(ry, spread, coverage);
         }
     }
 
-    /** A shadow's element; its ink reaches {@code reach} past its rect, in the record's units. */
-    private void emitShadow(CgCanvasBox box, CgMaterialInterface material, int at, float x, float y, float w,
-                            float h, float grow, float reach) {
-        CgCanvas cv = canvas;
-        float[] r = cv.rect(at, x, y, w, h, false, reach);
-        if (r == null) return;
-        radii(box, at, grow);
-        cv.finish(at, 1f);
-        cv.element(material, null, null, at, r[0] - reach, r[1] - reach, r[2] + reach, r[3] + reach);
+    private static float spreadRadius(float radius, float spread, float coverage) {
+        if (radius > spread || coverage > 1f) return Math.max(0f, radius + spread);
+        float short_ = 1f - radius / spread;
+        return radius + spread * (1f - short_ * short_ * short_ * (1f - coverage * coverage * coverage));
     }
 
     private void emit(CgCanvasBox box, CgMaterialInterface material, @Nullable CgTexture texture,
@@ -366,7 +465,7 @@ final class CgCanvasBoxes {
         if (at == cv.base && (box.radii == null || box.radii.isNone()) && onPixels(r)) {
             hardSides(cv.record, true, true, true, true);
         }
-        radii(box, at, 0f);
+        radii(box, at);
         if (box.borderTop + box.borderRight + box.borderBottom + box.borderLeft > 0f) {
             float kx = cv.kx(at), ky = cv.ky(at);
             CgUiElements.border(cv.record, 0, box.borderTop * ky, box.borderRight * kx, box.borderBottom * ky,
@@ -394,21 +493,16 @@ final class CgCanvasBoxes {
         CgUiElements.flag(record, 0, CgUiElements.FLAG_HARD_BOTTOM, bottom);
     }
 
-    /** The box's corners into the record, grown by a shadow's spread. */
-    private void radii(CgCanvasBox box, int at, float grow) {
+    /** The box's corners into the record. */
+    private void radii(CgCanvasBox box, int at) {
         CgCornerRadii radii = box.radii;
         if (radii == null || radii.isNone()) return;
         float kx = canvas.kx(at), ky = canvas.ky(at);
         CgCornerRadii fit = radii.fitted(box.w, box.h);
         CgUiElements.radii(canvas.record, 0,
-                grown(fit.topLeftX(), grow) * kx, grown(fit.topLeftY(), grow) * ky,
-                grown(fit.topRightX(), grow) * kx, grown(fit.topRightY(), grow) * ky,
-                grown(fit.bottomRightX(), grow) * kx, grown(fit.bottomRightY(), grow) * ky,
-                grown(fit.bottomLeftX(), grow) * kx, grown(fit.bottomLeftY(), grow) * ky);
-    }
-
-    /** A radius grown by a shadow's spread, as CSS grows it: a square corner stays square. */
-    private static float grown(float r, float spread) {
-        return r > 0f ? Math.max(0f, r + spread) : 0f;
+                fit.topLeftX() * kx, fit.topLeftY() * ky,
+                fit.topRightX() * kx, fit.topRightY() * ky,
+                fit.bottomRightX() * kx, fit.bottomRightY() * ky,
+                fit.bottomLeftX() * kx, fit.bottomLeftY() * ky);
     }
 }

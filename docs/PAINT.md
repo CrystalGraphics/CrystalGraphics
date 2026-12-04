@@ -246,6 +246,23 @@ static final CgShadow WELL = CgShadow.of(0, 1, 3, 0x80000000).inset();   // insi
 The arguments are an offset, a blur, an optional spread and a colour. `blur` is CSS's blur radius, twice the Gaussian
 sigma `CgFilter.blur` takes; 0 is a hard shadow.
 
+Several on one box, in CSS's order with the first on top, outer and inset mixed:
+
+```java
+static final CgShadow[] PANEL = {CgShadow.of(0, 1, 2, 0x40000000), CgShadow.of(0, 12, 36, 0x20000000),
+        CgShadow.of(0, 1, 0, 0x30FFFFFF).inset()};
+
+canvas.box(x, y, w, h).fill(0xFFFFFFFF).radius(8).shadows(PANEL).draw();
+canvas.box(x, y, w, h).radius(8).shadows(PANEL).covered().draw();   // the shadows alone, an opaque picture drawn after
+```
+
+- **CSS's clips**: an outer shadow draws only outside the box, an inset one only inside its border, in the box's
+  corners (the inner ones for inset). A see-through box shows nothing of its outer shadow through it.
+- **Spread follows the corners** as browsers draw it: a radius smaller than the spread grows by less, and a square
+  corner stays square.
+- **No layer, no blur pass**: the blur is worked out per pixel, Skia's analytic rounded rect, within a level of 255 of
+  a true Gaussian, and about ten at worst where the blur is narrow beside the radius.
+
 ---
 
 ## Effects

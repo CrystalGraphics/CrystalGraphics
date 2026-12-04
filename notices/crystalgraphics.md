@@ -30,7 +30,8 @@ JOML is **not** in this jar. It ships in `crystalgraphics-joml-<version>.jar`, w
 | **Chromium (Blink)** font fallback | `com/crystalgraphics/text/font/ScriptFallbacks` | BSD-3-Clause — © 2006–2012 Google Inc. | Ported source, modified. Licence below |
 | **Chromium (Blink)** font selection | `com/crystalgraphics/api/font/CgFontSelection` | BSD-2-Clause — © 2017 Apple Inc. | Ported source, modified. Licence below |
 | **Skia** mask blur | `com/crystalgraphics/text/shadow/{CgMaskBlurFilter,CgGaussFilter}` | BSD-3-Clause — © 2017 Google LLC | Ported source, modified. Licence below |
-| **Skia Graphite** rect blur | `assets/crystalgraphics/shaders/ui/primitives/rect_blur.glsl` | BSD-3-Clause — © 2023–2024 Google LLC | Ported source, modified. Licence below |
+| **Skia Graphite** rect and rounded-rect blur | `assets/crystalgraphics/shaders/ui/primitives/rect_blur.glsl` | BSD-3-Clause — © 2023–2025 Google LLC | Ported source, modified. Licence below |
+| **Chromium (Blink)** shadow spread radii | `com/crystalgraphics/api/canvas/CgCanvasBoxes` | BSD-3-Clause — © The Chromium Authors | Ported source. Licence below |
 | **Godot Engine** particle attractors, colliders and process material | `com/crystalgraphics/vfx/particle/CgVfxModule`, `assets/crystalgraphics/shaders/vfx/sim/**/*.glsl` | MIT — © 2014-present Godot Engine contributors; © 2007-2014 Juan Linietsky, Ariel Manzur | Ported source, modified. Licence below |
 | **Stan Melax's Sandbox** rigid-body limits | `com/crystalgraphics/animation/dynamics/CgAnimPhys` | MIT — © 2014 Stan Melax | Written to its behaviour. Licence below |
 | **Photocraft** distance transform | `com/crystalgraphics/render/ui/effect/CgAlphaDistanceField` | MIT (of MIT or Apache-2.0) — © 2026 ArtCraft Team and the PhotoCraft contributors | Ported source, modified. Licence below |
@@ -484,8 +485,8 @@ THE POSSIBILITY OF SUCH DAMAGE.
 ## Chromium, Skia and NVIDIA Flow (BSD-3-Clause)
 
 The same terms cover each ported source above, with its own copyright line:
-Copyright (c) 2006-2012 Google Inc. (Chromium font fallback); Copyright (c) 2017 Google LLC (Skia mask
-blur); Copyright (c) 2023-2024 Google LLC (Skia Graphite rect blur); Copyright (c) 2014-2025 NVIDIA
+Copyright (c) 2006-2012 Google Inc. (Chromium font fallback); Copyright (c) The Chromium Authors (shadow spread radii); Copyright (c) 2017 Google LLC (Skia mask
+blur); Copyright (c) 2023-2025 Google LLC (Skia Graphite rect blur); Copyright (c) 2014-2025 NVIDIA
 CORPORATION & AFFILIATES. All rights reserved. (NVIDIA Flow).
 
 ```

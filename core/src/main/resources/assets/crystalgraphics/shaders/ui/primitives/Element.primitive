@@ -76,10 +76,8 @@ void fragment(in v2f i, out vec4 fragColor) {
     vec2 cell = i._cg_in_local / max(uvRect.xy, vec2(1e-4));
     vec2 cellDx = dFdx(cell), cellDy = dFdy(cell);
 
-    uvec4 radii = CG_ELEMENT(n).radii;
-    vec2 tl = unpackHalf2x16(radii.x), tr = unpackHalf2x16(radii.y);
-    vec2 br = unpackHalf2x16(radii.z), bl = unpackHalf2x16(radii.w);
-    vec4 rx = vec4(tl.x, tr.x, br.x, bl.x), ry = vec4(tl.y, tr.y, br.y, bl.y);
+    vec4 rx, ry;
+    cg_element_radii(CG_ELEMENT(n).radii, rx, ry);
     if (covered) rx = ry = vec4(0.0);
     bool rounded = (flags & uint(CG_ELEMENT_ROUNDED)) != 0u;
     // Hard sides are pushed out past the ramp, so only the outer edges fade
@@ -108,14 +106,27 @@ void fragment(in v2f i, out vec4 fragColor) {
                 : cg_grid_lines(cell, uvRect.zw / max(uvRect.xy, vec2(1e-4)), cellDx, cellDy);
         fill = mix(secondP, tintP, on);
     } else if (kind == uint(CG_ELEMENT_SHADOW)) {
-        fill = tintP * cg_element_shadow(p, halfSize, rx, ry, uintBitsToFloat(CG_ELEMENT(n).paint), rounded);
-        coverage = 1.0;
+        fill = tintP * cg_element_shadow(p, halfSize, rx, ry, uintBitsToFloat(CG_ELEMENT(n).paint), rounded, ramp);
+        // Not inside the box casting it, as CSS clips an outer shadow: uv is that box, in this rect's units from its
+        // corner, and borderColor its radii
+        vec4 bx, by;
+        cg_element_radii(CG_ELEMENT(n).borderColor, bx, by);
+        vec2 boxHalf = max((uvRect.zw - uvRect.xy) * 0.5, vec2(0.0));
+        coverage = 1.0 - sdf_coverage(sdf_rounded_box(i._cg_in_local - (uvRect.xy + uvRect.zw) * 0.5, boxHalf, bx, by), ramp);
     } else if (kind == uint(CG_ELEMENT_INSET_SHADOW)) {
-        // uv is the hole, in the box's units from its corner: shadow where the blurred hole does not reach
+        // uv is the hole, in the box's units from its corner, and radii its corners: shadow where the blurred hole does
+        // not reach
         vec2 holeHalf = max((uvRect.zw - uvRect.xy) * 0.5, vec2(0.0));
         vec2 holeCentre = (uvRect.xy + uvRect.zw) * 0.5 - halfSize;
-        float lit = cg_element_shadow(p - holeCentre, holeHalf, rx, ry, uintBitsToFloat(CG_ELEMENT(n).paint), rounded);
+        float lit = cg_element_shadow(p - holeCentre, holeHalf, rx, ry, uintBitsToFloat(CG_ELEMENT(n).paint), rounded, ramp);
         fill = tintP * (1.0 - lit);
+        // Inside the padding box alone: the widths are the box's border's, borderColor the padding box's radii
+        vec2 widthsTR = unpackHalf2x16(CG_ELEMENT(n).widthsTR), widthsBL = unpackHalf2x16(CG_ELEMENT(n).widthsBL);
+        vec4 w = vec4(widthsBL.y, widthsTR.x, widthsTR.y, widthsBL.x);   // left, top, right, bottom
+        vec4 px, py;
+        cg_element_radii(CG_ELEMENT(n).borderColor, px, py);
+        vec2 padHalf = max(halfSize - vec2(w.x + w.z, w.y + w.w) * 0.5, vec2(0.0));
+        coverage = sdf_coverage(sdf_rounded_box(p - vec2(w.x - w.z, w.y - w.w) * 0.5, padHalf, px, py), ramp);
     } else {
         fill = tintP;
     }

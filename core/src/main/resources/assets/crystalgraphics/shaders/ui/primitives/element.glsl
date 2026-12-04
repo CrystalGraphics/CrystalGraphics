@@ -57,17 +57,20 @@ float cg_element_pad(float node) {
 }
 
 #if !defined(CG_VERTEX_STAGE) && !defined(CG_COMPUTE_STAGE)
-// A blurred box's coverage at p (the box centred on 0), sigma > 0: exact for square corners (Graphite's rect blur,
-// rect_blur.glsl's erf), the erf of the rounded box's distance for round ones.
-float cg_element_shadow(vec2 p, vec2 halfSize, vec4 rx, vec4 ry, float sigma, bool rounded) {
-    if (!rounded) {
-        vec2 lo = (-halfSize - p) / (sigma * 1.41421356);
-        vec2 hi = (halfSize - p) / (sigma * 1.41421356);
-        vec2 c = 0.5 * (vec2(rect_blur_erf(hi.x), rect_blur_erf(hi.y)) - vec2(rect_blur_erf(lo.x), rect_blur_erf(lo.y)));
-        return c.x * c.y;
-    }
-    float d = sdf_rounded_box(p, halfSize, rx, ry);
-    return 0.5 - 0.5 * rect_blur_erf(d / (sigma * 1.41421356));
+// A shadow shape's coverage at p (the shape centred on 0), blurred by a Gaussian of sigma: rect_blur.glsl's. With no
+// blur, its edge antialiased over ramp. An empty shape covers nothing.
+float cg_element_shadow(vec2 p, vec2 halfSize, vec4 rx, vec4 ry, float sigma, bool rounded, float ramp) {
+    if (halfSize.x <= 0.0 || halfSize.y <= 0.0) return 0.0;
+    if (sigma < 0.05) return sdf_coverage(sdf_rounded_box(p, halfSize, rx, ry), ramp);
+    return rrect_blur_coverage(p, halfSize, rounded ? rx : vec4(0.0), rounded ? ry : vec4(0.0), sigma);
+}
+
+// Four corners' radii packed as a record's radii are: horizontal into rx, vertical into ry.
+void cg_element_radii(uvec4 packed, out vec4 rx, out vec4 ry) {
+    vec2 tl = unpackHalf2x16(packed.x), tr = unpackHalf2x16(packed.y);
+    vec2 br = unpackHalf2x16(packed.z), bl = unpackHalf2x16(packed.w);
+    rx = vec4(tl.x, tr.x, br.x, bl.x);
+    ry = vec4(tl.y, tr.y, br.y, bl.y);
 }
 
 // The border colour of the side p lies in, the colours top, right, bottom, left and the widths left, top, right,

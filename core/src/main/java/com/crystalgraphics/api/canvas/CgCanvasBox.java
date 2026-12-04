@@ -28,6 +28,14 @@ import com.crystalgraphics.image.CgImage;
  * canvas.box(x, y, 12, 16).mask(CgBrush.texture(digits).layer(7), 0xFFFFD040).draw();   // a 2D array's layer
  * }</pre>
  *
+ * <p>Several shadows, listed as CSS's {@code box-shadow} lists them, the first on top:</p>
+ *
+ * <pre>{@code
+ * static final CgShadow[] CARD = {CgShadow.of(0, 1, 2, 0x40000000), CgShadow.of(0, 8, 24, 0x30000000)};
+ *
+ * canvas.box(x, y, w, h).fill(0xFFFFFFFF).radius(8).shadows(CARD).draw();
+ * }</pre>
+ *
  * <ul>
  *   <li>Unset, a box is transparent with square corners, no border and no shadow: {@code draw()} draws nothing visible.</li>
  *   <li>Radii larger than the box shrink to fit, as CSS's do.</li>
@@ -51,6 +59,9 @@ public final class CgCanvasBox {
     float borderTop, borderRight, borderBottom, borderLeft;
     int borderTopColor, borderRightColor, borderBottomColor, borderLeftColor;
     @Nullable CgShadow shadow;
+    @Nullable CgShadow[] shadows;
+    /** Whether what will cover this box is opaque, so its outer shadows may reach a pixel under its edge. */
+    boolean covered;
     @Nullable CgMaterialInterface material;
     @Nullable CgBlendMode blend;
     @Nullable CgBackdropFilter backdrop;
@@ -77,6 +88,8 @@ public final class CgCanvasBox {
         radii = null;
         borderTop = borderRight = borderBottom = borderLeft = 0f;
         shadow = null;
+        shadows = null;
+        covered = false;
         material = null;
         blend = null;
         backdrop = null;
@@ -221,9 +234,35 @@ public final class CgCanvasBox {
         return this;
     }
 
-    /** A shadow: outside the box, under it; or {@link CgShadow#inset() inset}, inside its border. */
+    /** One shadow: outside the box, under it; or {@link CgShadow#inset() inset}, inside its border, over its fill. */
     public CgCanvasBox shadow(CgShadow shadow) {
         this.shadow = shadow;
+        this.shadows = null;
+        return this;
+    }
+
+    /**
+     * Several shadows in CSS's order, the first on top; outer and inset ones may be mixed. The array is read at
+     * {@link #draw}, not copied. Replaces {@link #shadow}.
+     */
+    public CgCanvasBox shadows(CgShadow... shadows) {
+        this.shadows = shadows;
+        this.shadow = null;
+        return this;
+    }
+
+    /**
+     * Says an opaque box of this shape is drawn over this one by a later call, so its outer shadows reach a device pixel
+     * under its edge, with no light seam where the two antialiased edges meet. A box with an opaque colour of its own
+     * does this already.
+     *
+     * <pre>{@code
+     * canvas.box(x, y, w, h).radius(8).shadow(LIFT).covered().draw();   // the shadow alone
+     * canvas.box(x, y, w, h).fill(picture).radius(8).draw();            // an opaque picture over it
+     * }</pre>
+     */
+    public CgCanvasBox covered() {
+        this.covered = true;
         return this;
     }
 
