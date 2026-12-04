@@ -20362,7 +20362,9 @@ com/crystalgraphics/storage/web/CgWebException
   access public
   extends java/io/IOException
   method public <init> (Ljava/lang/String;)V
+  method public <init> (Ljava/lang/String;I)V
   method public <init> (Ljava/lang/String;Ljava/lang/Throwable;)V
+  method public status ()I
 com/crystalgraphics/storage/web/CgWebPolicy
   access public,final,record
   extends java/lang/Record
@@ -20388,6 +20390,32 @@ com/crystalgraphics/storage/web/CgWebPolicy$Mode
   field public,static,final SERVER Lcom/crystalgraphics/storage/web/CgWebPolicy$Mode;
   method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/storage/web/CgWebPolicy$Mode;
   method public,static values ()[Lcom/crystalgraphics/storage/web/CgWebPolicy$Mode;
+com/crystalgraphics/storage/web/CgWebResponse
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (ILcom/crystalgraphics/storage/web/CgWebUrl;Ljava/util/Map;[BJJ)V
+  method public body ()[B
+  method public header (Ljava/lang/String;)Ljava/lang/String;
+  method public headers ()Ljava/util/Map;
+  method public notModified ()Z
+  method public requestMillis ()J
+  method public responseMillis ()J
+  method public status ()I
+  method public url ()Lcom/crystalgraphics/storage/web/CgWebUrl;
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/storage/web/CgWebTransport
+  access public,final
+  extends java/lang/Object
+  method public cancelledWhen (Ljava/util/function/BooleanSupplier;)Lcom/crystalgraphics/storage/web/CgWebTransport;
+  method public header (Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/storage/web/CgWebTransport;
+  method public ifModifiedSince (Ljava/lang/String;)Lcom/crystalgraphics/storage/web/CgWebTransport;
+  method public ifNoneMatch (Ljava/lang/String;)Lcom/crystalgraphics/storage/web/CgWebTransport;
+  method public kind (Lcom/crystalgraphics/storage/web/CgWeb$Kind;)Lcom/crystalgraphics/storage/web/CgWebTransport;
+  method public policy (Lcom/crystalgraphics/storage/web/CgWebPolicy;)Lcom/crystalgraphics/storage/web/CgWebTransport;
+  method public send ()Lcom/crystalgraphics/storage/web/CgWebResponse;
+  method public,static request (Lcom/crystalgraphics/storage/web/CgWebUrl;)Lcom/crystalgraphics/storage/web/CgWebTransport;
 com/crystalgraphics/storage/web/CgWebTrust
   access public,final
   extends java/lang/Object
