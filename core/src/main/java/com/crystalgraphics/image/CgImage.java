@@ -181,6 +181,11 @@ public final class CgImage {
         return source.remote();
     }
 
+    /** Whether it is a web picture still on its way: its bytes are not here. {@link #error()} says it never will be. */
+    public boolean fetching() {
+        return source.pending() && source.error == null;
+    }
+
     /** The file's width; 0 until its header is read, which asking starts. */
     public int width() {
         source.used();                                // every draw asks this

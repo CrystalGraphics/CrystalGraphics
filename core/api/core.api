@@ -9783,6 +9783,7 @@ com/crystalgraphics/image/CgImage
   method public decodedHeight ()I
   method public decodedWidth ()I
   method public error ()Ljava/lang/String;
+  method public fetching ()Z
   method public frames ()Lcom/crystalgraphics/image/CgImageFrames;
   method public height ()I
   method public loadNow (J)Lcom/crystalgraphics/image/CgImage;
