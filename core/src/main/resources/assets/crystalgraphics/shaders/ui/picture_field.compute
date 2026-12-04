@@ -15,6 +15,8 @@
 Properties {
     _Source ("The picture, or the picture drawn over black where matted", sampler2D) = "black"
     _White  ("The picture drawn over white, where matted", sampler2D) = "white"
+    _Frames ("An animated picture's frames, read instead where _Layer is one of them", sampler2DArray) = "black"
+    _Layer  ("The frame of _Frames to read, or -1 for _Source", int) = -1
     _Matted ("1 where the picture is a matted pair: alpha is 1 less the mean of white minus black", int) = 0
     _Field  ("The field: texels across and down, padding included, the padding, then 0", vec4) = (1, 1, 0, 0)
     _Smooth ("1 where the picture draws bilinearly: enlarged, its edge is where its alpha crosses a half", int) = 1
@@ -39,7 +41,7 @@ const float INSIDE_EPS = 0.5 / 255.0;
 const int NONE = 2147483647;
 
 float alpha_at(ivec2 p) {
-    vec4 black = texelFetch(_Source, p, 0);
+    vec4 black = _Layer >= 0 ? texelFetch(_Frames, ivec3(p, _Layer), 0) : texelFetch(_Source, p, 0);
     if (_Matted == 0) return black.a;
     vec3 white = texelFetch(_White, p, 0).rgb;
     return clamp(1.0 - dot(white - black.rgb, vec3(1.0 / 3.0)), 0.0, 1.0);

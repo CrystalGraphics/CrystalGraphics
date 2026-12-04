@@ -9,7 +9,10 @@ import com.crystalgraphics.api.texture.CgTexture;
 import com.crystalgraphics.api.texture.CgTextures;
 import com.crystalgraphics.api.vector.svg.CgSvg;
 import com.crystalgraphics.camera.CgCamera;
+import com.crystalgraphics.image.CgImage;
+import com.crystalgraphics.image.gpu.CgImageTexture;
 import com.crystalgraphics.gpu.resource.CgTexture2D;
+import com.crystalgraphics.gpu.resource.CgTexture2DArray;
 import com.crystalgraphics.gpu.resource.CgTextureDesc;
 import com.crystalgraphics.platform.rhi.format.CgFormat;
 import com.crystalgraphics.render.CgFrameClock;
@@ -46,6 +49,7 @@ import java.util.logging.Logger;
  *
  * CgPictureField heart = CgPictureFields.of(sheet, 16, 0, 16, 16, size, reach);  // a region of a texture you draw from
  * CgPictureField icon = CgPictureFields.of(svg, size, reach);                    // an SVG's shape, drawn then built
+ * CgPictureField party = CgPictureFields.of(gif, 0, 0, 0, 0, true, size, reach); // a CgImage: the frame showing now
  * canvas.pictureEffects(radar, x, y, 64, 64, 1f, GLOWING, 0xFFFFFFFF, false);  // a CgPicture: its field is found for you
  * }</pre>
  *
@@ -53,6 +57,8 @@ import java.util.logging.Logger;
  *   <li>Asked on any thread; never waits. A field asked for in a frame is built after it and draws from the next.</li>
  *   <li>A picture that will not load (the missing texture) has no field: null, logged once, and not
  *       {@link #building}.</li>
+ *   <li>An animated {@code CgImage} has a field a frame, each built once, at most {@link #MAX_FRAME_TEXELS} a side;
+ *       a streamed one has one, built again as its frame moves.</li>
  *   <li>A {@code CgPicture}'s field is built again when its version moves, into the same place: the last one draws
  *       until then. At most {@link #BUILDS_PER_FRAME} builds a frame.</li>
  *   <li>A field is built at the size it is drawn ({@code size}, the picture's long side on screen in pixels, rounded up
@@ -83,6 +89,8 @@ public final class CgPictureFields {
     public static final float MAX_RANGE = 384f;
     /** Builds a frame at most; the rest wait for the next. */
     public static final int BUILDS_PER_FRAME = 32;
+    /** The most texels a side of one frame of an animation: it holds a field a frame. */
+    public static final int MAX_FRAME_TEXELS = 256;
     /** Pixels an SVG is drawn at for its field, per field texel each way: its coverage then averages 4 x 4. */
     private static final int SVG_SAMPLES = 4;
 
@@ -91,6 +99,8 @@ public final class CgPictureFields {
     private static final Map<Object, Entry> BY_IDENTITY = new WeakHashMap<>();
     /** By a texture's region: the textures a picture is drawn from are kept by their caches for the session. */
     private static final Map<Region, Entry> BY_REGION = new HashMap<>();
+    /** A picture handle's fields, a region and filtering each: they go with the handle. */
+    private static final Map<CgImage, Map<ImageRegion, ImageFields>> BY_IMAGE = new WeakHashMap<>();
     private static final ArrayDeque<Entry> QUEUE = new ArrayDeque<>();
     /** Each field's shadow cells, by their quantised shape: kept while the field is, built again with a new one. */
     private static final Map<CgPictureField, Map<ShadowKey, ShadowCell>> SHADOWS = new WeakHashMap<>();
@@ -151,6 +161,85 @@ public final class CgPictureFields {
             Entry e = BY_REGION.get(new Region(texture, x, y, w, h));
             return e != null && e.building();
         }
+    }
+
+    /**
+     * The field of the frame {@code image} shows now, from its region {@code (x, y, w, h)} in the file's own pixels (a
+     * zero width or height is the whole picture), drawn {@code size} pixels on its long side under an effect reaching
+     * {@code reach} past it. Every frame of an animation is asked for at once and built once; until the one showing is
+     * built, the last one answered draws.
+     *
+     * <pre>{@code
+     * CgPictureField field = CgPictureFields.of(party, 0, 0, 0, 0, true, canvas.deviceSize(w, h),
+     *         canvas.deviceLength(GLOWING.reach()));
+     * if (CgPictureFields.building(party, 0, 0, 0, 0, true, canvas.deviceSize(w, h))) canvas.loading();
+     * if (field != null) canvas.pictureEffects(field, x, y, w, h, GLOWING, 0xFFFFFFFF, false);
+     * }</pre>
+     *
+     * <ul>
+     *   <li>Pass the {@code size} the picture is drawn at: its field is cut from the same decoded size it draws.</li>
+     *   <li>{@code smooth} false reads it by its nearest pixel, as a pixelated draw does.</li>
+     *   <li>Null while it decodes, and for a picture that failed ({@code image.error()}).</li>
+     * </ul>
+     */
+    @Nullable
+    public static CgPictureField of(CgImage image, int x, int y, int w, int h, boolean smooth, int size, int reach) {
+        if (image.error() != null) return null;
+        CgImage at = image.sized(size, size);
+        if (!at.ready()) return null;
+        int frame = at.currentFrame();
+        synchronized (CgPictureFields.class) {
+            ImageFields fields = fields(at, image, new ImageRegion(x, y, w, h, smooth));
+            if (fields.version != at.version()) fields.reset(at);
+            int texels = Math.min(texels(size), fields.entries.length > 1 || fields.streamed ? MAX_FRAME_TEXELS : MAX_TEXELS);
+            float range = range(reach);
+            CgPictureField now;
+            if (fields.streamed) {
+                now = fields.entries[0].wanted(frame, texels, range);
+            } else {
+                frame = Math.min(frame, fields.entries.length - 1);
+                now = fields.entries[frame].wanted(0L, texels, range);
+                // Every other frame once, and again when asked larger or reaching further
+                if (texels > fields.texels || range > fields.range) {
+                    fields.texels = Math.max(fields.texels, texels);
+                    fields.range = Math.max(fields.range, range);
+                    for (Entry each : fields.entries) each.wanted(0L, fields.texels, fields.range);
+                }
+            }
+            int shown = fields.streamed ? 0 : frame;
+            if (now != null) fields.last = fields.entries[shown];
+            else if (fields.last != null) now = fields.last.wanted(fields.last.wantedVersion, fields.texels, fields.range);
+            return now;
+        }
+    }
+
+    /**
+     * Whether the frame {@code image} shows now has no field of its own yet but will: draw it again. Takes what
+     * {@link #of(CgImage, int, int, int, int, boolean, int, int)} took.
+     */
+    public static boolean building(CgImage image, int x, int y, int w, int h, boolean smooth, int size) {
+        if (image.error() != null) return false;
+        CgImage at = image.sized(size, size);
+        if (!at.ready()) return true;
+        int frame = at.currentFrame();
+        synchronized (CgPictureFields.class) {
+            Map<ImageRegion, ImageFields> regions = BY_IMAGE.get(at);
+            ImageFields fields = regions == null ? null : regions.get(new ImageRegion(x, y, w, h, smooth));
+            if (fields == null) return false;
+            Entry e = fields.entries[fields.streamed ? 0 : Math.min(frame, fields.entries.length - 1)];
+            if (e.failed) return false;
+            return e.field == null || fields.streamed && e.builtVersion != frame;
+        }
+    }
+
+    private static ImageFields fields(CgImage at, CgImage file, ImageRegion region) {
+        Map<ImageRegion, ImageFields> regions = BY_IMAGE.computeIfAbsent(at, k -> new HashMap<>());
+        ImageFields fields = regions.get(region);
+        if (fields == null) {
+            regions.put(region, fields = new ImageFields(region, file.width(), file.height()));
+            fields.reset(at);
+        }
+        return fields;
     }
 
     /**
@@ -280,7 +369,12 @@ public final class CgPictureFields {
         for (int i = 0; i < batch.length; i++) {
             Object of = batch[i].of.get();
             int texels = batch[i].wantedTexels;
-            CgPictureFieldKernels.Source src = of instanceof Region r ? r.source()
+            if (of instanceof Frame f) {
+                sources[i] = f.source();
+                if (sources[i] == null) continue;   // not decoded, or gone: asked again when drawn
+            }
+            CgPictureFieldKernels.Source src = of instanceof Frame ? sources[i]
+                    : of instanceof Region r ? r.source()
                     : of instanceof CgPicture.Image im ? source(im)
                     : of instanceof CgSvg svg ? drawn(rec, svg, texels) : null;
             if (src == null) {
@@ -451,6 +545,7 @@ public final class CgPictureFields {
     public static synchronized void releaseAll() {
         BY_IDENTITY.clear();
         BY_REGION.clear();
+        BY_IMAGE.clear();
         QUEUE.clear();
         SHADOWS.clear();
         SHADOW_QUEUE.clear();
@@ -484,6 +579,72 @@ public final class CgPictureFields {
         }
     }
 
+    private record ImageRegion(int x, int y, int w, int h, boolean smooth) {
+    }
+
+    /** One handle's fields over one region: an entry a frame, or one for a streamed animation. Lock held. */
+    private static final class ImageFields {
+        final ImageRegion region;
+        final int fileWidth, fileHeight;
+        int version = -1;
+        boolean streamed;
+        /** What the entries are of, held here while the entries hold it weakly. */
+        Frame[] frames;
+        Entry[] entries;
+        /** The size and reach every frame has been asked at. */
+        int texels;
+        float range;
+        /** The entry last answered, drawn while the one showing is built. */
+        @Nullable Entry last;
+
+        ImageFields(ImageRegion region, int fileWidth, int fileHeight) {
+            this.region = region;
+            this.fileWidth = fileWidth;
+            this.fileHeight = fileHeight;
+        }
+
+        void reset(CgImage at) {
+            version = at.version();
+            streamed = at.stream() != null;
+            int count = streamed ? 1 : Math.max(1, at.count());
+            frames = new Frame[count];
+            entries = new Entry[count];
+            WeakReference<CgImage> image = new WeakReference<>(at);
+            for (int i = 0; i < count; i++) {
+                frames[i] = new Frame(image, region, fileWidth, fileHeight, streamed ? -1 : i);
+                entries[i] = new Entry(new WeakReference<>(frames[i]), at.name() + " frame " + i);
+            }
+            texels = 0;
+            range = 0;
+            last = null;
+        }
+    }
+
+    /** A frame's pixels in its picture's texture array; {@code layer} -1 for whatever a streamed one shows. */
+    private record Frame(WeakReference<CgImage> image, ImageRegion region, int fileWidth, int fileHeight, int layer) {
+
+        @Nullable
+        CgPictureFieldKernels.Source source() {
+            CgImage at = image.get();
+            if (at == null) return null;
+            CgImageTexture kept = CgImageTexture.of(at);
+            CgTexture texture = kept.texture();
+            if (texture == null) return null;
+            int shown = layer >= 0 ? layer : kept.layer();
+            float sx = (float) at.decodedWidth() / Math.max(1, fileWidth);
+            float sy = (float) at.decodedHeight() / Math.max(1, fileHeight);
+            boolean whole = region.w <= 0 || region.h <= 0;
+            int x0 = whole ? 0 : Math.max(0, Math.round(region.x * sx));
+            int y0 = whole ? 0 : Math.max(0, Math.round(region.y * sy));
+            int x1 = whole ? at.decodedWidth() : Math.min(at.decodedWidth(), Math.round((region.x + region.w) * sx));
+            int y1 = whole ? at.decodedHeight() : Math.min(at.decodedHeight(), Math.round((region.y + region.h) * sy));
+            if (x1 <= x0 || y1 <= y0 || shown >= ((CgTexture2DArray) texture).getDepth()) return null;
+            CgPictureFieldKernels.Source src = CgPictureFieldKernels.Source.of(texture, x0, y0, 1, 1, x1 - x0, y1 - y0)
+                    .layer(shown);
+            return region.smooth ? src : src.nearest();
+        }
+    }
+
     /** One picture's field: queued when asked for at a new version, placed and built at the frame's end. */
     private static final class Entry {
         /** What it is of: the map's key, held weakly here too. */
@@ -491,6 +652,8 @@ public final class CgPictureFields {
         final String what;
         final String name = "picture:" + serial++;
         @Nullable CgPictureField field;
+        /** Its cell's key in the atlas, once placed. */
+        @Nullable CgGlyphKey key;
         long builtVersion = Long.MIN_VALUE, wantedVersion = Long.MIN_VALUE;
         /** The texels its field is wanted at, the largest asked for (0: its own size), and those it was built at. */
         int wantedTexels, builtTexels;
@@ -513,7 +676,9 @@ public final class CgPictureFields {
             wantedVersion = version;
             wantedTexels = Math.max(wantedTexels, texels);
             wantedRange = Math.max(wantedRange, range);
-            if (field != null && CgGlyphAtlas.texture(field.placement().atlasId()) == null) field = null;
+            // The lookup also marks the cell as drawn, so the atlas evicts what is not
+            if (field != null && (CgGlyphAtlas.texture(field.placement().atlasId()) == null
+                    || atlas().get(key, CgFrameClock.frameIndex()) == null)) field = null;
             if (!queued && (field == null || builtVersion != version || builtTexels < wantedTexels
                     || builtRange < wantedRange)) {
                 queued = true;
@@ -529,7 +694,7 @@ public final class CgPictureFields {
         /** Its cell, placed at the size its field takes; null if the atlas has no room. Render thread. */
         @Nullable
         CgGlyphPlacement place(CgAlphaDistanceField.Size size, float range) {
-            CgGlyphKey key = new CgGlyphKey(new CgFontKey(name, CgFontStyle.REGULAR, size.width() * 4096 + size.height()),
+            key = new CgGlyphKey(new CgFontKey(name, CgFontStyle.REGULAR, size.width() * 4096 + size.height()),
                     0, true);
             CgGlyphPlacement p = placeIn(key, size.width(), size.height(), range);
             if (p == null) LOGGER.log(Level.WARNING, "a picture's silhouette draws nothing: the picture atlas is full");

@@ -6,6 +6,8 @@ import com.crystalgraphics.api.texture.CgTexture;
 import com.crystalgraphics.api.texture.CgTextures;
 import com.crystalgraphics.compute.CgCompute;
 import com.crystalgraphics.compute.CgKernel;
+import com.crystalgraphics.gpu.resource.CgTextureManager;
+import com.crystalgraphics.image.gpu.CgImageTexture;
 import com.crystalgraphics.gpu.resource.CgReadback;
 import com.crystalgraphics.gpu.resource.CgTexture2D;
 import com.crystalgraphics.gpu.resource.CgTextureDesc;
@@ -66,7 +68,7 @@ public final class CgPictureFieldKernels {
      * }</pre>
      */
     public record Source(CgTexture texture, @Nullable CgTexture white, int x, int y, int stepX, int stepY, int width,
-                         int height, boolean smooth) {
+                         int height, boolean smooth, int layer) {
 
         public Source {
             if (Math.abs(stepX) != 1 || Math.abs(stepY) != 1) {
@@ -76,7 +78,7 @@ public final class CgPictureFieldKernels {
         }
 
         public static Source of(CgTexture texture, int x, int y, int stepX, int stepY, int width, int height) {
-            return new Source(texture, null, x, y, stepX, stepY, width, height, true);
+            return new Source(texture, null, x, y, stepX, stepY, width, height, true, -1);
         }
 
         /**
@@ -99,12 +101,17 @@ public final class CgPictureFieldKernels {
 
         /** The same region of a pair drawn over black ({@link #texture}) and over white: alpha from the difference. */
         public Source matted(CgTexture overWhite) {
-            return new Source(texture, overWhite, x, y, stepX, stepY, width, height, smooth);
+            return new Source(texture, overWhite, x, y, stepX, stepY, width, height, smooth, layer);
         }
 
         /** The same region sampled by its nearest pixel: what a picture drawn with a nearest sampler shows. */
         public Source nearest() {
-            return new Source(texture, white, x, y, stepX, stepY, width, height, false);
+            return new Source(texture, white, x, y, stepX, stepY, width, height, false, layer);
+        }
+
+        /** The same region of one layer of a 2D array: an animated picture's frame. */
+        public Source layer(int layer) {
+            return new Source(texture, white, x, y, stepX, stepY, width, height, smooth, layer);
         }
     }
 
@@ -137,8 +144,11 @@ public final class CgPictureFieldKernels {
         CgGraphBuffer b = CgGraphBuffer.transientBuffer("pictureField.seedsB",
                 CgBufferDesc.elements(n, 16, CgBufferUsage.STORAGE));
         float fw = size.width(), fh = size.height();
+        boolean array = source.layer() >= 0;
         var first = run.dispatch(kernel("Cover"), n).bind("COVER", cover).bind("SEEDS_TO", a)
-                .texture("_Source", source.texture()).set("_Matted", source.white() != null ? 1 : 0)
+                .texture("_Source", array ? CgTextureManager.get().getFallback() : source.texture())
+                .texture("_Frames", array ? source.texture() : CgImageTexture.clear())
+                .set("_Layer", source.layer()).set("_Matted", source.white() != null ? 1 : 0)
                 .set("_Smooth", source.smooth() ? 1 : 0).set("_Field", fw, fh, size.pad(), 0f)
                 .set("_Region", source.x(), source.y(), source.stepX(), source.stepY())
                 .set("_Size", source.width(), source.height());

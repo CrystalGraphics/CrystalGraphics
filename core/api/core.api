@@ -2768,6 +2768,7 @@ com/crystalgraphics/api/canvas/CgPictureFields
   access public,final
   extends java/lang/Object
   field public,static,final BUILDS_PER_FRAME I
+  field public,static,final MAX_FRAME_TEXELS I
   field public,static,final MAX_RANGE F
   field public,static,final MAX_TEXELS I
   field public,static,final MIN_TEXELS I
@@ -2775,9 +2776,11 @@ com/crystalgraphics/api/canvas/CgPictureFields
   method public,static buildQueued ()V
   method public,static building (Lcom/crystalgraphics/api/texture/CgTexture;IIII)Z
   method public,static building (Lcom/crystalgraphics/api/vector/svg/CgSvg;)Z
+  method public,static building (Lcom/crystalgraphics/image/CgImage;IIIIZI)Z
   method public,static of (Lcom/crystalgraphics/api/canvas/CgPicture$Image;JI)Lcom/crystalgraphics/api/canvas/CgPictureField;
   method public,static of (Lcom/crystalgraphics/api/texture/CgTexture;IIIIII)Lcom/crystalgraphics/api/canvas/CgPictureField;
   method public,static of (Lcom/crystalgraphics/api/vector/svg/CgSvg;II)Lcom/crystalgraphics/api/canvas/CgPictureField;
+  method public,static of (Lcom/crystalgraphics/image/CgImage;IIIIZII)Lcom/crystalgraphics/api/canvas/CgPictureField;
   method public,static of (Ljava/lang/String;II)Lcom/crystalgraphics/api/canvas/CgPictureField;
   method public,static of (Ljava/lang/String;IIIIII)Lcom/crystalgraphics/api/canvas/CgPictureField;
   method public,static releaseAll ()V
@@ -16772,8 +16775,10 @@ com/crystalgraphics/render/ui/effect/CgPictureFieldKernels$Shadow
 com/crystalgraphics/render/ui/effect/CgPictureFieldKernels$Source
   access public,final,record
   extends java/lang/Record
-  method public <init> (Lcom/crystalgraphics/api/texture/CgTexture;Lcom/crystalgraphics/api/texture/CgTexture;IIIIIIZ)V
+  method public <init> (Lcom/crystalgraphics/api/texture/CgTexture;Lcom/crystalgraphics/api/texture/CgTexture;IIIIIIZI)V
   method public height ()I
+  method public layer ()I
+  method public layer (I)Lcom/crystalgraphics/render/ui/effect/CgPictureFieldKernels$Source;
   method public matted (Lcom/crystalgraphics/api/texture/CgTexture;)Lcom/crystalgraphics/render/ui/effect/CgPictureFieldKernels$Source;
   method public nearest ()Lcom/crystalgraphics/render/ui/effect/CgPictureFieldKernels$Source;
   method public smooth ()Z
