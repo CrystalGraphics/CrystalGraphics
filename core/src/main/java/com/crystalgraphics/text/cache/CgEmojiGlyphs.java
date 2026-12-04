@@ -7,6 +7,7 @@ import com.crystalgraphics.api.font.CgGlyphKey;
 import com.crystalgraphics.api.font.CgGlyphPlacement;
 import com.crystalgraphics.job.CgJob;
 import com.crystalgraphics.job.CgJobLane;
+import com.crystalgraphics.render.CgFrameClock;
 import com.crystalgraphics.text.atlas.CgGlyphAtlas;
 import com.crystalgraphics.text.shadow.CgShadowCell;
 import com.crystalgraphics.text.shadow.CgShadowCoverage;
@@ -18,16 +19,23 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Emoji pictures as glyphs: each scaled on a worker for the pixel size it is drawn at, into its own colour
- * atlas, and its shadow cells into the bitmap atlas. The registry's, under its monitor; only the finished queue is
- * touched off it.
+ * atlas, and its shadow cells into the bitmap atlas. An animated one is a cell per frame, made together, and a draw
+ * gets the cell of the frame showing; its shadow is its first frame's. The registry's, under its monitor; only the
+ * finished queue is touched off it.
  */
 final class CgEmojiGlyphs {
 
@@ -44,31 +52,59 @@ final class CgEmojiGlyphs {
     private final Set<CgGlyphKey> pending = new HashSet<>();
     private final AtomicInteger working = new AtomicInteger();
     private CgGlyphAtlas atlas;
+    /** Each moving picture's cell keys at each size asked, kept so a draw of one allocates nothing. */
+    private final Map<CgGlyphPicture, Sized[]> moving = new WeakHashMap<>();
+
+    private record Sized(int px, CgGlyphKey[] keys) {
+    }
 
     @Nullable
     CgGlyphAtlas atlas() {
         return atlas;
     }
 
-    /** The picture at {@code emPx}, or null while a worker makes it. */
+    /** The picture at {@code emPx}, its frame showing now, or null while a worker makes it. */
     @Nullable
     CgGlyphPlacement resolve(CgGlyphPicture emoji, int emPx, long frame, int atlasSize) {
         int px = cellPx(emoji, emPx);
-        CgGlyphKey key = key(emoji, px);
         if (atlas == null) {
             atlas = CgGlyphAtlas.createForRegistry(atlasSize, atlasSize, CgGlyphAtlas.Type.COLOUR);
         }
+        if (emoji.frames() > 1) return resolveMoving(emoji, px, frame);
+        CgGlyphKey key = key(emoji, px, 0);
         CgGlyphPlacement cached = atlas.get(key, frame);
-        if (cached == null) submit(key, () -> picture(emoji, key, px));
+        if (cached == null) submit(key, () -> Collections.singletonList(picture(emoji, key, px)));
         return cached;
+    }
+
+    private CgGlyphPlacement resolveMoving(CgGlyphPicture emoji, int px, long frame) {
+        CgGlyphKey[] keys = keys(emoji, px);
+        CgGlyphPlacement cached = atlas.get(keys[emoji.frameAt(CgFrameClock.seconds())], frame);
+        if (cached == null) submit(keys[0], () -> frames(emoji, keys, px));
+        return cached;
+    }
+
+    private CgGlyphKey[] keys(CgGlyphPicture emoji, int px) {
+        Sized[] sizes = moving.get(emoji);
+        if (sizes != null) {
+            for (Sized s : sizes) {
+                if (s.px() == px) return s.keys();
+            }
+        }
+        CgGlyphKey[] keys = new CgGlyphKey[emoji.frames()];
+        for (int i = 0; i < keys.length; i++) keys[i] = key(emoji, px, i);
+        Sized[] grown = sizes == null ? new Sized[1] : Arrays.copyOf(sizes, sizes.length + 1);
+        grown[grown.length - 1] = new Sized(px, keys);
+        moving.put(emoji, grown);
+        return keys;
     }
 
     /** The picture's shadow cell, from {@code bitmaps}, or null while a worker makes it. */
     @Nullable
     CgGlyphPlacement resolveShadow(CgGlyphPicture emoji, int emPx, CgShadowCell cell, long frame, CgGlyphAtlas bitmaps) {
-        CgGlyphKey key = key(emoji, emPx).withShadowCell(cell);
+        CgGlyphKey key = key(emoji, emPx, 0).withShadowCell(cell);
         CgGlyphPlacement cached = bitmaps.get(key, frame);
-        if (cached == null) submit(key, () -> shadow(emoji, key, emPx));
+        if (cached == null) submit(key, () -> Collections.singletonList(shadow(emoji, key, emPx)));
         return cached;
     }
 
@@ -81,6 +117,8 @@ final class CgEmojiGlyphs {
         for (Cell c; (c = done.poll()) != null; ) {
             pending.remove(c.key());
             CgGlyphAtlas into = c.key().getShadowCell() != null ? bitmaps : atlas;
+            // A moving picture remade for one lost frame brings every frame: those still held stay
+            if (into.get(c.key(), frame) != null) continue;
             if (c.texels() == null) {
                 // Recorded, so a picture that will not decode is not asked for every frame
                 into.markEmpty(c.key());
@@ -110,34 +148,56 @@ final class CgEmojiGlyphs {
         return Math.max(1, Math.min(emPx, (int) (emoji.maxPx() / side)));
     }
 
-    private static CgGlyphKey key(CgGlyphPicture emoji, int px) {
-        return new CgGlyphKey(new CgFontKey(FONT, CgFontStyle.REGULAR, px), emoji.serial(), false);
+    private static CgGlyphKey key(CgGlyphPicture emoji, int px, int frame) {
+        return new CgGlyphKey(new CgFontKey(FONT, CgFontStyle.REGULAR, px), emoji.serial() + frame, false);
     }
 
-    private void submit(CgGlyphKey key, Maker maker) {
-        if (!pending.add(key)) return;
+    /** Runs {@code maker} on a worker, once while {@code asked} is not yet placed. */
+    private void submit(CgGlyphKey asked, Maker maker) {
+        if (!pending.add(asked)) return;
         working.incrementAndGet();
         CgJob.executor(CgJobLane.INTERACTIVE).execute(() -> {
-            Cell cell = null;
+            List<Cell> cells = null;
             try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.ASYNC, "worker.emoji")) {
-                cell = maker.make();
+                cells = maker.make();
             } catch (RuntimeException e) {
                 LOGGER.warn("[crystalgraphics] emoji: a picture would not scale: {}", e.toString());
             } finally {
-                done.add(cell != null ? cell : new Cell(key, null, 0, 0, 0f, 0f, 0f, 0f));
+                if (cells == null || cells.get(0) == null) cells = Collections.singletonList(empty(asked));
+                // The one asked for last, so it stays pending until the rest are in
+                for (int i = cells.size() - 1; i >= 0; i--) done.add(cells.get(i));
                 working.decrementAndGet();
             }
         });
     }
 
     private interface Maker {
-        Cell make();
+        List<Cell> make();
+    }
+
+    private static Cell empty(CgGlyphKey key) {
+        return new Cell(key, null, 0, 0, 0f, 0f, 0f, 0f);
+    }
+
+    /** Every frame's cell; one that will not scale is empty. */
+    private static List<Cell> frames(CgGlyphPicture emoji, CgGlyphKey[] keys, int px) {
+        CgImageData[] pixels = emoji.framePixels(px);
+        if (pixels == null) return null;
+        List<Cell> cells = new ArrayList<>(keys.length);
+        for (int i = 0; i < keys.length; i++) {
+            Cell cell = cell(scale(emoji, pixels[i], px), keys[i]);
+            cells.add(cell);
+        }
+        return cells;
     }
 
     /** The picture contained in an {@code px} square, premultiplied, inside a transparent texel border. */
     private static Cell picture(CgGlyphPicture emoji, CgGlyphKey key, int px) {
         Scaled s = scale(emoji, px);
-        if (s == null) return null;
+        return s == null ? null : cell(s, key);
+    }
+
+    private static Cell cell(Scaled s, CgGlyphKey key) {
         int width = s.width + 2, height = s.height + 2;
         byte[] texels = new byte[width * height * 4];
         for (int y = 0; y < s.height; y++) {
@@ -179,7 +239,10 @@ final class CgEmojiGlyphs {
     /** The picture contained and centred in its box at an em of {@code px}, or null where it will not decode. */
     private static Scaled scale(CgGlyphPicture emoji, int px) {
         CgImageData source = emoji.pixels(px);
-        if (source == null) return null;
+        return source == null ? null : scale(emoji, source, px);
+    }
+
+    private static Scaled scale(CgGlyphPicture emoji, CgImageData source, int px) {
         if (emoji.pixelAligned()) {
             return premultiplied(source, source.width(), source.height(), (float) Math.floor(emoji.boxLeft() * px),
                     (float) Math.ceil(emoji.boxTop() * px));

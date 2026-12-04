@@ -30,7 +30,7 @@ public class CgGlyphPlacementCacheBudgetTest {
         return new CgGlyphPlacementCache.Entry(
                 true, false, 16, 0L, 0L, 0L, glyphCount,
                 new float[glyphCount], new float[glyphCount], new int[glyphCount],
-                new CgGlyphPlacement[glyphCount]);
+                new CgGlyphPlacement[glyphCount], null, null);
     }
 
     /** Distinct keys by colour: no real layout needed, and building one would drag fonts into a pure-logic test. */

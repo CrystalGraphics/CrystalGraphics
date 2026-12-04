@@ -34,19 +34,20 @@ import javax.annotation.Nullable;
  *   <li>{@code emoji} in {@code pack.yaml} is the whole list, in order. Without it, every picture at the top of the
  *       folder but {@code icon.png}, alphabetically by file.</li>
  *   <li>A name is 2 to 32 letters, digits and {@code _}; spaces and {@code -} become {@code _}.</li>
- *   <li>A picture is PNG, JPEG or GIF, at most {@value #MAX_SIDE} pixels a side and {@value #MAX_PICTURE_BYTES}
- *       bytes. One that is not is left out and logged. One over {@value #KEPT_SIDE} a side is shrunk to it.</li>
+ *   <li>A picture is PNG, APNG, JPEG, GIF or WebP, still or animated, within Discord's limits: at most 128 pixels a
+ *       side and 256 KiB ({@code CgImageCaps.emoji()}). A moving GIF is kept as lossless WebP where that is smaller, and counts as what is kept. One that does
+ *       not fit is left out and logged by name.</li>
+ *   <li>The icon may be up to {@value #MAX_ICON_SIDE} a side and {@value #MAX_FILE_BYTES} bytes; one over 128 a side
+ *       is shrunk.</li>
  *   <li>A pack holds at most {@value #MAX_EMOJI} emoji and {@value #MAX_PACK_BYTES} bytes of files.</li>
  * </ul>
  */
 public final class CgEmojiPack {
 
-    /** The largest width or height a picture's file may have, in pixels. */
-    public static final int MAX_SIDE = 1024;
-    /** The largest width or height a picture is kept and drawn from; a larger one is shrunk as it loads. */
-    public static final int KEPT_SIDE = 256;
-    /** A picture's largest file. */
-    public static final int MAX_PICTURE_BYTES = 2 * 1024 * 1024;
+    /** The largest width or height the icon's file may have, in pixels. */
+    public static final int MAX_ICON_SIDE = 1024;
+    /** The largest picture file read at all, the icon's and a GIF's before it is converted. */
+    public static final int MAX_FILE_BYTES = 2 * 1024 * 1024;
     /** The most emoji a pack holds. */
     public static final int MAX_EMOJI = 2000;
     /** The most a pack's pictures come to, as files. */

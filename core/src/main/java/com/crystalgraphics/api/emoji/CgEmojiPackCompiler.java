@@ -5,6 +5,14 @@ import com.crystalgraphics.asset.codec.CgAssetYaml;
 import com.crystalgraphics.asset.load.CgAssetCompiler;
 import com.crystalgraphics.asset.tree.CgAssetData;
 import com.crystalgraphics.asset.tree.CgAssetException;
+import com.crystalgraphics.image.CgImageTimeline;
+import com.crystalgraphics.image.cache.CgWebpConversions;
+import com.crystalgraphics.image.codec.CgDecodeRequest;
+import com.crystalgraphics.image.codec.CgFrameReader;
+import com.crystalgraphics.image.codec.CgImageCaps;
+import com.crystalgraphics.image.codec.CgImageCodecs;
+import com.crystalgraphics.image.codec.CgImageFormat;
+import com.crystalgraphics.image.codec.CgImageInfo;
 import com.crystalgraphics.object.validate.CgValidation;
 import com.crystalgraphics.util.io.CgTextureIO;
 import com.crystalgraphics.util.io.CgTextureIO.CgImageData;
@@ -12,12 +20,6 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import javax.annotation.Nullable;
-import javax.imageio.ImageIO;
-import javax.imageio.ImageReader;
-import javax.imageio.stream.ImageInputStream;
-import javax.imageio.stream.MemoryCacheImageInputStream;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
@@ -30,6 +32,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -46,6 +49,8 @@ final class CgEmojiPackCompiler implements CgAssetCompiler<CgEmojiPack> {
     private static final Logger LOGGER = LogManager.getLogger("CrystalGraphics");
 
     private static final String ICON_FILE = "icon.png";
+    /** What an icon over it is shrunk to. */
+    private static final int ICON_SIDE = 128;
     private static final Pattern NAME = Pattern.compile("[A-Za-z0-9_]{2,32}");
 
     @Override
@@ -127,14 +132,14 @@ final class CgEmojiPackCompiler implements CgAssetCompiler<CgEmojiPack> {
                 LOGGER.warn("[crystalgraphics] emoji: {}: only the first {} are taken", namespace, CgEmojiPack.MAX_EMOJI);
                 break;
             }
-            CgEmoji picture = picture(namespace, name, folder, e.getValue(), total);
+            CgEmoji picture = picture(namespace, name, folder, e.getValue(), total, false);
             if (picture != null) emoji.add(picture);
         }
         if (emoji.isEmpty()) throw new CgAssetException(asset.id() + ": no usable emoji in " + folder);
 
         String iconFile = manifest.get("icon") instanceof String s && !s.isEmpty() ? s
                 : Files.isRegularFile(folder.resolve(ICON_FILE)) ? ICON_FILE : null;
-        CgEmoji icon = iconFile == null ? null : picture(namespace, CgEmojiPack.ICON, folder, iconFile, total);
+        CgEmoji icon = iconFile == null ? null : picture(namespace, CgEmojiPack.ICON, folder, iconFile, total, true);
         return new CgEmojiPack(namespace, heading, icon != null ? icon : emoji.get(0), emoji);
     }
 
@@ -159,45 +164,63 @@ final class CgEmojiPackCompiler implements CgAssetCompiler<CgEmojiPack> {
 
     static boolean isPicture(String name) {
         String lower = name.toLowerCase(Locale.ROOT);
-        return lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".gif");
+        return lower.endsWith(".png") || lower.endsWith(".apng") || lower.endsWith(".jpg") || lower.endsWith(".jpeg")
+                || lower.endsWith(".gif") || lower.endsWith(".webp");
     }
 
     /** The picture at {@code path} inside {@code folder}; null, logged, where it is not usable. */
     @Nullable
-    private static CgEmoji picture(String namespace, String name, Path folder, String path, long[] total) {
+    private static CgEmoji picture(String namespace, String name, Path folder, String path, long[] total, boolean icon) {
         try {
             byte[] bytes = read(folder, path);
             total[0] += bytes.length;
             if (total[0] > CgEmojiPack.MAX_PACK_BYTES) {
                 throw new CgAssetException(namespace + ": more than " + CgEmojiPack.MAX_PACK_BYTES + " bytes of pictures");
             }
-            // In memory: ImageIO's own streams may cache to a temporary file
-            try (ImageInputStream in = new MemoryCacheImageInputStream(new ByteArrayInputStream(bytes))) {
-                Iterator<ImageReader> readers = ImageIO.getImageReaders(in);
-                if (!readers.hasNext()) throw new IOException("not a picture");
-                ImageReader reader = readers.next();
-                try {
-                    String format = reader.getFormatName().toLowerCase(Locale.ROOT);
-                    if (!format.equals("png") && !format.equals("jpeg") && !format.equals("gif")) {
-                        throw new IOException("a " + format + ", not PNG, JPEG or GIF");
-                    }
-                    reader.setInput(in);
-                    int width = reader.getWidth(0), height = reader.getHeight(0);
-                    if (width <= 0 || height <= 0 || width > CgEmojiPack.MAX_SIDE || height > CgEmojiPack.MAX_SIDE) {
-                        throw new IOException(width + "x" + height + ", over " + CgEmojiPack.MAX_SIDE + " a side");
-                    }
-                    int frames = format.equals("gif") ? Math.max(1, reader.getNumImages(true)) : 1;
-                    return new CgEmoji(namespace, name, kept(reader.read(0)), frames);
-                } finally {
-                    reader.dispose();
-                }
-            }
+            return decoded(namespace, name, path, bytes, icon);
         } catch (CgAssetException e) {
             throw e;
         } catch (IOException | RuntimeException e) {
             LOGGER.warn("[crystalgraphics] emoji: {}: {} left out: {}", namespace, path, e.getMessage());
             return null;
         }
+    }
+
+    /** Checked against its caps, a moving GIF converted where that is smaller, and every frame read once for its timeline. */
+    private static CgEmoji decoded(String namespace, String name, String path, byte[] bytes, boolean icon)
+            throws IOException {
+        CgImageCaps caps = icon ? CgImageCaps.local().withMaxSide(CgEmojiPack.MAX_ICON_SIDE) : CgImageCaps.emoji();
+        CgDecodeRequest request = CgDecodeRequest.of(namespace + ":" + path)
+                .caps(caps.withMaxEncodedBytes(CgEmojiPack.MAX_FILE_BYTES));
+        CgImageInfo info = CgImageCodecs.info(bytes, request);
+        if (info.format() == CgImageFormat.BMP) throw new IOException("a BMP, not PNG, APNG, JPEG, GIF or WebP");
+        if (info.format() == CgImageFormat.GIF && info.frames() > 1) {
+            byte[] webp = CgWebpConversions.of(bytes, request);
+            // Lossless WebP is sometimes the larger, which must not refuse a GIF that was within the cap
+            if (webp.length < bytes.length) bytes = webp;
+        }
+        if (!icon && bytes.length > caps.maxEncodedBytes()) {
+            throw new IOException(bytes.length + " bytes, over " + caps.maxEncodedBytes());
+        }
+        CgImageData first = null;
+        int[] durations = new int[Math.max(1, info.frames())];
+        int count = 0, plays;
+        try (CgFrameReader frames = CgImageCodecs.open(bytes, request)) {
+            plays = frames.info().loopCount();
+            while (count < durations.length && frames.next()) {
+                if (first == null) {
+                    first = kept(frames.pixels(), frames.info().width(), frames.info().height(), icon);
+                }
+                durations[count++] = frames.durationMs();
+            }
+            if (first == null) {
+                String problem = frames.problem();
+                throw new IOException(problem == null ? "no frames" : problem);
+            }
+        }
+        // A cut file plays the frames that arrived
+        CgImageTimeline timeline = count > 1 ? CgImageTimeline.of(Arrays.copyOf(durations, count), plays) : null;
+        return new CgEmoji(namespace, name, first, bytes, timeline);
     }
 
     /** {@code path}'s bytes, a file inside {@code folder} reached through no link, up to the picture cap. */
@@ -213,23 +236,26 @@ final class CgEmojiPackCompiler implements CgAssetCompiler<CgEmojiPack> {
         }
         if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) throw new IOException("the pack has no such picture");
         try (InputStream in = Files.newInputStream(file)) {
-            byte[] bytes = in.readNBytes(CgEmojiPack.MAX_PICTURE_BYTES + 1);
-            if (bytes.length > CgEmojiPack.MAX_PICTURE_BYTES) {
-                throw new IOException("over " + CgEmojiPack.MAX_PICTURE_BYTES + " bytes");
+            byte[] bytes = in.readNBytes(CgEmojiPack.MAX_FILE_BYTES + 1);
+            if (bytes.length > CgEmojiPack.MAX_FILE_BYTES) {
+                throw new IOException("over " + CgEmojiPack.MAX_FILE_BYTES + " bytes");
             }
             return bytes;
         }
     }
 
-    /** Straight RGBA, rows top first, no side over {@link CgEmojiPack#KEPT_SIDE}, read-only. */
-    private static CgImageData kept(BufferedImage image) {
-        CgImageData full = CgTextureIO.rgba(image);
-        int w = full.width(), h = full.height(), side = Math.max(w, h);
-        if (side > CgEmojiPack.KEPT_SIDE) {
-            float ratio = CgEmojiPack.KEPT_SIDE / (float) side;
-            full = CgTextureIO.resize(full, Math.max(1, Math.round(w * ratio)), Math.max(1, Math.round(h * ratio)), false);
+    /** A copy of the first frame's pixels, read-only; an icon over {@value #ICON_SIDE} a side shrunk to it. */
+    private static CgImageData kept(byte[] rgba, int width, int height, boolean icon) {
+        ByteBuffer pixels = ByteBuffer.allocateDirect(width * height * 4).order(ByteOrder.nativeOrder());
+        pixels.put(rgba, 0, width * height * 4).flip();
+        CgImageData image = new CgImageData(pixels, width, height, 4);
+        int side = Math.max(width, height);
+        if (icon && side > ICON_SIDE) {
+            float ratio = ICON_SIDE / (float) side;
+            image = CgTextureIO.resize(image, Math.max(1, Math.round(width * ratio)),
+                    Math.max(1, Math.round(height * ratio)), false);
         }
-        return new CgImageData(full.pixels().asReadOnlyBuffer().order(ByteOrder.nativeOrder()), full.width(),
-                full.height(), 4);
+        return new CgImageData(image.pixels().asReadOnlyBuffer().order(ByteOrder.nativeOrder()), image.width(),
+                image.height(), 4);
     }
 }

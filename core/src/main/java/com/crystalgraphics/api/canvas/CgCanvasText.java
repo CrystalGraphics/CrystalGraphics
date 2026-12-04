@@ -71,9 +71,14 @@ final class CgCanvasText {
         return drew;
     }
 
-    /** Text runs drawn with a material: see {@link CgCanvas#live()}. */
+    /** Text runs drawn with a material, and draws of a playing picture: see {@link CgCanvas#live()}. */
     long live() {
-        return batch == null ? 0 : batch.materialDraws();
+        return batch == null ? 0 : batch.materialDraws() + batch.animatedDraws();
+    }
+
+    /** Text draws holding an animated picture: see {@link CgCanvas#playbackDraws()}. */
+    long playbackDraws() {
+        return batch == null ? 0 : batch.playbackDraws();
     }
 
     /** Text items that drew below the tier they asked for, still generating. */

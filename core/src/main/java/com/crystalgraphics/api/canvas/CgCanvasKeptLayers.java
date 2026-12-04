@@ -106,7 +106,7 @@ final class CgCanvasKeptLayers {
         walk.degradedAtOpen = cv.degradedDraws();
         walk.incompleteAtOpen = cv.incompleteDraws();
         walk.liveAtOpen = cv.liveDraws();
-        walk.playbackAtOpen = cv.playbackDraws;
+        walk.playbackAtOpen = cv.playbackDraws();
         walk.epochAtOpen = CgImagePlayback.epoch();
         if (moved && !full) kept.damageMoved();
         CgCanvasLayer l = cv.layers.open(Float.NaN, 0f, 0f, 0f);
@@ -228,7 +228,7 @@ final class CgCanvasKeptLayers {
             kept.drawCount++;
         }
         // A degraded picture, or one drawn with a material, shown or not, walks again next frame
-        kept.playbackEpoch = canvas.playbackDraws != walk.playbackAtOpen ? walk.epochAtOpen : -1;
+        kept.playbackEpoch = canvas.playbackDraws() != walk.playbackAtOpen ? walk.epochAtOpen : -1;
         kept.revision = canvas.degradedDraws() == walk.degradedAtOpen && canvas.liveDraws() == walk.liveAtOpen
                 ? walk.revision : CgKeptLayer.NONE;
         composite(walk);

@@ -5,6 +5,7 @@ import com.crystalgraphics.api.font.CgFont;
 import com.crystalgraphics.api.font.CgFontData;
 import com.crystalgraphics.api.text.CgFontPalette;
 import com.crystalgraphics.api.text.CgGlyphPicture;
+import com.crystalgraphics.api.text.CgGlyphSerials;
 import com.crystalgraphics.harfbuzz.HBFont;
 import com.crystalgraphics.harfbuzz.HBPaintList;
 import com.crystalgraphics.image.CgImageFrames;
@@ -24,7 +25,6 @@ import java.nio.ByteBuffer;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * A font's colour glyphs as pictures, read through HarfBuzz's paint call: {@code CBDT} and {@code sbix} strikes, and
@@ -42,7 +42,6 @@ public final class CgColorFont {
 
     private static final Logger LOGGER = LogManager.getLogger("CrystalGraphics");
     /** Shared with emoji packs' serials, which start from 1: a font's start far above them. */
-    private static final AtomicInteger SERIALS = new AtomicInteger(1 << 24);
     /** What a picture's presence is asked at; the strike drawn is chosen again for each size. */
     private static final int PROBE_PPEM = 64;
     /** The largest side a stored picture is made at: strikes stop below this. */
@@ -103,7 +102,7 @@ public final class CgColorFont {
 
     /** A glyph of a picture-only face with no picture: nothing is drawn, and nothing tries to rasterise it. */
     public static final CgGlyphPicture BLANK = new CgGlyphPicture() {
-        private final int serial = SERIALS.incrementAndGet();
+        private final int serial = CgGlyphSerials.take(1);
 
         @Override public int serial() { return serial; }
         @Override public float boxLeft() { return 0f; }
@@ -263,7 +262,7 @@ public final class CgColorFont {
 
     private abstract class Picture implements CgGlyphPicture {
 
-        private final int serial = SERIALS.incrementAndGet();
+        private final int serial = CgGlyphSerials.take(1);
         final Key key;
         private final float left, top, width, height;
 

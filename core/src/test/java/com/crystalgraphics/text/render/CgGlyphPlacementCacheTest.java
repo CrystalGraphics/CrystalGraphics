@@ -66,7 +66,7 @@ public class CgGlyphPlacementCacheTest {
         CgGlyphPlacementCache.Entry whiteEntry = new CgGlyphPlacementCache.Entry(
                 false, false, 16, 1L, 0L, 0L, 1,
                 new float[]{0f}, new float[]{0f}, new int[]{0xFFFFFFFF},
-                new CgGlyphPlacement[]{null});
+                new CgGlyphPlacement[]{null}, null, null);
         CgGlyphPlacementCache.put(whiteKey, whiteEntry);
 
         assertNotNull("Same key should hit", CgGlyphPlacementCache.get(whiteKey, 16, 1L, 0L, 0L));
@@ -83,7 +83,7 @@ public class CgGlyphPlacementCacheTest {
         CgGlyphPlacementCache.Entry entry = new CgGlyphPlacementCache.Entry(
                 false, false, 16, 1L, 0L, 0L, 2,
                 new float[]{0f, 10f}, new float[]{0f, 0f}, colors,
-                new CgGlyphPlacement[]{null, null});
+                new CgGlyphPlacement[]{null, null}, null, null);
 
         assertArrayEquals(colors, entry.argbColor());
     }
@@ -96,13 +96,13 @@ public class CgGlyphPlacementCacheTest {
                                                       long contentGen, long evictionGen) {
         return new CgGlyphPlacementCache.Entry(distanceField, !distanceField, effectiveTargetPx, contentGen, evictionGen,
                 0L, 0,
-                new float[0], new float[0], new int[0], new CgGlyphPlacement[0]);
+                new float[0], new float[0], new int[0], new CgGlyphPlacement[0], null, null);
     }
 
     /** An entry of a real size, for the rules that depend on how much a refresh would cost. */
     private static CgGlyphPlacementCache.Entry sized(boolean distanceField, int glyphs, long builtFrame) {
         return new CgGlyphPlacementCache.Entry(distanceField, !distanceField, 64, 10L, 0L, builtFrame, glyphs,
-                new float[glyphs], new float[glyphs], new int[glyphs], new CgGlyphPlacement[glyphs]);
+                new float[glyphs], new float[glyphs], new int[glyphs], new CgGlyphPlacement[glyphs], null, null);
     }
 
     /** Comfortably beyond {@code MIN_REFRESH_FRAMES_WHILE_UNCONVERGED} for an entry built at frame 0. */
@@ -147,7 +147,7 @@ public class CgGlyphPlacementCacheTest {
         // Bitmap because the draw asked for bitmap (small UI text): nothing new in the atlas can
         // improve it, so a glyph added anywhere must not re-resolve it.
         CgGlyphPlacementCache.Entry e = new CgGlyphPlacementCache.Entry(false, false, 48, 100L, 0L, 0L, 0,
-                new float[0], new float[0], new int[0], new CgGlyphPlacement[0]);
+                new float[0], new float[0], new int[0], new CgGlyphPlacement[0], null, null);
 
         assertTrue(e.matches(48, 101L, 0L, PAST_RATE_LIMIT));
         assertFalse("its raster size still decides it", e.matches(47, 101L, 0L, PAST_RATE_LIMIT));

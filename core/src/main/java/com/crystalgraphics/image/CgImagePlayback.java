@@ -1,6 +1,7 @@
 package com.crystalgraphics.image;
 
 import com.crystalgraphics.render.CgFrameClock;
+import com.crystalgraphics.settings.CgGraphicsSettings;
 
 /**
  * One file's clock, which every handle and size of it plays by. It starts the first time a frame is asked for; take it
@@ -26,13 +27,19 @@ public final class CgImagePlayback {
 
     private static volatile int epoch;
 
+    static {
+        // A still frame is never redrawn on its own, so turning the setting on or off says so
+        CgGraphicsSettings.ANIMATE_PICTURES.var().onChange(on -> moved());
+    }
+
     private double startedAt = Double.NaN;
     private boolean paused;
     private long pausedMs;
     /** Moves with each control that changes where it is: a streamed picture decodes its way there again. */
     private int revision;
 
-    CgImagePlayback() {
+    /** A clock of its own, for a picture that is not a {@link CgImage}: an emoji, say. */
+    public CgImagePlayback() {
     }
 
     /**
@@ -103,8 +110,11 @@ public final class CgImagePlayback {
         return revision;
     }
 
-    /** Milliseconds since it started, at {@code now} seconds; starts it if it has not. */
-    synchronized long elapsedMs(double now) {
+    /**
+     * Milliseconds since it started, at {@code now} seconds of {@link CgFrameClock}; starts it if it has not. What a
+     * drawer asks for the frame to show.
+     */
+    public synchronized long elapsedMs(double now) {
         if (paused) return pausedMs;
         if (Double.isNaN(startedAt)) startedAt = now;
         return since(now);

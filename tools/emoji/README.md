@@ -62,7 +62,8 @@ If the count stays at nothing, Discord's page has changed and the script needs f
 ## What it changes
 
 - Names the engine cannot take are renamed and listed: two differing only in capitals become `name`, `name2`.
-- A picture over 2 MB, or past 2000 emoji or 64 MB a pack, is left out and listed.
-- Animated emoji are saved as GIFs. They show their first frame until the engine animates them.
+- A still over 256 KB or an animation over 2 MB, or past 2000 emoji or 64 MB a pack, is left out and listed.
+- Animated emoji are saved as GIFs. The engine converts each to animated WebP once, keeps the smaller of the two,
+  and leaves out one over 256 KB either way.
 
 Options: `--name`, `--namespace` (what the emoji are written under), `--icon`, `--out`.

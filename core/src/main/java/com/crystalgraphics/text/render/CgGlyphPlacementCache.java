@@ -1,5 +1,7 @@
 package com.crystalgraphics.text.render;
 
+import javax.annotation.Nullable;
+import com.crystalgraphics.api.text.CgGlyphPicture;
 import com.crystalgraphics.api.font.CgFontKey;
 import com.crystalgraphics.api.font.CgGlyphPlacement;
 import com.crystalgraphics.api.text.CgTextLayout;
@@ -311,10 +313,14 @@ public final class CgGlyphPlacementCache {
      *
      * <p>{@code argbColor} is the already-resolved effective color per glyph (span override,
      * or the draw's default {@code rgba} baked into {@link Key} — see that field's javadoc).</p>
+     *
+     * <p>{@code moving} lists the glyphs that are animated pictures, {@code movingPictures} beside it: their placement
+     * is the frame showing, so every hit picks it again. Null where there are none.</p>
      */
     public record Entry(boolean distanceField, boolean upgradable, int effectiveTargetPx, long builtContentGeneration,
                  long builtEvictionGeneration, long builtFrame, int glyphCount,
-                 float[] glyphX, float[] glyphY, int[] argbColor, CgGlyphPlacement[] placements) {
+                 float[] glyphX, float[] glyphY, int[] argbColor, CgGlyphPlacement[] placements,
+                 @Nullable int[] moving, @Nullable CgGlyphPicture[] movingPictures) {
 
         /**
          * Approximate heap footprint, for {@link #MAX_BYTES}. Four parallel arrays of

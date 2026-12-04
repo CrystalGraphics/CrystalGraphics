@@ -1,9 +1,20 @@
 package com.crystalgraphics.api.emoji;
 
 import com.crystalgraphics.api.text.CgGlyphPicture;
+import com.crystalgraphics.api.text.CgGlyphSerials;
+import com.crystalgraphics.image.CgImageFrames;
+import com.crystalgraphics.image.CgImagePlayback;
+import com.crystalgraphics.image.CgImageTimeline;
+import com.crystalgraphics.image.codec.CgDecodeRequest;
+import com.crystalgraphics.image.codec.CgImageCaps;
+import com.crystalgraphics.image.codec.CgImageCodecs;
+import com.crystalgraphics.image.codec.CgImageException;
+import com.crystalgraphics.settings.CgGraphicsSettings;
 import com.crystalgraphics.util.io.CgTextureIO.CgImageData;
+import org.apache.logging.log4j.LogManager;
 
-import java.util.concurrent.atomic.AtomicInteger;
+import javax.annotation.Nullable;
+import java.nio.ByteOrder;
 
 /**
  * One picture emoji of a {@link CgEmojiPack}.
@@ -11,23 +22,35 @@ import java.util.concurrent.atomic.AtomicInteger;
  * <pre>{@code
  * CgEmoji kek = CgEmojiPacks.find("pakacord", "kek");
  * String written = kek.token();                 // "<pakacord:kek>", what goes into a string
- * CgImageData pixels = kek.image();             // RGBA, at most 256 a side
+ * CgImageData pixels = kek.image();             // RGBA, its first frame where it moves
+ * }</pre>
+ *
+ * <p>An animated one plays in text on its own clock, the same for every place it is drawn, started the first time it
+ * is drawn; {@link CgGraphicsSettings#ANIMATE_PICTURES} stills it on its first frame.</p>
+ *
+ * <pre>{@code
+ * CgEmoji party = CgEmojiPacks.find("pakacord", "party");
+ * if (party.frames() > 1) party.playback().restart();     // from its first frame
  * }</pre>
  */
 public final class CgEmoji implements CgGlyphPicture {
 
-    private static final AtomicInteger SERIALS = new AtomicInteger();
-
-    private final int serial = SERIALS.incrementAndGet();
     private final String namespace, name;
     private final CgImageData image;
-    private final int frames;
+    /** The picture as kept, decoded again for its cells. */
+    private final byte[] file;
+    @Nullable
+    private final CgImageTimeline timeline;
+    private final CgImagePlayback playback = new CgImagePlayback();
+    private final int serial;
 
-    CgEmoji(String namespace, String name, CgImageData image, int frames) {
+    CgEmoji(String namespace, String name, CgImageData image, byte[] file, @Nullable CgImageTimeline timeline) {
         this.namespace = namespace;
         this.name = name;
         this.image = image;
-        this.frames = frames;
+        this.file = file;
+        this.timeline = timeline;
+        this.serial = CgGlyphSerials.take(frames());
     }
 
     /** How far above the baseline a pack emoji's square starts, in ems: Twemoji's box, an eighth below it. */
@@ -64,10 +87,64 @@ public final class CgEmoji implements CgGlyphPicture {
         return image;
     }
 
-    /** Distinct for every emoji read, so a pack read again is not the old one: what is cached from the picture keys on it. */
+    @Override
+    @Nullable
+    public CgImageData[] framePixels(int emPx) {
+        if (timeline == null) return new CgImageData[]{image};
+        CgImageFrames frames;
+        try {
+            // Checked as it loaded, so only its decode caps apply now
+            frames = CgImageCodecs.decode(file, CgDecodeRequest.of(token()).caps(CgImageCaps.local())).frames();
+        } catch (CgImageException e) {
+            LogManager.getLogger("CrystalGraphics").warn("[crystalgraphics] emoji: {}", e.getMessage());
+            return null;
+        }
+        CgImageData[] all = new CgImageData[frames()];
+        for (int i = 0; i < all.length; i++) {
+            // A cut file decodes to as many frames as it did when it loaded
+            all[i] = new CgImageData(frames.pixels(Math.min(i, frames.count() - 1)).order(ByteOrder.nativeOrder()),
+                    frames.width(), frames.height(), 4);
+        }
+        return all;
+    }
+
     @Override
     public int serial() {
         return serial;
+    }
+
+    /** How many frames it plays: 1 for a still. */
+    @Override
+    public int frames() {
+        return timeline == null ? 1 : timeline.count();
+    }
+
+    @Override
+    public int frameAt(double now) {
+        if (timeline == null || !CgGraphicsSettings.ANIMATE_PICTURES.get()) return 0;
+        return timeline.frameAt(playback.elapsedMs(now));
+    }
+
+    @Override
+    public boolean animatingAt(double now) {
+        if (timeline == null || playback.paused() || !CgGraphicsSettings.ANIMATE_PICTURES.get()) return false;
+        return !timeline.endedAt(playback.elapsedMs(now));
+    }
+
+    /** The picture as kept, encoded. */
+    byte[] file() {
+        return file;
+    }
+
+    /** When each frame shows, or null for a still. */
+    @Nullable
+    public CgImageTimeline timeline() {
+        return timeline;
+    }
+
+    /** Its clock, to pause, restart or seek: every place it is drawn plays by it. */
+    public CgImagePlayback playback() {
+        return playback;
     }
 
     /** Its pack's namespace. */
@@ -101,11 +178,6 @@ public final class CgEmoji implements CgGlyphPicture {
     /** The picture's height in pixels, as kept. */
     public int height() {
         return image.height();
-    }
-
-    /** How many frames the picture's file holds: 1 for a still. */
-    public int frames() {
-        return frames;
     }
 
     @Override

@@ -148,7 +148,7 @@ public final class CgTextBatch {
     private final Matrix4f camera = new Matrix4f(), viewPose = new Matrix4f(), pixelPose = new Matrix4f();
     private static final Matrix4f IDENTITY = new Matrix4f();
 
-    private long degradedDraws, incompleteDraws, materialDraws;
+    private long degradedDraws, incompleteDraws, materialDraws, animatedDraws, playbackDraws;
 
     /** Sort keys, grown to the glyph count. */
     private long[] sortKeys = new long[0];
@@ -228,6 +228,19 @@ public final class CgTextBatch {
     /** Runs drawn with a material step since the batch was made, whose picture may change every frame. Rises only. */
     public long materialDraws() {
         return materialDraws;
+    }
+
+    /** Draws holding an animated picture that will show another frame on its own. Rises only. */
+    public long animatedDraws() {
+        return animatedDraws;
+    }
+
+    /**
+     * Draws holding an animated picture, playing or not. Whoever keeps a drawing that counted one draws it again when
+     * {@code CgImagePlayback.epoch()} moves. Rises only.
+     */
+    public long playbackDraws() {
+        return playbackDraws;
     }
 
     /**
@@ -570,9 +583,13 @@ public final class CgTextBatch {
             }
         }
         long degradedBefore = degradedDraws;
+        long playedBefore = playbackDraws;
         recordDraw(draw, pose, resolved, originX, originY, frame);
         if (capturing != null) return;
-        if (REPLAYS && degradedDraws == degradedBefore) keepReplay(layout, draw, pose, resolved, frame);
+        // A replay holds one frame of an animated picture
+        if (REPLAYS && degradedDraws == degradedBefore && playbackDraws == playedBefore) {
+            keepReplay(layout, draw, pose, resolved, frame);
+        }
         land(draw, records, null);
     }
 
@@ -655,6 +672,11 @@ public final class CgTextBatch {
             }
         }
         CgTrace.counter(CgChannels.TEXT, "draw.glyphCount", glyphCount);
+        if (resolvedGlyphs.playsPictures) playbackDraws++;
+        if (resolvedGlyphs.picturesAnimating) {
+            animatedDraws++;
+            if (capturing != null) degradedDraws++;   // captured again for the next frame
+        }
 
         // A glyph not yet in the atlas, or refused by the budget at its tier, makes the draw degraded: paint again. One
         // not in the atlas at all is also a hole.

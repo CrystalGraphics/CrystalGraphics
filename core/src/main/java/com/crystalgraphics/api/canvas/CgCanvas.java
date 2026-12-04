@@ -856,7 +856,7 @@ public final class CgCanvas {
         chunkPathDraws = pathDraws;
         chunkDegraded = degradedDraws();
         chunkLive = liveDraws();
-        chunkPlayback = playbackDraws;
+        chunkPlayback = playbackDraws();
         chunkEpoch = CgImagePlayback.epoch();
         return this;
     }
@@ -871,7 +871,7 @@ public final class CgCanvas {
         int count = recorder.untape();
         return into.capture(this, count, recording, chunkClips, chunkNodes, chunkEffects, chunkClip, chunkNode, chunkEffect,
                 recorder.passes() == chunkPasses, degradedDraws() != chunkDegraded, liveDraws() != chunkLive,
-                playbackDraws != chunkPlayback ? chunkEpoch : -1,
+                playbackDraws() != chunkPlayback ? chunkEpoch : -1,
                 text.draws != chunkTextDraws ? text.gamma : null, pathDraws != chunkPathDraws, chunkX0, chunkY0, chunkX1,
                 chunkY1);
     }
@@ -1201,7 +1201,7 @@ public final class CgCanvas {
      * counted one draws it again when {@code CgImagePlayback.epoch()} moves. Rises only.
      */
     public long playbackDraws() {
-        return playbackDraws;
+        return playbackDraws + text.playbackDraws();
     }
 
     /** Items drawn with a material since the canvas was made: see {@link #live()}. Rises only. */

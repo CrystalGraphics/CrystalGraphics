@@ -1,6 +1,7 @@
 package com.crystalgraphics.text.render;
 
 import com.crystalgraphics.api.text.CgGlyphPicture;
+import com.crystalgraphics.render.CgFrameClock;
 import com.crystalgraphics.api.font.CgFont;
 import com.crystalgraphics.api.font.CgFontKey;
 import com.crystalgraphics.api.font.CgGlyphKey;
@@ -59,6 +60,10 @@ final class CgResolvedGlyphs {
     private CgGlyphPicture[] scratchEmoji = new CgGlyphPicture[0];
     /** The last resolve held a picture, whose cell is made for one size. */
     private boolean hasPictures;
+    /** The animated pictures of the last fresh resolve, by glyph index. */
+    private int[] scratchMoving = new int[8];
+    private CgGlyphPicture[] scratchMovingPictures = new CgGlyphPicture[8];
+    private int movingCount;
     private CgGlyphKey[] scratchGlyphKeys = new CgGlyphKey[0];
     private float[] scratchGlyphX = new float[0];
     private float[] scratchGlyphY = new float[0];
@@ -85,6 +90,10 @@ final class CgResolvedGlyphs {
      * draw while the entry lives. False for the scratch array a fresh resolve fills.
      */
     boolean cached;
+    /** Whether the last resolve holds an animated picture, whose placement changes with its clock. */
+    boolean playsPictures;
+    /** Whether one of them will show another frame on its own. */
+    boolean picturesAnimating;
 
     CgResolvedGlyphs(CgFontRegistry registry) {
         this.registry = registry;
@@ -134,6 +143,9 @@ final class CgResolvedGlyphs {
         hasDeferredGlyphs = false;
         hasPictures = false;
         cached = false;
+        movingCount = 0;
+        playsPictures = false;
+        picturesAnimating = false;
         originX = x;
         originY = y;
         long contentGeneration = registry.getAtlasContentGeneration();
@@ -175,6 +187,14 @@ final class CgResolvedGlyphs {
             this.argbColor = hit.argbColor();
             this.placements = hit.placements();
             this.cached = true;
+            int[] moving = hit.moving();
+            if (moving != null) {
+                CgGlyphPicture[] pictures = hit.movingPictures();
+                for (int i = 0; i < moving.length; i++) {
+                    placements[moving[i]] = registry.resolveEmoji(pictures[i], effectiveTargetPx, frame);
+                    playing(pictures[i]);
+                }
+            }
             return hit.glyphCount();
         }
         // A miss here means CgGlyphPlacementCache.Entry.matches() rejected the existing entry
@@ -236,7 +256,9 @@ final class CgResolvedGlyphs {
                     Arrays.copyOf(scratchGlyphX, glyphCount),
                     Arrays.copyOf(scratchGlyphY, glyphCount),
                     Arrays.copyOf(scratchArgbColor, glyphCount),
-                    Arrays.copyOf(scratchPlacements, glyphCount)));
+                    Arrays.copyOf(scratchPlacements, glyphCount),
+                    movingCount == 0 ? null : Arrays.copyOf(scratchMoving, movingCount),
+                    movingCount == 0 ? null : Arrays.copyOf(scratchMovingPictures, movingCount)));
         }
 
         chargeIfRefresh(upgradeFrom, frame, missStartNanos);
@@ -347,6 +369,7 @@ final class CgResolvedGlyphs {
                 hasPictures = true;
                 scratchPlacements[i] = registry.resolveEmoji(scratchEmoji[i], effectiveTargetPx, frame);
                 if (scratchPlacements[i] == null) hasDeferredGlyphs = true;
+                if (scratchEmoji[i].frames() > 1) addMoving(i, scratchEmoji[i]);
                 continue;
             }
             // A glyph already on the distance-field tier cannot improve — reuse it rather than
@@ -386,6 +409,21 @@ final class CgResolvedGlyphs {
         CgTrace.add(CgChannels.TEXT, "glyph.resolvePlacements.reusedDistanceField", reused);
         CgTrace.add(CgChannels.TEXT, "glyph.resolvePlacements.queried", glyphCount - reused);
         return usedBitmapFallback;
+    }
+
+    private void addMoving(int glyph, CgGlyphPicture picture) {
+        if (movingCount == scratchMoving.length) {
+            scratchMoving = Arrays.copyOf(scratchMoving, movingCount * 2);
+            scratchMovingPictures = Arrays.copyOf(scratchMovingPictures, movingCount * 2);
+        }
+        scratchMoving[movingCount] = glyph;
+        scratchMovingPictures[movingCount++] = picture;
+        playing(picture);
+    }
+
+    private void playing(CgGlyphPicture picture) {
+        playsPictures = true;
+        picturesAnimating |= picture.animatingAt(CgFrameClock.seconds());
     }
 
     /**

@@ -18,6 +18,7 @@ import org.junit.rules.TemporaryFolder;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -27,6 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
+import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -61,7 +63,7 @@ public class CgEmojiPackTest {
     @Test
     public void aFolderOfPicturesIsAPackNamedByItsFiles() throws Exception {
         Path ns = folder.newFolder("shop").toPath();
-        write(ns.resolve("ui/emoji/kek.png"), picture(600, 300, "png"));
+        write(ns.resolve("ui/emoji/kek.png"), picture(64, 32, "png"));
         write(ns.resolve("ui/emoji/pepe-sad.jpg"), picture(8, 8, "jpg"));
         write(ns.resolve("ui/emoji/icon.png"), picture(8, 8, "png"));
         registry.scan("shop", ns, CgAssetSource.DEV);
@@ -73,8 +75,8 @@ public class CgEmojiPackTest {
         assertEquals(CgEmojiPack.ICON, pack.icon().name());
         assertSame(pack.icon(), pack.find(CgEmojiPack.ICON));
         assertEquals("<shop:kek>", pack.find("KEK").token());
-        assertEquals("shrunk to the kept side", CgEmojiPack.KEPT_SIDE, pack.find("kek").width());
-        assertEquals(CgEmojiPack.KEPT_SIDE / 2, pack.find("kek").height());
+        assertEquals(64, pack.find("kek").width());
+        assertEquals(32, pack.find("kek").height());
         assertTrue(pack.find("kek").image().pixels().isReadOnly());
         assertSame(pack.find("kek"), CgEmojiPacks.find("shop", "kek"));
         assertEquals(List.of(pack), CgEmojiPacks.all());
@@ -105,14 +107,29 @@ public class CgEmojiPackTest {
         Path emoji = ns.resolve("ui/emoji");
         write(emoji.resolve("fine.gif"), picture(8, 8, "gif"));
         write(emoji.resolve("a.png"), picture(8, 8, "png"));
-        write(emoji.resolve("wide.png"), picture(CgEmojiPack.MAX_SIDE + 1, 1, "png"));
+        write(emoji.resolve("wide.png"), picture(129, 1, "png"));
         write(emoji.resolve("bitmap.png"), picture(8, 8, "bmp"));
         write(emoji.resolve("broken.png"), new byte[]{1, 2, 3});
-        write(emoji.resolve("heavy.png"), new byte[CgEmojiPack.MAX_PICTURE_BYTES + 1]);
+        write(emoji.resolve("heavy.png"), padded(picture(8, 8, "png"), 256 * 1024));
+        write(emoji.resolve("huge.png"), new byte[CgEmojiPack.MAX_FILE_BYTES + 1]);
         write(emoji.resolve("déjà.png"), picture(8, 8, "png"));
         registry.scan("shop", ns, CgAssetSource.DEV);
 
         assertEquals(List.of("fine"), names(load("shop")));
+    }
+
+    @Test
+    public void anIconOverAnEmojisSideIsShrunk() throws Exception {
+        Path ns = folder.newFolder("shop").toPath();
+        write(ns.resolve("ui/emoji/kek.png"), picture(128, 128, "png"));
+        write(ns.resolve("ui/emoji/icon.png"), picture(256, 128, "png"));
+        registry.scan("shop", ns, CgAssetSource.DEV);
+
+        CgEmojiPack pack = load("shop");
+
+        assertEquals(128, pack.find("kek").width());
+        assertEquals(128, pack.icon().width());
+        assertEquals(64, pack.icon().height());
     }
 
     @Test
@@ -224,6 +241,25 @@ public class CgEmojiPackTest {
     private static byte[] picture(int width, int height, String format) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         assertTrue(ImageIO.write(new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB), format, out));
+        return out.toByteArray();
+    }
+
+    /** {@code png} grown past {@code bytes} by a comment chunk it still reads with. */
+    private static byte[] padded(byte[] png, int bytes) throws IOException {
+        byte[] body = new byte[bytes];
+        body[0] = 'c';
+        CRC32 crc = new CRC32();
+        crc.update("tEXt".getBytes(StandardCharsets.US_ASCII));
+        crc.update(body);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        int end = png.length - 12;                       // before IEND
+        out.write(png, 0, end);
+        DataOutputStream chunk = new DataOutputStream(out);
+        chunk.writeInt(body.length);
+        chunk.writeBytes("tEXt");
+        chunk.write(body);
+        chunk.writeInt((int) crc.getValue());
+        out.write(png, end, 12);
         return out.toByteArray();
     }
 

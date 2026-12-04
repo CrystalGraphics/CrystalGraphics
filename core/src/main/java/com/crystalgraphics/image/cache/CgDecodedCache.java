@@ -64,16 +64,22 @@ public final class CgDecodedCache {
         return images == null ? null : new CgDecodedCache(images.resolve("decoded"));
     }
 
-    /** What {@code file} decoded at {@code width x height} is kept under. */
-    public String key(byte[] file, int width, int height) {
+    /** {@code file}'s SHA-256, in hex. */
+    static String sha256(byte[] file) {
         MessageDigest sha;
         try {
             sha = MessageDigest.getInstance("SHA-256");
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException("SHA-256 is required of every JVM", impossible);
         }
-        StringBuilder key = new StringBuilder(80);
-        for (byte b : sha.digest(file)) key.append(Character.forDigit(b >> 4 & 15, 16)).append(Character.forDigit(b & 15, 16));
+        StringBuilder hex = new StringBuilder(64);
+        for (byte b : sha.digest(file)) hex.append(Character.forDigit(b >> 4 & 15, 16)).append(Character.forDigit(b & 15, 16));
+        return hex.toString();
+    }
+
+    /** What {@code file} decoded at {@code width x height} is kept under. */
+    public String key(byte[] file, int width, int height) {
+        StringBuilder key = new StringBuilder(80).append(sha256(file));
         return key.append('-').append(width).append('x').append(height).toString();
     }
 

@@ -124,6 +124,11 @@ worker for the size drawn, placed in a `COLOUR` atlas of their own, a blurred sh
 bitmap atlas. The registry's, under its monitor. Keyed by the picture's `serial()`, so a reloaded pack's or font's
 pictures are new glyphs.
 
+An animated picture owns `serial()`..`serial()+frames()-1` (`api.text.CgGlyphSerials`), a cell per frame, all made by
+one job with frame 0 committed last, so a draw that finds frame 0 finds the rest. A draw takes the cell its clock
+shows and allocates nothing; a shadow is frame 0's. A batch holding one is not replayed, and counts live while it
+plays and playback while held (`CgTextBatch.animatedDraws`/`playbackDraws`).
+
 A face of pictures alone (`CgFont.isPictureOnly()`) never reaches FreeType here: the layout gives its every glyph a
 picture (`CgColorFont.BLANK` for none), and the warmer skips it.
 

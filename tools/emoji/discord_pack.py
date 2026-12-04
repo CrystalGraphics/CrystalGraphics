@@ -23,7 +23,9 @@ API = "https://discord.com/api/v10"
 CDN = "https://cdn.discordapp.com"
 AGENT = "DiscordBot (crystal-emoji-pack, 1.0)"
 
-# The engine's limits (CgEmojiPack)
+# The engine's limits (CgEmojiPack, CgImageCaps.emoji()): an emoji's, as kept, and the largest file read, which a GIF
+# may be before the engine converts it to a smaller WebP
+EMOJI_BYTES = 256 * 1024
 MAX_PICTURE_BYTES = 2 * 1024 * 1024
 MAX_EMOJI = 2000
 MAX_PACK_BYTES = 64 * 1024 * 1024
@@ -105,13 +107,14 @@ def picture(e):
     """(bytes, extension) or (None, why not)."""
     ext = "gif" if e.animated else "png"
     try:
-        data = fetch(f"{CDN}/emojis/{e.id}.{ext}")
+        data = fetch(f"{CDN}/emojis/{e.id}.{ext}?size=128")
     except (urllib.error.URLError, OSError) as error:
         return None, str(error)
     if not data.startswith(MAGIC[ext]):
         return None, "not a " + ext
-    if len(data) > MAX_PICTURE_BYTES:
-        return None, f"{len(data) // 1024} KB, over the {MAX_PICTURE_BYTES // 1024} KB limit"
+    limit = MAX_PICTURE_BYTES if e.animated else EMOJI_BYTES
+    if len(data) > limit:
+        return None, f"{len(data) // 1024} KB, over the {limit // 1024} KB limit"
     return data, ext
 
 

@@ -2809,10 +2809,13 @@ com/crystalgraphics/api/emoji/CgEmoji
   access public,final
   extends java/lang/Object
   implements com/crystalgraphics/api/text/CgGlyphPicture
+  method public animatingAt (D)Z
   method public boxHeight ()F
   method public boxLeft ()F
   method public boxTop ()F
   method public boxWidth ()F
+  method public frameAt (D)I
+  method public framePixels (I)[Lcom/crystalgraphics/util/io/CgTextureIO$CgImageData;
   method public frames ()I
   method public height ()I
   method public image ()Lcom/crystalgraphics/util/io/CgTextureIO$CgImageData;
@@ -2820,7 +2823,9 @@ com/crystalgraphics/api/emoji/CgEmoji
   method public name ()Ljava/lang/String;
   method public namespace ()Ljava/lang/String;
   method public pixels (I)Lcom/crystalgraphics/util/io/CgTextureIO$CgImageData;
+  method public playback ()Lcom/crystalgraphics/image/CgImagePlayback;
   method public serial ()I
+  method public timeline ()Lcom/crystalgraphics/image/CgImageTimeline;
   method public toString ()Ljava/lang/String;
   method public token ()Ljava/lang/String;
   method public width ()I
@@ -2828,11 +2833,10 @@ com/crystalgraphics/api/emoji/CgEmojiPack
   access public,final
   extends java/lang/Object
   field public,static,final ICON Ljava/lang/String;
-  field public,static,final KEPT_SIDE I
   field public,static,final MAX_EMOJI I
+  field public,static,final MAX_FILE_BYTES I
+  field public,static,final MAX_ICON_SIDE I
   field public,static,final MAX_PACK_BYTES I
-  field public,static,final MAX_PICTURE_BYTES I
-  field public,static,final MAX_SIDE I
   method public emoji ()Ljava/util/List;
   method public find (Ljava/lang/String;)Lcom/crystalgraphics/api/emoji/CgEmoji;
   method public icon ()Lcom/crystalgraphics/api/emoji/CgEmoji;
@@ -4898,6 +4902,10 @@ com/crystalgraphics/api/text/CgFontVariantEmoji
 com/crystalgraphics/api/text/CgGlyphPicture
   access public,abstract,interface
   extends java/lang/Object
+  method public animatingAt (D)Z
+  method public frameAt (D)I
+  method public framePixels (I)[Lcom/crystalgraphics/util/io/CgTextureIO$CgImageData;
+  method public frames ()I
   method public pixelAligned ()Z
   method public,abstract boxHeight ()F
   method public,abstract boxLeft ()F
@@ -4906,6 +4914,10 @@ com/crystalgraphics/api/text/CgGlyphPicture
   method public,abstract maxPx ()I
   method public,abstract pixels (I)Lcom/crystalgraphics/util/io/CgTextureIO$CgImageData;
   method public,abstract serial ()I
+com/crystalgraphics/api/text/CgGlyphSerials
+  access public,final
+  extends java/lang/Object
+  method public,static take (I)I
 com/crystalgraphics/api/text/CgParagraphKnobs
   access public,final,record
   extends java/lang/Record
@@ -9801,6 +9813,8 @@ com/crystalgraphics/image/CgImageFrames
 com/crystalgraphics/image/CgImagePlayback
   access public,final
   extends java/lang/Object
+  method public <init> ()V
+  method public elapsedMs (D)J
   method public pause ()V
   method public paused ()Z
   method public play ()V
@@ -9842,6 +9856,10 @@ com/crystalgraphics/image/cache/CgDecodedCache
   method public offer (Ljava/lang/String;Lcom/crystalgraphics/image/CgImageFrames;J)V
   method public,static readBackNanos (J)J
   method public,static shared ()Lcom/crystalgraphics/image/cache/CgDecodedCache;
+com/crystalgraphics/image/cache/CgWebpConversions
+  access public,final
+  extends java/lang/Object
+  method public,static of ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)[B
 com/crystalgraphics/image/codec/CgDecodeRequest
   access public,final,record
   extends java/lang/Record
@@ -9919,6 +9937,7 @@ com/crystalgraphics/image/codec/CgImageCaps
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
+  method public,static emoji ()Lcom/crystalgraphics/image/codec/CgImageCaps;
   method public,static local ()Lcom/crystalgraphics/image/codec/CgImageCaps;
   method public,static web ()Lcom/crystalgraphics/image/codec/CgImageCaps;
 com/crystalgraphics/image/codec/CgImageCodec
@@ -20995,7 +21014,7 @@ com/crystalgraphics/text/render/CgGlyphPlacementCache
 com/crystalgraphics/text/render/CgGlyphPlacementCache$Entry
   access public,final,record
   extends java/lang/Record
-  method public <init> (ZZIJJJI[F[F[I[Lcom/crystalgraphics/api/font/CgGlyphPlacement;)V
+  method public <init> (ZZIJJJI[F[F[I[Lcom/crystalgraphics/api/font/CgGlyphPlacement;[I[Lcom/crystalgraphics/api/text/CgGlyphPicture;)V
   method public argbColor ()[I
   method public builtContentGeneration ()J
   method public builtEvictionGeneration ()J
@@ -21007,6 +21026,8 @@ com/crystalgraphics/text/render/CgGlyphPlacementCache$Entry
   method public glyphX ()[F
   method public glyphY ()[F
   method public matches (IJJJ)Z
+  method public moving ()[I
+  method public movingPictures ()[Lcom/crystalgraphics/api/text/CgGlyphPicture;
   method public placements ()[Lcom/crystalgraphics/api/font/CgGlyphPlacement;
   method public upgradable ()Z
   method public,final equals (Ljava/lang/Object;)Z
@@ -21028,6 +21049,7 @@ com/crystalgraphics/text/render/CgTextBatch
   access public,final
   extends java/lang/Object
   method public <init> (Lcom/crystalgraphics/text/render/CgTextBatch$Target;)V
+  method public animatedDraws ()J
   method public camera (Lorg/joml/Matrix4fc;Lorg/joml/Matrix4fc;FF)Lcom/crystalgraphics/text/render/CgTextBatch;
   method public capture (Lcom/crystalgraphics/text/render/CgTextDraw;Lcom/crystalgraphics/text/render/CgTextCapture;)Z
   method public degradedDraws ()J
@@ -21036,6 +21058,7 @@ com/crystalgraphics/text/render/CgTextBatch
   method public draw (Lorg/joml/Matrix4f;IIIF)Lcom/crystalgraphics/text/render/CgTextDraw;
   method public incompleteDraws ()J
   method public materialDraws ()J
+  method public playbackDraws ()J
   method public,static blendsLinearly (Lcom/crystalgraphics/render/graph/CgGraphTexture;)Z
   method public,static drawCaptured (Lcom/crystalgraphics/render/draw/CgChunkBuilder;JLcom/crystalgraphics/text/render/CgTextCapture$Look;Lcom/crystalgraphics/render/draw/CgBufferHandle;ILcom/crystalgraphics/render/draw/CgBufferHandle;Z)V
   method public,static drawCapturedDepth (Lcom/crystalgraphics/render/draw/CgChunkBuilder;JLcom/crystalgraphics/render/draw/CgBufferHandle;ILcom/crystalgraphics/render/draw/CgBufferHandle;)V

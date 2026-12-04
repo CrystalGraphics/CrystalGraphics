@@ -11,9 +11,13 @@ import com.crystalgraphics.util.io.CgTextureIO.CgImageData;
  * if (p != null) draw(CgFontRegistry.get().resolveEmoji(p, emPx, frame));
  * }</pre>
  *
+ * <p>An animated one has {@link #frames} of them, one cell each; {@link #frameAt} says which shows now.</p>
+ *
  * <ul>
- *   <li>Cached by {@link #serial}: distinct for every picture, so a font or pack read again is not the old one.</li>
- *   <li>{@link #pixels} runs on a worker, perhaps more than once; the box and {@link #maxPx} are free to call.</li>
+ *   <li>Cached by {@link #serial}: distinct for every picture, so a font or pack read again is not the old one. An
+ *       animated one owns {@code serial() .. serial() + frames() - 1}, from {@link CgGlyphSerials}.</li>
+ *   <li>{@link #pixels} and {@link #framePixels} run on a worker, perhaps more than once; the rest are free to
+ *       call.</li>
  * </ul>
  */
 public interface CgGlyphPicture {
@@ -42,4 +46,25 @@ public interface CgGlyphPicture {
 
     /** Its pixels for an em of {@code emPx}: RGBA8, straight alpha, rows top first; null where it will not decode. */
     CgImageData pixels(int emPx);
+
+    /** Frames it shows; 1 for a still. */
+    default int frames() {
+        return 1;
+    }
+
+    /** The frame showing at {@code now} seconds of the frame clock; 0 for a still. */
+    default int frameAt(double now) {
+        return 0;
+    }
+
+    /** Whether it will show another frame on its own after {@code now}. */
+    default boolean animatingAt(double now) {
+        return false;
+    }
+
+    /** Every frame as {@link #pixels} gives one, {@link #frames} of them; null where it will not decode. */
+    default CgImageData[] framePixels(int emPx) {
+        CgImageData still = pixels(emPx);
+        return still == null ? null : new CgImageData[]{still};
+    }
 }
