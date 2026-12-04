@@ -17153,7 +17153,9 @@ com/crystalgraphics/render/ui/svg/CgSvgRaster
 com/crystalgraphics/render/ui/svg/CgSvgResolver
   access public,final
   extends java/lang/Object
+  method public element (Ljava/lang/String;I)Lcom/crystalgraphics/render/ui/svg/CgSvgScene;
   method public,static hasId (Ljava/util/List;Ljava/lang/String;)Z
+  method public,static over (Ljava/util/List;)Lcom/crystalgraphics/render/ui/svg/CgSvgResolver;
   method public,static resolve (Ljava/util/List;I)Lcom/crystalgraphics/render/ui/svg/CgSvgScene;
   method public,static resolve (Ljava/util/List;ILjava/lang/String;)Lcom/crystalgraphics/render/ui/svg/CgSvgScene;
 com/crystalgraphics/render/ui/svg/CgSvgScanner
@@ -20605,10 +20607,12 @@ com/crystalgraphics/text/font/CgColorGlyphs
   method public colours (Lcom/crystalgraphics/api/text/CgFontPalette;)[I
   method public find (I)I
   method public isEmpty ()Z
+  method public isPainting (I)Z
   method public layerArgb (II[I)I
   method public layerCount (I)I
   method public layerGlyph (II)I
   method public,static of (Lcom/crystalgraphics/api/font/CgFont;)Lcom/crystalgraphics/text/font/CgColorGlyphs;
+  method public,static of (Lcom/crystalgraphics/api/font/CgFontData;)Lcom/crystalgraphics/text/font/CgColorGlyphs;
 com/crystalgraphics/text/font/CgEmojiData
   access public,final
   extends java/lang/Object

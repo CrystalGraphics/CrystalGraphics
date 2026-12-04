@@ -21,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
@@ -30,7 +31,8 @@ import java.util.zip.GZIPInputStream;
  * units with y down from the origin. Read with the engine's SVG resolver; thread-safe.
  *
  * <pre>{@code
- * CgSvgScene scene = svg.glyph(document, glyphId, upem, steps, palette);   // null: no such element
+ * int at = CgSvgGlyphs.document(ranges, glyphId);                           // -1: no document
+ * CgSvgScene scene = svg.glyph(at, () -> bytes, glyphId, upem, steps, palette);   // null: no such element
  * }</pre>
  *
  * <p>A {@code var(--colorN, fallback)} in a document takes colour N of the palette given, ARGB.</p>
@@ -42,29 +44,43 @@ final class CgSvgGlyphs {
     private static final int DOCUMENTS = 8;
     private static final Pattern PALETTE_VAR = Pattern.compile("var\\(\\s*--color(\\d+)\\s*(?:,\\s*([^)]*))?\\)");
 
-    /** The last documents scanned, by their bytes and palette: a font may hold thousands of glyphs in one. */
+    /**
+     * The last documents read, by their place in the table's index and palette: a font may hold thousands of glyphs in
+     * one document of megabytes, which is not copied or compared to find it.
+     */
     // Threads: guarded by itself
-    private final Map<List<Object>, List<CgSvgScanner.Tag>> documents = new LinkedHashMap<>(16, 0.75f, true) {
+    private final Map<Key, Document> documents = new LinkedHashMap<>(16, 0.75f, true) {
         @Override
-        protected boolean removeEldestEntry(Map.Entry<List<Object>, List<CgSvgScanner.Tag>> eldest) {
+        protected boolean removeEldestEntry(Map.Entry<Key, Document> eldest) {
             return size() > DOCUMENTS;
         }
     };
 
-    /** Glyph {@code glyphId} resolved in font units, curves in {@code steps} segments a quarter turn. */
+    private record Key(int index, IntBuffer palette) {
+    }
+
+    private record Document(CgSvgResolver elements, CgSvgTransform viewBox) {
+    }
+
+    /**
+     * Glyph {@code glyphId} resolved in font units, curves in {@code steps} segments a quarter turn. {@code bytes} is
+     * asked only for a document not kept; {@code upem} is the font's, the same on every call.
+     */
     @Nullable
-    CgSvgScene glyph(byte[] document, int glyphId, int upem, int steps, int[] palette) throws IOException {
-        List<CgSvgScanner.Tag> tags;
+    CgSvgScene glyph(int document, Supplier<byte[]> bytes, int glyphId, int upem, int steps, int[] palette)
+            throws IOException {
+        Document read;
         synchronized (documents) {
-            List<Object> key = List.of(ByteBuffer.wrap(document), IntBuffer.wrap(palette));
-            tags = documents.get(key);
-            if (tags == null) {
-                tags = CgSvgScanner.scan(text(document, palette));
-                documents.put(key, tags);
+            Key key = new Key(document, IntBuffer.wrap(palette));
+            read = documents.get(key);
+            if (read == null) {
+                List<CgSvgScanner.Tag> tags = CgSvgScanner.scan(text(bytes.get(), palette));
+                read = new Document(CgSvgResolver.over(tags), viewBox(tags, upem));
+                documents.put(key, read);
             }
         }
-        CgSvgScene scene = CgSvgResolver.resolve(tags, steps, "glyph" + glyphId);
-        return scene == null ? null : new CgSvgScene(scaled(scene.nodes(), viewBox(tags, upem)), upem, upem);
+        CgSvgScene scene = read.elements().element("glyph" + glyphId, steps);
+        return scene == null ? null : new CgSvgScene(scaled(scene.nodes(), read.viewBox()), upem, upem);
     }
 
     /** How the root's {@code viewBox}, where it has one, maps onto the em. */
@@ -161,16 +177,16 @@ final class CgSvgGlyphs {
         return ranges;
     }
 
-    /** Whether {@code glyphId} is in one of {@code ranges}, which the table keeps sorted. */
-    static boolean within(int[] ranges, int glyphId) {
+    /** Which of {@code ranges}, which the table keeps sorted, holds {@code glyphId}: its document's place, or -1. */
+    static int document(int[] ranges, int glyphId) {
         int low = 0, high = ranges.length / 2 - 1;
         while (low <= high) {
             int mid = low + high >>> 1;
             if (glyphId < ranges[mid * 2]) high = mid - 1;
             else if (glyphId > ranges[mid * 2 + 1]) low = mid + 1;
-            else return true;
+            else return mid;
         }
-        return false;
+        return -1;
     }
 
     /** Draws {@code scene} (font units, y down) for an em of {@code emPx}, its top-left at {@code left, top} pixels. */

@@ -50,13 +50,14 @@ public final class CgSvgResolver {
     private static final int MAX_USE_DEPTH = 8;
 
     private final List<CgSvgScanner.Tag> tags;
-    private final Map<String, Integer> idIndex = new HashMap<>();
-    private final Map<String, CgSvgGradient> servers = new HashMap<>();
+    private final Map<String, Integer> idIndex;
+    private final Map<String, CgSvgGradient> servers;
     /** The same servers reduced to one colour each — what {@link CgSvgStyle} needs for strokes. */
-    private final Map<String, Integer> gradientColours = new HashMap<>();
+    private final Map<String, Integer> gradientColours;
     private final List<CgSvgScene.Node> nodes = new ArrayList<>();
     /** Each drop-shadow filter by id, in its own user units; a filter that is not one is absent. */
-    private final Map<String, ShadowPrototype> filters = new HashMap<>();
+    private final Map<String, ShadowPrototype> filters;
+    private boolean prepared;
     /** Numbers the filtered elements, so two with equal shadows stay two groups. */
     private int filteredElements;
 
@@ -66,6 +67,48 @@ public final class CgSvgResolver {
     private CgSvgResolver(List<CgSvgScanner.Tag> tags, int steps) {
         this.tags = tags;
         this.steps = steps;
+        idIndex = new HashMap<>();
+        servers = new HashMap<>();
+        gradientColours = new HashMap<>();
+        filters = new HashMap<>();
+    }
+
+    /** Over what {@code of} has read, which is only read from here on. */
+    private CgSvgResolver(CgSvgResolver of, int steps) {
+        this.tags = of.tags;
+        this.steps = steps;
+        idIndex = of.idIndex;
+        servers = of.servers;
+        gradientColours = of.gradientColours;
+        filters = of.filters;
+        prepared = true;
+    }
+
+    /**
+     * A file read once for resolving many of its elements: its ids, gradients and filters.
+     *
+     * <pre>{@code
+     * CgSvgResolver sheet = CgSvgResolver.over(tags);
+     * CgSvgScene one = sheet.element("glyph42", 16);      // as resolve(tags, 16, "glyph42"), any thread
+     * }</pre>
+     */
+    public static CgSvgResolver over(List<CgSvgScanner.Tag> tags) {
+        CgSvgResolver read = new CgSvgResolver(tags, 0);
+        read.prepare();
+        return read;
+    }
+
+    /** Element {@code id} of a file read with {@link #over}; null when it has no such id. */
+    @Nullable
+    public CgSvgScene element(String id, int steps) {
+        return new CgSvgResolver(this, steps).run(id);
+    }
+
+    private void prepare() {
+        indexIds();
+        collectGradients();
+        collectFilters();
+        prepared = true;
     }
 
     /** The whole picture at curve resolution {@code steps}. */
@@ -92,7 +135,7 @@ public final class CgSvgResolver {
 
     @Nullable
     private CgSvgScene run(@Nullable String symbol) {
-        indexIds();
+        if (!prepared) prepare();
         Integer symbolAt = null;
         if (symbol != null) {
             symbolAt = idIndex.get(symbol);
@@ -137,9 +180,6 @@ public final class CgSvgResolver {
             }
             break;
         }
-
-        collectGradients();
-        collectFilters();
 
         // The origin lands in the root transform rather than in a fix-up pass over the points, so nothing
         // downstream ever sees coordinates that are not already in the icon's own 0,0 space.

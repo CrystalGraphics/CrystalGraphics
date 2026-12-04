@@ -63,7 +63,7 @@ public class CgSvgGlyphsTest {
     public void paletteVariablesTakeThePalettesColour() throws Exception {
         byte[] document = ("<svg xmlns='http://www.w3.org/2000/svg'><g id='glyph7'>"
                 + "<rect width='8' height='8' fill='var(--color0, #00f)'/></g></svg>").getBytes(StandardCharsets.UTF_8);
-        CgSvgScene scene = new CgSvgGlyphs().glyph(document, 7, 8, 4, new int[] {0xFFFF0000});
+        CgSvgScene scene = new CgSvgGlyphs().glyph(0, () -> document, 7, 8, 4, new int[] {0xFFFF0000});
         byte[] rgba = CgSvgRaster.draw(scene, CgSvgTransform.IDENTITY, 8, 8, 0xFF000000);
         assertEquals(255, rgba[0] & 255);
         assertEquals(0, rgba[2] & 255);

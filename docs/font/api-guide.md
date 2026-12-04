@@ -68,10 +68,28 @@ CgStyleSpan leaning  = CgStyleSpan.builder().start(5).end(9).oblique(20f).build(
 
 - **Each weight of a variable face is its own instance and its own glyphs.** Round a weight that animates; CrystalGUI
   rounds to steps of 25 while a transition runs.
-- **Colour emoji draw in their own colours**, from a font's `COLR` version 0 and `CPAL` tables (`text/font/CgColorGlyphs`),
-  as Segoe UI Emoji and the Twemoji this jar ships store them: the layout bakes each emoji as its layers, ordinary outline glyphs at
-  one pen position, each in its palette colour, which the draw's colour does not tint. An outline skips them; a shadow
-  is cast from them. `COLR` version 1's gradients, and fonts of pictures (`sbix`, `CBDT`), are not drawn.
+- **Colour fonts draw in their own colours**, in every format: `COLR` version 0 layers (Segoe UI Emoji, the Twemoji
+  this jar ships), `COLR` version 1 paintings (Noto), `SVG` documents, and stored pictures (`CBDT`, `sbix`: Noto's,
+  Apple's). Layers are ordinary outline glyphs, sharp at any size; the rest are made on a worker for the size drawn and
+  appear a few frames after the text first does. The draw's colour does not tint them. An outline skips them; a shadow
+  is cast from them. A font whose every glyph is a picture loads like any other.
+- **Palettes** are CSS's `font-palette`, and **presentation** its `font-variant-emoji`; `U+FE0F` and `U+FE0E` in the text
+  win over the second:
+
+  ```java
+  CgTextLayout.of("😀 ❤", family)
+          .palette(CgFontPalette.NORMAL.override(3, 0xFF7FD0FF))      // or LIGHT, DARK, base(2)
+          .variantEmoji(CgFontVariantEmoji.TEXT)                      // draws ❤ from a text face
+          .build();
+  ```
+
+- **`WOFF` and `WOFF2` load like TTF.** A font from outside the game's own files, a server's or a download, goes through
+  the OpenType Sanitiser first, every time: loading alone does not check a TTF.
+
+  ```java
+  byte[] safe = CgWebFonts.sanitize(received);   // throws, naming why, for a font it refuses
+  CgFont font = CgFont.load(safe, "server:fonts/event", CgFontStyle.REGULAR, 16);
+  ```
 - **An emoji a family lacks is drawn in Twemoji**: `CgSystemFonts.fallback` answers it before any installed font, so it is
   the same colour emoji on every platform (Apple's and Noto's colour emoji are pictures, Windows 10's lack newer ones). A
   family that lists an installed emoji font draws its emoji there, and Twemoji only the ones it lacks.

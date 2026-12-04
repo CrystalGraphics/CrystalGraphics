@@ -26,8 +26,8 @@ import java.util.WeakHashMap;
  *
  * <ul>
  *   <li>A layer's colour is {@link #FOREGROUND} where the font says to use the text's colour (palette index 0xFFFF).</li>
- *   <li>COLR version 1's gradients and transforms are not read: a glyph only version 1 defines draws as its plain
- *       glyph.</li>
+ *   <li>COLR version 1's paintings are only listed here ({@link #isPainting}): {@code text.color.CgColorFont} draws
+ *       them.</li>
  *   <li>Read once per font file, from disk for an installed font, and kept while the font's data is.</li>
  * </ul>
  *
@@ -44,7 +44,7 @@ public final class CgColorGlyphs {
 
     /** A font with no colour glyphs. */
     public static final CgColorGlyphs NONE = new CgColorGlyphs(new int[0], new int[0], new int[0], new int[0], new int[0],
-            new int[0]);
+            new int[0], new int[0]);
 
     private static final int COLR = Sfnt.tag("COLR");
     private static final int CPAL = Sfnt.tag("CPAL");
@@ -60,9 +60,12 @@ public final class CgColorGlyphs {
     private final int[] layerColour;
     /** CPAL as {@link CgFontPalette#select} reads it: count, colours each, a type each, then every palette's ARGB. */
     private final int[] palettes;
+    /** Glyph ids COLR version 1 paints, ascending. */
+    private final int[] paintings;
 
     private CgColorGlyphs(int[] baseGlyphs, int[] firstLayer, int[] layerCount, int[] layerGlyphs, int[] layerColour,
-                          int[] palettes) {
+                          int[] palettes, int[] paintings) {
+        this.paintings = paintings;
         this.baseGlyphs = baseGlyphs;
         this.firstLayer = firstLayer;
         this.layerCount = layerCount;
@@ -73,7 +76,11 @@ public final class CgColorGlyphs {
 
     /** {@code font}'s colour glyphs; {@link #NONE} for a font without them, or one whose tables cannot be read. */
     public static CgColorGlyphs of(CgFont font) {
-        CgFontData data = font.getData();
+        return of(font.getData());
+    }
+
+    /** As {@link #of(CgFont)}, for the font's data. */
+    public static CgColorGlyphs of(CgFontData data) {
         if (data == null) return NONE;
         synchronized (CgColorGlyphs.class) {
             CgColorGlyphs known = BY_DATA.get(data);
@@ -89,6 +96,11 @@ public final class CgColorGlyphs {
     /** Whether this font has any colour glyph. */
     public boolean isEmpty() {
         return baseGlyphs.length == 0;
+    }
+
+    /** Whether COLR version 1 paints {@code glyphId}: asked at layout, without running the painting. */
+    public boolean isPainting(int glyphId) {
+        return Arrays.binarySearch(paintings, glyphId) >= 0;
     }
 
     /** The colour glyph whose base is {@code glyphId}, or -1 for an ordinary glyph. */
@@ -157,7 +169,18 @@ public final class CgColorGlyphs {
             int count = u16(colr, record + 4);
             layerCount[i] = firstLayer[i] + count <= layerTotal ? count : 0;
         }
-        return new CgColorGlyphs(baseGlyphs, firstLayer, layerCount, layerGlyphs, layerColour, palettes(cpal));
+        return new CgColorGlyphs(baseGlyphs, firstLayer, layerCount, layerGlyphs, layerColour, palettes(cpal),
+                paintings(colr));
+    }
+
+    /** Version 1's BaseGlyphList: a count, then (glyph id, paint offset) records in glyph order. */
+    private static int[] paintings(ByteBuffer colr) {
+        if (u16(colr, 0) < 1 || colr.limit() < 18) return new int[0];
+        int list = (int) u32(colr, 14);
+        if (list == 0) return new int[0];
+        int[] glyphs = new int[(int) u32(colr, list)];
+        for (int i = 0; i < glyphs.length; i++) glyphs[i] = u16(colr, list + 4 + 6 * i);
+        return glyphs;
     }
 
     /** Every palette as straight ARGB with its type; CPAL stores each colour as blue, green, red, alpha. */

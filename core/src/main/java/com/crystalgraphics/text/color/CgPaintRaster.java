@@ -114,7 +114,12 @@ final class CgPaintRaster {
 
     private void clipGlyph(int glyph) {
         float[] m = top(transforms);
-        float[] outline = font.drawGlyph(glyph);
+        float[] outline;
+        // HarfBuzz is built without threads: the font's monitor, held for the call alone, so layout is not kept
+        // waiting on a rasterising worker
+        synchronized (font) {
+            outline = font.drawGlyph(glyph);
+        }
         for (int i = 0; i < outline.length; ) {
             int verb = (int) outline[i++];
             switch (verb) {
