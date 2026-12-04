@@ -50,8 +50,9 @@ import com.crystalgraphics.shape.bounds.CgAABBc;
  * </ul>
  *
  * <p>A picture painted by the 2D canvas instead of a material: a gradient, an SVG icon, anything a canvas draws. It is
- * painted at the size the quad stands on the screen, so it stays sharp up close, and again only when that size steps
- * or {@link #repaint} says it changed.</p>
+ * painted at the size the quad stands on the screen, so it stays sharp up close, and again only when that size steps,
+ * {@link #repaint} says it changed, or a paint left something unfinished: a picture's field or blurred shadow still
+ * building, a material loading, or one drawn at all, whose time runs every frame.</p>
  *
  * <pre>{@code
  * scene.quad(1f, 1f, null).fill(CgBrush.svg(CgSvg.of("mymod:ui/icons/quest.svg"))).facing(Facing.CAMERA).at(x, y, z).spawn();
@@ -60,6 +61,25 @@ import com.crystalgraphics.shape.bounds.CgAABBc;
  *     canvas.text(title, h * 0.2f, h * 0.2f);
  * }).at(x, y + 2, z).spawn();
  * board.repaint();                                                             // what it paints changed
+ * }</pre>
+ *
+ * <p>A picture with a stroke, glow or shadow from its silhouette ({@code CgCanvas.pictureEffects}): the quad is the
+ * picture and room round it for the effect ({@code CgEffect.reach}), drawn in design units so the effect keeps its size
+ * against the picture at any distance. A texture material can't take effects: only the canvas draws them.</p>
+ *
+ * <pre>{@code
+ * float design = 100f, room = LOOK.reach();                                    // the picture, and how far LOOK reaches
+ * scene.quad(1f * (design + 2 * room) / design, 1f * (design + 2 * room) / design, null).paint((canvas, w, h) -> {
+ *     float u = w / (design + 2 * room);
+ *     canvas.save().scale(u, u).translate(room, room);
+ *     CgPictureField field = CgPictureFields.of(RUNE, canvas.deviceSize(design, design),
+ *             canvas.deviceLength(LOOK.reach()));
+ *     if (field == null) canvas.loading();                                    // built after this frame: painted again
+ *     else canvas.pictureEffects(field, 0, 0, design, design, LOOK, 0xFFFFFFFF, false);
+ *     canvas.box(0, 0, design, design).fill(CgTextures.of(RUNE)).draw();
+ *     if (field != null) canvas.pictureEffects(field, 0, 0, design, design, LOOK, 0xFFFFFFFF, true);
+ *     canvas.restore();
+ * }).facing(Facing.CAMERA).at(x, y, z).spawn();
  * }</pre>
  *
  * <p>A user widget in the world, UMG's {@code UWidgetComponent} in world space: laid out at its design size and painted
@@ -302,17 +322,18 @@ public final class CgQuadComponent extends CgPrimitiveComponent<CgQuadComponent>
             if (pictureMaterial == null) pictureMaterial = CgMaterial.load(PICTURE_SHADER).instance();
             pictureMaterial.sampler("_Picture", 0, picture.texture(), CgSampler.BILINEAR_CLAMP);
         }
-        boolean degraded;
+        boolean again;
         try (CgExecutor.Into ignored = CgExecutor.into(picture.beginDraw(false))) {
             canvas.beginNow(width, height);
-            long before = canvas.degradedDraws();
+            long degraded = canvas.degradedDraws(), live = canvas.liveDraws();
             painter.paint(canvas, width, height);
-            degraded = canvas.degradedDraws() != before;
+            again = canvas.degradedDraws() != degraded || canvas.liveDraws() != live;
             canvas.end();
         }
         picture.drawn();
-        // Text drawn below its tier while its glyphs generate: kept, it would stay that way, so painted again next frame
-        paintedRevision = degraded ? -1 : revision;
+        // Painted again next frame where keeping it would freeze it: what was still loading (glyphs generating, a
+        // picture's field or blurred shadow, canvas.loading()) and a material's draw, whose picture may change each frame
+        paintedRevision = again ? -1 : revision;
         seenPx = 0f;
     }
 
