@@ -24,6 +24,9 @@
 //   -4    either  (invSixSigmaU, invSixSigmaV, 0)    inset rect (L, T, R, B)                      rect + 3 sigma
 //   -5    either  (offsetU, offsetV, invSixSigmaU)   (invSixSigmaV, spreadU, spreadV, 0)          the rect
 // -4 and -5 sample nothing and are tested first. @see CgTextShadowPlan
+//
+// A picture glyph (an emoji) is -6 in custom0.w, bitmap mode, over a premultiplied colour atlas: custom1.x 1 draws its
+// own colours (the surface's, Text.primitive), 0 its silhouette in the colour (a sharp shadow). Coverage is its alpha.
 // A -1 with a sigma blurs from the field (a picture's shadow, CgPictureEffects); text blurs with a cell (-3) instead.
 
 #include "crystalgraphics:shaders/ui/primitives/texel.glsl"
@@ -65,6 +68,11 @@ float cg_text_coverage(sampler2DArray atlas, vec2 uv, float atlasLayer, vec2 par
     distance = vec4(0.0, 0.0, 0.0, 1.0);
     float shadowKind = CG_QUAD_CUSTOM0.w;
     float coverage;
+    if (shadowKind < -5.5) {
+        coverage = texture(atlas, uvw).a;
+        distance.w = coverage;
+        return coverage;
+    }
     if (shadowKind < -3.5) {
         coverage = shadowKind > -4.5
                 ? rect_shadow_outer(param, CG_QUAD_CUSTOM0.xy, CG_QUAD_CUSTOM1)

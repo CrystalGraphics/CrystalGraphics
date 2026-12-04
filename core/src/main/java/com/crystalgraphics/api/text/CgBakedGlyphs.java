@@ -1,5 +1,6 @@
 package com.crystalgraphics.api.text;
 
+import com.crystalgraphics.api.emoji.CgEmoji;
 import com.crystalgraphics.api.font.CgFont;
 import com.crystalgraphics.api.font.CgFontKey;
 
@@ -56,6 +57,11 @@ import com.crystalgraphics.api.font.CgFontKey;
  * {@code CgGlyphKey}, so synthesized and plain glyphs never collide in the atlas, and by the batch, which shears a
  * distance-field glyph's quad by the skew.</p>
  *
+ * <h3>{@code emoji} — a picture in place of a glyph</h3>
+ * <p>The picture of each glyph that is one, else null; the array itself is null where the layout holds none. Such a
+ * glyph's {@code fontKey} and {@code font} are the family's primary (its size and metrics), its {@code colourLayer}
+ * {@code LAYER | OWN_COLOUR} with a white {@code argbColor}, so only the draw's alpha reaches it.</p>
+ *
  * <h3>{@code colourLayer} — one layer of a colour glyph</h3>
  * <p>A colour emoji (a {@code COLR} glyph) bakes as its layers, bottom first, each an ordinary glyph at the emoji's pen
  * position, the last taking its advance. {@link #LAYER} marks each: an outline skips it, as stroking a layer would draw
@@ -78,14 +84,16 @@ public record CgBakedGlyphs(
         CgTextDecorationRect[] decorations,
         boolean[] syntheticBold,
         float[] syntheticSkew,
-        byte[] colourLayer
+        byte[] colourLayer,
+        CgEmoji[] emoji
 ) {
 
     /** Shared empty instance for zero-glyph layouts (e.g. an empty-string layout). */
     public static final CgBakedGlyphs EMPTY = new CgBakedGlyphs(
             0, new CgFontKey[0], new CgFont[0], new int[0],
             new float[0], new float[0], new float[0], new int[0], new boolean[0],
-            new float[0], new int[]{0}, CgTextDecorationRect.NONE, new boolean[0], new float[0], new byte[0]);
+            new float[0], new int[]{0}, CgTextDecorationRect.NONE, new boolean[0], new float[0], new byte[0],
+            null);
 
     /** {@link #colourLayer}: a layer of a colour glyph, which an outline skips. */
     public static final byte LAYER = 1;

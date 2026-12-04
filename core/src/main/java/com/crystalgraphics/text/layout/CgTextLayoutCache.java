@@ -1,5 +1,6 @@
 package com.crystalgraphics.text.layout;
 
+import com.crystalgraphics.api.emoji.CgEmojiTokens;
 import com.crystalgraphics.api.font.CgFont;
 import com.crystalgraphics.api.font.CgFontFamily;
 import com.crystalgraphics.api.text.CgTextLayout;
@@ -75,12 +76,13 @@ public final class CgTextLayoutCache {
      * and reuse it for both {@link #get} and {@link #put} rather than rebuilding it twice.
      */
     public static Key key(String text, Object fontOrFamily, float maxWidth, float maxHeight) {
-        return new Key(text, fontOrFamily, maxWidth, maxHeight, 0f);
+        return key(text, fontOrFamily, maxWidth, maxHeight, 0f);
     }
 
     /** {@link #key(String, Object, float, float)} for text laid out with {@code letterSpacing} pixels after each character. */
     public static Key key(String text, Object fontOrFamily, float maxWidth, float maxHeight, float letterSpacing) {
-        return new Key(text, fontOrFamily, maxWidth, maxHeight, letterSpacing);
+        return new Key(text, fontOrFamily, maxWidth, maxHeight, letterSpacing,
+                CgEmojiTokens.cacheKey(text, true));
     }
 
     /** @return the cached layout if present, else {@code null} */
@@ -204,7 +206,8 @@ public final class CgTextLayoutCache {
      * otherwise: {@code CgTextLayout.Request.build} passes a key of the family's fonts and its knobs, since it is
      * handed a family built fresh each call.
      */
-    public record Key(String text, Object fontOrFamily, float maxWidth, float maxHeight, float letterSpacing) {
+    public record Key(String text, Object fontOrFamily, float maxWidth, float maxHeight, float letterSpacing,
+                      int emoji) {
         @Override
         public int hashCode() {
             int h = text.hashCode();
@@ -212,6 +215,7 @@ public final class CgTextLayoutCache {
             h = 31 * h + Float.floatToIntBits(maxWidth);
             h = 31 * h + Float.floatToIntBits(maxHeight);
             h = 31 * h + Float.floatToIntBits(letterSpacing);
+            h = 31 * h + emoji;
             return h;
         }
 
@@ -220,6 +224,7 @@ public final class CgTextLayoutCache {
             if (this == o) return true;
             if (!(o instanceof Key k)) return false;
             return maxWidth == k.maxWidth && maxHeight == k.maxHeight && letterSpacing == k.letterSpacing
+                    && emoji == k.emoji
                     && (byIdentity(fontOrFamily) ? fontOrFamily == k.fontOrFamily : fontOrFamily.equals(k.fontOrFamily))
                     && text.equals(k.text);
         }

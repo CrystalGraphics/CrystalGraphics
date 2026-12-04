@@ -117,6 +117,12 @@ Also builds text-shadow cells: it answers `CgShadowCell.GlyphSource` with an unh
 (synthetic style through `CgFontRegistry.applySyntheticStyle`, the bitmap tier's own) and
 `CgMsdfGenerator.trueDistance`, and hands the key's recipe the result.
 
+### `CgEmojiGlyphs`
+
+Picture emoji as glyphs: the pack's kept pixels scaled on a worker for the size drawn, placed in a `COLOUR` atlas of
+their own, a blurred shadow's cell (from the alpha) in the bitmap atlas. The registry's, under its monitor. Keyed by
+`CgEmoji.serial()`, so a reloaded pack's pictures are new glyphs.
+
 ### `package-info.java`
 
 Package-level summary of cache/generation ownership.

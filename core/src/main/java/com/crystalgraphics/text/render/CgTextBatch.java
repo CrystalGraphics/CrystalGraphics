@@ -665,7 +665,7 @@ public final class CgTextBatch {
                 hole = true;
                 break;
             }
-            if (wantMsdf && placement.hasGeometry() && !placement.isDistanceField()) standIn = true;
+            if (wantMsdf && placement.hasGeometry() && !placement.isDistanceField() && !placement.isPicture()) standIn = true;
         }
         if (hole || standIn) degradedDraws++;
         if (hole) incompleteDraws++;
@@ -1025,7 +1025,7 @@ public final class CgTextBatch {
                     atlasId = p.atlasId();
                     pxRange = p.pxRange();
                     placeGlyph(p, localIndex, baseTargetPx, effectiveTargetPx, pixelSnap && !p.isDistanceField(), 0f, 0f);
-                    sheared = true;
+                    sheared = !p.isPicture();
                     slant = slantLeft(layout, localIndex, p);
                     baseline = resolvedGlyphs.originY + resolvedGlyphs.glyphY[localIndex];
                     u0 = p.u0(); v0 = p.v0(); u1 = p.u1(); v1 = p.v1();
@@ -1045,7 +1045,11 @@ public final class CgTextBatch {
                         c1z = layerRing[step] ? 1f : 0f;
                     }
                     CgEffectPaint paintOf = layer.paint();
-                    if (paintOf.kind() != CgEffectPaint.Kind.COLOUR) {
+                    if (p.isPicture()) {
+                        // Its own colours: no gradient, and the tint's alpha alone (ownArgb above)
+                        c0w = KIND_PICTURE;
+                        c1x = 1f;
+                    } else if (paintOf.kind() != CgEffectPaint.Kind.COLOUR) {
                         mapPaint(paintOf, layout, localIndex, draw.originX(), draw.originY());
                         c0x = mapA; c0y = mapB; c0z = mapC;
                         c0w = paintOf.kind() == CgEffectPaint.Kind.GRADIENT ? layerRow[step] : mapD;
@@ -1066,11 +1070,14 @@ public final class CgTextBatch {
                     // device pixels of the glyph's raster, so a downsampled cell stretches back over its extent.
                     placeGlyph(p, localIndex, baseTargetPx, effectiveTargetPx,
                             pixelSnap && !placements[localIndex].isDistanceField(), ox, oy);
-                    sheared = true;
+                    sheared = !placements[localIndex].isPicture();
                     slant = slantLeft(layout, localIndex, p);
                     baseline = resolvedGlyphs.originY + resolvedGlyphs.glyphY[localIndex] + oy;
                     if (kind == CgTextShadowPlan.CELL) {
                         c0w = KIND_CELL;
+                    } else if (p.isPicture()) {
+                        // c1x 0: the shadow's colour under the picture's alpha
+                        c0w = KIND_PICTURE;
                     } else {
                         c1w = pxRange;
                         c2 = placements[localIndex].key().getFontKey().getTargetPx();

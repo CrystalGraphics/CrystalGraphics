@@ -1,5 +1,6 @@
 package com.crystalgraphics.text.cache;
 
+import com.crystalgraphics.api.emoji.CgEmoji;
 import com.crystalgraphics.freetype.FTBitmap;
 import com.crystalgraphics.freetype.FTFace;
 import com.crystalgraphics.freetype.FTLoadFlags;
@@ -163,6 +164,8 @@ public class CgFontRegistry {
     // a fresh instance is the only way back to a submittable state.
     private CgGlyphGenerationExecutor glyphGenerationExecutor = new CgGlyphGenerationExecutor();
 
+    private CgEmojiGlyphs emojiGlyphs = new CgEmojiGlyphs();
+
     /** When speculation is allowed a worker, and in what order. @see CgFontWarmer */
     private final CgFontWarmer warmer = new CgFontWarmer();
 
@@ -324,6 +327,8 @@ public class CgFontRegistry {
             try (CgTrace.Zone drain = CgTrace.zone(CgChannels.TEXT, "registry.drainCompletedGlyphs")) {
                     drainCompletedGlyphs(frame, MAX_COMMIT_BYTES_PER_FRAME, MAX_COMMIT_COUNT_PER_FRAME,
                             commitNanosForBacklog(glyphGenerationExecutor.completedBacklog()));
+                    // The bitmap atlas is made at the first picture, not at the first tick
+                    if (emojiGlyphs.hasFinished()) emojiGlyphs.commit(frame, getBitmapAtlas());
             }
 
             // 2. Tick every  atlas family.
@@ -352,12 +357,17 @@ public class CgFontRegistry {
      * @return {@code true} if the executor reached idle before the timeout
      */
     public boolean awaitAsyncGlyphs(long timeoutMs) {
-        return glyphGenerationExecutor.awaitIdle(timeoutMs);
+        long deadline = System.nanoTime() + timeoutMs * 1_000_000L;
+        while (emojiGlyphs.working() > 0) {
+            if (System.nanoTime() > deadline) return false;
+            Thread.yield();
+        }
+        return glyphGenerationExecutor.awaitIdle(Math.max(0L, (deadline - System.nanoTime()) / 1_000_000L));
     }
 
     /** Returns the number of glyph generation jobs currently in-flight. */
     public int getPendingAsyncGlyphCount() {
-        return glyphGenerationExecutor.getPendingJobCount();
+        return glyphGenerationExecutor.getPendingJobCount() + emojiGlyphs.working();
     }
 
 
@@ -585,6 +595,26 @@ public class CgFontRegistry {
             CgTrace.add(CgChannels.TEXT, "glyph.shadowCell.refused", 1);
         }
         return null;
+    }
+
+    /**
+     * An emoji's picture at an em of {@code emPx} pixels, or null while a worker decodes it. Its plane bounds are in
+     * the pixels of the size its key holds, which is smaller than {@code emPx} for a small or very large picture.
+     *
+     * <pre>{@code
+     * CgGlyphPlacement p = registry.resolveEmoji(CgEmojiPacks.find("pakacord", "kek"), 32, frame);
+     * if (p == null) degraded++;                 // asked for; draw again next frame
+     * else if (p.hasGeometry()) draw(p);         // no geometry: the picture would not decode
+     * }</pre>
+     */
+    public synchronized CgGlyphPlacement resolveEmoji(CgEmoji emoji, int emPx, long currentFrame) {
+        return emojiGlyphs.resolve(emoji, emPx, currentFrame, atlasSize);
+    }
+
+    /** {@link #resolveShadowCell} for an emoji's picture: from its alpha, in the bitmap atlas. */
+    public synchronized CgGlyphPlacement resolveEmojiShadowCell(CgEmoji emoji, int emPx, CgShadowCell cell,
+                                                                long currentFrame) {
+        return emojiGlyphs.resolveShadow(emoji, emPx, cell, currentFrame, getBitmapAtlas());
     }
 
     /**
@@ -1360,9 +1390,10 @@ public class CgFontRegistry {
 
     /** Live atlases, for the few operations that apply to both tiers. */
     private List<CgGlyphAtlas> liveAtlases() {
-        List<CgGlyphAtlas> live = new ArrayList<>(2);
+        List<CgGlyphAtlas> live = new ArrayList<>(3);
         if (BITMAP_ATLAS != null) live.add(BITMAP_ATLAS);
         if (MSDF_ATLAS != null) live.add(MSDF_ATLAS);
+        if (emojiGlyphs.atlas() != null) live.add(emojiGlyphs.atlas());
         return live;
     }
 
@@ -1542,6 +1573,8 @@ public class CgFontRegistry {
         }
         BITMAP_ATLAS = null;
         MSDF_ATLAS = null;
+        // A new one: a worker still running finishes into the old one's queue
+        emojiGlyphs = new CgEmojiGlyphs();
 
         registeredFonts.clear();
         denseFonts.clear();

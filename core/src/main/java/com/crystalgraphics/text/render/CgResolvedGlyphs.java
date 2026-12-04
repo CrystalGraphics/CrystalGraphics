@@ -1,5 +1,6 @@
 package com.crystalgraphics.text.render;
 
+import com.crystalgraphics.api.emoji.CgEmoji;
 import com.crystalgraphics.api.font.CgFont;
 import com.crystalgraphics.api.font.CgFontKey;
 import com.crystalgraphics.api.font.CgGlyphKey;
@@ -55,6 +56,9 @@ final class CgResolvedGlyphs {
     private int[] scratchSubPixel = new int[0];
     /** Each glyph's synthetic skew in 64ths, for a key of the other tier: a distance-field key holds none. */
     private int[] scratchSkew = new int[0];
+    private CgEmoji[] scratchEmoji = new CgEmoji[0];
+    /** The last resolve held a picture, whose cell is made for one size. */
+    private boolean hasPictures;
     private CgGlyphKey[] scratchGlyphKeys = new CgGlyphKey[0];
     private float[] scratchGlyphX = new float[0];
     private float[] scratchGlyphY = new float[0];
@@ -94,6 +98,7 @@ final class CgResolvedGlyphs {
         scratchGlyphIds = Arrays.copyOf(scratchGlyphIds, newCap);
         scratchSubPixel = Arrays.copyOf(scratchSubPixel, newCap);
         scratchSkew = Arrays.copyOf(scratchSkew, newCap);
+        scratchEmoji = Arrays.copyOf(scratchEmoji, newCap);
         scratchGlyphX = Arrays.copyOf(scratchGlyphX, newCap);
         scratchGlyphY = Arrays.copyOf(scratchGlyphY, newCap);
         scratchArgbColor = Arrays.copyOf(scratchArgbColor, newCap);
@@ -127,6 +132,7 @@ final class CgResolvedGlyphs {
                 boolean world, int effectiveTargetPx, boolean wantMsdf,
                 CgFontKey fontKey, int rgba, float posedOriginX) {
         hasDeferredGlyphs = false;
+        hasPictures = false;
         cached = false;
         originX = x;
         originY = y;
@@ -223,7 +229,8 @@ final class CgResolvedGlyphs {
         }
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT_DETAIL, "placementCache.put")) {
             CgGlyphPlacementCache.put(key, new CgGlyphPlacementCache.Entry(
-                    distanceField, wantMsdf && !distanceField, effectiveTargetPx,
+                    // A distance-field entry is good at any size; a picture's cell is not
+                    distanceField && !hasPictures, wantMsdf && !distanceField, effectiveTargetPx,
                     registry.getAtlasContentGeneration(), registry.getAtlasEvictionGeneration(),
                     frame, glyphCount,
                     Arrays.copyOf(scratchGlyphX, glyphCount),
@@ -275,6 +282,7 @@ final class CgResolvedGlyphs {
             scratchFonts[i] = baked.fonts()[i];
             scratchGlyphIds[i] = glyphId;
             scratchSubPixel[i] = subPixel;
+            scratchEmoji[i] = baked.emoji() == null ? null : baked.emoji()[i];
             scratchSkew[i] = CgGlyphKey.skew64(baked.syntheticSkew()[i]);
             scratchGlyphKeys[i] = new CgGlyphKey(fontKey, glyphId, wantMsdf, subPixel,
                     baked.syntheticBold()[i], scratchSkew[i]);
@@ -335,6 +343,12 @@ final class CgResolvedGlyphs {
         boolean usedBitmapFallback = false;
         int reused = 0;
         for (int i = 0; i < glyphCount; i++) {
+            if (scratchEmoji[i] != null) {
+                hasPictures = true;
+                scratchPlacements[i] = registry.resolveEmoji(scratchEmoji[i], effectiveTargetPx, frame);
+                if (scratchPlacements[i] == null) hasDeferredGlyphs = true;
+                continue;
+            }
             // A glyph already on the distance-field tier cannot improve — reuse it rather than
             // paying another registry round trip (which, on a miss, costs an MSDF generation
             // attempt plus a bitmap-fallback rasterize). This is what makes a refresh cost

@@ -103,7 +103,12 @@ public record CgGlyphPlacement(CgGlyphKey key, int atlasId, int atlasPageIndex, 
     }
 
     public boolean isDistanceField() {
-        return atlasType != CgGlyphAtlas.Type.BITMAP;
+        return atlasType == CgGlyphAtlas.Type.MSDF || atlasType == CgGlyphAtlas.Type.MTSDF;
+    }
+
+    /** An emoji picture: its texels are its colour. */
+    public boolean isPicture() {
+        return atlasType == CgGlyphAtlas.Type.COLOUR;
     }
     
     // ── Derived geometry queries ───────────────────────────────────────

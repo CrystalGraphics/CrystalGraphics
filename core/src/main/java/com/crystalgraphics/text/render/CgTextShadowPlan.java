@@ -1,5 +1,7 @@
 package com.crystalgraphics.text.render;
 
+import com.crystalgraphics.api.emoji.CgEmoji;
+import javax.annotation.Nullable;
 import com.crystalgraphics.api.font.CgFontKey;
 import com.crystalgraphics.api.font.CgFontStyle;
 import com.crystalgraphics.api.font.CgFontVariation;
@@ -241,7 +243,7 @@ final class CgTextShadowPlan {
             boolean blurred = blurs(shadows.sigma(s), devicePerLocal);
             float sigmaTexels = shadows.sigma(s) * texelsPerLocal;
 
-            CgShadowCell cell = null;
+            CgShadowCell cell = null, pictureCell = null;
             for (int g = 0; g < glyphCount; g++) {
                 CgGlyphPlacement p = glyphs[g];
                 int slot = row + g;
@@ -249,6 +251,27 @@ final class CgTextShadowPlan {
                 insetSigmaTexels[slot] = 0f;
                 if (p == null || !p.hasGeometry() || !shadows.appliesTo(s, g)) {
                     kinds[slot] = NONE;
+                    continue;
+                }
+                if (p.isPicture()) {
+                    // A picture has no outline: it is cast unspread, and nothing shadows into it
+                    if (inset) {
+                        kinds[slot] = NONE;
+                    } else if (!blurred) {
+                        kinds[slot] = PLAIN;
+                        placements[slot] = p;
+                    } else {
+                        if (pictureCell == null) {
+                            pictureCell = CgShadowCell.forOuterShadow(deviceSigma, 0f, effectiveTargetPx,
+                                    registry.maxShadowCellPx());
+                        }
+                        CgEmoji emoji = baked.emoji()[g];
+                        CgFontKey own = p.key().getFontKey();
+                        Lineage lineage = new Lineage(own.getFontPath(), 0, own.getStyle(), own.getVariations(),
+                                emoji.serial(), false, s, false);
+                        anyDeferred |= !takeCell(slot, lineage,
+                                registry.resolveEmojiShadowCell(emoji, effectiveTargetPx, pictureCell, frame), frame);
+                    }
                     continue;
                 }
                 byte kind;
@@ -304,25 +327,34 @@ final class CgTextShadowPlan {
                 Lineage lineage = new Lineage(glyphFont.getFontPath(), glyphFont.getFaceIndex(), glyphFont.getStyle(),
                         glyphFont.getVariations(), baked.glyphIds()[g], baked.syntheticBold()[g],
                         s, inset);
-                if (resolved != null) {
-                    kinds[slot] = resolved.hasGeometry() ? CELL : NONE;
-                    placements[slot] = resolved;
-                    lastCells.put(lineage, resolved.key());
-                    continue;
-                }
-                // Still asked for, so a repaint comes back for the real one.
-                anyDeferred = true;
-                CgGlyphKey previous = lastCells.get(lineage);
-                CgGlyphPlacement stale = previous == null ? null : registry.peekShadowCell(previous, frame);
-                if (stale != null && stale.hasGeometry()) {
-                    kinds[slot] = CELL;
-                    placements[slot] = stale;
-                } else {
-                    kinds[slot] = NONE;
-                }
+                anyDeferred |= !takeCell(slot, lineage, resolved, frame);
             }
         }
         return anyDeferred;
+    }
+
+    /**
+     * Puts the cell in {@code slot}, or while it builds the one this lineage last had.
+     *
+     * @return whether the cell asked for was there
+     */
+    private boolean takeCell(int slot, Lineage lineage, @Nullable CgGlyphPlacement resolved, long frame) {
+        if (resolved != null) {
+            scratchKinds[slot] = resolved.hasGeometry() ? CELL : NONE;
+            scratchPlacements[slot] = resolved;
+            lastCells.put(lineage, resolved.key());
+            return true;
+        }
+        CgGlyphKey previous = lastCells.get(lineage);
+        CgGlyphPlacement stale = previous == null ? null : registry.peekShadowCell(previous, frame);
+        if (stale != null && stale.hasGeometry()) {
+            scratchKinds[slot] = CELL;
+            scratchPlacements[slot] = stale;
+        } else {
+            // Still asked for, so a repaint comes back for the real one
+            scratchKinds[slot] = NONE;
+        }
+        return false;
     }
 
     /**

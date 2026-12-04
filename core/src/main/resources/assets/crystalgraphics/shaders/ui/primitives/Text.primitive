@@ -59,6 +59,11 @@ void fragment(in v2f i, out vec4 fragColor) {
             i._cg_in_gammaLarge, _cg_ui.distance);
     CgUiSurface s;
     s.color = _cg_ui.color;
+    // A picture in its own colours (text.glsl's -6); the colour keeps only its alpha
+    if (CG_QUAD_CUSTOM0.w < -5.5 && CG_QUAD_CUSTOM1.x > 0.5) {
+        vec4 t = texture(_MainTex, vec3(_cg_ui.uv, i._cg_in_layer));
+        s.color.rgb = t.rgb / max(t.a, 1e-4);
+    }
     // A runtime branch, not a keyword: a variant would break the batch
     if (CG_QUAD_CUSTOM0.w > 0.0) s.color *= texture(_Gradients, vec2(cg_text_gradient_t(_cg_ui.param), CG_QUAD_CUSTOM0.w));
     s.coverage = 1.0;

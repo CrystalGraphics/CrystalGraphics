@@ -215,6 +215,8 @@ public class CgLineBreaker {
                                                  float maxLineWidth,
                                                  RunReshaper reshaper,
                                                  boolean allowGraphemeFallback) {
+        // A picture moves to the next line whole
+        if (run.emoji() != null) return null;
         String sourceText = context.sourceText();
         int runStart = run.sourceStart();
         int runEnd = run.sourceEnd();

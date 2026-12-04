@@ -112,14 +112,19 @@ public class CgGlyphAtlas {
 
     private static final Logger LOGGER = Logger.getLogger(CgGlyphAtlas.class.getName());
 
-    /** Discriminates bitmap (GL_R8), MSDF and MTSDF (both GL_RGBA8) atlas textures. */
+    /** Discriminates bitmap (GL_R8), MSDF, MTSDF and colour (all GL_RGBA8) atlas textures. */
     public enum Type {
         /** Single-channel bitmap atlas ({@code GL_R8}, {@code GL_UNSIGNED_BYTE}). */
         BITMAP,
         /** Three-channel MSDF atlas ({@code GL_RGBA8}, alpha unused, uploaded as {@code GL_UNSIGNED_BYTE}). */
         MSDF,
         /** Four-channel MTSDF atlas ({@code GL_RGBA8}, uploaded as {@code GL_UNSIGNED_BYTE}). */
-        MTSDF
+        MTSDF,
+        /**
+         * Emoji pictures: premultiplied RGBA8, sampled linear. Filled through {@link #allocateMsdf} with the plane
+         * bounds the picture is drawn at and no pxRange.
+         */
+        COLOUR
     }
 
     /**
@@ -587,7 +592,7 @@ public class CgGlyphAtlas {
      */
     public WhiteTexel reserveWhiteTexel(float pxRange) {
         checkNotDeleted();
-        boolean isDistanceField = type != Type.BITMAP;
+        boolean isDistanceField = type == Type.MSDF || type == Type.MTSDF;
         if (whiteTexelPage != null) {
             float[] uv = whiteTexelPage.reserveWhiteTexel();
             return new WhiteTexel(id, whiteTexelPage.getPageIndex(),

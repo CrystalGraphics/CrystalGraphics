@@ -376,7 +376,7 @@ public class CgGlyphAtlasPage {
         int pw = packed.width();
         int ph = packed.height();
 
-        boolean distanceField = type != CgGlyphAtlas.Type.BITMAP;
+        boolean distanceField = type == CgGlyphAtlas.Type.MSDF || type == CgGlyphAtlas.Type.MTSDF;
         float insetX = distanceField && pw > 1 ? 0.5f : 0.0f;
         float insetY = distanceField && ph > 1 ? 0.5f : 0.0f;
         float u0 = (px + insetX) / pageWidth;
@@ -391,7 +391,8 @@ public class CgGlyphAtlasPage {
         float resolvedPlaneBottom;
         float resolvedPlaneRight;
         float resolvedPlaneTop;
-        if (distanceField) {
+        // A colour cell carries its own transparent border, so its bounds are given and its UVs the whole cell
+        if (distanceField || type == CgGlyphAtlas.Type.COLOUR) {
             resolvedPlaneLeft = planeLeft;
             resolvedPlaneBottom = planeBottom;
             resolvedPlaneRight = planeRight;

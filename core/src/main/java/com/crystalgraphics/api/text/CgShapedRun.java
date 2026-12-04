@@ -1,5 +1,6 @@
 package com.crystalgraphics.api.text;
 
+import com.crystalgraphics.api.emoji.CgEmoji;
 import com.crystalgraphics.api.font.CgFont;
 import com.crystalgraphics.api.font.CgFontKey;
 import com.crystalgraphics.text.font.CgColorGlyphs;
@@ -181,6 +182,12 @@ public final class CgShapedRun {
     private boolean[] safeToBreakBefore;
 
     /**
+     * The picture this run is, from a {@code <:name:namespace>} token ({@code sourceStart} to {@code sourceEnd}): one
+     * glyph, one em wide, never split. Null for a run of text. A copy of a run carries it.
+     */
+    private CgEmoji emoji;
+
+    /**
      * How many glyphs this run bakes to in a {@link CgBakedGlyphs}: one per glyph, but a colour emoji bakes as each of
      * its layers. Count a layout's baked glyphs run by run with this, never with {@code glyphIds().length}.
      *
@@ -191,6 +198,7 @@ public final class CgShapedRun {
      */
     public int bakedGlyphCount() {
         if (glyphIds == null) return 0;
+        if (emoji != null) return glyphIds.length;
         CgColorGlyphs colour = resolvedFont == null ? CgColorGlyphs.NONE : CgColorGlyphs.of(resolvedFont);
         if (colour.isEmpty()) return glyphIds.length;
         int count = 0;
