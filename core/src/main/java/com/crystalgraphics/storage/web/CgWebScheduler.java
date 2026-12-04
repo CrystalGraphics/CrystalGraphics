@@ -17,9 +17,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 /**
  * Behind {@link CgWeb}: one fetch per URL however many ask, the cache before the network, the most urgent first, six
@@ -33,6 +35,23 @@ final class CgWebScheduler {
     interface Transport {
         CgWebResponse send(CgWebUrl url, CgWeb.Kind kind, CgWebPolicy policy, @Nullable CgWebEntry held,
                            BooleanSupplier cancelled) throws IOException;
+    }
+
+    /** The game connection in place of the web, for what a server's UI links to. */
+    interface Route {
+        /** What servers sent, kept apart from what sites did. */
+        CgWebCache cache();
+
+        /** Whether this connection's server has vouched for what is held of {@code url}. */
+        boolean confirmed(String url);
+
+        /** Why nothing can be asked now, or null. */
+        @Nullable
+        String refusal();
+
+        /** Asks; {@code done} is told once, on any thread, an answer or why there is none. */
+        void send(CgWebUrl url, CgWeb.Kind kind, @Nullable CgWebEntry held, BooleanSupplier cancelled,
+                  BiConsumer<CgWebResponse, IOException> done);
     }
 
     static final Transport HTTP = (url, kind, policy, held, cancelled) -> {
@@ -52,6 +71,8 @@ final class CgWebScheduler {
     static final class Slot {
         final String url;
         final CgWeb.Kind kind;
+        /** Fetched by the connected server. */
+        final boolean routed;
         /** Null for {@code data:}, resource ids and files. */
         @Nullable
         final CgWebUrl web;
@@ -68,24 +89,37 @@ final class CgWebScheduler {
         @Nullable
         private byte[] heldBytes;
         private long order;
+        /** Whether the held copy may be shown before it is checked: always, but for one the server has yet to vouch for. */
+        private boolean trusted;
         private volatile boolean wanted = true;
 
-        private Slot(String url, CgWeb.Kind kind, @Nullable CgWebUrl web) {
+        private Slot(String url, CgWeb.Kind kind, boolean routed, @Nullable CgWebUrl web) {
             this.url = url;
             this.kind = kind;
+            this.routed = routed;
             this.web = web;
+        }
+
+        @Nullable
+        CgWebEntry entry() {
+            return entry;
         }
 
         News now() {
             return news;
         }
 
-        private String key() {
-            return kind.name() + ' ' + url;
+        private static String key(CgWeb.Kind kind, boolean routed, String url) {
+            return (routed ? "server " : "") + kind.name() + ' ' + url;
         }
 
+        private String key() {
+            return key(kind, routed, url);
+        }
+
+        /** What the per-host limit counts: the server is one host, whatever it fetches. */
         private String host() {
-            return web.host() + ':' + web.effectivePort();
+            return routed ? "server" : web.host() + ':' + web.effectivePort();
         }
 
         private CgWeb.Priority priority() {
@@ -111,6 +145,9 @@ final class CgWebScheduler {
     private final Supplier<CgWebPolicy> policy;
     private final Transport transport;
     private final CgWebFailures failures;
+    @Nullable
+    private final Route route;
+    private final CgWebFailures routeFailures;
 
     private final Map<String, Slot> slots = new HashMap<>();
     private final List<Slot> queue = new ArrayList<>();
@@ -120,6 +157,11 @@ final class CgWebScheduler {
 
     CgWebScheduler(Supplier<CgWebCache> cache, Executor local, Executor network, LongSupplier clock,
                    Supplier<CgWebPolicy> policy, Transport transport) {
+        this(cache, local, network, clock, policy, transport, null);
+    }
+
+    CgWebScheduler(Supplier<CgWebCache> cache, Executor local, Executor network, LongSupplier clock,
+                   Supplier<CgWebPolicy> policy, Transport transport, @Nullable Route route) {
         this.cache = cache;
         this.local = local;
         this.network = network;
@@ -127,9 +169,24 @@ final class CgWebScheduler {
         this.policy = policy;
         this.transport = transport;
         this.failures = new CgWebFailures(clock);
+        this.route = route;
+        this.routeFailures = new CgWebFailures(clock);
+    }
+
+    private CgWebCache cache(Slot slot) {
+        return slot.routed ? route.cache() : cache.get();
+    }
+
+    private CgWebFailures failures(Slot slot) {
+        return slot.routed ? routeFailures : failures;
     }
 
     CgWebResource fetch(String url, CgWeb.Kind kind, CgWeb.Priority priority) {
+        return fetch(url, kind, priority, false);
+    }
+
+    /** {@code fromServer} for a URL a server's UI names: the web through that server, and never a file of this machine. */
+    CgWebResource fetch(String url, CgWeb.Kind kind, CgWeb.Priority priority, boolean fromServer) {
         url = url.trim();
         CgWebUrl web = null;
         String bad = null;
@@ -140,15 +197,19 @@ final class CgWebScheduler {
             } catch (CgWebException e) {
                 bad = e.getMessage();
             }
+        } else if (fromServer && !CgDataUrl.is(url) && !isResourceId(url)) {
+            bad = "a server's UI cannot name a file: " + url;
         }
+        boolean routed = fromServer && web != null;
+        if (routed && route == null) bad = "no server route here";
         CgJobLoop loop = CgJob.isWorkerThread() ? null : CgJobLoop.current();
         CgWebResource resource;
         Slot start = null;
         synchronized (this) {
-            String key = kind.name() + ' ' + url;
+            String key = Slot.key(kind, routed, url);
             Slot slot = slots.get(key);
             if (slot == null) {
-                slot = new Slot(url, kind, web);
+                slot = new Slot(url, kind, routed, web);
                 slots.put(key, slot);
             }
             resource = new CgWebResource(this, slot, loop, priority);
@@ -161,10 +222,12 @@ final class CgWebScheduler {
                 // New, failed before (the backoff decides whether to ask), or held and gone stale
                 boolean stale = news.state == CgWebResource.State.READY && slot.entry != null
                         && slot.entry.use(clock.getAsLong()) != CgWebEntry.Use.FRESH;
-                if (news.state == CgWebResource.State.FAILED) {
+                // What an earlier connection's server sent is not this one's: ask before showing it
+                boolean unvouched = slot.routed && news.state == CgWebResource.State.READY && !route.confirmed(slot.url);
+                if (news.state == CgWebResource.State.FAILED || unvouched) {
                     slot.news = new News(CgWebResource.State.LOADING, null, news.version, null, null, null, null);
                 }
-                if (news.state != CgWebResource.State.READY || stale) {
+                if (news.state != CgWebResource.State.READY || stale || unvouched) {
                     slot.busy = true;
                     start = slot;
                 }
@@ -177,6 +240,13 @@ final class CgWebScheduler {
         return resource;
     }
 
+    /** {@code namespace:path}, which resolves inside the game's assets; not a drive letter, and no way out. */
+    private static boolean isResourceId(String url) {
+        return RESOURCE_ID.matcher(url).matches() && !url.contains("..");
+    }
+
+    private static final Pattern RESOURCE_ID = Pattern.compile("[a-z0-9_.-]{2,}:[a-z0-9_.-][a-z0-9_./-]*");
+
     /** Off the caller's thread: what there is without the network, then whether to ask it. */
     private void lookup(Slot slot) {
         try {
@@ -184,27 +254,22 @@ final class CgWebScheduler {
                 local(slot);
                 return;
             }
-            CgWebPolicy now = policy.get();
-            if (now == null) {
-                fail(slot, "web files are turned off in the settings");
+            String refusal = refusal(slot);
+            if (refusal != null) {
+                fail(slot, refusal);
                 done(slot);
                 return;
             }
-            try {
-                now.check(slot.web);
-            } catch (CgWebException refused) {
-                fail(slot, refused.getMessage());
-                done(slot);
-                return;
-            }
-            CgWebEntry entry = cache.get().get(slot.web);
-            byte[] bytes = entry == null ? null : cache.get().body(entry);
+            CgWebCache store = cache(slot);
+            CgWebEntry entry = store.get(slot.web);
+            byte[] bytes = entry == null ? null : store.body(entry);
+            slot.trusted = !slot.routed || route.confirmed(slot.url);
             if (bytes == null) {
                 entry = null;
                 misses.incrementAndGet();
             } else {
                 CgWebEntry.Use use = entry.use(clock.getAsLong());
-                if (use == CgWebEntry.Use.FRESH) {
+                if (use == CgWebEntry.Use.FRESH && slot.trusted) {
                     hits.incrementAndGet();
                     ready(slot, entry, bytes);
                     done(slot);
@@ -212,11 +277,11 @@ final class CgWebScheduler {
                 }
                 revalidated.incrementAndGet();
                 // A picture never goes blank while it is checked; a sheet or a font is not handed over unchecked
-                if (use == CgWebEntry.Use.STALE_SERVE_AND_CHECK || slot.kind == CgWeb.Kind.IMAGE) {
+                if (slot.trusted && (use == CgWebEntry.Use.STALE_SERVE_AND_CHECK || slot.kind == CgWeb.Kind.IMAGE)) {
                     ready(slot, entry, bytes);
                 }
             }
-            String blocked = failures.blocked(slot.web);
+            String blocked = failures(slot).blocked(slot.web);
             if (blocked != null) {
                 standIn(slot, entry, bytes, blocked);
                 done(slot);
@@ -232,6 +297,20 @@ final class CgWebScheduler {
         } catch (RuntimeException e) {
             fail(slot, CgDownloads.describe(e));
             done(slot);
+        }
+    }
+
+    /** Why this slot's URL is not to be fetched at all now, or null. */
+    @Nullable
+    private String refusal(Slot slot) {
+        if (slot.routed) return route.refusal();
+        CgWebPolicy now = policy.get();
+        if (now == null) return "web files are turned off in the settings";
+        try {
+            now.check(slot.web);
+            return null;
+        } catch (CgWebException refused) {
+            return refused.getMessage();
         }
     }
 
@@ -288,37 +367,74 @@ final class CgWebScheduler {
                 inFlight.set(++running);
             }
             Slot slot = next;
-            network.execute(() -> request(slot));
+            if (slot.routed) ask(slot);
+            else network.execute(() -> request(slot));
+        }
+    }
+
+    /** A request under way. Once it has said stop it keeps saying it: a holder joining as it unwinds gets its own. */
+    private static final class Cancel implements BooleanSupplier {
+        private final Slot slot;
+        volatile boolean stopped;
+
+        Cancel(Slot slot) {
+            this.slot = slot;
+        }
+
+        @Override
+        public boolean getAsBoolean() {
+            if (!slot.wanted) stopped = true;
+            return stopped;
         }
     }
 
     /** On a network thread. */
     private void request(Slot slot) {
-        CgWebEntry held = slot.held;
-        byte[] bytes = slot.heldBytes;
-        // Once it has said stop, it keeps saying it: a holder joining as the transfer unwinds gets a fresh one
-        boolean[] stopped = {false};
-        BooleanSupplier cancelled = () -> stopped[0] |= !slot.wanted;
-        try (CgTrace.Zone zone = CgTrace.zone(CgChannels.WEB, held == null ? "web.fetch" : "web.revalidate")) {
+        Cancel cancelled = new Cancel(slot);
+        CgWebResponse response = null;
+        Exception error = null;
+        try (CgTrace.Zone zone = CgTrace.zone(CgChannels.WEB, slot.held == null ? "web.fetch" : "web.revalidate")) {
             CgWebPolicy now = policy.get();
             if (now == null) throw new CgWebException("web files are turned off in the settings");
-            if (cancelled.getAsBoolean()) return;
-            CgWebResponse response = transport.send(slot.web, slot.kind, now, held, cancelled);
-            failures.succeeded(slot.web);
-            if (response.notModified()) {
-                if (held == null) throw new CgWebException(slot.web + ": HTTP 304", 304);
-                notModified.incrementAndGet();
-                ready(slot, cache.get().renew(held, response), bytes);
-            } else {
-                bytesIn.addAndGet(response.body().length);
-                ready(slot, cache.get().store(slot.web, response), response.body());
+            if (!cancelled.getAsBoolean()) response = transport.send(slot.web, slot.kind, now, slot.held, cancelled);
+        } catch (IOException | RuntimeException e) {
+            error = e;
+        } finally {
+            finish(slot, cancelled, response, error);
+        }
+    }
+
+    /** Through the server: answered later, on whichever thread has it, and stored off it. */
+    private void ask(Slot slot) {
+        Cancel cancelled = new Cancel(slot);
+        try {
+            route.send(slot.web, slot.kind, slot.held, cancelled,
+                    (response, error) -> local.execute(() -> finish(slot, cancelled, response, error)));
+        } catch (RuntimeException e) {
+            finish(slot, cancelled, null, e);
+        }
+    }
+
+    /** The request is over: with an answer, with why not, or with neither where it was cancelled before it started. */
+    private void finish(Slot slot, Cancel cancelled, @Nullable CgWebResponse response, @Nullable Exception error) {
+        CgWebEntry held = slot.held;
+        byte[] bytes = slot.heldBytes;
+        try {
+            if (response != null) {
+                failures(slot).succeeded(slot.web);
+                if (response.notModified()) {
+                    if (held == null) throw new CgWebException(slot.web + ": HTTP 304", 304);
+                    notModified.incrementAndGet();
+                    ready(slot, cache(slot).renew(held, response), bytes);
+                } else {
+                    bytesIn.addAndGet(response.body().length);
+                    ready(slot, cache(slot).store(slot.web, response), response.body());
+                }
+            } else if (error != null) {
+                failed(slot, cancelled, held, bytes, error);
             }
         } catch (IOException | RuntimeException e) {
-            // A transfer stopped because nobody wants it is no failure of the URL's
-            if (!stopped[0]) {
-                failed.incrementAndGet();
-                standIn(slot, held, bytes, failures.failed(slot.web, e));
-            }
+            failed(slot, cancelled, held, bytes, e);
         } finally {
             synchronized (this) {
                 slot.held = null;
@@ -330,6 +446,14 @@ final class CgWebScheduler {
             done(slot);
             dispatch();
         }
+    }
+
+    private void failed(Slot slot, Cancel cancelled, @Nullable CgWebEntry held, @Nullable byte[] bytes, Exception e) {
+        // A transfer stopped because nobody wants it is no failure of the URL's
+        if (cancelled.stopped) return;
+        failed.incrementAndGet();
+        // What the server has not vouched for never stands in
+        standIn(slot, slot.trusted ? held : null, slot.trusted ? bytes : null, failures(slot).failed(slot.web, e));
     }
 
     /** The network cannot answer: the held copy where it may stand in, else the failure. */
@@ -385,7 +509,7 @@ final class CgWebScheduler {
         }
         if (again) local.execute(() -> lookup(slot));
         // Written as a burst ends, not at the next change
-        if (idle && slot.web != null) cache.get().flush();
+        if (idle && slot.web != null) cache(slot).flush();
     }
 
     synchronized void released(CgWebResource resource) {
@@ -400,7 +524,7 @@ final class CgWebScheduler {
     /** Records a picture's size against its URL, off the caller's thread. */
     void picture(CgWebResource resource, int width, int height, int frames) {
         CgWebUrl web = resource.slot.web;
-        if (web != null) local.execute(() -> cache.get().picture(web, width, height, frames));
+        if (web != null) local.execute(() -> cache(resource.slot).picture(web, width, height, frames));
     }
 
     /** Empties the cache of everything not in use, off the caller's thread. */
@@ -411,6 +535,7 @@ final class CgWebScheduler {
                 for (Slot slot : slots.values()) used.add(slot.url);
             }
             cache.get().clear(used::contains);
+            if (route != null) route.cache().clear(used::contains);
         });
     }
 

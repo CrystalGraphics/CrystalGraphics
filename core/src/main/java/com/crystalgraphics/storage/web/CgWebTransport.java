@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.Inflater;
@@ -51,6 +52,12 @@ public final class CgWebTransport {
             "Content-Type", "Content-Length", "Vary"};
 
     private static final String AGENT = agent();
+    private static final AtomicLong OPENED = new AtomicLong();
+
+    /** How many connections to sites this process has opened. */
+    static long opened() {
+        return OPENED.get();
+    }
 
     private final CgWebUrl url;
     private final Map<String, String> headers = new LinkedHashMap<>();
@@ -167,6 +174,7 @@ public final class CgWebTransport {
     }
 
     private HttpURLConnection open(CgWebUrl at, boolean ownHeaders) throws IOException {
+        OPENED.incrementAndGet();
         HttpURLConnection connection = (HttpURLConnection) openWithoutCookies(new URL(at.toString()));
         CgWebTrust.apply(connection);
         connection.setInstanceFollowRedirects(false);

@@ -115,6 +115,9 @@ public final class CgGraphicsSettings {
     public static final CgSetting.Toggle WEB_FROM_SERVERS = FILE.toggle("web", "servers", "Web files from servers",
             "Loads what a server's UI links to, through that server.", true);
 
+    public static final CgSetting.Toggle WEB_ROUTE = FILE.toggle("web", "route", "Serve web files to players",
+            "On a server: fetches what its UIs link to and sends it to the players shown them.", true);
+
     public static final CgSetting.Toggle WEB_HTTP = FILE.toggle("web", "http", "Plain http",
             "Fetches http:// links, which anyone between you and the site can read or change.", false);
 

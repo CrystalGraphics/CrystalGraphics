@@ -23,6 +23,7 @@ import com.crystalgraphics.loading.CgLoadingScreen;
 import com.crystalgraphics.net.object.CgNetProbe;
 import com.crystalgraphics.net.object.CgEntitySavesProbe;
 import com.crystalgraphics.net.object.CgPlayerSavesProbe;
+import com.crystalgraphics.storage.web.CgWebRouteProbe;
 import com.crystalgraphics.platform.io.CgAtomicFile;
 import com.crystalgraphics.platform.service.CgGameDirectory;
 import com.crystalgraphics.platform.service.CgGameSession;
@@ -127,6 +128,7 @@ public final class CgGauntlet {
         register("crystalgraphics:net", CgNetProbe::test);
         register("crystalgraphics:player-saves", CgPlayerSavesProbe::test);
         register("crystalgraphics:entity-saves", CgEntitySavesProbe::test);
+        register("crystalgraphics:web-route", CgWebRouteProbe::test);
         register("crystalgraphics:server", CgServerSmoke::new);
         register("crystalgraphics:pipelines", CgDemoPipelinesTest::new);
     }

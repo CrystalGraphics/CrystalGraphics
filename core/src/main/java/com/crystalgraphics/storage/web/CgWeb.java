@@ -17,6 +17,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 /**
  * Files by URL: {@code https:} (and {@code http:} where the player allows it) from the web through a cache,
@@ -85,6 +86,7 @@ public final class CgWeb {
         private final String url;
         private Kind kind = Kind.IMAGE;
         private Priority priority = Priority.VISIBLE;
+        private boolean fromServer;
 
         private Request(String url) {
             this.url = url;
@@ -102,9 +104,18 @@ public final class CgWeb {
             return this;
         }
 
+        /**
+         * For a URL a server's UI names: a web one is fetched by that server ({@link CgWebRoute}), so the player talks
+         * only to the server, and a file path is refused. A resource id and a {@code data:} URL are as ever.
+         */
+        public Request fromServer() {
+            this.fromServer = true;
+            return this;
+        }
+
         /** Begins, or joins, the fetch. Any thread. */
         public CgWebResource start() {
-            return Shared.SCHEDULER.fetch(url, kind, priority);
+            return Shared.SCHEDULER.fetch(url, kind, priority, fromServer);
         }
     }
 
@@ -159,12 +170,18 @@ public final class CgWeb {
         CgTrace.counter(CgChannels.WEB, "web-in-flight", scheduler.inFlight.get());
     }
 
+    /** A scheduler on the engine's job and network threads. */
+    static CgWebScheduler scheduler(Supplier<CgWebCache> cache,
+                                    Supplier<CgWebPolicy> policy,
+                                    CgWebScheduler.Route route) {
+        return new CgWebScheduler(cache, CgJob.executor(CgJobLane.LATENCY), threads(), System::currentTimeMillis,
+                policy, CgWebScheduler.HTTP, route);
+    }
+
     /** The engine's one scheduler, made at the first use; its cache is opened on a worker. */
     private static final class Shared {
 
-        static final CgWebScheduler SCHEDULER = new CgWebScheduler(Shared::cache,
-                CgJob.executor(CgJobLane.LATENCY), threads(), System::currentTimeMillis, Shared::policy,
-                CgWebScheduler.HTTP);
+        static final CgWebScheduler SCHEDULER = CgWeb.scheduler(Shared::cache, Shared::policy, CgWebRoute.Client.GAME);
 
         private static CgWebCache cache;
 
@@ -186,20 +203,20 @@ public final class CgWeb {
             cache = opened;
             return cache;
         }
+    }
 
-        /** Transfers wait on sockets: on the job pool they would starve the CPU work queued behind them. */
-        private static ThreadPoolExecutor threads() {
-            AtomicInteger count = new AtomicInteger();
-            ThreadPoolExecutor pool = new ThreadPoolExecutor(CgWebScheduler.OVERALL, CgWebScheduler.OVERALL, 10,
-                    TimeUnit.SECONDS, new LinkedBlockingQueue<>(), work -> {
-                        Thread thread = new Thread(work, "crystalgraphics-web-" + count.incrementAndGet());
-                        thread.setDaemon(true);
-                        thread.setPriority(Thread.NORM_PRIORITY - 1);
-                        return thread;
-                    });
-            pool.allowCoreThreadTimeOut(true);
-            return pool;
-        }
+    /** Transfers wait on sockets: on the job pool they would starve the CPU work queued behind them. */
+    private static ThreadPoolExecutor threads() {
+        AtomicInteger count = new AtomicInteger();
+        ThreadPoolExecutor pool = new ThreadPoolExecutor(CgWebScheduler.OVERALL, CgWebScheduler.OVERALL, 10,
+                TimeUnit.SECONDS, new LinkedBlockingQueue<>(), work -> {
+                    Thread thread = new Thread(work, "crystalgraphics-web-" + count.incrementAndGet());
+                    thread.setDaemon(true);
+                    thread.setPriority(Thread.NORM_PRIORITY - 1);
+                    return thread;
+                });
+        pool.allowCoreThreadTimeOut(true);
+        return pool;
     }
 
     private CgWeb() {

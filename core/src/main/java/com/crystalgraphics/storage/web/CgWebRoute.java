@@ -1,0 +1,549 @@
+package com.crystalgraphics.storage.web;
+
+import com.crystalgraphics.image.cache.CgWebpConversions;
+import com.crystalgraphics.image.codec.CgDecodeRequest;
+import com.crystalgraphics.job.CgJob;
+import com.crystalgraphics.job.reply.CgReply;
+import com.crystalgraphics.net.CgNetwork;
+import com.crystalgraphics.net.CgPeer;
+import com.crystalgraphics.net.CgRequest;
+import com.crystalgraphics.net.protocol.CgProtocolConnection;
+import com.crystalgraphics.platform.service.CgCacheDirectory;
+import com.crystalgraphics.serialization.CgCodec;
+import com.crystalgraphics.serialization.CgCodecs;
+import com.crystalgraphics.settings.CgGraphicsSettings;
+import com.crystalgraphics.trace.CgTrace;
+import com.crystalgraphics.util.trace.CgChannels;
+import com.crystalgraphics.variable.CgVar;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
+import javax.annotation.Nullable;
+import java.io.IOException;
+import java.io.InterruptedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
+import java.util.function.LongSupplier;
+import java.util.function.Supplier;
+
+/**
+ * Web files for a server's UIs, fetched by the server and sent over the game connection, so a player talks to no site
+ * their server's UI links to. The server fetches only what it has said it will show that player.
+ *
+ * <pre>{@code
+ * // server: before sending a UI, say what it links to
+ * CgWebRoute.allow(player.getUUID(), List.of("https://example.com/banner.webp"));
+ *
+ * // client: ask for what a server's UI links to like this, never as an ordinary fetch
+ * CgWeb.fetch("https://example.com/banner.webp").fromServer().start().whenReady(this::show);
+ * }</pre>
+ *
+ * <ul>
+ *   <li>A URL not allowed for the player is refused, whoever asks. A style sheet sent allows what it links to.</li>
+ *   <li>The server fetches public addresses only, keeps one cache for every player, and sends a GIF as the smaller
+ *       animated WebP.</li>
+ *   <li>A body over {@value #MAX_BYTES} bytes is refused.</li>
+ *   <li>Either side can turn it off: {@code CgGraphicsSettings.WEB_ROUTE} on the server, {@code WEB_FROM_SERVERS} on
+ *       the client.</li>
+ *   <li>{@code -Dcrystalgraphics.web.route.local=true} lets a server fetch private and local addresses, for tests.</li>
+ * </ul>
+ */
+public final class CgWebRoute {
+
+    private static final Logger LOG = LogManager.getLogger("CrystalGraphics");
+
+    /** The most one answer holds, under the connection's own limit on a message. */
+    public static final int MAX_BYTES = 7 << 20;
+
+    static final String OFF = "crystalgraphics/web_route_off";
+    static final String NOT_SENT = "crystalgraphics/web_not_sent";
+    static final String BUSY = "crystalgraphics/web_busy";
+    static final String TOO_LARGE = "crystalgraphics/web_too_large";
+    static final String FAILED = "crystalgraphics/web_failed";
+
+    static final int MAX_ALLOWED = 4096, MAX_OUTSTANDING = 16, MAX_PER_MINUTE = 600;
+    static final long MAX_BYTES_PER_MINUTE = 128L << 20;
+
+    private static final boolean LOCAL = CgVar.bool("crystalgraphics.web.route.local", false, CgVar.RESTART,
+            "Lets a server's web route fetch private and local addresses, for tests").get();
+
+    /** What a client asks: a URL, what it is, and the hash of the copy it holds, or empty. */
+    record Ask(String url, String kind, String have) {
+        static final CgCodec<Ask> CODEC = CgCodecs.record(
+                CgCodecs.field("u", CgCodecs.STRING, Ask::url),
+                CgCodecs.field("k", CgCodecs.STRING, Ask::kind),
+                CgCodecs.field("h", CgCodecs.STRING, Ask::have),
+                Ask::new);
+    }
+
+    /** The server's answer; the body is empty where the held copy is still what it would send. */
+    record Answer(boolean unchanged, String type, String answeredBy, String control, byte[] body) {
+        static final CgCodec<Answer> CODEC = CgCodecs.record(
+                CgCodecs.field("u", CgCodecs.BOOL, Answer::unchanged),
+                CgCodecs.field("t", CgCodecs.STRING, Answer::type),
+                CgCodecs.field("a", CgCodecs.STRING, Answer::answeredBy),
+                CgCodecs.field("c", CgCodecs.STRING, Answer::control),
+                CgCodecs.field("b", CgCodecs.BYTES, Answer::body),
+                Answer::new);
+    }
+
+    static final CgRequest<Ask, Answer> FETCH = CgRequest
+            .toServer("crystalgraphics:web/fetch", Ask.CODEC, Answer.CODEC)
+            // The server's own fetch may take its whole body timeout
+            .timeout(150_000);
+
+    static {
+        FETCH.onServer((peer, ask, reply) -> Serving.SERVER.serve(peer, ask, reply));
+    }
+
+    private CgWebRoute() {
+    }
+
+    /** Declares the route's request, so a server answers it from its first player. The network's, at install. */
+    public static void install() {
+    }
+
+    /**
+     * On the server: lets this player ask for these URLs while connected. Anything but {@code http(s)} is ignored, so
+     * every URL a UI names may be passed. Before the UI is sent.
+     */
+    public static void allow(UUID player, Collection<String> urls) {
+        CgProtocolConnection<Object> connection = CgNetwork.forPlayer(player);
+        if (connection != null) allow(connection, urls);
+    }
+
+    /** {@link #allow(UUID, Collection)} for a caller holding the player's connection. */
+    public static void allow(CgProtocolConnection<Object> connection, Collection<String> urls) {
+        Served served = served(connection);
+        for (String url : urls) {
+            String trimmed = url.trim();
+            if (!trimmed.regionMatches(true, 0, "http:", 0, 5) && !trimmed.regionMatches(true, 0, "https:", 0, 6)) {
+                continue;
+            }
+            try {
+                served.allow(CgWebUrl.parse(trimmed).toString());
+            } catch (CgWebException bad) {
+                LOG.warn("Web route: {}", bad.getMessage());
+            }
+        }
+    }
+
+    /** The client's share of a tick: sends what is waiting to be asked. */
+    public static void clientTick() {
+        Client.GAME.tick();
+    }
+
+    private static Served served(CgProtocolConnection<Object> connection) {
+        return connection.attachment(Served.class, c -> new Served());
+    }
+
+    /** What one player may ask for, and has. */
+    static final class Served {
+
+        private final LinkedHashMap<String, Boolean> allowed = new LinkedHashMap<>(64, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<String, Boolean> eldest) {
+                return size() > MAX_ALLOWED;
+            }
+        };
+        int outstanding;
+        private int asks;
+        private long bytes;
+        private long windowStart;
+
+        synchronized void allow(String url) {
+            allowed.put(url, Boolean.TRUE);
+        }
+
+        synchronized boolean allows(String url) {
+            return allowed.get(url) != null;
+        }
+
+        /** Counts an ask against the player's minute, or says it is over. */
+        boolean admit(long now) {
+            if (now - windowStart >= 60_000) {
+                windowStart = now;
+                asks = 0;
+                bytes = 0;
+            }
+            if (outstanding >= MAX_OUTSTANDING || asks >= MAX_PER_MINUTE || bytes >= MAX_BYTES_PER_MINUTE) return false;
+            asks++;
+            outstanding++;
+            return true;
+        }
+
+        void sent(int length) {
+            bytes += length;
+        }
+    }
+
+    // ── The server ──────────────────────────────────────────────────────────────────────────────
+
+    /** The server's half: checks an ask, fetches it from one cache for every player, and answers. */
+    static final class Serving {
+
+        static Serving SERVER = new Serving(Lazy.SCHEDULER, CgGraphicsSettings.WEB_ROUTE::get,
+                System::currentTimeMillis);
+
+        private final Supplier<CgWebScheduler> scheduler;
+        private final BooleanSupplier on;
+        private final LongSupplier clock;
+
+        Serving(Supplier<CgWebScheduler> scheduler, BooleanSupplier on, LongSupplier clock) {
+            this.scheduler = scheduler;
+            this.on = on;
+            this.clock = clock;
+        }
+
+        /** Server thread. */
+        void serve(CgPeer peer, Ask ask, CgRequest.Reply<Answer> reply) {
+            CgProtocolConnection<Object> connection = CgNetwork.forPlayer(peer.id());
+            if (connection != null) serve(connection, ask, reply);
+        }
+
+        void serve(CgProtocolConnection<Object> connection, Ask ask, CgRequest.Reply<Answer> reply) {
+            if (!on.getAsBoolean()) {
+                reply.fail(OFF);
+                return;
+            }
+            CgWeb.Kind kind;
+            String url;
+            try {
+                kind = CgWeb.Kind.valueOf(ask.kind());
+                url = CgWebUrl.parse(ask.url()).toString();
+            } catch (CgWebException | IllegalArgumentException bad) {
+                reply.fail(NOT_SENT);
+                return;
+            }
+            Served served = served(connection);
+            if (!served.allows(url)) {
+                LOG.warn("Web route: {} asked for a URL no UI sent them: {}", connection.peer(), url);
+                reply.fail(NOT_SENT);
+                return;
+            }
+            if (!served.admit(clock.getAsLong())) {
+                reply.fail(BUSY);
+                return;
+            }
+            try (CgTrace.Zone zone = CgTrace.zone(CgChannels.WEB, "web.route")) {
+                CgWebResource resource = scheduler.get().fetch(url, kind, CgWeb.Priority.VISIBLE);
+                Runnable over = () -> {
+                    served.outstanding--;
+                    resource.release();
+                };
+                resource.whenReady(bytes -> {
+                    // A sheet's own links are part of the UI that linked the sheet
+                    if (kind == CgWeb.Kind.STYLESHEET) allowLinks(served, resource.answeredBy(), bytes);
+                    CgWebEntry entry = resource.slot.entry();
+                    String type = resource.mimeType() == null ? "" : resource.mimeType();
+                    String control = control(entry, clock.getAsLong());
+                    String answeredBy = resource.answeredBy();
+                    over.run();
+                    if (kind == CgWeb.Kind.IMAGE && isGif(bytes)) {
+                        CgJob.run(() -> smaller(url, bytes))
+                                .then(out -> answer(served, ask, out == bytes ? type : "image/webp", answeredBy,
+                                        control, out, reply))
+                                .onError(error -> answer(served, ask, type, answeredBy, control, bytes, reply));
+                    } else {
+                        answer(served, ask, type, answeredBy, control, bytes, reply);
+                    }
+                }).onFailure(why -> {
+                    over.run();
+                    reply.fail(FAILED + " " + why);
+                });
+            }
+        }
+
+        private void answer(Served served, Ask ask, String type, String answeredBy, String control, byte[] body,
+                            CgRequest.Reply<Answer> reply) {
+            if (body.length > MAX_BYTES) {
+                reply.fail(TOO_LARGE);
+                return;
+            }
+            boolean unchanged = ask.have().equals(CgWebCache.sha256(body));
+            if (!unchanged) served.sent(body.length);
+            reply.ok(new Answer(unchanged, type, answeredBy, control, unchanged ? new byte[0] : body));
+        }
+
+        /** How much longer what the server holds is good for, as the client should hold it. */
+        static String control(@Nullable CgWebEntry entry, long now) {
+            if (entry == null) return "no-store";
+            Map<String, String> directives = CgWebEntry.directives(entry.headers().get("cache-control"));
+            if (!CgWebEntry.storable(entry.headers())) return "no-store";
+            if (directives.containsKey("no-cache")) return "no-cache";
+            String control = "max-age=" + Math.max(0, entry.lifetime() - entry.age(now)) / 1000;
+            if (directives.containsKey("must-revalidate")) control += ", must-revalidate";
+            return directives.containsKey("immutable") ? control + ", immutable" : control;
+        }
+
+        /**
+         * Allows every URL a sheet could mean: each {@code url()} and string, resolved against where it came from. More
+         * than the sheet fetches, never a URL it does not hold. One pass: the sheet is a stranger's, and this is the
+         * server's thread.
+         */
+        static void allowLinks(Served served, String sheet, byte[] bytes) {
+            CgWebUrl base;
+            try {
+                base = CgWebUrl.parse(sheet);
+            } catch (CgWebException notWeb) {
+                return;
+            }
+            String text = new String(bytes, StandardCharsets.UTF_8);
+            int length = text.length(), left = MAX_ALLOWED / 4;
+            for (int i = 0; i < length && left > 0; ) {
+                char c = text.charAt(i);
+                int from = -1, to = -1;
+                if (c == '/' && text.startsWith("*", i + 1)) {
+                    int close = text.indexOf("*/", i + 2);
+                    i = close < 0 ? length : close + 2;
+                } else if (c == '"' || c == '\'') {
+                    boolean escaped = false;
+                    int end = i + 1;
+                    while (end < length && text.charAt(end) != c && !isNewline(text.charAt(end))) {
+                        if (text.charAt(end) == '\\') {
+                            escaped = true;
+                            end++;
+                        }
+                        end++;
+                    }
+                    if (end < length && text.charAt(end) == c && !escaped) {
+                        from = i + 1;
+                        to = end;
+                    }
+                    i = end + 1;
+                } else if (text.regionMatches(true, i, "url(", 0, 4)) {
+                    int start = i + 4;
+                    while (start < length && Character.isWhitespace(text.charAt(start))) start++;
+                    int end = start;
+                    while (end < length && text.charAt(end) != ')' && !Character.isWhitespace(text.charAt(end))
+                            && text.charAt(end) != '"' && text.charAt(end) != '\'') {
+                        end++;
+                    }
+                    int close = end;
+                    while (close < length && Character.isWhitespace(text.charAt(close))) close++;
+                    if (close < length && text.charAt(close) == ')') {
+                        from = start;
+                        to = end;
+                    }
+                    // A quoted one is the string case's; either way nothing scanned is scanned again
+                    i = end;
+                } else {
+                    i++;
+                }
+                if (to <= from || to - from > MAX_LINK || text.regionMatches(true, from, "data:", 0, 5)) continue;
+                try {
+                    served.allow(base.resolve(text.substring(from, to)).toString());
+                    left--;
+                } catch (CgWebException notAUrl) {
+                    // A string that is no URL
+                }
+            }
+        }
+
+        private static final int MAX_LINK = 4096;
+
+        private static boolean isNewline(char c) {
+            return c == '\n' || c == '\r' || c == '\f';
+        }
+
+        private static boolean isGif(byte[] bytes) {
+            return bytes.length > 4 && bytes[0] == 'G' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == '8';
+        }
+
+        private static byte[] smaller(String url, byte[] gif) {
+            try {
+                byte[] webp = CgWebpConversions.of(gif, CgDecodeRequest.of(url));
+                return webp.length < gif.length ? webp : gif;
+            } catch (IOException e) {
+                LOG.debug("Web route: {} is sent as it is: {}", url, e.toString());
+                return gif;
+            }
+        }
+
+        /** The server's own fetcher, made at the first ask. */
+        private static final class Lazy {
+            static final Supplier<CgWebScheduler> SCHEDULER = new Supplier<>() {
+                private CgWebScheduler made;
+
+                @Override
+                public synchronized CgWebScheduler get() {
+                    if (made == null) {
+                        Path directory = CgCacheDirectory.of("web-served");
+                        CgWebCache cache = directory == null ? CgWebCache.inMemory() : CgWebCache.open(directory);
+                        Runtime.getRuntime().addShutdownHook(new Thread(cache::flush, "crystalgraphics-web-served"));
+                        made = CgWeb.scheduler(() -> cache, () -> (LOCAL ? CgWebPolicy.client() : CgWebPolicy.server())
+                                .allowHttp(CgGraphicsSettings.WEB_HTTP.get()), null);
+                    }
+                    return made;
+                }
+            };
+        }
+    }
+
+    // ── The client ──────────────────────────────────────────────────────────────────────────────
+
+    /** The client's half: what the scheduler sends instead of connecting to a site. */
+    static final class Client implements CgWebScheduler.Route {
+
+        static final Client GAME = new Client(CgNetwork::client, new Supplier<>() {
+            private CgWebCache cache;
+
+            @Override
+            public synchronized CgWebCache get() {
+                if (cache == null) {
+                    // Apart from the web's own: what a server says a URL holds is believed for its UIs alone
+                    Path directory = CgCacheDirectory.of("web-routed");
+                    cache = directory == null ? CgWebCache.inMemory() : CgWebCache.open(directory);
+                    Runtime.getRuntime().addShutdownHook(new Thread(cache::flush, "crystalgraphics-web-routed"));
+                }
+                return cache;
+            }
+        }, () -> CgGraphicsSettings.WEB.get() && CgGraphicsSettings.WEB_FROM_SERVERS.get());
+
+        /** One request the scheduler is waiting on. */
+        static final class Send {
+            final CgWebUrl url;
+            final CgWeb.Kind kind;
+            @Nullable
+            final CgWebEntry held;
+            final BooleanSupplier cancelled;
+            final BiConsumer<CgWebResponse, IOException> done;
+            @Nullable
+            CgReply<Answer> reply;
+            boolean over;
+
+            Send(CgWebUrl url, CgWeb.Kind kind, @Nullable CgWebEntry held, BooleanSupplier cancelled,
+                 BiConsumer<CgWebResponse, IOException> done) {
+                this.url = url;
+                this.kind = kind;
+                this.held = held;
+                this.cancelled = cancelled;
+                this.done = done;
+            }
+
+            void finish(@Nullable CgWebResponse response, @Nullable IOException error) {
+                if (over) return;
+                over = true;
+                done.accept(response, error);
+            }
+        }
+
+        /** The URLs this connection's server has vouched for: what is held of one is shown without asking again. */
+        private static final class Confirmed {
+            final Set<String> urls = ConcurrentHashMap.newKeySet();
+        }
+
+        private final Supplier<CgProtocolConnection<Object>> connection;
+        private final Supplier<CgWebCache> cache;
+        private final BooleanSupplier on;
+        private final ConcurrentLinkedQueue<Send> waiting = new ConcurrentLinkedQueue<>();
+        final List<Send> asked = new ArrayList<>();
+
+        Client(Supplier<CgProtocolConnection<Object>> connection, Supplier<CgWebCache> cache, BooleanSupplier on) {
+            this.connection = connection;
+            this.cache = cache;
+            this.on = on;
+        }
+
+        @Override
+        public CgWebCache cache() {
+            return cache.get();
+        }
+
+        @Override
+        public boolean confirmed(String url) {
+            CgProtocolConnection<Object> now = connection.get();
+            return now != null && !now.isClosed() && confirmations(now).contains(url);
+        }
+
+        private static Set<String> confirmations(CgProtocolConnection<Object> of) {
+            return of.attachment(Confirmed.class, c -> new Confirmed()).urls;
+        }
+
+        @Override
+        @Nullable
+        public String refusal() {
+            if (!on.getAsBoolean()) return "web files from servers are turned off in the settings";
+            CgProtocolConnection<Object> now = connection.get();
+            return now == null || now.isClosed() ? "not connected to a server" : null;
+        }
+
+        @Override
+        public void send(CgWebUrl url, CgWeb.Kind kind, @Nullable CgWebEntry held, BooleanSupplier cancelled,
+                         BiConsumer<CgWebResponse, IOException> done) {
+            waiting.add(new Send(url, kind, held, cancelled, done));
+        }
+
+        /** Client thread. */
+        void tick() {
+            for (int i = asked.size() - 1; i >= 0; i--) {
+                Send send = asked.get(i);
+                if (!send.over && send.cancelled.getAsBoolean()) {
+                    send.reply.cancel();
+                    send.finish(null, new InterruptedIOException("cancelled"));
+                }
+                if (send.over) asked.remove(i);
+            }
+            for (Send send; (send = waiting.poll()) != null; ) ask(send);
+        }
+
+        private void ask(Send send) {
+            if (send.cancelled.getAsBoolean()) {
+                send.finish(null, new InterruptedIOException("cancelled"));
+                return;
+            }
+            CgProtocolConnection<Object> now = connection.get();
+            asked.add(send);
+            send.reply = FETCH.ask(now, new Ask(send.url.toString(), send.kind.name(),
+                    send.held == null ? "" : send.held.hash()));
+            send.reply.then(answer -> {
+                long at = System.currentTimeMillis();
+                Map<String, String> headers = new LinkedHashMap<>();
+                headers.put("cache-control", answer.control());
+                if (!answer.type().isEmpty()) headers.put("content-type", answer.type());
+                if (answer.unchanged() && send.held == null || answer.body().length > send.kind.maxBytes()) {
+                    send.finish(null, new CgWebException(send.url + ": the server's answer is no file"));
+                    return;
+                }
+                CgWebUrl answeredBy;
+                try {
+                    answeredBy = CgWebUrl.parse(answer.answeredBy());
+                } catch (CgWebException bad) {
+                    answeredBy = send.url;
+                }
+                confirmations(now).add(send.url.toString());
+                send.finish(new CgWebResponse(answer.unchanged() ? 304 : 200, answeredBy,
+                        Collections.unmodifiableMap(headers), answer.body(), at, at), null);
+            }).onError(error -> send.finish(null, new CgWebException(send.url + ": " + words(error.code()))));
+        }
+
+        /** A refusal as a person reads it. */
+        static String words(String code) {
+            int space = code.indexOf(' ');
+            String kind = space < 0 ? code : code.substring(0, space);
+            if (kind.equals(FAILED)) return "the server could not fetch it: " + code.substring(space + 1);
+            for (String[] each : Arrays.asList(
+                    new String[] {OFF, "the server does not serve web files"},
+                    new String[] {NOT_SENT, "the server did not send this link"},
+                    new String[] {BUSY, "the server is asked for too much at once"},
+                    new String[] {TOO_LARGE, "too large for the server to send"},
+                    new String[] {CgRequest.UNSUPPORTED, "the server cannot serve web files"})) {
+                if (each[0].equals(kind)) return each[1];
+            }
+            return code;
+        }
+    }
+}

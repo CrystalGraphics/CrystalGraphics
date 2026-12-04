@@ -19249,6 +19249,7 @@ com/crystalgraphics/settings/CgGraphicsSettings
   field public,static,final WEB_CACHE_MB Lcom/crystalgraphics/settings/CgSetting$Number;
   field public,static,final WEB_FROM_SERVERS Lcom/crystalgraphics/settings/CgSetting$Toggle;
   field public,static,final WEB_HTTP Lcom/crystalgraphics/settings/CgSetting$Toggle;
+  field public,static,final WEB_ROUTE Lcom/crystalgraphics/settings/CgSetting$Toggle;
 com/crystalgraphics/settings/CgQuality
   access public,final,enum
   extends java/lang/Enum
@@ -20378,6 +20379,7 @@ com/crystalgraphics/storage/web/CgWeb$Priority
 com/crystalgraphics/storage/web/CgWeb$Request
   access public,final
   extends java/lang/Object
+  method public fromServer ()Lcom/crystalgraphics/storage/web/CgWeb$Request;
   method public kind (Lcom/crystalgraphics/storage/web/CgWeb$Kind;)Lcom/crystalgraphics/storage/web/CgWeb$Request;
   method public priority (Lcom/crystalgraphics/storage/web/CgWeb$Priority;)Lcom/crystalgraphics/storage/web/CgWeb$Request;
   method public start ()Lcom/crystalgraphics/storage/web/CgWebResource;
@@ -20496,6 +20498,20 @@ com/crystalgraphics/storage/web/CgWebResponse
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/storage/web/CgWebRoute
+  access public,final
+  extends java/lang/Object
+  field public,static,final MAX_BYTES I
+  method public,static allow (Lcom/crystalgraphics/net/protocol/CgProtocolConnection;Ljava/util/Collection;)V
+  method public,static allow (Ljava/util/UUID;Ljava/util/Collection;)V
+  method public,static clientTick ()V
+  method public,static install ()V
+com/crystalgraphics/storage/web/CgWebRouteProbe
+  access public,final
+  extends java/lang/Object
+  method public,static install ()V
+  method public,static test ()Lcom/crystalgraphics/gauntlet/CgGauntletController;
+  method public,static wanted ()Z
 com/crystalgraphics/storage/web/CgWebTransport
   access public,final
   extends java/lang/Object

@@ -27,6 +27,8 @@ import com.crystalgraphics.net.object.CgNetStress;
 import com.crystalgraphics.net.protocol.CgConnections;
 import com.crystalgraphics.net.protocol.CgProtocolConnection;
 import com.crystalgraphics.net.protocol.CgProtocols;
+import com.crystalgraphics.storage.web.CgWebRoute;
+import com.crystalgraphics.storage.web.CgWebRouteProbe;
 import com.crystalgraphics.platform.CgPlatform;
 import com.crystalgraphics.platform.service.CgNetworkChannel;
 import org.apache.logging.log4j.LogManager;
@@ -137,6 +139,7 @@ public final class CgNetwork {
         }
         CgNetwork.channel = channel;
         idOf = playerIds;
+        CgWebRoute.install();
         // The server is not the initiator: odd/even stream ids, as HTTP/2 splits them.
         server = new CgConnections("server", channel.maxFrameBytes(), false).onPeerClosed(CgNetwork::closed);
         client = new CgConnections("client", channel.maxFrameBytes(), true);
@@ -157,6 +160,7 @@ public final class CgNetwork {
         if (CgGauntlet.plays("crystalgraphics:net")) CgNetProbe.install();
         if (CgGauntlet.plays("crystalgraphics:player-saves")) CgPlayerSavesProbe.install();
         if (CgGauntlet.plays("crystalgraphics:entity-saves")) CgEntitySavesProbe.install();
+        if (CgWebRouteProbe.wanted()) CgWebRouteProbe.install();
         CgCollisionShow.install();
         CgTagNet.install();
         CgSequenceNet.install();
@@ -373,6 +377,7 @@ public final class CgNetwork {
         CgConnections table = client;
         if (table == null) return;
         long started = System.nanoTime();
+        CgWebRoute.clientTick();
         table.tick();
         clientTickNanos = System.nanoTime() - started;
     }
