@@ -8,6 +8,8 @@ import com.crystalgraphics.api.font.CgGlyphPlacement;
 import com.crystalgraphics.render.ui.element.CgQuadRecord;
 import com.crystalgraphics.text.atlas.CgGlyphAtlas;
 import com.crystalgraphics.api.canvas.CgPictureField;
+import com.crystalgraphics.api.canvas.CgPictureFields;
+import com.crystalgraphics.api.canvas.CgPictureShadow;
 import com.crystalgraphics.text.render.CgTextBatch;
 import com.crystalgraphics.text.render.CgTextGamma;
 import com.crystalgraphics.api.paint.effect.CgEffect;
@@ -38,6 +40,9 @@ import java.util.List;
  *       {@link #loading()} true, and the canvas paints again.</li>
  *   <li>Lengths are the picture's local units; an effect reaches as far as the field's range, past which it is
  *       clamped, as a glyph's is.</li>
+ *   <li>A blurred shadow or glow in a colour draws its cell ({@link CgPictureFields#shadow}): the silhouette grown and
+ *       blurred, as CSS's {@code drop-shadow} is. Until the cell is built it draws from the field's distance, which
+ *       creases outside a concave corner.</li>
  * </ul>
  */
 public final class CgPictureEffects {
@@ -47,8 +52,13 @@ public final class CgPictureEffects {
     private float[] q = new float[RECORD * 8];
     private boolean[] additive = new boolean[8];
     private CgEffect.Step[] stepOf = new CgEffect.Step[8];
+    /** Whether each quad draws a shadow cell rather than the field, and the cell's placement. */
+    private boolean[] cell = new boolean[8];
+    private CgGlyphPlacement[] placementOf = new CgGlyphPlacement[8];
     private int count;
     private boolean loading, drewMaterial;
+    /** Whether the last {@link #write} drew a blurred step from the field because its cell is still building. */
+    private boolean cellPending;
     private final Vector3f origin = new Vector3f(), right = new Vector3f(), up = new Vector3f();
 
     /**
@@ -62,7 +72,7 @@ public final class CgPictureEffects {
         int n = write(pose, clip, node, field, x, y, w, h, effect, tint, over);
         boolean linear = CgTextBatch.blendsLinearly(target.target());
         boolean drew = false;
-        loading = false;
+        loading = cellPending;   // painted again once the cell is built, or a kept paint keeps the stand-in
         drewMaterial = false;
         for (int i = 0; i < n; i++) {
             CgMaterialInterface material;
@@ -77,17 +87,19 @@ public final class CgPictureEffects {
                 material = CgTextMaterials.paint(definition, true);
                 state = CgTextMaterials.paintState(material, screen, additive[i]);
                 if (state == null) continue;   // its program is still building: held, as any draw is
+            } else if (cell[i]) {
+                material = CgEffectQuads.cellMaterial(screen, gamma, additive[i], linear);
             } else {
                 material = CgEffectQuads.fieldMaterial(screen, gamma, additive[i], linear);
             }
-            target.textQuads(material, state, CgGlyphAtlas.texture(field.placement().atlasId()), q, i, 1, node);
+            target.textQuads(material, state, CgGlyphAtlas.texture(placementOf[i].atlasId()), q, i, 1, node);
             drew = true;
             drewMaterial |= state != null;
         }
         return drew;
     }
 
-    /** Whether the last {@link #draw} skipped a step whose material is still loading. */
+    /** Whether the last {@link #draw} skipped a step whose material is still loading, or drew one whose cell is building. */
     public boolean loading() {
         return loading;
     }
@@ -101,6 +113,7 @@ public final class CgPictureEffects {
     int write(Matrix4f pose, int clip, int node, CgPictureField field, float x, float y, float w, float h,
               CgEffect effect, int tint, boolean over) {
         count = 0;
+        cellPending = false;
         if (w <= 0f || h <= 0f) return 0;
         List<CgEffect.Step> layers = effect.steps();
         int picture = pictureIndex(layers);
@@ -130,6 +143,7 @@ public final class CgPictureEffects {
                 c0w = qh / h;
             }
             float ox = 0f, oy = 0f;
+            CgPictureShadow blurred = null;
             switch (l.kind()) {
                 case FILL -> { }
                 case STROKE -> {
@@ -145,6 +159,12 @@ public final class CgPictureEffects {
                     }
                     c1z = Math.max(0f, l.spread()) * texelsPerLocal;
                     c0z = l.blur() * texelsPerLocal;
+                    if (c0z > 0f && l.paint().kind() == CgEffectPaint.Kind.COLOUR && !l.stencil()) {
+                        float grown = c1z + (l.outlined() && outline != null ? outward(outline) * texelsPerLocal : 0f);
+                        blurred = CgPictureFields.shadow(field, l.inset(), grown, c0z,
+                                l.inset() ? l.offsetX() * texelsPerLocal : 0f, l.inset() ? l.offsetY() * texelsPerLocal : 0f);
+                        cellPending |= blurred == null;
+                    }
                     if (l.inset()) {
                         c0w = CgEffectQuads.KIND_FIELD_INSET;
                         c0x = l.offsetX() * (p.u1() - p.u0()) / qw;
@@ -162,12 +182,24 @@ public final class CgPictureEffects {
                 q = Arrays.copyOf(q, q.length * 2);
                 additive = Arrays.copyOf(additive, additive.length * 2);
                 stepOf = Arrays.copyOf(stepOf, stepOf.length * 2);
+                cell = Arrays.copyOf(cell, cell.length * 2);
+                placementOf = Arrays.copyOf(placementOf, placementOf.length * 2);
             }
             additive[count] = l.blend() == CgEffect.Blend.ADDITIVE;
             stepOf[count] = l;
-            // A stencil step's material decides its coverage from the field: text.glsl reads a negative pxRange
-            record(count * RECORD, pose, clip, node, qx + ox, qy + oy, qw, qh, p, argb, c0x, c0y, c0z, c0w, c1x, c1y,
-                    c1z, l.stencil() ? -pxRange : pxRange, texelsPerLocal * h);
+            cell[count] = blurred != null;
+            if (blurred != null) {
+                // The cell is the field's rect and its margin round it; an outer one moves by its offset
+                placementOf[count] = blurred.placement();
+                float mx = blurred.margin() * qw / field.width(), my = blurred.margin() * qh / field.height();
+                record(count * RECORD, pose, clip, node, qx + ox - mx, qy + oy - my, qw + 2f * mx, qh + 2f * my,
+                        blurred.placement(), argb, 0f, 0f, 0f, CgEffectQuads.KIND_CELL, 0f, 0f, 0f, 0f, 0f);
+            } else {
+                placementOf[count] = p;
+                // A stencil step's material decides its coverage from the field: text.glsl reads a negative pxRange
+                record(count * RECORD, pose, clip, node, qx + ox, qy + oy, qw, qh, p, argb, c0x, c0y, c0z, c0w, c1x, c1y,
+                        c1z, l.stencil() ? -pxRange : pxRange, texelsPerLocal * h);
+            }
             count++;
         }
         return count;
@@ -191,6 +223,15 @@ public final class CgPictureEffects {
     private static boolean isFirstFill(List<CgEffect.Step> layers, int i) {
         for (int j = 0; j < i; j++) if (layers.get(j).kind() == CgEffect.Kind.FILL) return false;
         return true;
+    }
+
+    /** How far {@code stroke} reaches past the edge: all of it outside, half centred, none inside. */
+    private static float outward(CgEffect.Step stroke) {
+        return switch (stroke.align()) {
+            case OUTSIDE -> stroke.width();
+            case CENTRE -> stroke.width() / 2f;
+            case INSIDE -> 0f;
+        };
     }
 
     private static CgEffect.Step firstStroke(List<CgEffect.Step> layers) {

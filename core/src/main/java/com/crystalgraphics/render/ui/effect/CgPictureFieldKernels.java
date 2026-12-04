@@ -1,5 +1,7 @@
 package com.crystalgraphics.render.ui.effect;
 
+import com.crystalgraphics.api.canvas.CgPictureField;
+import com.crystalgraphics.api.font.CgGlyphPlacement;
 import com.crystalgraphics.api.texture.CgTexture;
 import com.crystalgraphics.api.texture.CgTextures;
 import com.crystalgraphics.compute.CgCompute;
@@ -47,6 +49,8 @@ import java.util.function.Consumer;
 public final class CgPictureFieldKernels {
 
     private static final String FILE = "crystalgraphics:shaders/ui/picture_field.compute";
+    private static final String SHADOW_FILE = "crystalgraphics:shaders/ui/picture_shadow.compute";
+    private static final String[] SHADOW_KERNELS = {"Mask", "BlurX", "BlurY", "Store"};
 
     private CgPictureFieldKernels() {
     }
@@ -109,11 +113,14 @@ public final class CgPictureFieldKernels {
         kernel("Cover").precache();
         kernel("Flood").precache();
         kernel("Resolve").precache();
+        for (String k : SHADOW_KERNELS) shadowKernel(k).precache();
     }
 
     /** Whether every kernel is built, so a build records now rather than compiling at its dispatch. */
     public static boolean ready() {
-        return kernel("Cover").isReady() && kernel("Flood").isReady() && kernel("Resolve").isReady();
+        if (!kernel("Cover").isReady() || !kernel("Flood").isReady() || !kernel("Resolve").isReady()) return false;
+        for (String k : SHADOW_KERNELS) if (!shadowKernel(k).isReady()) return false;
+        return true;
     }
 
     /**
@@ -149,6 +156,52 @@ public final class CgPictureFieldKernels {
         }
         run.dispatch(kernel("Resolve"), n).bind("COVER", cover).bind("SEEDS_FROM", a).image("FIELD", target, 0, layer)
                 .set("_Field", fw, fh, size.pad(), 0f).set("_Target", x, y, range, 0f);
+    }
+
+    /**
+     * A blurred shadow's or glow's shape, in field texels: whether it is cast inside, its spread, its Gaussian sigma, and
+     * an inset one's offset (an outer one is moved where it is drawn).
+     */
+    public record Shadow(boolean inset, float spread, float sigma, float offsetX, float offsetY) {
+    }
+
+    /**
+     * Records {@code shadow}'s cell from {@code field} into {@code rec}, as {@code shaders/ui/picture_shadow.compute}
+     * builds it: the mask from the field's texels in {@code page}, then the Gaussian across and down, stored at
+     * {@code cell}, which is the field's size and {@code margin} texels round it. Two passes, so the page the mask
+     * reads is ordered before the store that writes it.
+     *
+     * <pre>{@code
+     * CgPictureFieldKernels.recordShadow(rec, page, field, new Shadow(false, 2f, 6f, 0f, 0f), margin, cell);
+     * CgRenderer.executeNow(rec);
+     * }</pre>
+     */
+    public static void recordShadow(CgRecording rec, CgGraphTexture page, CgPictureField field, Shadow shadow, int margin,
+                                    CgGlyphPlacement cell) {
+        int cw = field.width() + 2 * margin, ch = field.height() + 2 * margin, n = cw * ch;
+        CgGraphBuffer a = CgGraphBuffer.transientBuffer("pictureShadow.a", CgBufferDesc.elements(n, 4, CgBufferUsage.STORAGE));
+        CgGraphBuffer b = CgGraphBuffer.transientBuffer("pictureShadow.b", CgBufferDesc.elements(n, 4, CgBufferUsage.STORAGE));
+        CgGraphBuffer clip = CgGraphBuffer.transientBuffer("pictureShadow.clip",
+                CgBufferDesc.elements(n, 4, CgBufferUsage.STORAGE));
+        CgGlyphPlacement f = field.placement();
+        float inset = shadow.inset() ? 1f : 0f;
+        CgComputePass mask = rec.compute("crystalgraphics.pictureShadows.mask");
+        mask.dispatch(shadowKernel("Mask"), n).bind("TO", a).bind("CLIP", clip)
+                .image("FIELD_IN", page, 0, f.atlasPageIndex())
+                .set("_Cell", cw, ch, margin, margin).set("_Field", f.atlasLeft(), f.atlasTop(), field.width(), field.height())
+                .set("_Shape", f.pxRange(), shadow.spread(), inset, shadow.sigma())
+                .set("_Offset", shadow.offsetX(), shadow.offsetY());
+        mask.end();
+        CgComputePass blur = rec.compute("crystalgraphics.pictureShadows.blur");
+        blur.dispatch(shadowKernel("BlurX"), n).bind("FROM", a).bind("TO", b)
+                .set("_Cell", cw, ch, margin, margin).set("_Shape", f.pxRange(), shadow.spread(), inset, shadow.sigma());
+        blur.dispatch(shadowKernel("BlurY"), n).bind("FROM", b).bind("TO", a)
+                .set("_Cell", cw, ch, margin, margin).set("_Shape", f.pxRange(), shadow.spread(), inset, shadow.sigma());
+        blur.dispatch(shadowKernel("Store"), n).bind("FROM", a).bind("CLIP", clip)
+                .image("CELL", page, 0, cell.atlasPageIndex())
+                .set("_Cell", cw, ch, margin, margin).set("_Shape", f.pxRange(), shadow.spread(), inset, shadow.sigma())
+                .set("_Target", cell.atlasLeft(), cell.atlasTop());
+        blur.end();
     }
 
     // Threads: any thread adds, the render thread drains
@@ -246,5 +299,9 @@ public final class CgPictureFieldKernels {
 
     private static CgKernel kernel(String name) {
         return CgCompute.load(FILE).kernel(name);
+    }
+
+    private static CgKernel shadowKernel(String name) {
+        return CgCompute.load(SHADOW_FILE).kernel(name);
     }
 }

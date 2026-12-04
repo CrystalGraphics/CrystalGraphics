@@ -64,6 +64,9 @@ import java.util.logging.Logger;
  *       Asked to reach further, the field is built again.</li>
  *   <li>A file's coverage is sampled as its texture draws: bilinearly, or by its nearest pixel where the texture's
  *       sampler is nearest, so pixel art keeps its square steps.</li>
+ *   <li>A blurred shadow or glow is a cell of its own beside the field ({@link #shadow}): the silhouette grown and
+ *       blurred, as CSS's {@code drop-shadow} is, so two edges' light adds in a corner. A field's distance alone
+ *       creases there.</li>
  * </ul>
  */
 public final class CgPictureFields {
@@ -89,6 +92,9 @@ public final class CgPictureFields {
     /** By a texture's region: the textures a picture is drawn from are kept by their caches for the session. */
     private static final Map<Region, Entry> BY_REGION = new HashMap<>();
     private static final ArrayDeque<Entry> QUEUE = new ArrayDeque<>();
+    /** Each field's shadow cells, by their quantised shape: kept while the field is, built again with a new one. */
+    private static final Map<CgPictureField, Map<ShadowKey, ShadowCell>> SHADOWS = new WeakHashMap<>();
+    private static final ArrayDeque<ShadowCell> SHADOW_QUEUE = new ArrayDeque<>();
     private static long serial;
     @Nullable private static CgGlyphAtlas atlas;
     @Nullable private static CgRecording recording;
@@ -202,6 +208,48 @@ public final class CgPictureFields {
     }
 
     /**
+     * {@code field}'s shadow or glow blurred: the silhouette grown by {@code spread}, blurred by a Gaussian of
+     * {@code sigma}, and for an {@code inset} one the space outside it moved by its offset and cut by the picture's
+     * edge. All lengths in field texels. Null until built, at the frame's end; draw the step from the field meanwhile.
+     *
+     * <pre>{@code
+     * float t = texelsPerLocal;
+     * CgPictureShadow cell = CgPictureFields.shadow(field, false, step.spread() * t, step.blur() * t, 0f, 0f);
+     * }</pre>
+     *
+     * <ul>
+     *   <li>Any thread. Each ask stamps the cell as used in the atlas, so a cell drawn every frame is never evicted.</li>
+     *   <li>Spread is kept to an eighth of a texel, sigma and offset to a quarter: a dragged blur builds a cell a step.</li>
+     * </ul>
+     */
+    @Nullable
+    public static CgPictureShadow shadow(CgPictureField field, boolean inset, float spread, float sigma, float offsetX,
+                                         float offsetY) {
+        ShadowKey key = new ShadowKey(inset, Math.round(Math.max(0f, spread) * 8f), Math.round(Math.max(0f, sigma) * 4f),
+                inset ? Math.round(offsetX * 4f) : 0, inset ? Math.round(offsetY * 4f) : 0);
+        synchronized (CgPictureFields.class) {
+            ShadowCell c = SHADOWS.computeIfAbsent(field, f -> new HashMap<>()).get(key);
+            if (c == null) {
+                SHADOWS.get(field).put(key, c = new ShadowCell(field, key));
+                c.queued = true;
+                SHADOW_QUEUE.add(c);
+                return null;
+            }
+            if (c.built == null) return null;
+            CgGlyphPlacement now = atlas().get(c.atlasKey(), CgFrameClock.frameIndex());
+            if (now == null) {
+                c.built = null;   // evicted: built again
+                if (!c.queued) {
+                    c.queued = true;
+                    SHADOW_QUEUE.add(c);
+                }
+                return null;
+            }
+            return c.built;
+        }
+    }
+
+    /**
      * Builds the fields asked for since the last call, at most {@link #BUILDS_PER_FRAME}, in one recording executed now.
      * Called once a frame by the engine's frame tick, on the render thread; never by anyone else.
      */
@@ -209,7 +257,7 @@ public final class CgPictureFields {
         CgPictureFieldKernels.runChecks();
         Entry[] batch;
         synchronized (CgPictureFields.class) {
-            if (QUEUE.isEmpty()) return;
+            if (QUEUE.isEmpty() && SHADOW_QUEUE.isEmpty()) return;
             if (!CgPictureFieldKernels.ready()) {
                 CgPictureFieldKernels.precache();   // the canvas's collector names them; a run that skipped it waits here
                 return;
@@ -255,17 +303,39 @@ public final class CgPictureFields {
         for (int i = 0; i < batch.length; i++) {
             if (sources[i] == null) continue;
             if (page == null) {
-                CgTexture pages = CgGlyphAtlas.texture(places[i].atlasId());
-                page = CgGraphTexture.imported("pictureFields", CgTextures.target("pictureFields", pages, null));
+                page = CgGraphTexture.imported("pictureFields",
+                        CgTextures.target("pictureFields", CgGlyphAtlas.texture(places[i].atlasId()), null));
             }
             CgPictureFieldKernels.record(run, sources[i], sizes[i], ranges[i], page, places[i].atlasPageIndex(),
                     places[i].atlasLeft(), places[i].atlasTop());
             records++;
         }
         run.end();
+        ShadowCell[] shadows = takeShadows();
+        CgPictureShadow[] made = new CgPictureShadow[shadows.length];
+        for (int i = 0; i < shadows.length; i++) {
+            ShadowCell c = shadows[i];
+            CgPictureField f = c.field;
+            if (CgGlyphAtlas.texture(f.placement().atlasId()) == null) continue;   // the field's page is gone
+            int margin = c.key.margin(f.pad());
+            CgGlyphPlacement p = placeIn(c.atlasKey(), f.width() + 2 * margin, f.height() + 2 * margin, f.placement().pxRange());
+            if (p == null) continue;
+            if (page == null) {
+                page = CgGraphTexture.imported("pictureFields",
+                        CgTextures.target("pictureFields", CgGlyphAtlas.texture(p.atlasId()), null));
+            }
+            CgPictureFieldKernels.recordShadow(rec, page, f, c.key.decoded(), margin, p);
+            made[i] = new CgPictureShadow(p, margin);
+            records++;
+        }
         if (records > 0) CgRenderer.executeNow(rec);
         synchronized (CgPictureFields.class) {
             for (int i = 0; i < batch.length; i++) batch[i].landed(sizes[i], places[i], built[i], ranges[i], failed[i]);
+            for (int i = 0; i < shadows.length; i++) {
+                shadows[i].built = made[i];
+                if (made[i] == null) SHADOW_QUEUE.add(shadows[i]);   // no room or no page yet: tried again next frame
+                else shadows[i].queued = false;
+            }
         }
     }
 
@@ -290,6 +360,47 @@ public final class CgPictureFields {
         if (want <= RANGE) return RANGE;
         double step = Math.ceil(2 * Math.log(want / RANGE) / Math.log(2) - 1e-9);
         return (float) Math.min(MAX_RANGE, Math.round(RANGE * Math.pow(2, step / 2)));
+    }
+
+    /** The queued shadow cells, at most {@link #BUILDS_PER_FRAME}, of fields still in the atlas. */
+    private static synchronized ShadowCell[] takeShadows() {
+        int n = Math.min(BUILDS_PER_FRAME, SHADOW_QUEUE.size());
+        ShadowCell[] out = new ShadowCell[n];
+        for (int i = 0; i < n; i++) out[i] = SHADOW_QUEUE.poll();
+        return out;
+    }
+
+    /** A shadow cell's shape, quantised: spread in eighths of a texel, sigma and an inset's offset in quarters. */
+    private record ShadowKey(boolean inset, int spread, int sigma, int offsetX, int offsetY) {
+
+        CgPictureFieldKernels.Shadow decoded() {
+            return new CgPictureFieldKernels.Shadow(inset, spread / 8f, sigma / 4f, offsetX / 4f, offsetY / 4f);
+        }
+
+        /** Texels past the field's rect an outer blur needs where its padding is too narrow: three sigma and the spread. */
+        int margin(int pad) {
+            return inset ? 0 : Math.max(0, (int) Math.ceil(3f * sigma / 4f + spread / 8f) + 1 - pad);
+        }
+    }
+
+    /** One shadow cell: what it is of, its shape, and once built, where. */
+    private static final class ShadowCell {
+        final CgPictureField field;
+        final ShadowKey key;
+        final String name = "picture-shadow:" + serial++;
+        @Nullable CgPictureShadow built;
+        boolean queued;
+
+        ShadowCell(CgPictureField field, ShadowKey key) {
+            this.field = field;
+            this.key = key;
+        }
+
+        CgGlyphKey atlasKey() {
+            int m = key.margin(field.pad());
+            return new CgGlyphKey(new CgFontKey(name, CgFontStyle.REGULAR,
+                    (field.width() + 2 * m) * 4096 + field.height() + 2 * m), 0, true);
+        }
     }
 
     /** {@code image}'s region in its texture, and the picture over white where it is a matted pair. */
@@ -321,6 +432,8 @@ public final class CgPictureFields {
         BY_IDENTITY.clear();
         BY_REGION.clear();
         QUEUE.clear();
+        SHADOWS.clear();
+        SHADOW_QUEUE.clear();
         recording = null;
         svgCanvas = null;
         if (atlas != null) {

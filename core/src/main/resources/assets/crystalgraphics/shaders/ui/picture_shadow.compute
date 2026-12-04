@@ -1,0 +1,106 @@
+// A picture's shadow or glow blurred from its silhouette, as CSS's drop-shadow and Photoshop's Softer glow are made: the
+// silhouette grown by its spread, then a Gaussian blur, so the light of two edges adds in a corner. CgPictureFields'
+// shadow cells, each over a cell's texels, x fastest: the mask from the picture's field (Mask), blurred across then
+// down (BlurX, BlurY), stored into the atlas page beside the field (Store). An inset shadow blurs the space outside
+// the silhouette shrunk by the spread and moved by its offset, then is cut by the picture's own edge.
+#pragma kernel Mask gather
+#pragma kernel BlurX gather
+#pragma kernel BlurY gather
+#pragma kernel Store 64 general
+
+Properties {
+    _Cell   ("The cell: texels across and down, then the field's top-left texel within it, x and y", vec4) = (1, 1, 0, 0)
+    _Field  ("The field in its page: its top-left texel x and y, its texels across and down", vec4) = (0, 0, 1, 1)
+    _Shape  ("The field's range in texels, the spread in texels, 1 for an inset shadow, the sigma in texels", vec4) = (48, 0, 0, 0)
+    _Offset ("An inset shadow's offset in texels, x and y", vec2) = (0, 0)
+    _Target ("Where the cell's top-left texel goes in the page", vec2) = (0, 0)
+}
+
+Buffers {
+    FROM ("The mask, or the blur so far", float, readonly)
+    TO   ("What this pass writes", float, writeonly)
+    CLIP ("An inset shadow's cut: the picture's own coverage at each texel", float, readwrite)
+}
+
+Images {
+    FIELD_IN ("The page holding the field", rgba8, readonly)
+    CELL     ("The page the cell is stored into", rgba8, writeonly)
+}
+
+int cell_width() {
+    return int(_Cell.x);
+}
+
+ivec2 cell_texel(int i) {
+    int w = cell_width();
+    return ivec2(i % w, i / w);
+}
+
+// The field's signed distance in texels at a texel of the field, positive inside; far outside past its edge.
+float field_at(ivec2 f) {
+    if (f.x < 0 || f.y < 0 || f.x >= int(_Field.z) || f.y >= int(_Field.w)) return -1.0e6;
+    return (FIELD_IN_LOAD(ivec2(_Field.xy) + f).r - 0.5) * _Shape.x;
+}
+
+// The distance between texels, bilinearly: an inset's offset moves the hole by a fraction of a texel.
+float field_between(vec2 f) {
+    vec2 g = f - 0.5;
+    ivec2 q = ivec2(floor(g));
+    vec2 t = g - vec2(q);
+    return mix(mix(field_at(q), field_at(q + ivec2(1, 0)), t.x), mix(field_at(q + ivec2(0, 1)), field_at(q + ivec2(1, 1)), t.x), t.y);
+}
+
+// What an outer cell is past its edge, and an inset one: nothing, or all hole.
+float outside_value() {
+    return _Shape.z > 0.5 ? 1.0 : 0.0;
+}
+
+// The shape grown by the spread (outer), or the space outside it shrunk by the spread and moved by the offset (inset).
+void Mask() {
+    ivec2 c = cell_texel(int(CG_ELEMENT));
+    ivec2 f = c - ivec2(_Cell.zw);
+    float m;
+    if (_Shape.z > 0.5) {
+        float d = field_between(vec2(f) + 0.5 - _Offset);
+        m = clamp(0.5 - (d - _Shape.y), 0.0, 1.0);
+        CLIP_WRITE(clamp(field_at(f) + 0.5, 0.0, 1.0));
+    } else {
+        m = clamp(field_at(f) + _Shape.y + 0.5, 0.0, 1.0);
+    }
+    TO_WRITE(m);
+}
+
+// One pass of the Gaussian, `step` the texel to the next tap: drawn to three sigma, the taps' weights summing to one.
+float blur(ivec2 c, ivec2 step) {
+    float sigma = _Shape.w;
+    if (sigma < 0.05) return FROM(c.y * cell_width() + c.x);
+    int r = int(ceil(3.0 * sigma));
+    ivec2 size = ivec2(_Cell.xy);
+    float k = -0.5 / (sigma * sigma), sum = 0.0, total = 0.0;
+    for (int t = -r; t <= r; t++) {
+        float w = exp(float(t * t) * k);
+        ivec2 q = c + step * t;
+        float v = q.x < 0 || q.y < 0 || q.x >= size.x || q.y >= size.y ? outside_value() : FROM(q.y * size.x + q.x);
+        sum += v * w;
+        total += w;
+    }
+    return sum / total;
+}
+
+void BlurX() {
+    TO_WRITE(blur(cell_texel(int(CG_ELEMENT)), ivec2(1, 0)));
+}
+
+void BlurY() {
+    TO_WRITE(blur(cell_texel(int(CG_ELEMENT)), ivec2(0, 1)));
+}
+
+// The blur stored in every channel at its place in the page; an inset one cut by the picture's own edge.
+void Store() {
+    if (!CG_IN_RANGE) return;
+    int i = int(CG_ELEMENT);
+    ivec2 c = cell_texel(i);
+    float v = FROM(i);
+    if (_Shape.z > 0.5) v *= CLIP(i);
+    CELL_STORE(ivec2(_Target) + c, vec4(v));
+}

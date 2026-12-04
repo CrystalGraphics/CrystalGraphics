@@ -2776,6 +2776,16 @@ com/crystalgraphics/api/canvas/CgPictureFields
   method public,static of (Ljava/lang/String;II)Lcom/crystalgraphics/api/canvas/CgPictureField;
   method public,static of (Ljava/lang/String;IIIIII)Lcom/crystalgraphics/api/canvas/CgPictureField;
   method public,static releaseAll ()V
+  method public,static shadow (Lcom/crystalgraphics/api/canvas/CgPictureField;ZFFFF)Lcom/crystalgraphics/api/canvas/CgPictureShadow;
+com/crystalgraphics/api/canvas/CgPictureShadow
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Lcom/crystalgraphics/api/font/CgGlyphPlacement;I)V
+  method public margin ()I
+  method public placement ()Lcom/crystalgraphics/api/font/CgGlyphPlacement;
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/api/canvas/CgUiMaterials
   access public,final
   extends java/lang/Object
@@ -16300,6 +16310,7 @@ com/crystalgraphics/render/ui/effect/CgEffectQuads
   field public,static,final KIND_RECT_OUTER F
   method public,static alignCode (FZ)F
   method public,static alignOf (Lcom/crystalgraphics/api/paint/effect/CgEffect$Step;)F
+  method public,static cellMaterial (ZLcom/crystalgraphics/text/render/CgTextGamma;ZZ)Lcom/crystalgraphics/api/material/CgMaterialInstance;
   method public,static fieldMaterial (ZLcom/crystalgraphics/text/render/CgTextGamma;ZZ)Lcom/crystalgraphics/api/material/CgMaterialInstance;
   method public,static multiply (II)I
   method public,static ring (Ljava/util/List;I)Z
@@ -16318,7 +16329,20 @@ com/crystalgraphics/render/ui/effect/CgPictureFieldKernels
   method public,static precache ()V
   method public,static ready ()Z
   method public,static record (Lcom/crystalgraphics/render/graph/CgComputePass;Lcom/crystalgraphics/render/ui/effect/CgPictureFieldKernels$Source;Lcom/crystalgraphics/render/ui/effect/CgAlphaDistanceField$Size;FLcom/crystalgraphics/render/graph/CgGraphTexture;III)V
+  method public,static recordShadow (Lcom/crystalgraphics/render/graph/CgRecording;Lcom/crystalgraphics/render/graph/CgGraphTexture;Lcom/crystalgraphics/api/canvas/CgPictureField;Lcom/crystalgraphics/render/ui/effect/CgPictureFieldKernels$Shadow;ILcom/crystalgraphics/api/font/CgGlyphPlacement;)V
   method public,static runChecks ()V
+com/crystalgraphics/render/ui/effect/CgPictureFieldKernels$Shadow
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (ZFFFF)V
+  method public inset ()Z
+  method public offsetX ()F
+  method public offsetY ()F
+  method public sigma ()F
+  method public spread ()F
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/render/ui/effect/CgPictureFieldKernels$Source
   access public,final,record
   extends java/lang/Record

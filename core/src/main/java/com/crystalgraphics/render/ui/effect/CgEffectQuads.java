@@ -71,6 +71,11 @@ public final class CgEffectQuads {
         return CgTextMaterials.of(true, screen, gamma, additive, linear);
     }
 
+    /** The material a blurred shadow cell ({@link #KIND_CELL}) draws under: the bitmap form, its coverage the cell's. */
+    public static CgMaterialInstance cellMaterial(boolean screen, CgTextGamma gamma, boolean additive, boolean linear) {
+        return CgTextMaterials.of(false, screen, gamma, additive, linear);
+    }
+
     /** Two {@code 0xAARRGGBB} colours multiplied channel by channel, rounded. */
     public static int multiply(int a, int b) {
         int out = 0;
