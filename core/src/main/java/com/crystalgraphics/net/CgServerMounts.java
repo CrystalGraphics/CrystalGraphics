@@ -86,6 +86,21 @@ public final class CgServerMounts {
         KINDS.put("net_type", path -> path.startsWith("net_types/") && path.endsWith(".yaml"));
     }
 
+    private static final Map<String, BiConsumer<CgProtocolConnection<Object>, byte[]>> TAKEN = new ConcurrentHashMap<>();
+
+    /**
+     * On the server: {@code listener} with each file of {@code kind} a player is about to take, as they ask for its
+     * namespace: what the file asks of the server is granted here. The server thread; one listener a kind.
+     *
+     * <pre>{@code
+     * CgServerMounts.whenTaken("sheet", (connection, css) ->
+     *         CgWebRoute.allowNamedBy(connection, new String(css, StandardCharsets.UTF_8)));
+     * }</pre>
+     */
+    public static void whenTaken(String kind, BiConsumer<CgProtocolConnection<Object>, byte[]> listener) {
+        TAKEN.put(Objects.requireNonNull(kind, "kind"), Objects.requireNonNull(listener, "listener"));
+    }
+
     /** Lets a server's files {@code kind} be mounted: those {@code path} matches, within the namespace. Both sides. */
     public static void allowKind(String kind, Predicate<String> path) {
         KINDS.put(Objects.requireNonNull(kind, "kind"), Objects.requireNonNull(path, "path"));
@@ -305,6 +320,7 @@ public final class CgServerMounts {
                 if (e.kind().equals("lang") && !wanted(e.path(), ask.languages())) continue;
                 sent.add(e);
             }
+            tell(peer, offer, sent);
             reply.ok(new Manifest(whole.hash(), sent));
         });
         BODY.onServer((peer, body, reply) -> {
@@ -334,6 +350,27 @@ public final class CgServerMounts {
                 if (m.namespace.equals(namespace) && !m.connection.isClosed()) fetch(m.connection, namespace, true);
             }
         });
+    }
+
+    private static void tell(CgPeer peer, Offer offer, List<Entry> sent) {
+        CgProtocolConnection<Object> connection = TAKEN.isEmpty() ? null : CgNetwork.forPlayer(peer.id());
+        if (connection == null) return;
+        for (Entry e : sent) {
+            BiConsumer<CgProtocolConnection<Object>, byte[]> listener = TAKEN.get(e.kind());
+            if (listener == null) continue;
+            byte[] bytes = offer.generatedBodies.get(e.hash());
+            try {
+                if (bytes == null) bytes = Files.readAllBytes(offer.folder().resolve(e.path()));
+                listener.accept(connection, bytes);
+            } catch (IOException | RuntimeException failed) {
+                LOGGER.warn("[cg-net] {}'s {} was not looked at: {}", offer.namespace, e.path(), failed.toString());
+            }
+        }
+    }
+
+    /** Client: whether {@code namespace}'s files here came from a server: mounted, so not this player's own. */
+    public static boolean isMounted(String namespace) {
+        return MOUNTED.containsKey(namespace);
     }
 
     private static boolean wanted(String path, List<String> languages) {

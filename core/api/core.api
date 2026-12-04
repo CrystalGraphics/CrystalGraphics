@@ -11434,6 +11434,7 @@ com/crystalgraphics/net/CgServerMounts
   method public,static cacheCap (J)V
   method public,static cacheIn (Ljava/nio/file/Path;)V
   method public,static fetched ()J
+  method public,static isMounted (Ljava/lang/String;)Z
   method public,static mismatched ()J
   method public,static mounted ()Ljava/util/List;
   method public,static mounting (Lcom/crystalgraphics/net/protocol/CgProtocolConnection;Ljava/lang/String;)Z
@@ -11444,6 +11445,7 @@ com/crystalgraphics/net/CgServerMounts
   method public,static onUnmounted (Ljava/util/function/Consumer;)V
   method public,static refusedKinds ()J
   method public,static supports (Ljava/lang/String;I)V
+  method public,static whenTaken (Ljava/lang/String;Ljava/util/function/BiConsumer;)V
   method public,static withdraw (Ljava/lang/String;)V
 com/crystalgraphics/net/CgServerMounts$Mounts
   access public,abstract,interface
@@ -20360,9 +20362,12 @@ com/crystalgraphics/storage/web/CgDataUrl
 com/crystalgraphics/storage/web/CgWeb
   access public,final
   extends java/lang/Object
+  method public,static address (Ljava/lang/String;)Ljava/lang/String;
   method public,static cachedPicture (Ljava/lang/String;)[I
   method public,static clearCache ()V
   method public,static fetch (Ljava/lang/String;)Lcom/crystalgraphics/storage/web/CgWeb$Request;
+  method public,static isOfServer (Ljava/lang/String;)Z
+  method public,static ofServer (Ljava/lang/String;)Ljava/lang/String;
   method public,static openCache ()V
   method public,static preload (Lcom/crystalgraphics/loading/task/CgLoadPlan;Ljava/lang/String;Ljava/util/Collection;)V
   method public,static traceCounters ()V
@@ -20515,6 +20520,7 @@ com/crystalgraphics/storage/web/CgWebRoute
   field public,static,final MAX_BYTES I
   method public,static allow (Lcom/crystalgraphics/net/protocol/CgProtocolConnection;Ljava/util/Collection;)V
   method public,static allow (Ljava/util/UUID;Ljava/util/Collection;)V
+  method public,static allowNamedBy (Lcom/crystalgraphics/net/protocol/CgProtocolConnection;Ljava/lang/String;)V
   method public,static allowSheets (Lcom/crystalgraphics/net/protocol/CgProtocolConnection;Ljava/util/Collection;)V
   method public,static allowSheets (Ljava/util/UUID;Ljava/util/Collection;)V
   method public,static clientTick ()V

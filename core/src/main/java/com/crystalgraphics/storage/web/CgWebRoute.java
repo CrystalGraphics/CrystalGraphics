@@ -158,6 +158,19 @@ public final class CgWebRoute {
         }
     }
 
+    /**
+     * On the server: lets this player ask for every web address {@code text} names, an {@code @import}'s as a style
+     * sheet's: a file of a UI about to be sent, in CSS or anything that writes its links as {@code url()}s and strings.
+     *
+     * <pre>{@code
+     * CgServerMounts.whenTaken("sheet", (connection, css) ->
+     *         CgWebRoute.allowNamedBy(connection, new String(css, StandardCharsets.UTF_8)));
+     * }</pre>
+     */
+    public static void allowNamedBy(CgProtocolConnection<Object> connection, String text) {
+        Serving.allowLinks(served(connection), (CgWebUrl) null, text);
+    }
+
     /** The client's share of a tick: sends what is waiting to be asked. */
     public static void clientTick() {
         Client.GAME.tick();
@@ -329,13 +342,15 @@ public final class CgWebRoute {
          * server's thread.
          */
         static void allowLinks(Served served, String sheet, byte[] bytes) {
-            CgWebUrl base;
             try {
-                base = CgWebUrl.parse(sheet);
+                allowLinks(served, CgWebUrl.parse(sheet), new String(bytes, StandardCharsets.UTF_8));
             } catch (CgWebException notWeb) {
-                return;
+                // Nothing to resolve its links against
             }
-            String text = new String(bytes, StandardCharsets.UTF_8);
+        }
+
+        /** {@link #allowLinks(Served, String, byte[])}, with no base: only absolute addresses. */
+        static void allowLinks(Served served, @Nullable CgWebUrl base, String text) {
             int length = text.length(), left = MAX_ALLOWED / 4;
             // Between an @import and its semicolon, what is linked is a sheet
             boolean importing = false;
@@ -385,7 +400,8 @@ public final class CgWebRoute {
                 }
                 if (to <= from || to - from > MAX_LINK || text.regionMatches(true, from, "data:", 0, 5)) continue;
                 try {
-                    served.allow(base.resolve(text.substring(from, to)).toString(), importing);
+                    String link = text.substring(from, to);
+                    served.allow((base == null ? CgWebUrl.parse(link) : base.resolve(link)).toString(), importing);
                     left--;
                 } catch (CgWebException notAUrl) {
                     // A string that is no URL

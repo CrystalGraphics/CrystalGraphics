@@ -62,14 +62,16 @@ public final class CgWebUrl {
 
     /** Reads an absolute URL. */
     /**
-     * Whether {@code path} names something on the web: an {@code http:} or {@code https:} URL, parseable or not.
+     * Whether {@code path} names something on the web: an {@code http:} or {@code https:} URL, parseable or not, a
+     * server's ({@link CgWeb#ofServer}) among them.
      *
      * <pre>{@code
      * if (CgWebUrl.is(path)) fetchIt(path);      // else a resource id, a file or a data: URL
      * }</pre>
      */
     public static boolean is(String path) {
-        return path.regionMatches(true, 0, "http:", 0, 5) || path.regionMatches(true, 0, "https:", 0, 6);
+        int at = CgWeb.isOfServer(path) ? CgWeb.SERVER.length() : 0;
+        return path.regionMatches(true, at, "http:", 0, 5) || path.regionMatches(true, at, "https:", 0, 6);
     }
 
     public static CgWebUrl parse(String url) throws CgWebException {

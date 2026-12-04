@@ -120,6 +120,37 @@ public final class CgWeb {
         }
     }
 
+    static final String SERVER = "server+";
+
+    /**
+     * {@code url} marked as one a server's files name, for what keeps it: every fetch of it, then and later, goes
+     * through that server ({@link CgWebRoute}), as {@link Request#fromServer} does for one fetch.
+     *
+     * <pre>{@code
+     * String banner = CgWeb.ofServer(config.bannerUrl);      // "server+https://example.com/banner.webp"
+     * CgImages.of(banner);                                   // asks the server, never the site
+     * }</pre>
+     *
+     * <ul>
+     *   <li>Anything but {@code http(s)} is returned as it is: it is no web address to route.</li>
+     *   <li>The server fetches only what it allowed the player ({@link CgWebRoute#allow}), by the unmarked URL.</li>
+     * </ul>
+     */
+    public static String ofServer(String url) {
+        String trimmed = url.trim();
+        return !isOfServer(trimmed) && CgWebUrl.is(trimmed) ? SERVER + trimmed : url;
+    }
+
+    /** Whether {@code url} is marked as a server's ({@link #ofServer}). */
+    public static boolean isOfServer(String url) {
+        return url.regionMatches(true, 0, SERVER, 0, SERVER.length());
+    }
+
+    /** {@code url} without a server's mark: the address itself. */
+    public static String address(String url) {
+        return isOfServer(url) ? url.substring(SERVER.length()) : url;
+    }
+
     public static Request fetch(String url) {
         return new Request(url);
     }

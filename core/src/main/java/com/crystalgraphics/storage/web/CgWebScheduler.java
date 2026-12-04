@@ -188,6 +188,10 @@ final class CgWebScheduler {
     /** {@code fromServer} for a URL a server's UI names: the web through that server, and never a file of this machine. */
     CgWebResource fetch(String url, CgWeb.Kind kind, CgWeb.Priority priority, boolean fromServer) {
         url = url.trim();
+        if (CgWeb.isOfServer(url)) {
+            url = CgWeb.address(url);
+            fromServer = true;
+        }
         CgWebUrl web = null;
         String bad = null;
         if (url.regionMatches(true, 0, "http:", 0, 5) || url.regionMatches(true, 0, "https:", 0, 6)) {

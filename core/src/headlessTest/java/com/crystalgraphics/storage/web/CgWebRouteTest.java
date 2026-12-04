@@ -5,6 +5,7 @@ import com.crystalgraphics.image.codec.CgImageCodecs;
 import com.crystalgraphics.job.CgJob;
 import com.crystalgraphics.job.CgJobLoop;
 import com.crystalgraphics.net.CgNetwork;
+import com.crystalgraphics.net.CgServerMounts;
 import com.crystalgraphics.net.CgRequest;
 import com.crystalgraphics.net.object.CgNetTestRig;
 import com.crystalgraphics.net.protocol.CgProtocolConnection;
@@ -21,6 +22,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -222,6 +224,50 @@ public class CgWebRouteTest {
         CgWebResource unsent = await(players.get(0).fetch(url("a.png")));
         assertEquals(CgWebResource.State.FAILED, unsent.state());
         assertNull(unsent.bytes());
+    }
+
+    @Test
+    public void anAddressMarkedAsTheServersGoesThroughItHoweverItIsFetched() {
+        byte[] picture = noise(5_000);
+        files.put("a.png", picture);
+        players.get(0).allow(url("a.png"));
+        // No fromServer(): the mark alone routes it. A direct fetch would fail the test in the player's transport
+        String marked = CgWeb.ofServer(url("a.png"));
+        assertTrue(marked, CgWeb.isOfServer(marked) && CgWebUrl.is(marked));
+        assertEquals(marked, CgWeb.ofServer(marked));
+        assertEquals("mymod:a.png", CgWeb.ofServer("mymod:a.png"));
+        CgWebResource fetched = await(players.get(0).scheduler.fetch(marked, CgWeb.Kind.IMAGE, CgWeb.Priority.VISIBLE));
+        assertArrayEquals(picture, fetched.bytes());
+    }
+
+    @Test
+    public void aMountedNamespacesFilesAllowWhatTheyName() throws IOException {
+        files.put("named.png", noise(100));
+        files.put("imported.css", ".a { background: url(deep.png) }".getBytes(StandardCharsets.UTF_8));
+        files.put("deep.png", noise(101));
+        files.put("unnamed.png", noise(102));
+        Path folder = temp.newFolder("linked").toPath();
+        Files.createDirectories(folder.resolve("ui"));
+        Files.write(folder.resolve("ui/a.css"), ("@import url(\"" + url("imported.css") + "\");\n"
+                + ".a { background: url(" + url("named.png") + ") }").getBytes(StandardCharsets.UTF_8));
+        CgServerMounts.cacheIn(temp.newFolder("mounts").toPath());
+        CgServerMounts.allowKind("linkedsheet", path -> path.endsWith(".css"));
+        CgServerMounts.whenTaken("linkedsheet", (connection, css) ->
+                CgWebRoute.allowNamedBy(connection, new String(css, StandardCharsets.UTF_8)));
+        CgServerMounts.offer("linked", folder);
+        try {
+            rig.restart();
+            rig.tick(30);
+            assertTrue(CgServerMounts.isMounted("linked"));
+            assertEquals(CgWebResource.State.READY, await(players.get(0).fetch(url("named.png"))).state());
+            assertEquals(CgWebResource.State.READY,
+                    await(players.get(0).fetch(url("imported.css"), CgWeb.Kind.STYLESHEET)).state());
+            assertEquals("an imported sheet's links", CgWebResource.State.READY,
+                    await(players.get(0).fetch(url("deep.png"))).state());
+            assertEquals(CgWebResource.State.FAILED, await(players.get(0).fetch(url("unnamed.png"))).state());
+        } finally {
+            CgServerMounts.withdraw("linked");
+        }
     }
 
     @Test
