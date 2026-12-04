@@ -238,7 +238,7 @@ final class CgComputeEncoder {
             CgTextureView whole = CgTextureView.whole(texture);
             made = new CgTextureView(texture, level, 1, whole.baseLayer(), whole.layers());
         } else {
-            made = new CgTextureView(texture, level, 1, layer, 1);
+            made = CgTextureView.layer(texture, level, layer);   // a 2d image: an array's layer is a plain 2D texture
         }
         kept.add(level, layer, made);
         return made;

@@ -294,7 +294,14 @@ public final class CgDispatch {
         return image(name, texture, 0, -1);
     }
 
-    /** Mip {@code level} of {@code texture} as image {@code name}: one {@code layer} of an array, or -1 for all. */
+    /**
+     * Mip {@code level} of {@code texture} as image {@code name}: one {@code layer}, or -1 for all. A {@code 2d} image
+     * binds one layer of an array as a plain 2D texture (a page of an atlas); a {@code 3d} one binds every slice.
+     *
+     * <pre>{@code
+     * run.dispatch(kernel, w, h).image("OUT", atlas, 0, page);   // the atlas's layer `page`, declared OUT(rgba8, ..., 2d)
+     * }</pre>
+     */
     public CgDispatch image(String name, CgGraphTexture texture, int level, int layer) {
         pass.requireOpen();
         CgImageDecl image = source.image(name);
@@ -309,7 +316,13 @@ public final class CgDispatch {
         if (layer >= 0 && image.dimension() != CgImageDimension.D2) {
             throw new IllegalArgumentException(name + " is " + image.dimension().token + ": it binds every layer");
         }
-        if (texture.isArray()) throw new IllegalArgumentException(name + " binds " + texture + ", an array: raster passes draw arrays");
+        if (texture.isArray() && (image.dimension() != CgImageDimension.D2 || layer < 0)) {
+            throw new IllegalArgumentException(name + " binds " + texture + ", an array: bind one layer as a 2d image");
+        }
+        if (texture.isArray() && layer >= texture.getLayers()) {
+            throw new IllegalArgumentException(name + " binds layer " + layer + " of " + texture + ", which has "
+                    + texture.getLayers());
+        }
         if (texture.desc() != null && texture.desc().isDepth()) {
             throw new IllegalArgumentException(name + " binds " + texture + ", a " + texture.desc().format() + " texture: an image is a colour one");
         }

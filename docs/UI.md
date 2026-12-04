@@ -181,7 +181,7 @@ static final CgEffect GLOWING = CgEffect.of(
         CgEffect.fill("picture"),                                              // the picture itself goes here
         CgEffect.innerShadow("inner").offset(3f, 3f).blur(2f).paint(0xC0000000));
 
-CgPictureField field = CgPictureFields.of("mymod:textures/gui/icon.png");   // built once, on a worker
+CgPictureField field = CgPictureFields.of("mymod:textures/gui/icon.png");   // built on the GPU, drawn from next frame
 if (field == null) canvas.loading();                                         // plain until it has been
 else canvas.pictureEffects(field, x, y, 64, 64, GLOWING, 0xFFFFFFFF, false);
 canvas.box(x, y, 64, 64).fill(icon).draw();
@@ -194,11 +194,29 @@ if (field != null) canvas.pictureEffects(field, x, y, 64, 64, GLOWING, 0xFFFFFFF
 - **A shadow's or glow's `blur` is a sigma**; outer and inner ones both blur from the field.
 - **An effect reaches as far as the field does**: half of `CgPictureFields.RANGE` field texels past the edge, the
   field at most `MAX_TEXELS` on its long side. Past that the shader clamps.
-- **A region of a file**: `CgPictureFields.of(path, x, y, w, h)`, in the file's own pixels: a sprite in a sheet.
-- **Any picture**, not only a file: `CgPictureFields.of(key, () -> new Alpha(bytes, w, h))` takes a coverage raster,
-  built once on a worker.
-- **A null field is either still building or failed**: `CgPictureFields.building(key)` says which, so a caller paints
-  again only for the first (`CgPictureFields.key(path, x, y, w, h)` is a region's key).
+- **A region of a file**: `CgPictureFields.of(path, x, y, w, h)`, in the file's own pixels: a sprite in a sheet. A
+  texture you already draw from: `CgPictureFields.of(texture, x, y, w, h)`, so nothing loads twice.
+- **A null field is either still building or failed** (a missing texture): `CgPictureFields.building(texture, x, y, w,
+  h)` says which, so a caller paints again only for the first.
+
+Every field is built on the GPU, by a kernel, at the frame's end, from the texture the picture is drawn from. So
+pictures another producer keeps drawing (`CgPicture`: an item's icon, anything Minecraft draws) and SVGs take effects
+too.
+
+```java
+canvas.pictureEffects(item, x, y, 32, 32, 2f, GLOWING, 0xFFFFFFFF, false);   // the picture's field, found for you
+canvas.picture(item, x, y, 32, 32, 2f);
+canvas.pictureEffects(item, x, y, 32, 32, 2f, GLOWING, 0xFFFFFFFF, true);
+
+CgPictureField icon = CgPictureFields.of(svg);                                // an SVG's shape, drawn then built
+if (icon == null && CgPictureFields.building(svg)) canvas.loading();
+```
+
+- **The first field draws from the frame after it is asked for**; until then nothing draws around the picture, and the
+  canvas counts it as loading. A picture whose version moves is built again, the last field drawing meanwhile.
+- **It is the exact field within a texel** where two edges are equally near (jump flooding);
+  `CgPictureFieldKernels.check` measures it against the CPU's `CgAlphaDistanceField`.
+- **An SVG's field is its shape**, its colours playing no part; a monochrome icon's widened stroke is not in it.
 
 ---
 

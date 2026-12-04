@@ -512,7 +512,14 @@ public class CgGlyphAtlas {
     /**
      * Allocates and uploads an MSDF glyph, creating a new page if needed.
      *
-     * @param texels the field as RGBA8, four bytes a pixel ({@code CgMsdfGenerator.toTexels})
+     * <pre>{@code
+     * CgGlyphPlacement p = atlas.allocateMsdf(key, texels, w, h, ...);   // placed and uploaded
+     * CgGlyphPlacement q = atlas.allocateMsdf(key, null, w, h, ...);     // placed: a kernel writes layer
+     *                                                                     // q.atlasPageIndex() at (atlasLeft, atlasTop)
+     * }</pre>
+     *
+     * @param texels the field as RGBA8, four bytes a pixel ({@code CgMsdfGenerator.toTexels}), rows from the top; null
+     *               places the cell and uploads nothing, and its texels are undefined until its filler writes them
      * @return the placement, or {@code null} if the glyph is larger than a page
      */
     public CgGlyphPlacement allocateMsdf(CgGlyphKey key, byte[] texels,

@@ -8,17 +8,30 @@ package com.crystalgraphics.platform.rhi.resource;
  * CgTextureView all   = CgTextureView.whole(texture);            // sampling
  * CgTextureView layer = CgTextureView.attachment(array, 0, 3);    // render into mip 0 of layer 3
  * CgTextureView bits  = CgTextureView.stencil(depthStencil);      // its stencil, a usampler2D's: texelFetch(s, p, 0).r
+ * CgTextureView page  = CgTextureView.layer(array, 0, 3);         // layer 3 as a plain 2D texture: a kernel's image2D
  * }</pre>
  *
  * <ul>
  *   <li>A depth-stencil texture's view samples its depth, unless {@link #stencil}: then its stencil, as an unsigned
  *       integer, through a nearest sampler.</li>
+ *   <li>A view of an array is an array, even of one layer, unless {@link #flat}: then that layer is a 2D texture,
+ *       what an {@code image2D} binds. A device types the view by it.</li>
  * </ul>
  */
-public record CgTextureView(CgGpuTexture texture, int baseMip, int mips, int baseLayer, int layers, boolean stencil) {
+public record CgTextureView(CgGpuTexture texture, int baseMip, int mips, int baseLayer, int layers, boolean stencil,
+                            boolean flat) {
 
     public CgTextureView(CgGpuTexture texture, int baseMip, int mips, int baseLayer, int layers) {
-        this(texture, baseMip, mips, baseLayer, layers, false);
+        this(texture, baseMip, mips, baseLayer, layers, false, false);
+    }
+
+    public CgTextureView(CgGpuTexture texture, int baseMip, int mips, int baseLayer, int layers, boolean stencil) {
+        this(texture, baseMip, mips, baseLayer, layers, stencil, false);
+    }
+
+    /** Mip {@code mip} of an array's {@code layer}, viewed as a plain 2D texture: what a kernel's {@code 2d} image binds. */
+    public static CgTextureView layer(CgGpuTexture texture, int mip, int layer) {
+        return new CgTextureView(texture, mip, 1, layer, 1, false, true);
     }
 
     public static CgTextureView whole(CgGpuTexture texture) {

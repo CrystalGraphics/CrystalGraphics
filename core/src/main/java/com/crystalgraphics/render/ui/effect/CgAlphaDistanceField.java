@@ -1,9 +1,10 @@
 package com.crystalgraphics.render.ui.effect;
 
 /**
- * A picture's silhouette as a distance field: its alpha made into the same RGBA8 field a glyph's is
- * ({@code CgMsdfGenerator.toTexels}), so the text primitive draws a picture's outline, glows and shadows as it draws a
- * glyph's. The edge is where the picture is half covered; inside is above 0.5.
+ * A picture's silhouette as a distance field, on the CPU: its alpha made into the same RGBA8 field a glyph's is
+ * ({@code CgMsdfGenerator.toTexels}). The edge is where the picture is half covered; inside is above 0.5. The fields
+ * that draw are built on the GPU ({@code CgPictureFieldKernels}); this is the exact reference they are checked against
+ * ({@code CgPictureFieldKernels.check}), and the shape both take ({@link Size}).
  *
  * <pre>{@code
  * CgAlphaDistanceField f = CgAlphaDistanceField.of(alpha, 256, 256, 128, 16f);  // at most 128 texels, a range of 16
@@ -47,11 +48,11 @@ public final class CgAlphaDistanceField {
      * @param range     the field's range in texels: the edge is 0.5, and {@code range / 2} texels either side 0 and 1
      */
     public static CgAlphaDistanceField of(byte[] alpha, int w, int h, int maxTexels, float range) {
-        if (w <= 0 || h <= 0 || alpha.length < w * h) throw new IllegalArgumentException("alpha is not " + w + "x" + h);
-        int scale = Math.max(1, (Math.max(w, h) + maxTexels - 1) / maxTexels);
-        int pad = (int) Math.ceil(range / 2f);
-        int iw = (w + scale - 1) / scale, ih = (h + scale - 1) / scale;
-        int fw = iw + 2 * pad, fh = ih + 2 * pad;
+        if (alpha.length < w * h) throw new IllegalArgumentException("alpha is not " + w + "x" + h);
+        Size size = Size.of(w, h, maxTexels, range);
+        int scale = size.scale(), pad = size.pad();
+        int iw = size.innerWidth(), ih = size.innerHeight();
+        int fw = size.width(), fh = size.height();
 
         // Coverage per texel: the average of the picture's pixels it covers, 0 in the padding
         float[] cover = new float[fw * fh];
@@ -75,6 +76,41 @@ public final class CgAlphaDistanceField {
             texels[i * 4] = texels[i * 4 + 1] = texels[i * 4 + 2] = texels[i * 4 + 3] = b;
         }
         return new CgAlphaDistanceField(texels, fw, fh, pad, scale, range);
+    }
+
+    /**
+     * A field's shape for a {@code w} by {@code h} picture: what {@link #of} builds, and what a field built on the GPU
+     * ({@code CgPictureFieldKernels}) takes.
+     *
+     * <pre>{@code
+     * CgAlphaDistanceField.Size s = CgAlphaDistanceField.Size.of(256, 128, 96, 48f);   // scale 3: 86 x 43, padded to 134 x 91
+     * }</pre>
+     *
+     * @param width  texels across, padding included
+     * @param height texels down, padding included
+     * @param pad    texels of padding on each side
+     * @param scale  picture pixels a texel takes, each way
+     */
+    public record Size(int width, int height, int pad, int scale) {
+
+        public static Size of(int w, int h, int maxTexels, float range) {
+            if (w <= 0 || h <= 0 || maxTexels <= 0) {
+                throw new IllegalArgumentException("a " + w + "x" + h + " picture at most " + maxTexels + " texels");
+            }
+            int scale = Math.max(1, (Math.max(w, h) + maxTexels - 1) / maxTexels);
+            int pad = (int) Math.ceil(range / 2f);
+            return new Size((w + scale - 1) / scale + 2 * pad, (h + scale - 1) / scale + 2 * pad, pad, scale);
+        }
+
+        /** Texels across the picture itself. */
+        public int innerWidth() {
+            return width - 2 * pad;
+        }
+
+        /** Texels down the picture itself. */
+        public int innerHeight() {
+            return height - 2 * pad;
+        }
     }
 
     /**

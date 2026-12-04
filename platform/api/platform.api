@@ -2785,8 +2785,10 @@ com/crystalgraphics/platform/rhi/resource/CgTextureView
   extends java/lang/Record
   method public <init> (Lcom/crystalgraphics/platform/rhi/resource/CgGpuTexture;IIII)V
   method public <init> (Lcom/crystalgraphics/platform/rhi/resource/CgGpuTexture;IIIIZ)V
+  method public <init> (Lcom/crystalgraphics/platform/rhi/resource/CgGpuTexture;IIIIZZ)V
   method public baseLayer ()I
   method public baseMip ()I
+  method public flat ()Z
   method public height ()I
   method public layers ()I
   method public mips ()I
@@ -2798,6 +2800,7 @@ com/crystalgraphics/platform/rhi/resource/CgTextureView
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
   method public,static attachment (Lcom/crystalgraphics/platform/rhi/resource/CgGpuTexture;II)Lcom/crystalgraphics/platform/rhi/resource/CgTextureView;
+  method public,static layer (Lcom/crystalgraphics/platform/rhi/resource/CgGpuTexture;II)Lcom/crystalgraphics/platform/rhi/resource/CgTextureView;
   method public,static stencil (Lcom/crystalgraphics/platform/rhi/resource/CgGpuTexture;)Lcom/crystalgraphics/platform/rhi/resource/CgTextureView;
   method public,static whole (Lcom/crystalgraphics/platform/rhi/resource/CgGpuTexture;)Lcom/crystalgraphics/platform/rhi/resource/CgTextureView;
 com/crystalgraphics/platform/rhi/shader/CgGlslCompiler

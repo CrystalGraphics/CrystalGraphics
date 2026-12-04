@@ -4,33 +4,54 @@ import com.crystalgraphics.api.font.CgFontKey;
 import com.crystalgraphics.api.font.CgFontStyle;
 import com.crystalgraphics.api.font.CgGlyphKey;
 import com.crystalgraphics.api.font.CgGlyphPlacement;
-import com.crystalgraphics.job.CgJob;
+import com.crystalgraphics.api.texture.CgTexture;
+import com.crystalgraphics.api.texture.CgTextures;
+import com.crystalgraphics.api.vector.svg.CgSvg;
+import com.crystalgraphics.camera.CgCamera;
+import com.crystalgraphics.gpu.resource.CgTexture2D;
+import com.crystalgraphics.gpu.resource.CgTextureDesc;
+import com.crystalgraphics.platform.rhi.format.CgFormat;
 import com.crystalgraphics.render.CgFrameClock;
-import com.crystalgraphics.text.atlas.CgGlyphAtlas;
+import com.crystalgraphics.render.CgRenderer;
+import com.crystalgraphics.render.graph.CgComputePass;
+import com.crystalgraphics.render.graph.CgGraphTexture;
+import com.crystalgraphics.render.graph.CgLoad;
+import com.crystalgraphics.render.graph.CgRecording;
 import com.crystalgraphics.render.ui.effect.CgAlphaDistanceField;
-import com.crystalgraphics.util.io.CgTextureIO;
+import com.crystalgraphics.render.ui.effect.CgPictureFieldKernels;
+import com.crystalgraphics.text.atlas.CgGlyphAtlas;
 
 import javax.annotation.Nullable;
-import java.nio.ByteBuffer;
+import java.lang.ref.WeakReference;
+import java.util.ArrayDeque;
+import java.util.HashMap;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Supplier;
+import java.util.WeakHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
  * Pictures' silhouettes as distance fields, for drawing a picture's outline, glows and shadows
- * ({@code CgCanvas.pictureEffects}). A picture file's field is built once on a worker, then placed in an atlas of its
- * own, so a picture never takes a glyph's place.
+ * ({@code CgCanvas.pictureEffects}). Every field is built on the GPU from the texture the picture is drawn from, by a
+ * kernel at the frame's end ({@code CgPictureFieldKernels}), and placed in an atlas of its own, so a picture never takes
+ * a glyph's place.
  *
  * <pre>{@code
  * CgPictureField field = CgPictureFields.of("mymod:textures/gui/icon.png");   // null until built
  * if (field == null) canvas.loading();
  * else canvas.pictureEffects(field, x, y, w, h, style, tint, false);           // what draws under the picture
+ *
+ * CgPictureField heart = CgPictureFields.of(sheet, 16, 0, 16, 16);             // a region of a texture you draw from
+ * CgPictureField icon = CgPictureFields.of(svg);                               // an SVG's shape, drawn then built
+ * canvas.pictureEffects(radar, x, y, 64, 64, 1f, GLOWING, 0xFFFFFFFF, false);  // a CgPicture: its field is found for you
  * }</pre>
  *
  * <ul>
- *   <li>Asked on any thread; never waits. A path that fails to load is logged once and stays null.</li>
+ *   <li>Asked on any thread; never waits. A field asked for in a frame is built after it and draws from the next.</li>
+ *   <li>A picture that will not load (the missing texture) has no field: null, logged once, and not
+ *       {@link #building}.</li>
+ *   <li>A {@code CgPicture}'s field is built again when its version moves, into the same place: the last one draws
+ *       until then. At most {@link #BUILDS_PER_FRAME} builds a frame.</li>
  *   <li>The field is at most {@link #MAX_TEXELS} texels on its long side, with a range of {@link #RANGE} texels: an
  *       effect reaches half the range past the edge, in the picture's own proportion.</li>
  * </ul>
@@ -43,146 +64,304 @@ public final class CgPictureFields {
     public static final int MAX_TEXELS = 96;
     /** The field's range in texels: an effect reaches half of it past the picture's edge. */
     public static final float RANGE = 48f;
+    /** Builds a frame at most; the rest wait for the next. */
+    public static final int BUILDS_PER_FRAME = 32;
+    /** Pixels an SVG is drawn at for its field, per field texel each way: its coverage then averages 4 x 4. */
+    private static final int SVG_SAMPLES = 4;
 
-    private static final Map<String, Entry> ENTRIES = new ConcurrentHashMap<>();
+    // Threads: every map, the queue and each entry's fields are guarded by the class's lock
+    /** By the immutable image or document a field is of: the entry goes with it. */
+    private static final Map<Object, Entry> BY_IDENTITY = new WeakHashMap<>();
+    /** By a texture's region: the textures a picture is drawn from are kept by their caches for the session. */
+    private static final Map<Region, Entry> BY_REGION = new HashMap<>();
+    private static final ArrayDeque<Entry> QUEUE = new ArrayDeque<>();
+    private static long serial;
     @Nullable private static CgGlyphAtlas atlas;
+    @Nullable private static CgRecording recording;
+    @Nullable private static CgCanvas svgCanvas;
 
     private CgPictureFields() {
     }
 
-    /** {@code path}'s field, as {@link CgTextureIO#load} reads it; null while it builds or if the picture failed. */
+    /** {@code path}'s field, from its shared texture ({@code CgTextures.of(path)}); null until built or if it failed. */
     @Nullable
     public static CgPictureField of(String path) {
-        return of(path, 0, 0, 0, 0);
+        return of(CgTextures.of(path), 0, 0, 0, 0);
+    }
+
+    /** A region of {@code path}, in the file's own pixels: {@link #of(CgTexture, int, int, int, int)} of its texture. */
+    @Nullable
+    public static CgPictureField of(String path, int x, int y, int w, int h) {
+        return of(CgTextures.of(path), x, y, w, h);
     }
 
     /**
-     * The field of a region of {@code path}, in the file's own pixels: a sprite in a sheet, a picture's region. A zero
-     * width or height is the whole file.
+     * The field of a region of {@code texture}, in its own pixels from its row 0 down, as a file loads: a sprite in a
+     * sheet, a picture's region. A zero width or height is the whole texture. Pass the texture the picture is drawn
+     * from, so nothing is loaded twice.
      *
      * <pre>{@code
-     * CgPictureField heart = CgPictureFields.of("mymod:textures/gui/icons.png", 16, 0, 16, 16);
+     * CgPictureField heart = CgPictureFields.of(icons, 16, 0, 16, 16);
+     * if (heart == null && CgPictureFields.building(icons, 16, 0, 16, 16)) canvas.loading();
      * }</pre>
      *
      * <ul>
-     *   <li>A region past the file's edge is clipped to it; one wholly outside it is a failed picture.</li>
+     *   <li>A region past the texture's edge is clipped to it; one wholly outside it has no field, logged once.</li>
      * </ul>
      */
     @Nullable
-    public static CgPictureField of(String path, int x, int y, int w, int h) {
-        return of(key(path, x, y, w, h), () -> {
-            CgTextureIO.CgImageData image = CgTextureIO.load(path);
-            if (image == null) return null;
-            ByteBuffer pixels = image.pixels();
-            int iw = image.width(), ih = image.height(), channels = image.channels();
-            int x0 = w > 0 && h > 0 ? Math.max(0, x) : 0, y0 = w > 0 && h > 0 ? Math.max(0, y) : 0;
-            int x1 = w > 0 && h > 0 ? Math.min(iw, x + w) : iw, y1 = w > 0 && h > 0 ? Math.min(ih, y + h) : ih;
-            if (x1 <= x0 || y1 <= y0) return null;
-            int rw = x1 - x0, rh = y1 - y0;
-            byte[] alpha = new byte[rw * rh];
-            for (int row = 0; row < rh; row++) {
-                for (int col = 0; col < rw; col++) {
-                    int i = (y0 + row) * iw + x0 + col;
-                    alpha[row * rw + col] = channels == 4 ? pixels.get(i * 4 + 3) : (byte) 0xFF;
-                }
-            }
-            return new Alpha(alpha, rw, rh);
-        });
+    public static CgPictureField of(CgTexture texture, int x, int y, int w, int h) {
+        Region region = new Region(texture, x, y, w, h);
+        synchronized (CgPictureFields.class) {
+            Entry e = BY_REGION.get(region);
+            if (e == null) BY_REGION.put(region, e = new Entry(new WeakReference<>(region), region.toString()));
+            return e.wanted(0L);
+        }
+    }
+
+    /** Whether {@link #of(CgTexture, int, int, int, int)}'s null means "draw it again later" rather than "no field". */
+    public static boolean building(CgTexture texture, int x, int y, int w, int h) {
+        synchronized (CgPictureFields.class) {
+            Entry e = BY_REGION.get(new Region(texture, x, y, w, h));
+            return e != null && e.building();
+        }
     }
 
     /**
-     * The field of any picture, by a key naming it: a region of a sheet, a rasterised icon, a picture read back from
-     * the GPU. {@code alpha} runs once, on a worker; null from it means the picture failed.
+     * The field of a picture already on the GPU, its texture and region as {@code image} has them, at its producer's
+     * {@code version}: built again whenever the version moves. Null until its first build; after that the last field
+     * built, while a newer one waits. {@code CgCanvas.pictureEffects(CgPicture, ...)} asks it for you.
      *
      * <pre>{@code
-     * CgPictureField f = CgPictureFields.of("mymod:sheet#heart", () -> new CgPictureFields.Alpha(bytes, 16, 16));
+     * CgPicture.Image image = picture.image(pw, ph, scale);
+     * CgPictureField field = image == null ? null : CgPictureFields.of(image, picture.version());
+     * }</pre>
+     *
+     * <ul>
+     *   <li>Null for {@link CgPicture.Image#MISSING}: a failed picture has no silhouette.</li>
+     *   <li>Kept while {@code image} is: a producer makes a new image when its texture or region changes.</li>
+     * </ul>
+     */
+    @Nullable
+    public static CgPictureField of(CgPicture.Image image, long version) {
+        if (image == CgPicture.Image.MISSING || image.texture == null) return null;
+        synchronized (CgPictureFields.class) {
+            Entry e = BY_IDENTITY.get(image);
+            if (e == null) BY_IDENTITY.put(image, e = new Entry(new WeakReference<>(image), "a picture"));
+            return e.wanted(version);
+        }
+    }
+
+    /**
+     * The field of an SVG document's shape, drawn by the canvas and then built: an icon's. Null until built. Its
+     * colours play no part, and a monochrome icon's widened stroke ({@code CgBrush.flat}) is not in it.
+     *
+     * <pre>{@code
+     * CgPictureField field = CgPictureFields.of(icon);
+     * if (field == null && CgPictureFields.building(icon)) canvas.loading();
      * }</pre>
      */
     @Nullable
-    public static CgPictureField of(String key, Supplier<Alpha> alpha) {
-        Entry e = ENTRIES.get(key);
-        if (e == null) e = ENTRIES.computeIfAbsent(key, k -> new Entry(k, alpha));
-        return e.placed();
+    public static CgPictureField of(CgSvg svg) {
+        if (svg.isEmpty() || svg.width() <= 0f || svg.height() <= 0f) return null;
+        synchronized (CgPictureFields.class) {
+            Entry e = BY_IDENTITY.get(svg);
+            if (e == null) BY_IDENTITY.put(svg, e = new Entry(new WeakReference<>(svg), "an SVG"));
+            return e.wanted(0L);
+        }
     }
 
-    /** The key {@link #of(String, int, int, int, int)} files a region of {@code path} under, for {@link #building}. */
-    public static String key(String path, int x, int y, int w, int h) {
-        return w > 0 && h > 0 ? path + "#" + x + "," + y + "," + w + "," + h : path;
+    /** Whether {@code svg}'s field is still to be built: a null from {@link #of(CgSvg)} means "draw it again later". */
+    public static boolean building(CgSvg svg) {
+        synchronized (CgPictureFields.class) {
+            Entry e = BY_IDENTITY.get(svg);
+            return e != null && e.building();
+        }
     }
 
     /**
-     * Whether {@code key}'s field is still being built, so a null from {@code of} means "draw it again later" rather
-     * than "this picture has no field": false once it is placed, once it failed, and for a key never asked for.
-     *
-     * <pre>{@code
-     * CgPictureField field = CgPictureFields.of(path);
-     * if (field == null && CgPictureFields.building(path)) canvas.loading();   // painted again when it lands
-     * }</pre>
+     * Builds the fields asked for since the last call, at most {@link #BUILDS_PER_FRAME}, in one recording executed now.
+     * Called once a frame by the engine's frame tick, on the render thread; never by anyone else.
      */
-    public static boolean building(String key) {
-        Entry e = ENTRIES.get(key);
-        return e != null && e.building();
+    public static void buildQueued() {
+        Entry[] batch;
+        synchronized (CgPictureFields.class) {
+            if (QUEUE.isEmpty()) return;
+            if (!CgPictureFieldKernels.ready()) {
+                CgPictureFieldKernels.precache();   // the canvas's collector names them; a run that skipped it waits here
+                return;
+            }
+            int n = Math.min(BUILDS_PER_FRAME, QUEUE.size());
+            batch = new Entry[n];
+            for (int i = 0; i < n; i++) batch[i] = QUEUE.poll();
+        }
+        if (recording == null) recording = new CgRecording();
+        CgRecording rec = recording;
+        rec.reset();
+        CgPictureFieldKernels.Source[] sources = new CgPictureFieldKernels.Source[batch.length];
+        CgAlphaDistanceField.Size[] sizes = new CgAlphaDistanceField.Size[batch.length];
+        CgGlyphPlacement[] places = new CgGlyphPlacement[batch.length];
+        boolean[] failed = new boolean[batch.length];
+        // An SVG is drawn first, into a texture of this recording, before the pass that reads it opens
+        for (int i = 0; i < batch.length; i++) {
+            Object of = batch[i].of.get();
+            CgPictureFieldKernels.Source src = of instanceof Region r ? r.source()
+                    : of instanceof CgPicture.Image im ? source(im)
+                    : of instanceof CgSvg svg ? drawn(rec, svg) : null;
+            if (src == null) {
+                failed[i] = of != null;
+                continue;
+            }
+            CgAlphaDistanceField.Size size = CgAlphaDistanceField.Size.of(src.width(), src.height(), MAX_TEXELS, RANGE);
+            CgGlyphPlacement p = batch[i].place(size);
+            if (p == null) continue;
+            sources[i] = src;
+            sizes[i] = size;
+            places[i] = p;
+        }
+        CgComputePass run = rec.compute("crystalgraphics.pictureFields");
+        CgGraphTexture page = null;
+        int built = 0;
+        for (int i = 0; i < batch.length; i++) {
+            if (sources[i] == null) continue;
+            if (page == null) {
+                CgTexture pages = CgGlyphAtlas.texture(places[i].atlasId());
+                page = CgGraphTexture.imported("pictureFields", CgTextures.target("pictureFields", pages, null));
+            }
+            CgPictureFieldKernels.record(run, sources[i], sizes[i], RANGE, page, places[i].atlasPageIndex(),
+                    places[i].atlasLeft(), places[i].atlasTop());
+            built++;
+        }
+        run.end();
+        if (built > 0) CgRenderer.executeNow(rec);
+        synchronized (CgPictureFields.class) {
+            for (int i = 0; i < batch.length; i++) batch[i].landed(sizes[i], places[i], failed[i]);
+        }
     }
 
-    /** A picture's coverage: one byte a pixel, row-major from the top. */
-    public record Alpha(byte[] alpha, int width, int height) {
+    /** {@code image}'s region in its texture, and the picture over white where it is a matted pair. */
+    @Nullable
+    private static CgPictureFieldKernels.Source source(CgPicture.Image image) {
+        CgTexture t = image.texture;
+        if (t == null) return null;
+        CgPictureFieldKernels.Source src = CgPictureFieldKernels.Source.region(t, t.getWidth(), t.getHeight(), image.u0,
+                image.v0, image.u1, image.v1);
+        return src != null && image.white != null ? src.matted(image.white) : src;
+    }
+
+    /** {@code svg} drawn into a texture of {@code rec}, its long side {@link #SVG_SAMPLES} pixels a field texel. */
+    private static CgPictureFieldKernels.Source drawn(CgRecording rec, CgSvg svg) {
+        float fit = MAX_TEXELS * SVG_SAMPLES / Math.max(svg.width(), svg.height());
+        int w = Math.max(1, Math.round(svg.width() * fit)), h = Math.max(1, Math.round(svg.height() * fit));
+        CgGraphTexture target = CgGraphTexture.transientTexture("pictureFields.svg",
+                CgTextureDesc.of(w, h, CgFormat.RGBA8_UNORM));
+        if (svgCanvas == null) svgCanvas = new CgCanvas();
+        svgCanvas.begin(rec, target, CgLoad.CLEAR, CgCamera.screen(w, h), 1f);
+        svgCanvas.svg(svg, 0f, 0f, w, h);
+        svgCanvas.end();
+        // A canvas leaves its top row last, as GL does (CgKeptLayer's pictures)
+        return CgPictureFieldKernels.Source.of(target, 0, h - 1, 1, -1, w, h);
     }
 
     /** Drops every field and the atlas: at the engine's teardown, beside the font registry's. */
     public static synchronized void releaseAll() {
-        ENTRIES.clear();
+        BY_IDENTITY.clear();
+        BY_REGION.clear();
+        QUEUE.clear();
+        recording = null;
+        svgCanvas = null;
         if (atlas != null) {
             atlas.delete();
             atlas = null;
         }
     }
 
-    /** One picture's field: its build, then its placement, placed again if the atlas ever drops it. */
-    private static final class Entry {
-        final String path;
-        final CgJob<CgAlphaDistanceField> build;
-        @Nullable CgPictureField field;
-        boolean failed;
+    /** A region of a texture, in its pixels from row 0; zero width or height for all of it. */
+    private record Region(CgTexture texture, int x, int y, int w, int h) {
 
-        Entry(String path, Supplier<Alpha> alpha) {
-            this.path = path;
-            this.build = CgJob.run(() -> {
-                Alpha a = alpha.get();
-                return a == null ? null : CgAlphaDistanceField.of(a.alpha(), a.width(), a.height(), MAX_TEXELS, RANGE);
-            });
-        }
-
+        /** The region clipped to the texture; null for a missing texture or one wholly outside it. */
         @Nullable
-        synchronized boolean building() {
-            return !failed && placed() == null && !failed;
+        CgPictureFieldKernels.Source source() {
+            if (texture instanceof CgTexture2D t && t.isMissing()) return null;
+            int tw = texture.getWidth(), th = texture.getHeight();
+            boolean whole = w <= 0 || h <= 0;
+            int x0 = whole ? 0 : Math.max(0, x), y0 = whole ? 0 : Math.max(0, y);
+            int x1 = whole ? tw : Math.min(tw, x + w), y1 = whole ? th : Math.min(th, y + h);
+            if (x1 <= x0 || y1 <= y0) return null;
+            return CgPictureFieldKernels.Source.of(texture, x0, y0, 1, 1, x1 - x0, y1 - y0);
         }
 
-        synchronized CgPictureField placed() {
-            if (failed || !build.isDone()) return null;
-            CgAlphaDistanceField f = build.result();
-            if (f == null) {
-                failed = true;
-                LOGGER.log(Level.WARNING, "a picture's silhouette draws nothing: " + path + " did not load");
-                return null;
+        @Override
+        public String toString() {
+            return texture + (w > 0 && h > 0 ? " at " + x + "," + y + " " + w + "x" + h : "");
+        }
+    }
+
+    /** One picture's field: queued when asked for at a new version, placed and built at the frame's end. */
+    private static final class Entry {
+        /** What it is of: the map's key, held weakly here too. */
+        final WeakReference<Object> of;
+        final String what;
+        final String name = "picture:" + serial++;
+        @Nullable CgPictureField field;
+        long builtVersion = Long.MIN_VALUE, wantedVersion = Long.MIN_VALUE;
+        boolean queued, failed;
+
+        Entry(WeakReference<Object> of, String what) {
+            this.of = of;
+            this.what = what;
+        }
+
+        /** Asked for at {@code version}: queued if that is not what was built. The class's lock is held. */
+        @Nullable
+        CgPictureField wanted(long version) {
+            if (failed) return null;
+            wantedVersion = version;
+            if (field != null && CgGlyphAtlas.texture(field.placement().atlasId()) == null) field = null;
+            if (!queued && (field == null || builtVersion != version)) {
+                queued = true;
+                QUEUE.add(this);
             }
-            long frame = CgFrameClock.frameIndex();
-            CgGlyphKey key = new CgGlyphKey(new CgFontKey("picture:" + path, CgFontStyle.REGULAR, f.width()), 0, true);
-            CgGlyphAtlas a = atlas();
-            CgGlyphPlacement p = a.get(key, frame);
-            if (p == null) {
-                // Plane bounds are the field's own texels, top down: the picture is the field less its padding
-                p = a.allocateMsdf(key, f.texels(), f.width(), f.height(), 0f, 0f, 0f, f.height(), f.width(), 0f,
-                        f.width(), f.height(), f.range(), frame);
-                if (p == null) {
-                    failed = true;
-                    LOGGER.log(Level.WARNING, "a picture's silhouette draws nothing: " + path + "'s field is larger than"
-                            + " an atlas page");
-                    return null;
-                }
-            }
-            if (field == null || field.placement() != p) field = new CgPictureField(p, f.pad(), f.width(), f.height());
             return field;
         }
+
+        boolean building() {
+            return !failed && field == null;
+        }
+
+        /** Its cell, placed at the size its field takes; null if the atlas has no room. Render thread. */
+        @Nullable
+        CgGlyphPlacement place(CgAlphaDistanceField.Size size) {
+            CgGlyphKey key = new CgGlyphKey(new CgFontKey(name, CgFontStyle.REGULAR, size.width() * 4096 + size.height()),
+                    0, true);
+            CgGlyphPlacement p = placeIn(key, size.width(), size.height());
+            if (p == null) LOGGER.log(Level.WARNING, "a picture's silhouette draws nothing: the picture atlas is full");
+            return p;
+        }
+
+        /** Its build executed, or skipped (no placement), or failed (no picture). The class's lock is held. */
+        void landed(@Nullable CgAlphaDistanceField.Size size, @Nullable CgGlyphPlacement p, boolean noPicture) {
+            queued = false;
+            if (noPicture) {
+                failed = true;
+                LOGGER.log(Level.WARNING, "a picture's silhouette draws nothing: " + what + " did not load");
+                return;
+            }
+            if (size == null || p == null) return;
+            builtVersion = wantedVersion;
+            if (field == null || field.placement() != p) field = new CgPictureField(p, size.pad(), size.width(), size.height());
+        }
+    }
+
+    /** {@code key}'s cell, placed now if the atlas has none, for a kernel to fill. */
+    @Nullable
+    private static synchronized CgGlyphPlacement placeIn(CgGlyphKey key, int w, int h) {
+        long frame = CgFrameClock.frameIndex();
+        CgGlyphAtlas a = atlas();
+        CgGlyphPlacement p = a.get(key, frame);
+        if (p != null) return p;
+        // Plane bounds are the field's own texels, top down: the picture is the field less its padding
+        return a.allocateMsdf(key, null, w, h, 0f, 0f, 0f, h, w, 0f, w, h, RANGE, frame);
     }
 
     private static synchronized CgGlyphAtlas atlas() {

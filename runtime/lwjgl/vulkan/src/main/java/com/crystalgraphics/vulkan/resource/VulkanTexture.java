@@ -361,11 +361,11 @@ public final class VulkanTexture implements CgGpuTexture {
 
     /** The view a pass renders into or a shader samples: one mip and layer, or the range the view names. */
     public long view(VkDevice device, CgTextureView v, boolean attachment) {
-        long key = ((long) v.baseMip() << 48) | (v.stencil() ? 1L << 47 : 0) | ((long) v.mips() << 32)
-                | ((long) v.baseLayer() << 16) | ((long) v.layers() << 1) | (attachment ? 1 : 0);
+        long key = ((long) v.baseMip() << 48) | (v.stencil() ? 1L << 47 : 0) | (v.flat() ? 1L << 46 : 0)
+                | ((long) v.mips() << 32) | ((long) v.baseLayer() << 16) | ((long) v.layers() << 1) | (attachment ? 1 : 0);
         for (int i = 0; i < viewCount; i++) if (viewKeys[i] == key) return viewIds[i];
         int type;
-        if (attachment) type = VK_IMAGE_VIEW_TYPE_2D;
+        if (attachment || v.flat()) type = VK_IMAGE_VIEW_TYPE_2D;
         else if (desc.kind() == Kind.D3) type = VK_IMAGE_VIEW_TYPE_3D;
         else if (desc.kind() == Kind.CUBE && v.layers() == 6) type = VK_IMAGE_VIEW_TYPE_CUBE;
         else if (desc.kind() == Kind.D2_ARRAY || v.layers() > 1) type = VK_IMAGE_VIEW_TYPE_2D_ARRAY;

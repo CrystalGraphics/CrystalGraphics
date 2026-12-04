@@ -1124,6 +1124,9 @@ format. Formats are GLSL's layout
 qualifiers: `rgba32f`, `rgba16f`, `rg32f`, `rg16f`, `r11f_g11f_b10f`, `r32f`, `r16f`, `rgba16`, `rgb10_a2`, `rgba8`,
 `rg16`, `rg8`, `r16`, `r8`, the `_snorm` forms of the 16- and 8-bit ones, and the `i` and `ui` integer formats.
 
+**One layer of an array is a `2d` image**: `.image(name, array, level, layer)` binds that layer as a plain 2D texture
+(a page of an atlas), and a `2d` image over an array must name its layer. A `2darray` image binds every layer.
+
 | Accessor | Is | Who |
 |---|---|---|
 | `NAME_LOAD(p)` | the texel at `p` (`ivec2`, or `ivec3` for 3D, an array or a cube) | `readonly`, `readwrite` |

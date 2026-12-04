@@ -128,6 +128,7 @@ public final class CgGraphicsLifecycle {
     private static final int SETTINGS = CgTrace.name("lifecycle.settings"), CHECK = CgTrace.name("lifecycle.computeCheck"),
             READBACK = CgTrace.name("lifecycle.readback"), UPLOADS = CgTrace.name("lifecycle.uploads"),
             BUDGET = CgTrace.name("lifecycle.budget"), HOT_RELOAD = CgTrace.name("lifecycle.hotReload"), LISTENERS = CgTrace.name("lifecycle.listeners"), LOAD_PLAN = CgTrace.name("lifecycle.loadPlan"),
+            PICTURE_FIELDS = CgTrace.name("lifecycle.pictureFields"),
             SELF_TESTS = CgTrace.name("lifecycle.selfTests"), RING = CgTrace.name("lifecycle.frameRing");
 
     /** Whether a GL context is currently initialised: what {@code CgEngineLifecycle.addListener} catches a listener up to. */
@@ -510,6 +511,9 @@ public final class CgGraphicsLifecycle {
                 // Inside the host section: a load task's render part may compile, upload and bind
                 try (CgTrace.Zone z = CgTrace.zone(CgChannels.MISC, LOAD_PLAN)) {
                     CgLoadPlan.get().frame();
+                }
+                try (CgTrace.Zone z = CgTrace.zone(CgChannels.MISC, PICTURE_FIELDS)) {
+                    CgPictureFields.buildQueued();   // the silhouettes this frame's canvases asked for, drawn from the next
                 }
             }
             if (initialized) {

@@ -211,7 +211,8 @@ public class CgGlyphAtlasPage {
     /**
      * Attempts to allocate and upload an MSDF glyph into this page.
      *
-     * @param texels the field as RGBA8, four bytes a pixel ({@code CgMsdfGenerator.toTexels})
+     * @param texels the field as RGBA8, four bytes a pixel ({@code CgMsdfGenerator.toTexels}); null places the cell
+     *               and uploads nothing, for a kernel to fill
      * @return the placement, or {@code null} if the glyph does not fit
      */
     public CgGlyphPlacement allocateMsdf(CgGlyphKey key, byte[] texels,
@@ -233,7 +234,7 @@ public class CgGlyphAtlasPage {
             return null;
         }
 
-        uploadMsdf(packed.x(), packed.y(), width, height, texels);
+        if (texels != null) uploadMsdf(packed.x(), packed.y(), width, height, texels);
 
         CgGlyphPlacement placement = buildPlacement(
                 packed, key, bearingX, bearingY,

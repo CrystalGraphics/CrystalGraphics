@@ -26,6 +26,7 @@ import com.crystalgraphics.platform.rhi.format.CgFormat;
 import com.crystalgraphics.render.CgRenderer;
 import com.crystalgraphics.render.draw.CgDrawChunk;
 import com.crystalgraphics.render.draw.CgInstanceKind;
+import com.crystalgraphics.render.ui.effect.CgPictureFieldKernels;
 import com.crystalgraphics.render.graph.CgGraphTexture;
 import com.crystalgraphics.render.graph.CgLoad;
 import com.crystalgraphics.render.graph.CgRecording;
@@ -163,6 +164,7 @@ public final class CgCanvas {
             CgGpuOps.precacheBlurSkewed();
             CgGpuOps.precacheColorMatrix();
             CgGpuOps.precacheShrink(CgFormat.RGBA16_FLOAT);
+            CgPictureFieldKernels.precache();
         });
     }
 
@@ -1159,6 +1161,42 @@ public final class CgCanvas {
         if (recording == null) throw new IllegalStateException("drawing on a canvas that records nowhere: begin() first");
         if (opacity <= 0f) return false;
         return text.pictureEffects(field, x, y, w, h, effect, argb, over);
+    }
+
+    /**
+     * {@code picture}'s strokes, glows and shadows, as {@link #pictureEffects(CgPictureField, float, float, float, float,
+     * CgEffect, int, boolean)} draws a field's: its field built on the GPU from what its producer drew
+     * ({@link CgPictureFields#of(CgPicture.Image, long)}), at the size and over the rect {@link #picture(CgPicture,
+     * float, float, float, float, float)} shows it, what it draws past its rect included.
+     *
+     * <pre>{@code
+     * canvas.pictureEffects(item, x, y, 32, 32, 2f, GLOWING, 0xFFFFFFFF, false);   // under
+     * canvas.picture(item, x, y, 32, 32, 2f);
+     * canvas.pictureEffects(item, x, y, 32, 32, 2f, GLOWING, 0xFFFFFFFF, true);    // over
+     * }</pre>
+     *
+     * <ul>
+     *   <li>Nothing while the picture holds nothing or failed. Its first field is built after the frame that asks for
+     *       it: until then nothing draws, and the canvas counts it as {@link #loading()}.</li>
+     *   <li>A picture whose pixels change ({@link CgPicture#version}) has its field built again; the last one draws
+     *       meanwhile.</li>
+     * </ul>
+     *
+     * @return whether anything was drawn
+     */
+    public boolean pictureEffects(CgPicture picture, float x, float y, float w, float h, float zoom, CgEffect effect,
+                                  int argb, boolean over) {
+        int pw = Math.max(1, Math.round(w * (float) Math.hypot(a, b)));
+        int ph = Math.max(1, Math.round(h * (float) Math.hypot(c, d)));
+        CgPicture.Image image = picture.image(pw, ph, deviceScale() * zoom);
+        if (image == null || image == CgPicture.Image.MISSING) return false;
+        CgPictureField field = CgPictureFields.of(image, picture.version());
+        if (field == null) {
+            if (!over) loading();
+            return false;
+        }
+        return pictureEffects(field, x - image.left * w, y - image.top * h, w * (1f + image.left + image.right),
+                h * (1f + image.top + image.bottom), effect, argb, over);
     }
 
     /** Items that drew nothing yet, still loading: {@link #loading()}. Rises only. */
