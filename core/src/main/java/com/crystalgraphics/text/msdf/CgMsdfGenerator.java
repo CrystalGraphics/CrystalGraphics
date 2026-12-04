@@ -299,6 +299,13 @@ public class CgMsdfGenerator {
                     flipRows(pixelData, boxWidth, boxHeight, channels);
                 }
 
+                // Before the bold bias, which shifts the distances this compares
+                if (config.mtsdf()) {
+                    try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "msdfgen.limitFalseEdges")) {
+                        limitFalseEdges(pixelData, (float) (2.0 * rangeInShapeUnits * scale), config.miterLimit());
+                    }
+                }
+
                 if (key.isSyntheticBold()) {
                     // Dilate: shift every distance channel, MTSDF's alpha too, toward "inside"
                     // so the reconstructed 0.5-threshold edge moves
@@ -565,6 +572,33 @@ public class CgMsdfGenerator {
             }
         } finally {
             shape.free();
+        }
+    }
+
+    /** Texels the median may claim nearer than {@link #limitFalseEdges}'s limit, for what a texel's sampling blurs. */
+    private static final float FALSE_EDGE_SLACK_TEXELS = 0.25f;
+
+    /**
+     * Limits, outside the shape, how near an MTSDF's median may put the edge: no nearer than its true distance (alpha)
+     * over {@code miterLimit}, which is as far as a mitred corner reads. msdfgen's edge extensions can leave a ridge
+     * near 0.5 far from any outline, drawn as a hairline, and its error correction keeps it. Nothing inside the shape
+     * changes, and no texel crosses 0.5.
+     *
+     * @param field   RGBA floats, 0.5 on the edge
+     * @param pxRange texels the field's 0..1 spans
+     */
+    static void limitFalseEdges(float[] field, float pxRange, float miterLimit) {
+        float miter = Math.max(1f, miterLimit);
+        float slack = FALSE_EDGE_SLACK_TEXELS / pxRange;
+        for (int i = 0; i < field.length; i += 4) {
+            float outside = 0.5f - field[i + 3];
+            if (outside <= 0f) continue;
+            float limit = 0.5f - Math.max(0f, outside / miter - slack);
+            float r = field[i], g = field[i + 1], b = field[i + 2];
+            if (Math.max(Math.min(r, g), Math.min(Math.max(r, g), b)) <= limit) continue;
+            field[i] = Math.min(r, limit);
+            field[i + 1] = Math.min(g, limit);
+            field[i + 2] = Math.min(b, limit);
         }
     }
 

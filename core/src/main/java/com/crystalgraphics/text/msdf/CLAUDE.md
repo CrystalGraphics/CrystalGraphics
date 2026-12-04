@@ -39,6 +39,8 @@ Main responsibilities:
 - frame-budget limiting
 - shape preparation and edge coloring
 - fallback gating when distance fields are not worth using
+- `limitFalseEdges`: an MTSDF's median is held to its true distance outside the shape (a mitre's reach), removing
+  msdfgen's ridges far from any outline, which no error-correction mode removes
 - `trueDistance`: one glyph's single-channel true distance on a device-pixel raster, for text-shadow
   cells that spread or inset past what an atlas band stores
 - **Every glyph gets msdfgen's scanline sign pass** (`distanceSignCorrection`, nonzero), then its error
