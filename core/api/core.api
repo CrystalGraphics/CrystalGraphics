@@ -3248,6 +3248,13 @@ com/crystalgraphics/api/font/CgSystemFonts
   method public,static get ()Lcom/crystalgraphics/api/font/CgSystemFonts;
   method public,static of (Ljava/util/List;)Lcom/crystalgraphics/api/font/CgSystemFonts;
   method public,static platformDirectories ()Ljava/util/List;
+com/crystalgraphics/api/font/CgWebFonts
+  access public,final
+  extends java/lang/Object
+  field public,static,final MAX_BYTES I
+  method public,static decode ([B)[B
+  method public,static isWoff ([B)Z
+  method public,static sanitize ([B)[B
 com/crystalgraphics/api/material/CgBlendMode
   access public,final,enum
   extends java/lang/Enum

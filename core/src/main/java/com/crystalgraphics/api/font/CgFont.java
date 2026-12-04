@@ -1,5 +1,8 @@
 package com.crystalgraphics.api.font;
 
+import java.io.DataInputStream;
+import java.io.IOException;
+import java.nio.file.Files;
 import com.crystalgraphics.text.font.CgColorGlyphs;
 import com.crystalgraphics.api.text.CgFontPalette;
 import com.crystalgraphics.text.color.CgColorFont;
@@ -168,10 +171,11 @@ public class CgFont {
      */
     /** Whether {@code fontData} is a single variable font with a weight axis: one {@link #loadAtWeight} instances. */
     public static boolean hasWeightAxis(byte[] fontData) {
-        return Sfnt.weightAxis(fontData) != null;
+        return Sfnt.weightAxis(CgWebFonts.decode(fontData)) != null;
     }
 
     public static CgFont loadAtWeight(byte[] fontData, String logicalName, int weight) {
+        fontData = CgWebFonts.decode(fontData);
         float[] axis = Sfnt.weightAxis(fontData);
         CgFontStyle style = weight >= 600 ? CgFontStyle.BOLD : CgFontStyle.REGULAR;
         if (axis == null) {
@@ -230,14 +234,29 @@ public class CgFont {
 
     private static CgFontData faceOf(byte[] fontData, String logicalName, int faceIndex, CgFontStyle style) {
         validateFontBytes(fontData, logicalName, style);
-        return CgFontData.ofBytes(Sfnt.extractFace(fontData, faceIndex));
+        return CgFontData.ofBytes(Sfnt.extractFace(CgWebFonts.decode(fontData), faceIndex));
     }
 
     private static CgFontData fileOf(String fontPath, int faceIndex) {
         if (fontPath == null) {
             throw new IllegalArgumentException("fontPath must not be null");
         }
-        return CgFontData.ofFile(Paths.get(fontPath).toAbsolutePath(), faceIndex);
+        Path file = Paths.get(fontPath).toAbsolutePath();
+        // The natives read no web font: one on disk is decoded into memory
+        byte[] web = webFont(file);
+        return web == null ? CgFontData.ofFile(file, faceIndex)
+                : CgFontData.ofBytes(Sfnt.extractFace(CgWebFonts.decode(web), faceIndex));
+    }
+
+    /** The bytes of {@code file} if it is a web font; null otherwise, or when it cannot be read. */
+    private static byte[] webFont(Path file) {
+        byte[] magic = new byte[4];
+        try (DataInputStream in = new DataInputStream(Files.newInputStream(file))) {
+            in.readFully(magic);
+            return CgWebFonts.isWoff(magic) ? Files.readAllBytes(file) : null;
+        } catch (IOException unreadable) {
+            return null;
+        }
     }
 
     private static CgFont loadUnsized(CgFontData data,
