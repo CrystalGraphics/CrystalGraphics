@@ -504,9 +504,13 @@ public final class CgShaderSpec {
 
     // ── How the engine draws it ───────────────────────────────────────────────────
 
-    /** Whether its draws carry the object record ({@code CG_OBJECT_DATA}): every material but the quad and curve renderers'. */
+    /**
+     * Whether its draws carry the object record ({@code CG_OBJECT_DATA}): every material but the quad, curve and element
+     * renderers', whose instance ids index their own records. Reading one there reads past the id buffer.
+     */
     public boolean readsObjectRecord() {
-        return !engineBuffers.contains("quad") && !engineBuffers.contains("curve");
+        return !engineBuffers.contains("quad") && !engineBuffers.contains("curve")
+                && !engineBuffers.contains("element");
     }
 
     /** Whether its materials' values live in its arena, so draws of its materials join in one multi-draw. */
