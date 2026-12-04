@@ -18,6 +18,7 @@ import org.lwjgl.vulkan.VkWriteDescriptorSet;
 import java.nio.LongBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -28,16 +29,19 @@ import static org.lwjgl.vulkan.VK10.*;
 import static org.lwjgl.vulkan.VK12.*;
 
 /**
- * The bindless heap ({@code rhi.md} §2.3, set 3): a texture view with a sampler in each slot, read by index, in one
- * set bound once a command list. Descriptor indexing, as Unreal's Vulkan RHI keeps its heap: slots partially bound and
- * written after bind, so a pair takes a slot while frames using older slots are in flight.
+ * The bindless heap (set 3): a texture view with a sampler in each slot, read by index, bound once a command list.
+ * Descriptor indexing, as Unreal's Vulkan RHI keeps its heap: slots partially bound and written after bind, so a pair
+ * takes a slot while frames using older slots are in flight. There is one set per frame in flight, holding the same
+ * slots, because Vulkan forbids rewriting a descriptor a pending frame reads: a reference that moves is rewritten in
+ * the current frame's set at once, and in each other set when its frame comes round.
  *
  * <pre>{@code
  * int slot = heap.texture(view, sampler, imageView, imageLayout, vkSampler);   // the pair's slot, written on first ask
  * heap.forget(texture);                                                       // destroyed: its frames have retired
  *
  * int ref = heap.reference();                                                 // a slot of its own (a texture reference)
- * heap.write(ref, imageView, imageLayout, vkSampler);                         // pointed at a pair, again as it moves
+ * heap.write(ref, frame, imageView, imageLayout, vkSampler);                  // pointed at a pair, again as it moves
+ * pass.bind(heap.set(frame));                                                 // the set this frame's commands read
  * heap.release(ref);                                                          // its frames have retired
  * }</pre>
  *
@@ -52,7 +56,13 @@ public final class VulkanBindless {
     public static final int SLOTS = 16384;
 
     public final VulkanBindingLayout layout;
-    public final VulkanBindingSet set;
+    /** One per frame in flight, all holding the same slots. */
+    private final VulkanBindingSet[] sets;
+    /** Per set, the rewrites it takes when its frame comes round. */
+    private final Map<Integer, Written>[] owed;
+    /** The references written at least once: another write to one moves it, under frames that read it. */
+    private final BitSet written = new BitSet();
+    private long frame = -1;
     private final VkDevice device;
     private final long pool;
     /**
@@ -62,11 +72,13 @@ public final class VulkanBindless {
     private final Map<CgTextureView, Map<SampledAs, Integer>> slots = new HashMap<>();
 
     private record SampledAs(CgGpuSampler sampler, int layout) {}
+    private record Written(long imageView, int imageLayout, long vkSampler) {}
     private final Map<CgGpuTexture, List<CgTextureView>> viewsOf = new IdentityHashMap<>();
     private int[] free = new int[64];
     private int freeCount, next;
 
-    public VulkanBindless(VkDevice device) {
+    @SuppressWarnings("unchecked")
+    public VulkanBindless(VkDevice device, int framesInFlight) {
         this.device = device;
         try (MemoryStack stack = stackPush()) {
             VkDescriptorSetLayoutBinding.Buffer bindings = VkDescriptorSetLayoutBinding.calloc(1, stack);
@@ -83,14 +95,21 @@ public final class VulkanBindless {
                     new CgBindingLayout.Slot(0, CgBindingLayout.Type.SAMPLED_TEXTURE)), lp.get(0), false);
 
             VkDescriptorPoolSize.Buffer sizes = VkDescriptorPoolSize.calloc(1, stack);
-            sizes.get(0).type(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).descriptorCount(SLOTS);
+            sizes.get(0).type(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).descriptorCount(SLOTS * framesInFlight);
             check(vkCreateDescriptorPool(device, VkDescriptorPoolCreateInfo.calloc(stack).sType$Default()
-                    .flags(VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT).maxSets(1).pPoolSizes(sizes), null, lp),
+                    .flags(VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT).maxSets(framesInFlight)
+                    .pPoolSizes(sizes), null, lp),
                     "vkCreateDescriptorPool bindless");
             pool = lp.get(0);
-            check(vkAllocateDescriptorSets(device, VkDescriptorSetAllocateInfo.calloc(stack).sType$Default()
-                    .descriptorPool(pool).pSetLayouts(stack.longs(layout.setLayout)), lp), "vkAllocateDescriptorSets bindless");
-            set = new VulkanBindingSet("bindless", layout, pool, lp.get(0));
+            sets = new VulkanBindingSet[framesInFlight];
+            owed = new Map[framesInFlight];
+            for (int i = 0; i < framesInFlight; i++) {
+                check(vkAllocateDescriptorSets(device, VkDescriptorSetAllocateInfo.calloc(stack).sType$Default()
+                        .descriptorPool(pool).pSetLayouts(stack.longs(layout.setLayout)), lp),
+                        "vkAllocateDescriptorSets bindless");
+                sets[i] = new VulkanBindingSet("bindless", layout, pool, lp.get(0));
+                owed[i] = new HashMap<>();
+            }
         }
     }
 
@@ -109,7 +128,8 @@ public final class VulkanBindless {
             viewsOf.computeIfAbsent(view.texture(), k -> new ArrayList<>(1)).add(view);
         }
         bySampler.put(as, s);
-        write(s, imageView, imageLayout, vkSampler);
+        Written pair = new Written(imageView, imageLayout, vkSampler);
+        for (VulkanBindingSet set : sets) put(set, s, pair);
         return s;
     }
 
@@ -118,14 +138,48 @@ public final class VulkanBindless {
         return take();
     }
 
-    /** Writes {@code slot}: a view in {@code imageLayout} with {@code vkSampler}. */
-    public void write(int slot, long imageView, int imageLayout, long vkSampler) {
+    /**
+     * The set frame {@code frame}'s commands bind: its owed rewrites are made at the first ask, when the frame that
+     * last bound it has retired.
+     */
+    public VulkanBindingSet set(long frame) {
+        int s = (int) (frame % sets.length);
+        if (frame != this.frame) {
+            this.frame = frame;
+            if (!owed[s].isEmpty()) {
+                owed[s].forEach((slot, pair) -> put(sets[s], slot, pair));
+                owed[s].clear();
+            }
+        }
+        return sets[s];
+    }
+
+    /**
+     * Points reference {@code slot} at a view in {@code imageLayout} with {@code vkSampler}, in frame {@code frame}.
+     * Frames in flight keep reading what it pointed at, so that must stay alive until they retire.
+     */
+    public void write(int slot, long frame, long imageView, int imageLayout, long vkSampler) {
+        Written pair = new Written(imageView, imageLayout, vkSampler);
+        boolean moved = written.get(slot);
+        written.set(slot);
+        VulkanBindingSet now = set(frame);
+        for (int i = 0; i < sets.length; i++) {
+            if (!moved || sets[i] == now) {
+                owed[i].remove(slot);
+                put(sets[i], slot, pair);
+            } else {
+                owed[i].put(slot, pair);
+            }
+        }
+    }
+
+    private void put(VulkanBindingSet set, int slot, Written pair) {
         try (MemoryStack stack = stackPush()) {
             VkWriteDescriptorSet.Buffer w = VkWriteDescriptorSet.calloc(1, stack);
             w.get(0).sType$Default().dstSet(set.set).dstBinding(0).dstArrayElement(slot).descriptorCount(1)
                     .descriptorType(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER)
-                    .pImageInfo(VkDescriptorImageInfo.calloc(1, stack).sampler(vkSampler).imageView(imageView)
-                            .imageLayout(imageLayout));
+                    .pImageInfo(VkDescriptorImageInfo.calloc(1, stack).sampler(pair.vkSampler()).imageView(pair.imageView())
+                            .imageLayout(pair.imageLayout()));
             vkUpdateDescriptorSets(device, w, null);
         }
     }
@@ -142,6 +196,8 @@ public final class VulkanBindless {
     }
 
     private void give(int s) {
+        written.clear(s);
+        for (Map<Integer, Written> pending : owed) pending.remove(s);
         if (freeCount == free.length) free = Arrays.copyOf(free, free.length * 2);
         free[freeCount++] = s;
     }

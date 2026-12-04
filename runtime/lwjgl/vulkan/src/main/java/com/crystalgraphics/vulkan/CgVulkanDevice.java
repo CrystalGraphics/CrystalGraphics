@@ -249,7 +249,7 @@ public final class CgVulkanDevice implements CgRHI, AutoCloseable {
         descriptorPools = new VulkanDescriptorPools(device);
         queryPools = new VulkanQueryPools(device);
         events = new VulkanEvents(device);
-        bindless = host.bindless() ? new VulkanBindless(device) : null;
+        bindless = host.bindless() ? new VulkanBindless(device, host.framesInFlight()) : null;
         crumbs = new VulkanBreadcrumbs(host);
         if (CRASH_REPORT.get()) VulkanCheck.onDeviceLost(() -> VulkanCrashReport.write(host, crumbs));
         encoder = new VulkanEncoder(this);
@@ -866,7 +866,7 @@ public final class CgVulkanDevice implements CgRHI, AutoCloseable {
 
     @Override
     public CgBindingSet bindlessSet() {
-        return bindless == null ? null : bindless.set;
+        return bindless == null ? null : bindless.set(host.frameIndex());
     }
 
     /** A pair's slot, its view written in its texture's sampled layout, which the texture is laid in first. */
@@ -887,13 +887,14 @@ public final class CgVulkanDevice implements CgRHI, AutoCloseable {
         return slot;
     }
 
-    /** Rewritten in place: the heap is update-after-bind, so frames in flight read the old pair or the new. */
+    /** Frames in flight keep the old pair: the heap has a set per frame. */
     @Override
     public void updateBindlessReference(int slot, CgTextureView view, CgGpuSampler sampler) {
         if (bindless == null) throw new UnsupportedOperationException(info.name() + " has no bindless heap");
         VulkanTexture t = (VulkanTexture) view.texture();
         if (t.unlaid || t.transferOnly) lay(t);
-        bindless.write(slot, t.view(device, view, false), t.sampledLayout(view), ((VulkanSampler) sampler).sampler);
+        bindless.write(slot, host.frameIndex(), t.view(device, view, false), t.sampledLayout(view),
+                ((VulkanSampler) sampler).sampler);
     }
 
     @Override

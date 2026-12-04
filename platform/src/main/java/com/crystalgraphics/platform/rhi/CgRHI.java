@@ -237,7 +237,7 @@ public interface CgRHI {
 
     /**
      * Points {@code slot} at {@code view} through {@code sampler}: Unreal's {@code RHIUpdateTextureReference}. Frames in
-     * flight read either; what it read before is let go once this frame retires.
+     * flight may still read what it pointed at: keep that alive until this frame retires (releasing it does).
      */
     default void updateBindlessReference(int slot, CgTextureView view, CgGpuSampler sampler) {
         throw new UnsupportedOperationException(globals().name() + " has no bindless heap");
