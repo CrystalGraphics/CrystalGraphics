@@ -32,6 +32,14 @@ public interface CgGlyphPicture {
     /** The largest side, in pixels, worth making it at; drawn larger, it is magnified. */
     int maxPx();
 
+    /**
+     * Whether {@link #pixels} are drawn for this very size and need no scaling: they cover the box rounded outward to
+     * whole pixels at {@code emPx}, so they go at {@code floor(boxLeft * emPx)}, {@code ceil(boxTop * emPx)}.
+     */
+    default boolean pixelAligned() {
+        return false;
+    }
+
     /** Its pixels for an em of {@code emPx}: RGBA8, straight alpha, rows top first; null where it will not decode. */
     CgImageData pixels(int emPx);
 }

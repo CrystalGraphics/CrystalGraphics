@@ -907,12 +907,11 @@ public final class CgTextLayoutEngine {
                 CgColorGlyphs colour = font == null || token != null ? CgColorGlyphs.NONE : CgColorGlyphs.of(font);
                 CgColorFont strikes = font == null || token != null ? null : CgColorFont.of(font);
                 for (int i = 0; i < ids.length; i++) {
-                    // A colour emoji is its layers, bottom first, at one pen position
-                    int colourGlyph = colour.isEmpty() ? -1 : colour.find(ids[i]);
+                    // A pack token is its picture, and so is a colour font's strike or painting, which wins over
+                    // layers as in a browser; otherwise a colour emoji is its layers, bottom first, at one position
+                    CgGlyphPicture picture = token != null || strikes == null ? token : strikes.picture(ids[i]);
+                    int colourGlyph = picture != null || colour.isEmpty() ? -1 : colour.find(ids[i]);
                     int layers = colourGlyph < 0 ? 1 : colour.layerCount(colourGlyph);
-                    // A pack token is its picture; a colour font's glyph is one where it has no layers
-                    CgGlyphPicture picture = token != null || strikes == null || colourGlyph >= 0 ? token
-                            : strikes.picture(ids[i]);
                     if (picture == null && font != null && font.isPictureOnly()) picture = CgColorFont.BLANK;
                     for (int layer = 0; layer < layers; layer++) {
                         fontKeys[index] = fontKey;

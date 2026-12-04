@@ -40,6 +40,8 @@ JOML is **not** in this jar. It ships in `crystalgraphics-joml-<version>.jar`, w
 | **Inigo Quilez** filtered checkerboard | `assets/crystalgraphics/shaders/paint/grid.glsl` (`cg_grid_checker`) | MIT — © 2017 Inigo Quilez | Ported source. Licence below |
 | **Pristine grid** (Brandon Jones's WebGPU port of Ben Golus's technique) | `assets/crystalgraphics/shaders/paint/grid.glsl` (`cg_grid_lines`) | MIT — © 2023 Brandon Jones | Ported source. Licence below |
 | **Mantaflow** wavelet noise, inflow and UV grids | `com/crystalgraphics/noise/CgNoiseVolumes`, `assets/crystalgraphics/shaders/noise/bake.compute`, `assets/crystalgraphics/shaders/lib/vfx/wavelet.glsl`, `com/crystalgraphics/vfx/fluid/` | Apache 2.0 — © 2011 Tobias Pfaff, Nils Thuerey | Ported source, modified. Licence text: `META-INF/LICENSE` |
+| **font-rs** coverage rasteriser | `com/crystalgraphics/text/color/CgPathCoverage` | Apache 2.0 — © 2015 Google Inc. | Ported source, modified. Licence text: `META-INF/LICENSE` |
+| **HarfBuzz** cairo backend gradient setup | `com/crystalgraphics/text/color/CgPaintRaster` | "Old MIT" | Ported source, modified. Licence below, under HarfBuzz |
 | **Minecraft-Font** | `assets/crystalgraphics/ui/fonts/Minecraft.otf`, `Minecraft-Bold.otf` | SIL OFL 1.1 — © 2022 Idrees Hassan | **Modified**: Minecraft's spacing, scale and line metrics. Licence: `Minecraft-OFL.txt`, beside it |
 | **Twemoji** | `assets/crystalgraphics/ui/fonts/emoji/Twemoji.ttf` | CC BY 4.0 — © 2014–2021 Twitter, © 2022–present Jason Sofonia & Justine De Caires, and other contributors | **Modified**: its SVGs made into a COLR font; no drawing changed. Licence: `Twemoji-LICENSE.md`, beside it |
 

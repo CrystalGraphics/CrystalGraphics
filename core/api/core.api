@@ -4853,6 +4853,7 @@ com/crystalgraphics/api/text/CgFontFeature
 com/crystalgraphics/api/text/CgGlyphPicture
   access public,abstract,interface
   extends java/lang/Object
+  method public pixelAligned ()Z
   method public,abstract boxHeight ()F
   method public,abstract boxLeft ()F
   method public,abstract boxTop ()F

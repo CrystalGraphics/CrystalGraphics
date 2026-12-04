@@ -20,7 +20,8 @@ Use this file as the first stop when you need to orient yourself across the inte
 - `text/shadow` — text-shadow cells: the Skia mask blur (`CgMaskBlurFilter`, `CgGaussFilter`), the cell key and
   recipe (`CgShadowCell`) and the coverage it is built from (`CgShadowCoverage`). **Names no FreeType and no
   msdfgen**: the glyph workers answer `CgShadowCell.GlyphSource`
-- `text/color` — a colour font's glyphs as pictures (`CgColorFont`), read through HarfBuzz's paint call
+- `text/color` — a colour font's glyphs as pictures (`CgColorFont`), read through HarfBuzz's paint call: strikes
+  decoded, `COLR` v1 paintings rasterised on the worker (`CgPaintRaster`)
 - `text/font` — font files without natives (`.ttc` faces, names, coverage, `CgColorGlyphs`' colour layers) and the per-script fallback tables behind `api/font/CgSystemFonts`
 
 ## Threads

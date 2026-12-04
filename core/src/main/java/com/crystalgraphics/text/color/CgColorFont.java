@@ -14,14 +14,16 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import javax.annotation.Nullable;
+import java.nio.ByteBuffer;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * A font's colour glyphs as pictures, read through HarfBuzz's paint call: {@code CBDT} and {@code sbix} strikes.
- * {@code COLR} version 0 stays layers ({@code CgColorGlyphs}), which draw sharp at any size.
+ * A font's colour glyphs as pictures, read through HarfBuzz's paint call: {@code CBDT} and {@code sbix} strikes, and
+ * {@code COLR} version 1 paintings, rasterised at the size drawn. {@code COLR} version 0 stays layers
+ * ({@code CgColorGlyphs}), which draw sharp at any size.
  *
  * <pre>{@code
  * CgColorFont colour = CgColorFont.of(font);          // null: a font with no such glyphs
@@ -39,20 +41,26 @@ public final class CgColorFont {
     private static final int PROBE_PPEM = 64;
     /** The largest side a stored picture is made at: strikes stop below this. */
     private static final int MAX_PX = 256;
+    /** The largest em a painting is rasterised at; drawn larger, it is magnified. */
+    private static final int MAX_PAINT_PX = 512;
+    /** A painting's text-colour parts draw in this: a picture is cached for every text colour at once. */
+    private static final int FOREGROUND = 0xFF000000;
 
     // Threads: guarded by CgColorFont.class
     private static final Map<CgFontData, CgColorFont> BY_DATA = new WeakHashMap<>();
-    private static final CgColorFont NONE = new CgColorFont(null, 0);
+    private static final CgColorFont NONE = new CgColorFont(null, 0, false);
 
     @Nullable
     private final HBFont font;
     private final float upem;
-    private final Map<Integer, Picture> pictures = new ConcurrentHashMap<>();
-    private final Picture missing = new Picture(-1, 0f, 0f, 0f, 0f);
+    /** Whether the font paints, {@code COLR} version 1. */
+    private final boolean paints;
+    private final Map<Integer, CgGlyphPicture> pictures = new ConcurrentHashMap<>();
 
-    private CgColorFont(@Nullable HBFont font, int upem) {
+    private CgColorFont(@Nullable HBFont font, int upem, boolean paints) {
         this.font = font;
         this.upem = upem;
+        this.paints = paints;
     }
 
     /** {@code font}'s colour pictures, or null where it has none. */
@@ -104,12 +112,13 @@ public final class CgColorFont {
     private static CgColorFont read(CgFontData data) {
         try {
             HBFont hb = open(data);
-            if ((hb.colourFormats() & HBFont.PNG) == 0) {
+            int formats = hb.colourFormats();
+            if ((formats & (HBFont.PNG | HBFont.PAINT)) == 0) {
                 hb.destroy();
                 return NONE;
             }
             hb.setPpem(PROBE_PPEM, PROBE_PPEM);
-            return new CgColorFont(hb, hb.upem());
+            return new CgColorFont(hb, hb.upem(), (formats & HBFont.PAINT) != 0);
         } catch (RuntimeException e) {
             LOGGER.warn("[crystalgraphics] colour glyphs of a font would not open: {}", e.toString());
             return NONE;
@@ -119,22 +128,61 @@ public final class CgColorFont {
     /** The picture glyph {@code glyphId} is, or null for one the font draws another way. */
     @Nullable
     public CgGlyphPicture picture(int glyphId) {
-        Picture p = pictures.computeIfAbsent(glyphId, this::probe);
-        return p == missing ? null : p;
+        CgGlyphPicture p = pictures.computeIfAbsent(glyphId, this::probe);
+        return p == BLANK ? null : p;
     }
 
-    private Picture probe(int glyphId) {
-        HBPaintList paint;
-        synchronized (this) {
-            font.setPpem(PROBE_PPEM, PROBE_PPEM);
-            paint = font.paintGlyph(glyphId, 0, 0xFF000000, null);
-        }
+    /** {@code BLANK} for "not a picture": the map holds no nulls. */
+    private CgGlyphPicture probe(int glyphId) {
+        HBPaintList paint = paint(glyphId, PROBE_PPEM);
         int at = imageAt(paint);
-        if (at < 0) return missing;
+        if (at >= 0) {
+            int[] ops = paint.ops();
+            // index, width, height, format, slant, hasExtents, xBearing, yBearing, boxWidth, boxHeight (negative)
+            if (ops[at + 5] == 0 || ops[at + 8] <= 0 || ops[at + 9] >= 0) return BLANK;
+            return new Strike(glyphId, ops[at + 6] / upem, ops[at + 7] / upem, ops[at + 8] / upem, -ops[at + 9] / upem);
+        }
+        if (!paints || isOutlineAlone(paint, glyphId)) return BLANK;
+        int[] box = new int[4];
+        synchronized (this) {
+            if (!font.glyphExtents(glyphId, box) || box[2] <= 0 || box[3] >= 0) return BLANK;
+        }
+        return new Painting(glyphId, box[0] / upem, box[1] / upem, box[2] / upem, -box[3] / upem);
+    }
+
+    private HBPaintList paint(int glyphId, int ppem) {
+        synchronized (this) {
+            font.setPpem(ppem, ppem);
+            return font.paintGlyph(glyphId, 0, FOREGROUND, null);
+        }
+    }
+
+    /**
+     * Whether the glyph paints as its own outline in the text colour: an ordinary glyph of a colour font. A painting
+     * always has its clip box first; HarfBuzz gives an unpainted glyph none.
+     */
+    private static boolean isOutlineAlone(HBPaintList paint, int glyphId) {
         int[] ops = paint.ops();
-        // index, width, height, format, slant, hasExtents, xBearing, yBearing, boxWidth, boxHeight (negative)
-        if (ops[at + 5] == 0 || ops[at + 8] <= 0 || ops[at + 9] >= 0) return missing;
-        return new Picture(glyphId, ops[at + 6] / upem, ops[at + 7] / upem, ops[at + 8] / upem, -ops[at + 9] / upem);
+        for (int i = 0; i < ops.length; ) {
+            switch (ops[i++]) {
+                case HBPaintList.PUSH_TRANSFORM:
+                    i += 6;
+                    break;
+                case HBPaintList.PUSH_CLIP_GLYPH:
+                    if (ops[i++] != glyphId) return false;
+                    break;
+                case HBPaintList.SOLID:
+                    if (ops[i] == 0) return false;
+                    i += 2;
+                    break;
+                case HBPaintList.POP_TRANSFORM:
+                case HBPaintList.POP_CLIP:
+                    break;
+                default:
+                    return false;
+            }
+        }
+        return true;
     }
 
     /** The first operand of the list's PNG image, or -1: a stored picture paints as its image alone. */
@@ -162,11 +210,7 @@ public final class CgColorFont {
 
     @Nullable
     private CgImageData decode(int glyphId, int emPx) {
-        HBPaintList paint;
-        synchronized (this) {
-            font.setPpem(emPx, emPx);
-            paint = font.paintGlyph(glyphId, 0, 0xFF000000, null);
-        }
+        HBPaintList paint = paint(glyphId, emPx);
         int at = imageAt(paint);
         if (at < 0) return null;
         try {
@@ -179,13 +223,13 @@ public final class CgColorFont {
         }
     }
 
-    private final class Picture implements CgGlyphPicture {
+    private abstract class Picture implements CgGlyphPicture {
 
-        private final int serial, glyphId;
+        private final int serial = SERIALS.incrementAndGet();
+        final int glyphId;
         private final float left, top, width, height;
 
         private Picture(int glyphId, float left, float top, float width, float height) {
-            this.serial = SERIALS.incrementAndGet();
             this.glyphId = glyphId;
             this.left = left;
             this.top = top;
@@ -217,6 +261,13 @@ public final class CgColorFont {
         public float boxHeight() {
             return height;
         }
+    }
+
+    private final class Strike extends Picture {
+
+        private Strike(int glyphId, float left, float top, float width, float height) {
+            super(glyphId, left, top, width, height);
+        }
 
         @Override
         public int maxPx() {
@@ -226,6 +277,36 @@ public final class CgColorFont {
         @Override
         public CgImageData pixels(int emPx) {
             return decode(glyphId, emPx);
+        }
+    }
+
+    private final class Painting extends Picture {
+
+        private Painting(int glyphId, float left, float top, float width, float height) {
+            super(glyphId, left, top, width, height);
+        }
+
+        @Override
+        public int maxPx() {
+            return MAX_PAINT_PX;
+        }
+
+        @Override
+        public boolean pixelAligned() {
+            return true;
+        }
+
+        @Override
+        public CgImageData pixels(int emPx) {
+            int left = (int) Math.floor(boxLeft() * emPx), top = (int) Math.ceil(boxTop() * emPx);
+            int width = (int) Math.ceil((boxLeft() + boxWidth()) * emPx) - left;
+            int height = top - (int) Math.floor((boxTop() - boxHeight()) * emPx);
+            HBPaintList paint = paint(glyphId, emPx);
+            byte[] rgba;
+            synchronized (CgColorFont.this) {
+                rgba = new CgPaintRaster(font, width, height, emPx / upem, left, top).draw(paint);
+            }
+            return new CgImageData(ByteBuffer.wrap(rgba), width, height, 4);
         }
     }
 }

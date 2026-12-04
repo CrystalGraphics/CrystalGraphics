@@ -180,14 +180,22 @@ final class CgEmojiGlyphs {
     private static Scaled scale(CgGlyphPicture emoji, int px) {
         CgImageData source = emoji.pixels(px);
         if (source == null) return null;
+        if (emoji.pixelAligned()) {
+            return premultiplied(source, source.width(), source.height(), (float) Math.floor(emoji.boxLeft() * px),
+                    (float) Math.ceil(emoji.boxTop() * px));
+        }
         float boxW = emoji.boxWidth() * px, boxH = emoji.boxHeight() * px;
         float ratio = Math.min(boxW / source.width(), boxH / source.height());
         int w = Math.max(1, Math.round(source.width() * ratio));
         int h = Math.max(1, Math.round(source.height() * ratio));
+        return premultiplied(source, w, h, emoji.boxLeft() * px + (boxW - w) * 0.5f,
+                emoji.boxTop() * px - (boxH - h) * 0.5f);
+    }
+
+    private static Scaled premultiplied(CgImageData source, int w, int h, float left, float top) {
         CgImageData scaled = CgTextureIO.resize(source, w, h, true);
         byte[] rgba = new byte[w * h * 4];
         scaled.pixels().get(rgba);
-        return new Scaled(rgba, w, h, emoji.boxLeft() * px + (boxW - w) * 0.5f,
-                emoji.boxTop() * px - (boxH - h) * 0.5f);
+        return new Scaled(rgba, w, h, left, top);
     }
 }
