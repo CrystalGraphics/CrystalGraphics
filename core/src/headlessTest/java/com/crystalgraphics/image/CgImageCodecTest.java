@@ -2,6 +2,7 @@ package com.crystalgraphics.image;
 
 import com.crystalgraphics.image.codec.CgDecodeRequest;
 import com.crystalgraphics.image.codec.CgDecodedImage;
+import com.crystalgraphics.image.codec.CgFrameReader;
 import com.crystalgraphics.image.codec.CgImageCaps;
 import com.crystalgraphics.image.codec.CgImageCodecs;
 import com.crystalgraphics.image.codec.CgImageException;
@@ -22,7 +23,7 @@ import static org.junit.Assert.assertTrue;
 /** Every fixture of a format the codecs read, against its reference frames. */
 public class CgImageCodecTest {
 
-    private static final String[] READ = {"png", "jpg", "bmp", "gif"};
+    private static final String[] READ = {"png", "jpg", "bmp", "gif", "webp"};
 
     @Test
     public void everyFixtureDecodesToItsReference() throws IOException {
@@ -41,7 +42,26 @@ public class CgImageCodecTest {
         assertTrue("fixtures found: " + checked, checked >= 40);
     }
 
+    /** A fixture too large to hold whole, read a frame at a time. */
+    private static void stream(CgImageFixtures.Fixture fixture, List<String> faults) throws IOException {
+        int frames = 0;
+        try (CgFrameReader reader = CgImageCodecs.open(fixture.bytes(), CgDecodeRequest.of(fixture.name()))) {
+            while (reader.next()) {
+                if (reader.durationMs() != fixture.durations()[frames]) faults.add(fixture.name() + ": timing");
+                compare(fixture, frames++, ByteBuffer.wrap(reader.pixels()), faults);
+            }
+            if (frames != fixture.durations().length || reader.problem() != null) {
+                faults.add(fixture.name() + ": " + frames + " frames, " + reader.problem());
+            }
+        }
+    }
+
     private static void check(CgImageFixtures.Fixture fixture, List<String> faults) throws IOException {
+        if (4L * fixture.width() * fixture.height() * fixture.durations().length
+                > CgImageCaps.local().maxDecodedBytes()) {
+            stream(fixture, faults);
+            return;
+        }
         CgDecodedImage image = CgImageCodecs.decode(fixture.bytes(), CgDecodeRequest.of(fixture.name()));
         CgImageFrames frames = image.frames();
         String name = fixture.name();
@@ -70,19 +90,24 @@ public class CgImageCodecTest {
             if (frames.durationMs(i) != fixture.durations()[i]) {
                 faults.add(name + " frame " + i + ": " + frames.durationMs(i) + " ms, not " + fixture.durations()[i]);
             }
-            byte[] expected = fixture.reference(i);
-            ByteBuffer got = frames.pixels(i);
-            int wrong = 0;
-            for (int p = 0; p < expected.length; p += 4) {
-                boolean differs = Math.abs((got.get(p + 3) & 0xFF) - (expected[p + 3] & 0xFF)) > fixture.tolerance();
-                // A fully transparent pixel's colour shows nowhere
-                for (int k = 0; k < 3 && expected[p + 3] != 0; k++) {
-                    differs |= Math.abs((got.get(p + k) & 0xFF) - (expected[p + k] & 0xFF)) > fixture.tolerance();
-                }
-                if (differs) wrong++;
-            }
-            if (wrong != 0) faults.add(name + " frame " + i + ": " + wrong + " pixels differ");
+            compare(fixture, i, frames.pixels(i), faults);
         }
+    }
+
+    private static void compare(CgImageFixtures.Fixture fixture, int frame, ByteBuffer got, List<String> faults)
+            throws IOException {
+        byte[] expected = fixture.reference(frame);
+        if (expected == null) return;
+        int wrong = 0;
+        for (int p = 0; p < expected.length; p += 4) {
+            boolean differs = Math.abs((got.get(p + 3) & 0xFF) - (expected[p + 3] & 0xFF)) > fixture.tolerance();
+            // A fully transparent pixel's colour shows nowhere
+            for (int k = 0; k < 3 && expected[p + 3] != 0; k++) {
+                differs |= Math.abs((got.get(p + k) & 0xFF) - (expected[p + k] & 0xFF)) > fixture.tolerance();
+            }
+            if (differs) wrong++;
+        }
+        if (wrong != 0) faults.add(fixture.name() + " frame " + frame + ": " + wrong + " pixels differ");
     }
 
     @Test

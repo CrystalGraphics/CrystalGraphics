@@ -1,5 +1,9 @@
 package com.crystalgraphics.util.io;
 
+import com.crystalgraphics.image.codec.CgDecodeRequest;
+import com.crystalgraphics.image.codec.CgFrameReader;
+import com.crystalgraphics.image.codec.CgImageCodecs;
+import com.crystalgraphics.image.codec.CgImageFormat;
 import com.github.bsideup.jabel.Desugar;
 
 
@@ -9,6 +13,9 @@ import java.awt.color.ColorSpace;
 import java.awt.image.BufferedImage;
 import java.awt.image.ColorModel;
 import java.awt.image.Raster;
+import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -25,12 +32,17 @@ import java.util.logging.Logger;
  * derive the correct {@code GL_RED / GL_RGB / GL_RGBA} upload format without
  * hard-coding assumptions. Rows top first ({@link #FOLLOW_MC_CONVENTION}, Minecraft's), else bottom first.</p>
  *
+ * <p>GIF and WebP are read by {@link CgImageCodecs} as 4 channels, an animation's first frame; the rest by
+ * {@code ImageIO}.</p>
+ *
  * <p>Returns {@code null} on any failure (logged at WARNING).</p>
  */
 public final class CgTextureIO {
 
     private static final Logger LOGGER = Logger.getLogger(CgTextureIO.class.getName());
     public static boolean FOLLOW_MC_CONVENTION = true;
+    /** Bytes enough to tell a format by. */
+    private static final int HEAD = 16;
 
     private CgTextureIO() {
         // no instances
@@ -50,7 +62,14 @@ public final class CgTextureIO {
             return null;
         }
 
-        try (InputStream stream = in) {
+        try (BufferedInputStream stream = new BufferedInputStream(in)) {
+            stream.mark(HEAD);
+            byte[] head = new byte[HEAD];
+            int read = 0;
+            for (int n; read < HEAD && (n = stream.read(head, read, HEAD - read)) >= 0; ) read += n;
+            stream.reset();
+            CgImageFormat format = CgImageFormat.sniff(ByteBuffer.wrap(head, 0, read));
+            if (format == CgImageFormat.GIF || format == CgImageFormat.WEBP) return firstFrame(stream, path);
             BufferedImage src = ImageIO.read(stream);
             if (src == null) {
                 LOGGER.log(Level.WARNING, "CgTextureIO: ImageIO returned null for path " + path);
@@ -60,6 +79,26 @@ public final class CgTextureIO {
         } catch (Throwable t) {
             LOGGER.log(Level.WARNING, "CgTextureIO: error decoding " + path, t);
             return null;
+        }
+    }
+
+    private static CgImageData firstFrame(InputStream in, String path) throws IOException {
+        CgDecodeRequest request = CgDecodeRequest.of(path);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        for (int n; (n = in.read(buffer)) >= 0; ) {
+            bytes.write(buffer, 0, n);
+            if (bytes.size() > request.caps().maxEncodedBytes()) throw new IOException("over the encoded byte cap");
+        }
+        try (CgFrameReader frames = CgImageCodecs.open(bytes.toByteArray(), request)) {
+            if (!frames.next()) throw new IOException("no frame: " + frames.problem());
+            int width = frames.info().width(), height = frames.info().height(), row = width * 4;
+            ByteBuffer pixels = ByteBuffer.allocateDirect(row * height).order(ByteOrder.nativeOrder());
+            for (int i = 0; i < height; i++) {
+                pixels.put(frames.pixels(), (FOLLOW_MC_CONVENTION ? i : height - 1 - i) * row, row);
+            }
+            pixels.flip();
+            return new CgImageData(pixels, width, height, 4);
         }
     }
 

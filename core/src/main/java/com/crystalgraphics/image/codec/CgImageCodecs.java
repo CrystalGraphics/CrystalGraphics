@@ -4,6 +4,7 @@ import com.crystalgraphics.image.CgImageFrames;
 import com.crystalgraphics.image.codec.gif.CgGifCodec;
 import com.crystalgraphics.image.codec.jpeg.CgImageIoCodec;
 import com.crystalgraphics.image.codec.png.CgPngCodec;
+import com.crystalgraphics.image.codec.webp.CgWebpCodec;
 import com.crystalgraphics.util.io.CgTextureIO;
 import com.crystalgraphics.util.io.CgTextureIO.CgImageData;
 
@@ -24,7 +25,7 @@ import java.util.List;
  * try (CgFrameReader frames = CgImageCodecs.open(file, CgDecodeRequest.of("a.png"))) { ... }   // one at a time
  * }</pre>
  *
- * <p>PNG and animated PNG, GIF, JPEG and BMP are read. Anything else, a broken header or a picture over its caps is a
+ * <p>PNG and animated PNG, GIF, WebP, JPEG and BMP are read. Anything else, a broken header or a picture over its caps is a
  * {@link CgImageException}.</p>
  */
 public final class CgImageCodecs {
@@ -33,6 +34,7 @@ public final class CgImageCodecs {
     private static final CgImageCodec JPEG = new CgImageIoCodec(CgImageFormat.JPEG);
     private static final CgImageCodec BMP = new CgImageIoCodec(CgImageFormat.BMP);
     private static final CgImageCodec GIF = new CgGifCodec();
+    private static final CgImageCodec WEBP = new CgWebpCodec();
 
     private CgImageCodecs() {
     }
@@ -100,6 +102,8 @@ public final class CgImageCodecs {
                 return BMP;
             case GIF:
                 return GIF;
+            case WEBP:
+                return WEBP;
             default:
                 throw new CgImageException(request.name(), format, "not read yet");
         }

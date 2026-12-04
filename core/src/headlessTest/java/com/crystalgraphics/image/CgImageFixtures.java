@@ -2,6 +2,7 @@ package com.crystalgraphics.image;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
+import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -24,9 +25,11 @@ final class CgImageFixtures {
             return Files.readAllBytes(folder().resolve(name));
         }
 
-        /** Frame {@code i} as RGBA8, from its reference PNG. */
+        /** Frame {@code i} as RGBA8 from its reference PNG, or null where a large animation keeps only some. */
         byte[] reference(int i) throws IOException {
-            BufferedImage image = ImageIO.read(folder().resolve(name + "." + i + ".png").toFile());
+            File file = folder().resolve(name + "." + i + ".png").toFile();
+            if (!file.exists()) return null;
+            BufferedImage image = ImageIO.read(file);
             int[] argb = image.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth());
             byte[] rgba = new byte[argb.length * 4];
             for (int p = 0; p < argb.length; p++) {

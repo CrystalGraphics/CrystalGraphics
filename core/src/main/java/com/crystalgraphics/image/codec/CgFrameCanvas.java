@@ -5,7 +5,7 @@ import java.util.Arrays;
 
 /**
  * The running canvas an animation composites onto: each frame blends a rectangle, and says what becomes of it before
- * the next one. GIF and APNG share it.
+ * the next one. GIF, APNG and WebP share it.
  *
  * <pre>{@code
  * CgFrameCanvas canvas = new CgFrameCanvas(width, height);      // transparent
@@ -19,9 +19,12 @@ import java.util.Arrays;
  */
 public final class CgFrameCanvas {
 
-    /** How a frame's pixels land: replacing what is there, or composited over it. */
+    /**
+     * How a frame's pixels land: replacing what is there, or composited over it. {@code OVER_WEBP} is "over" in
+     * libwebp's rounding, which a WebP's reference frames hold.
+     */
     public enum Blend {
-        SOURCE, OVER
+        SOURCE, OVER, OVER_WEBP
     }
 
     /** What becomes of a frame's rectangle once it has shown: kept, cleared to transparent, or restored. */
@@ -50,6 +53,9 @@ public final class CgFrameCanvas {
 
     /** Composites a {@code w}x{@code h} frame of RGBA8 {@code rgba} at {@code x}, {@code y}. */
     public void draw(byte[] rgba, int x, int y, int w, int h, Blend blend, Disposal then) {
+        // The rectangle this clears: libwebp copies there instead of blending
+        boolean cleared = disposal == Disposal.BACKGROUND;
+        int clearedX0 = x0, clearedY0 = y0, clearedX1 = x1, clearedY1 = y1;
         dispose();
         // Within the canvas even when the frame is wholly outside it: a copy of nothing still needs a valid start
         x0 = Math.min(width, Math.max(0, x));
@@ -67,8 +73,14 @@ public final class CgFrameCanvas {
             int length = (x1 - x0) * 4;
             if (blend == Blend.SOURCE) {
                 System.arraycopy(rgba, from, canvas, to, length);
-            } else {
+            } else if (blend == Blend.OVER) {
                 for (int i = 0; i < length; i += 4) over(rgba, from + i, canvas, to + i);
+            } else {
+                boolean row = cleared && cy >= clearedY0 && cy < clearedY1;
+                for (int i = 0, cx = x0; i < length; i += 4, cx++) {
+                    if (row && cx >= clearedX0 && cx < clearedX1) System.arraycopy(rgba, from + i, canvas, to + i, 4);
+                    else overWebp(rgba, from + i, canvas, to + i);
+                }
             }
         }
     }
@@ -81,6 +93,27 @@ public final class CgFrameCanvas {
             else System.arraycopy(saved, from, canvas, from, length);
         }
         disposal = Disposal.NONE;
+    }
+
+    /**
+     * libwebp's {@code BlendPixelNonPremult} ({@code anim_decode.c}, BSD-3-Clause), which it runs only on pixels that
+     * are not opaque: its fixed point would take 1 from an opaque one.
+     */
+    private static void overWebp(byte[] source, int s, byte[] target, int t) {
+        int sa = source[s + 3] & 0xFF;
+        if (sa == 0) return;
+        if (sa == 255) {
+            System.arraycopy(source, s, target, t, 4);
+            return;
+        }
+        int da = (target[t + 3] & 0xFF) * (256 - sa) >> 8;
+        int total = sa + da;
+        int scale = (1 << 24) / total;
+        for (int k = 0; k < 3; k++) {
+            int mixed = (source[s + k] & 0xFF) * sa + (target[t + k] & 0xFF) * da;
+            target[t + k] = (byte) (mixed * scale >>> 24);
+        }
+        target[t + 3] = (byte) total;
     }
 
     /** Straight-alpha "over", in the APNG specification's integers. */

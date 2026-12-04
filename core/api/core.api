@@ -9756,6 +9756,7 @@ com/crystalgraphics/image/codec/CgFrameReader
   method public,abstract durationMs ()I
   method public,abstract info ()Lcom/crystalgraphics/image/codec/CgImageInfo;
   method public,abstract next ()Z
+  field public,static,final OVER_WEBP Lcom/crystalgraphics/image/codec/CgFrameCanvas$Blend;
   method public,abstract pixels ()[B
   method public,abstract problem ()Ljava/lang/String;
 com/crystalgraphics/image/codec/CgImageCaps
@@ -9862,6 +9863,14 @@ com/crystalgraphics/job/CgHostThread
 com/crystalgraphics/job/CgHostThread$Queue
   access public,final
   extends java/lang/Object
+com/crystalgraphics/image/codec/webp/CgWebpCodec
+  access public,final
+  extends java/lang/Object
+  implements com/crystalgraphics/image/codec/CgImageCodec
+  method public <init> ()V
+  method public format ()Lcom/crystalgraphics/image/codec/CgImageFormat;
+  method public info ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgImageInfo;
+  method public open ([BLcom/crystalgraphics/image/codec/CgImageInfo;Lcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgFrameReader;
   implements com/crystalgraphics/platform/service/CgGameThreads$Binding
   method public <init> ()V
   method public <init> (Ljava/util/function/BooleanSupplier;)V
