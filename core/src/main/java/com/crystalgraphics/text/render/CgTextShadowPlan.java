@@ -38,14 +38,15 @@ import java.util.Map;
  * made a dragged slider flicker the shadow off at every step. The previous cell, stretched over the glyph
  * at its own raster size, is a frame or two out of date and never absent.</p>
  *
- * <p><b>A blurred inset reads the field when the field can hold it.</b> An inset cell carries the glyph's
- * own outline as its clip, and a cell is a bitmap at the raster size, which says nothing about the size on
- * screen for world text (always distance-field, rasterised around the font's own size) and stops growing at
- * {@link CgTextRaster#MAX_PX} for UI text. Seen larger than that, the clip stair-steps
- * and its soft edge darkens the canvas just outside the crisp glyph. From an MTSDF field the clip is the
- * glyph's own edge at any size, and the hole is a Gaussian falloff of its true distance, exact along a
- * straight edge. The blur has to fit the field's reach: when it does not, world text and a capped UI raster
- * clamp it to fit, as a stroke is clamped, and other UI text keeps the exact cell.</p>
+ * <p><b>A blurred inset is a cell, but where its raster is magnified.</b> A cell blurs the space outside the
+ * glyph as Chrome blurs an inset text-shadow, so two edges' shadows add in a corner. It carries the glyph's own
+ * outline as its clip, and is a bitmap at the raster size, which says nothing about the size on screen for
+ * world text (always distance-field, rasterised around the font's own size) and stops growing at
+ * {@link CgTextRaster#MAX_PX} for UI text. Seen larger than that, the clip stair-steps and its soft edge
+ * darkens the canvas just outside the crisp glyph, so world text and a capped UI raster read an MTSDF field
+ * instead: the clip is the glyph's own edge at any size, and the hole a Gaussian falloff of its true distance,
+ * exact along a straight edge but creased at a corner. The blur has to fit the field's reach: when it does not,
+ * it is clamped to fit, as a stroke is clamped.</p>
  *
  * <p><b>A plan is kept for a cached layout.</b> A placement-cache hit hands every draw of a layout the same placements
  * array, so a plan with no cell still building is kept for that array and reused while the shadows, size, stroke and
@@ -265,7 +266,7 @@ final class CgTextShadowPlan {
                     } else {
                         kind = CELL;
                     }
-                } else if (inset && p.isMtsdf()) {
+                } else if (inset && p.isMtsdf() && rasterCapped) {
                     float reachTexels = p.pxRange() * 0.5f - 1f;
                     float shrinkTexels = inwardShadow * texelsPerLocal + spreadTexels[s];
                     // Three sigma past the shrunk edge is where the Gaussian is spent.
@@ -273,7 +274,7 @@ final class CgTextShadowPlan {
                     if (sigmaTexels <= fitSigma) {
                         kind = FIELD_INSET;
                         insetSigmaTexels[slot] = sigmaTexels;
-                    } else if (rasterCapped && fitSigma > 0f) {
+                    } else if (fitSigma > 0f) {
                         kind = FIELD_INSET;
                         insetSigmaTexels[slot] = fitSigma;
                     } else {
