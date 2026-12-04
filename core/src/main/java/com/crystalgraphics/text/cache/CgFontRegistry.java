@@ -96,6 +96,21 @@ import java.util.logging.Logger;
  * synthetic, faster-than-real-time clock to force MSDF convergence before a screenshot
  * capture (e.g. {@code AtlasDumpScene}, {@code TextScene2D}).</p>
  *
+ * <h3>What generating costs</h3>
+ * <p>Every colour layer of the shipped 'Twemoji' font: 22,827 distinct glyphs, for 4,009 emoji. Generation alone, no
+ * atlas packing or upload, on the workers' own code; 8 logical cores with about 3 busy elsewhere (2026-12).</p>
+ * <table>
+ *   <caption>The whole emoji font</caption>
+ *   <tr><th></th><th>1 thread</th><th>Several threads</th><th>Mean per glyph</th></tr>
+ *   <tr><td>bitmap, 24 to 70 px</td><td>0.15 s</td><td>0.05 to 0.1 s on 6</td><td>7 µs</td></tr>
+ *   <tr><td>distance field (MTSDF, {@code pxRange} 24)</td><td>195 s</td><td>55 s on 5</td><td>8.5 ms</td></tr>
+ * </table>
+ * <ul>
+ *   <li>A distance field costs about 1,000 times a bitmap, and the slowest takes close to a second alone: make
+ *       fields only for text whose size changes.</li>
+ *   <li>A bitmap's cost on screen is mostly committing it to the atlas, which these figures leave out.</li>
+ * </ul>
+ *
  * @see CgRasterFontKey
  * @see CgMsdfAtlasKey
  * @see CgGlyphGenerationExecutor

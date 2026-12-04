@@ -28,6 +28,12 @@ import java.util.WeakHashMap;
  *       glyph.</li>
  *   <li>Read once per font file, from disk for an installed font, and kept while the font's data is.</li>
  * </ul>
+ *
+ * <h3>What generating the shipped emoji font costs</h3>
+ * <p>Every layer of the Twemoji this jar ships: 22,827 distinct glyphs, for 4,009 emoji. As bitmaps (24 to 70 px)
+ * 0.15 s on one thread, 7 µs each; as distance fields 195 s on one thread, 55 s on five, 8.5 ms each. Generation
+ * alone, without atlas packing or upload, on 8 logical cores with about 3 busy elsewhere (2026-12). So text of a fixed
+ * size, such as an emoji picker, should ask for bitmaps.</p>
  */
 public final class CgColorGlyphs {
 
