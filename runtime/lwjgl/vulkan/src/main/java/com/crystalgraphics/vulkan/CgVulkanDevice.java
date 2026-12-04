@@ -112,6 +112,7 @@ import com.crystalgraphics.vulkan.host.CgVulkanImage;
 import com.crystalgraphics.vulkan.host.VulkanReport;
 
 import com.crystalgraphics.vulkan.crash.VulkanBreadcrumbs;
+import com.crystalgraphics.vulkan.crash.VulkanBufferAddresses;
 import com.crystalgraphics.vulkan.crash.VulkanCrashReport;
 import com.crystalgraphics.vulkan.format.VulkanCheck;
 
@@ -121,6 +122,7 @@ import static org.lwjgl.system.MemoryUtil.memAlloc;
 import static org.lwjgl.system.MemoryUtil.memByteBuffer;
 import static org.lwjgl.system.MemoryUtil.memFree;
 import static org.lwjgl.util.vma.Vma.*;
+import static org.lwjgl.vulkan.VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
 import static org.lwjgl.vulkan.EXTDebugUtils.vkSetDebugUtilsObjectNameEXT;
 import static org.lwjgl.vulkan.EXTLineRasterization.VK_LINE_RASTERIZATION_MODE_BRESENHAM_EXT;
 import static org.lwjgl.vulkan.KHRPushDescriptor.VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
@@ -188,6 +190,7 @@ public final class CgVulkanDevice implements CgRHI, AutoCloseable {
     private final VulkanBindless bindless;
     private final VulkanEncoder encoder;
     private final VulkanBreadcrumbs crumbs;
+    private final VulkanBufferAddresses addresses = new VulkanBufferAddresses();
     private VulkanTexture surfaceColor, surfaceDepth;
     private final CgTransientMemory transientMemory = new TransientMemory();
     private VulkanBuffer scratch;
@@ -218,6 +221,11 @@ public final class CgVulkanDevice implements CgRHI, AutoCloseable {
                     .physicalDevice(host.physicalDevice()).device(device).instance(host.instance())
                     .vulkanApiVersion(host.apiVersion())
                     .pVulkanFunctions(VmaVulkanFunctions.calloc(stack).set(host.instance(), device));
+            if (host.bufferAddresses()) ci.flags(VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT);
+            if (CRASH_REPORT.get()) {
+                System.out.println("[crystalgraphics] vulkan crash report: buffer addresses "
+                        + (host.bufferAddresses() ? "on" : "off"));
+            }
             check(vmaCreateAllocator(ci, pp), "vmaCreateAllocator");
             vma = pp.get(0);
 
@@ -251,7 +259,7 @@ public final class CgVulkanDevice implements CgRHI, AutoCloseable {
         events = new VulkanEvents(device);
         bindless = host.bindless() ? new VulkanBindless(device, host.framesInFlight()) : null;
         crumbs = new VulkanBreadcrumbs(host);
-        if (CRASH_REPORT.get()) VulkanCheck.onDeviceLost(() -> VulkanCrashReport.write(host, crumbs));
+        if (CRASH_REPORT.get()) VulkanCheck.onDeviceLost(() -> VulkanCrashReport.write(host, crumbs, addresses));
         encoder = new VulkanEncoder(this);
         resize(width, height);
     }
@@ -379,6 +387,7 @@ public final class CgVulkanDevice implements CgRHI, AutoCloseable {
                     case COPY_DST: usage |= VK_BUFFER_USAGE_TRANSFER_DST_BIT; break;
                 }
             }
+            if (host.bufferAddresses()) usage |= VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
             long size = Math.max(4, desc.size());
             VkBufferCreateInfo bci = VkBufferCreateInfo.calloc(stack).sType$Default().size(size).usage(usage)
                     .sharingMode(VK_SHARING_MODE_EXCLUSIVE);
@@ -404,6 +413,7 @@ public final class CgVulkanDevice implements CgRHI, AutoCloseable {
                     ? memByteBuffer(ai.pMappedData(), (int) desc.size()).order(ByteOrder.nativeOrder()) : null;
             name(stack, VK_OBJECT_TYPE_BUFFER, lp.get(0), desc.label());
             VulkanBuffer b = new VulkanBuffer(desc, lp.get(0), pp.get(0), mapped);
+            if (host.bufferAddresses()) addresses.created(device, b.buffer, desc.label(), size, host.frameIndex());
             live.add(b);
             return b;
         }
@@ -601,6 +611,7 @@ public final class CgVulkanDevice implements CgRHI, AutoCloseable {
             LongBuffer lp = stack.mallocLong(1);
             check(vkCreateShaderModule(device, VkShaderModuleCreateInfo.calloc(stack).sType$Default().pCode(spirv),
                     null, lp), "vkCreateShaderModule " + label);
+            name(stack, VK_OBJECT_TYPE_SHADER_MODULE, lp.get(0), label);
             VulkanShaderModule m = new VulkanShaderModule(stage, lp.get(0), label);
             live.add(m);
             return m;
@@ -915,6 +926,7 @@ public final class CgVulkanDevice implements CgRHI, AutoCloseable {
         if (o instanceof VulkanBuffer b) {
             Map<Long, Long> views = texelViews.remove(b);
             if (views != null) for (long v : views.values()) vkDestroyBufferView(device, v, null);
+            addresses.destroyed(b.buffer, host.frameIndex());
             vmaDestroyBuffer(vma, b.buffer, b.allocation);
         } else if (o instanceof VulkanTexture t) {
             if (bindless != null) bindless.forget(t);

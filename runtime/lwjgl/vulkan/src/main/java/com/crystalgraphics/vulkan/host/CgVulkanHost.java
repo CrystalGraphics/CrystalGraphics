@@ -140,6 +140,11 @@ public interface CgVulkanHost {
         return false;
     }
 
+    /** Whether the device was created with {@code bufferDeviceAddress} for the crash report to name buffers by. */
+    default boolean bufferAddresses() {
+        return false;
+    }
+
     /** Every queue work is submitted to: what a crash report asks for its checkpoints. */
     default VkQueue[] queues() {
         return new VkQueue[] {queue()};

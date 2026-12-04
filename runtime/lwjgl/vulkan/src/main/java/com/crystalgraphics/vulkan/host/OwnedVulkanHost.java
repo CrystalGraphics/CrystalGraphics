@@ -100,7 +100,9 @@ import static org.lwjgl.vulkan.VK12.VK_SEMAPHORE_TYPE_TIMELINE;
  *       without it, the host says so once and runs unvalidated. Errors are counted, {@link #validationErrors()}.
  *       {@code -Dcrystalgraphics.vulkan.syncValidation=true} adds the layer's synchronization checks: a missing
  *       or wrong barrier between passes, which the default checks do not see. Its shader-access analysis is on
- *       with it, since without it the layer cannot see a shader's accesses through pushed descriptors.</li>
+ *       with it, since without it the layer cannot see a shader's accesses through pushed descriptors.
+ *       {@code -Dcrystalgraphics.vulkan.gpuValidation=true} adds its GPU-assisted checks: a shader reading out of a
+ *       buffer or through a dead descriptor is reported by draw.</li>
  *   <li>The frame is presented the right way up: {@link #endFrame} flips it, the one flip there is.</li>
  *   <li>Async compute runs on a family that computes and does not draw where the device has one, its buffers and
  *       images shared by both families; else on a second queue of the frame's family; else in order
@@ -123,6 +125,7 @@ public final class OwnedVulkanHost implements CgVulkanHost, AutoCloseable {
             RETIRE = CgTrace.name("vulkan.retire"), RESET = CgTrace.name("vulkan.resetPools");
     private static final String VALIDATION = "VK_LAYER_KHRONOS_validation";
     private static final boolean SYNC_VALIDATION = CgRHI.SYNC_VALIDATION.get();
+    private static final boolean GPU_VALIDATION = CgRHI.GPU_VALIDATION.get();
     /** {@code -Dcrystalgraphics.vulkan.validationStacks=true}: a Java stack under each validation error. */
     private static final boolean VALIDATION_STACKS = Boolean.getBoolean("crystalgraphics.vulkan.validationStacks");
 
@@ -137,7 +140,7 @@ public final class OwnedVulkanHost implements CgVulkanHost, AutoCloseable {
     private final int family;
     private boolean bresenhamLines;
     private boolean multiDrawIndirect, indirectCount, indirectFirstInstance, drawParameters, independentBlend,
-            textureCompressionBC, bindless, checkpoints, deviceFault;
+            textureCompressionBC, bindless, checkpoints, deviceFault, bufferAddresses;
     private final VkQueue queue;
     /** Async compute's queue and its family; null and -1 where there is none, or it is turned off. */
     private final VkQueue asyncQueue;
@@ -178,6 +181,7 @@ public final class OwnedVulkanHost implements CgVulkanHost, AutoCloseable {
     private int swapFormat, swapWidth, swapHeight;
     private boolean stale;
     private int errors;
+    private final Set<String> reports = new HashSet<>();
 
     /** @param validate ask for the Khronos validation layer */
     public OwnedVulkanHost(long window, boolean validate) {
@@ -266,6 +270,7 @@ public final class OwnedVulkanHost implements CgVulkanHost, AutoCloseable {
 
     @Override public boolean checkpoints() { return checkpoints; }
     @Override public boolean deviceFault() { return deviceFault; }
+    @Override public boolean bufferAddresses() { return bufferAddresses; }
 
     @Override
     public VkQueue[] queues() {
@@ -825,10 +830,16 @@ public final class OwnedVulkanHost implements CgVulkanHost, AutoCloseable {
         if (required == null) throw new IllegalStateException("GLFW finds no Vulkan: no loader or no Vulkan driver");
         boolean mac = Platform.get() == Platform.MACOSX;
         boolean sync = validate && SYNC_VALIDATION;
+        List<String> checks = new ArrayList<>();
+        if (sync) {
+            checks.add("validate_sync");
+            checks.add("syncval_shader_accesses_heuristic");
+        }
+        if (validate && GPU_VALIDATION) checks.add("gpuav_enable");
         PointerBuffer extensions = stack.mallocPointer(required.remaining() + 3);
         extensions.put(required);
         if (validate) extensions.put(stack.UTF8(VK_EXT_DEBUG_UTILS_EXTENSION_NAME));
-        if (sync) extensions.put(stack.UTF8(VK_EXT_LAYER_SETTINGS_EXTENSION_NAME));
+        if (!checks.isEmpty()) extensions.put(stack.UTF8(VK_EXT_LAYER_SETTINGS_EXTENSION_NAME));
         if (mac) extensions.put(stack.UTF8(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME));
         extensions.flip();
         VkApplicationInfo app = VkApplicationInfo.calloc(stack).sType$Default()
@@ -838,12 +849,16 @@ public final class OwnedVulkanHost implements CgVulkanHost, AutoCloseable {
                 .ppEnabledExtensionNames(extensions)
                 .flags(mac ? VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR : 0);
         if (validate) ci.ppEnabledLayerNames(stack.pointers(stack.UTF8(VALIDATION)));
-        if (sync) {
-            VkLayerSettingEXT.Buffer settings = VkLayerSettingEXT.calloc(2, stack);
-            String[] names = {"validate_sync", "syncval_shader_accesses_heuristic"};
-            for (int i = 0; i < names.length; i++) {
-                settings.get(i).pLayerName(stack.UTF8(VALIDATION)).pSettingName(stack.UTF8(names[i]))
-                        .type(VK_LAYER_SETTING_TYPE_BOOL32_EXT).valueCount(1).pValues(stack.malloc(4).putInt(0, VK_TRUE));
+        if (!checks.isEmpty()) {
+            // Under GPU validation one check reports many draws, and the layer's own limit would hide all but the first
+            boolean unlimited = GPU_VALIDATION;
+            VkLayerSettingEXT.Buffer settings = VkLayerSettingEXT.calloc(checks.size() + (unlimited ? 1 : 0), stack);
+            for (int i = 0; i < settings.capacity(); i++) {
+                boolean limit = i == checks.size();
+                settings.get(i).pLayerName(stack.UTF8(VALIDATION))
+                        .pSettingName(stack.UTF8(limit ? "enable_message_limit" : checks.get(i)))
+                        .type(VK_LAYER_SETTING_TYPE_BOOL32_EXT).valueCount(1)
+                        .pValues(stack.malloc(4).putInt(0, limit ? VK_FALSE : VK_TRUE));
             }
             ci.pNext(VkLayerSettingsCreateInfoEXT.calloc(stack).sType$Default().pSettings(settings));
         }
@@ -866,13 +881,20 @@ public final class OwnedVulkanHost implements CgVulkanHost, AutoCloseable {
         String text = VkDebugUtilsMessengerCallbackDataEXT.create(data).pMessageString();
         boolean error = (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) != 0;
         if (error) errors++;
+        // Each distinct report once: a GPU check repeats per fragment
+        if (GPU_VALIDATION && !reported(text)) return VK_FALSE;
         System.err.println("[vulkan] " + (error ? "ERROR " : "") + text);
         // The layer calls back inside the failing vkCmd*, so the stack names the engine's caller
         if (error && VALIDATION_STACKS) new Throwable("[vulkan] raised here").printStackTrace();
         return VK_FALSE;
     }
 
-    /** Discrete first; Vulkan 1.2, the three extensions, and one family that draws and presents. */
+    /** Whether {@code text} is new, its fragment's coordinate and command buffer aside. */
+    private synchronized boolean reported(String text) {
+        return reports.add(text.replaceAll("(?m)^(Stage|Command buffer|\\s*Draw Index).*$", ""));
+    }
+
+    /** Discrete first;Vulkan 1.2, the three extensions, and one family that draws and presents. */
     private VkPhysicalDevice choosePhysicalDevice(MemoryStack stack, int[] familyOut) {
         IntBuffer n = stack.mallocInt(1);
         check(vkEnumeratePhysicalDevices(instance, n, null), "vkEnumeratePhysicalDevices");
@@ -1026,6 +1048,7 @@ public final class OwnedVulkanHost implements CgVulkanHost, AutoCloseable {
         vkGetPhysicalDeviceFeatures2(physical, VkPhysicalDeviceFeatures2.calloc(stack).sType$Default()
                 .pNext(offersFault ? hasFault.address() : has12.address()));
         deviceFault = offersFault && hasFault.deviceFault();
+        bufferAddresses = deviceFault && has12.bufferDeviceAddress();
         checkpoints = CgRHI.CRASH_REPORT.get() && offered.contains(VK_NV_DEVICE_DIAGNOSTIC_CHECKPOINTS_EXTENSION_NAME);
         bresenhamLines = hasLines && hasLineModes.bresenhamLines();
         // Barriers with their stages per barrier, and the events a split transition will wait on.
@@ -1070,7 +1093,7 @@ public final class OwnedVulkanHost implements CgVulkanHost, AutoCloseable {
                 .timelineSemaphore(asyncFamily >= 0 || transferFamily >= 0)
                 .runtimeDescriptorArray(bindless).descriptorBindingPartiallyBound(bindless)
                 .descriptorBindingSampledImageUpdateAfterBind(bindless).descriptorBindingUpdateUnusedWhilePending(bindless)
-                .pNext(v11.address());
+                .bufferDeviceAddress(bufferAddresses).pNext(v11.address());
 
         List<String> names = new ArrayList<>(List.of(VK_KHR_SWAPCHAIN_EXTENSION_NAME,
                 VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME, VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME));

@@ -28,7 +28,8 @@ import static org.lwjgl.vulkan.VK10.vkGetPhysicalDeviceProperties;
 /**
  * Written once when the device is lost, to stderr and to {@code gpu-crash-<time>.txt} in the working directory: the
  * driver's fault report ({@code VK_EXT_device_fault}), and per queue the last marker the GPU finished and the last it
- * started, with what lies between them. The work that hung it is in that range.
+ * started, with what lies between them. The work that hung it is in that range. A faulting read or write also lists the
+ * buffers at its address ({@link VulkanBufferAddresses}).
  *
  * <p>Follows Godot's {@code RenderingDeviceDriverVulkan::on_device_lost} (MIT).</p>
  */
@@ -42,7 +43,7 @@ public final class VulkanCrashReport {
 
     private VulkanCrashReport() {}
 
-    public static void write(CgVulkanHost host, VulkanBreadcrumbs crumbs) {
+    public static void write(CgVulkanHost host, VulkanBreadcrumbs crumbs, VulkanBufferAddresses addresses) {
         StringBuilder out = new StringBuilder("[vulkan] DEVICE LOST at frame " + host.frameIndex() + '\n');
         try (MemoryStack stack = stackPush()) {
             VkPhysicalDeviceProperties p = VkPhysicalDeviceProperties.malloc(stack);
@@ -51,7 +52,7 @@ public final class VulkanCrashReport {
         }
         // Each part on its own: a lost device may refuse one and still answer the other
         try {
-            fault(host, out);
+            fault(host, addresses, out);
         } catch (RuntimeException e) {
             out.append("fault report failed: ").append(e).append('\n');
         }
@@ -74,7 +75,7 @@ public final class VulkanCrashReport {
         }
     }
 
-    private static void fault(CgVulkanHost host, StringBuilder out) {
+    private static void fault(CgVulkanHost host, VulkanBufferAddresses buffers, StringBuilder out) {
         if (!host.deviceFault()) {
             out.append("no fault report: the device has no VK_EXT_device_fault\n");
             return;
@@ -103,6 +104,10 @@ public final class VulkanCrashReport {
                 out.append("  ").append(a.addressType() < ADDRESS.length ? ADDRESS[a.addressType()] : "address")
                         .append(" at 0x").append(Long.toHexString(a.reportedAddress()))
                         .append(", precision 0x").append(Long.toHexString(a.addressPrecision())).append('\n');
+                // A read or a write: the other kinds are shader code addresses
+                if (host.bufferAddresses() && (a.addressType() == 1 || a.addressType() == 2)) {
+                    buffers.describe(a.reportedAddress(), a.addressPrecision(), out);
+                }
             }
             for (int i = 0; vendor != null && i < counts.vendorInfoCount(); i++) {
                 VkDeviceFaultVendorInfoEXT v = vendor.get(i);

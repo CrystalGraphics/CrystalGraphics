@@ -79,7 +79,7 @@ The 1.7.10 hotswap plugin and integration test run before CrystalGraphics' class
 
 | Variable | Takes | Default | |
 |---|---|---|---|
-| `crystalgraphics.demo` | text | empty | false draws no world demo; a scene's name (blasts, beams, modules, fluid, blast, collision, lights, shadows, glass, text, anim) starts on it; empty on blasts. Read at launch. |
+| `crystalgraphics.demo` | text | empty | false draws no world demo; a scene's name (blasts, beams, modules, fluid, blast, collision, lights, shadows, glass, text, anim, dof) starts on it; empty on blasts. Read at launch. |
 | `crystalgraphics.demo.blasts` | 1 to 100000 | `120` | Blasts in the demo's blasts scene; 120 keep about 360,000 particles alive. Read at launch. |
 | `crystalgraphics.demo.blasts.fields` | true, false | `false` | Every burst places a radial pull its particles read through physics_field, all in one group. Read at launch. |
 | `crystalgraphics.demo.capture` | text | empty | A PNG path: the world, with no GUI over it, written there captureAt world frames after the demo was placed. Read at launch. |
@@ -141,6 +141,14 @@ The 1.7.10 hotswap plugin and integration test run before CrystalGraphics' class
 | `crystalgraphics.graph.poolMb` | 0.0 to 65536.0 | `400.0` | Megabytes of transient graph textures held before one unused for a few frames is freed. |
 | `crystalgraphics.graph.splits` | true, false | `true` | Split a transition whose next access is a read two or more steps on, from its producer's end to its consumer; false records every transition whole before its consumer. |
 
+## `crystalgraphics.gtao`
+
+| Variable | Takes | Default | |
+|---|---|---|---|
+| `crystalgraphics.gtao.spatialFilter` | true, false | `true` | GTAO's spatial filter; off, the search's occlusion goes on unfiltered, without its power and intensity. |
+| `crystalgraphics.gtao.temporalFilter` | true, false | `true` | GTAO's temporal filter; off, each frame's occlusion stands alone, its noise unaveraged. |
+| `crystalgraphics.gtao.useNormals` | true, false | `true` | GTAO reads the prepass's normals where it wrote them, else normals from depth; off, depth alone, which shows a low-poly mesh's triangles. |
+
 ## `crystalgraphics.host`
 
 | Variable | Takes | Default | |
@@ -155,6 +163,12 @@ The 1.7.10 hotswap plugin and integration test run before CrystalGraphics' class
 |---|---|---|---|
 | `crystalgraphics.hotReload` | true, false | `true` | Watch each resource override root's assets/ and reload what an edited file reaches at the next frame. Read at launch. |
 | `crystalgraphics.hotReload.unwatched` | text | empty | Override roots read but not watched, separated by the platform's path separator: a tree of thousands of folders takes seconds to watch. Ctrl+R or F3+T still reloads them. Read at launch. |
+
+## `crystalgraphics.icons`
+
+| Variable | Takes | Default | |
+|---|---|---|---|
+| `crystalgraphics.icons.animatedHz` | 0.0 to 1000.0 | `20.0` | How often an animated item icon is drawn again, a second; 0 every frame |
 
 ## `crystalgraphics.job`
 
@@ -211,6 +225,7 @@ The 1.7.10 hotswap plugin and integration test run before CrystalGraphics' class
 | Variable | Takes | Default | |
 |---|---|---|---|
 | `crystalgraphics.net.budget` | 1024 to 2147483647 | `32768` | Bytes of objects a server sends each player a tick; CgNetObjects.budget sets it in code. Read at launch. |
+| `crystalgraphics.net.checkTouch` | true, false | `false` | Logs a comparesOnTouch type's value that changed without touch(model), when its last watcher leaves. Read at launch. |
 | `crystalgraphics.net.latency` | 0 to 5000 | `0` | Milliseconds every connection holds what arrives before handing it on: two clients at 150 feel a 300 ms ping. Debug only. Read at launch. |
 | `crystalgraphics.net.trace` | true, false | `false` | Log the first few frames each way through the host's network channel (1.7.10 and legacy Forge). Read at launch. |
 
@@ -226,6 +241,14 @@ The 1.7.10 hotswap plugin and integration test run before CrystalGraphics' class
 | Variable | Takes | Default | |
 |---|---|---|---|
 | `crystalgraphics.noise.size` | 16 to 256 | `64` | Texels a side of each engine noise volume: 64 (2 MB a volume) or 128. Read at launch. |
+
+## `crystalgraphics.pictures`
+
+| Variable | Takes | Default | |
+|---|---|---|---|
+| `crystalgraphics.pictures.check` | text | empty | A draw point inside a device section, and Minecraft state a batch leaves changed: throw, log, or off; a dev run throws Read at launch. |
+| `crystalgraphics.pictures.firstDrawMs` | 0.0 to 1000.0 | `2.0` | Time a frame spends drawing pictures for the first time, in ms; the rest land the next frame |
+| `crystalgraphics.pictures.tickHz` | 0.0 to 1000.0 | `20.0` | How often a picture refreshed each tick is drawn again, a second; 0 every frame |
 
 ## `crystalgraphics.pipeline`
 
@@ -244,14 +267,14 @@ The 1.7.10 hotswap plugin and integration test run before CrystalGraphics' class
 
 | Variable | Takes | Default | |
 |---|---|---|---|
-| `crystalgraphics.post.debug` | text | empty | level<N>: a stage of bloom's layers, 0 the glow the composite reads. overdraw: transparent fragments per pixel as a heat ramp (blue 1, green 4, red 16, white 32). distortion: the distortion target, \|offset\| x 50 in red and green, the split in blue. |
+| `crystalgraphics.post.debug` | text | empty | level<N>: a stage of bloom's layers, 0 the glow the composite reads. overdraw: transparent fragments per pixel as a heat ramp (blue 1, green 4, red 16, white 32). distortion: the distortion target, \|offset\| x 50 in red and green, the split in blue. velocity: what the velocity pass wrote, 0.5 + texels a frame / 32 in red and green, blue where it wrote. tsr.rejection, tsr.samples, tsr.guide, tsr.reprojection, tsr.flicker, tsr.resurrection: TSR's passes. looks: the look weights (CgLookWeights), look channels 0-2 in red, green and blue. ao: the ambient occlusion as grey, white open. |
 | `crystalgraphics.post.lutEveryFrame` | true, false | `false` | The tonemapper's table is built every frame its look tonemaps, not only when its settings move. |
 
 ## `crystalgraphics.rehearsal`
 
 | Variable | Takes | Default | |
 |---|---|---|---|
-| `crystalgraphics.rehearsal.listGrowth` | true, false | `false` | Lists what a rehearsal's passes resized or released (CgRehearsal.grown()): what to size ahead. Read at launch. |
+| `crystalgraphics.rehearsal.listGrowth` | true, false | `false` | Lists what a hidden pass (a VFX rehearsal's) resized or released: what to size ahead. Read at launch. |
 
 ## `crystalgraphics.resourceOverrideDirs`
 
@@ -359,6 +382,7 @@ The 1.7.10 hotswap plugin and integration test run before CrystalGraphics' class
 |---|---|---|---|
 | `crystalgraphics.vulkan.asyncCompute` | text | empty | Empty: async() compute passes on a compute-only queue family where there is one (an owned device), in order on a hosted one. false: in order everywhere. graphics: a second queue of the frame's family. true: a hosted device (Minecraft) runs async on its host's compute queue, waiting only on the host's end-of-frame submit, which serialised the GPU. Read at launch. |
 | `crystalgraphics.vulkan.crashReport` | true, false | `true` | A marker before each draw, dispatch and copy, and on a lost device a report of the ones it was on and the driver's fault, written to gpu-crash-<time>.txt (an owned device, where the driver offers it). Read at launch. |
+| `crystalgraphics.vulkan.gpuValidation` | true, false | `false` | With the validation layer on, its GPU-assisted checks too: shaders are instrumented and a read out of a buffer or through a dead descriptor is reported as it runs. Slow. Read at launch. |
 | `crystalgraphics.vulkan.presentMode` | text | empty | immediate, mailbox or fifo: forces one the surface offers (an owned device); empty lets the host choose. Read at launch. |
 | `crystalgraphics.vulkan.syncValidation` | true, false | `false` | With the validation layer on, its synchronization checks too. Read at launch. |
 | `crystalgraphics.vulkan.transfer` | true, false | `true` | New textures' copies and the mesh store's run on a transfer queue where there is one; false keeps them on the frame's queue (ENGINE_API.md, Async). Read at launch. |
@@ -376,7 +400,9 @@ The 1.7.10 hotswap plugin and integration test run before CrystalGraphics' class
 | Variable | Takes | Default | |
 |---|---|---|---|
 | `crystalgraphics.world.blockShadowReach` | 0.0 to 64.0 | `48.0` | Blocks from the eye a torch, glowstone or any light-giving block is shadowed by our objects; 0 for none. |
-| `crystalgraphics.world.halfResolution` | true, false | `true` | What a new world renderer starts with: draws marked halfResolution() at half size; false at full size, in the transparent pass (H in the harness, halfResolution(boolean) live). |
+| `crystalgraphics.world.distortionScale` | 0.1 to 1.0 | `0.5` | The distortion target's size as a share of the view's; 1 a texel a pixel. Overridable per view. |
+| `crystalgraphics.world.gradeDraws` | true, false | `true` | Primitives with a grade of their own draw into its layer; false keeps the scene's look. Overridable per view. |
+| `crystalgraphics.world.halfResolution` | true, false | `true` | Primitives marked halfResolution draw at half size; false at full size, in the translucent pass (H in the harness). Overridable per view. |
 | `crystalgraphics.world.lightsAir` | true, false | `true` | Smoke, gas and haze in the air lit by the world's lights: Unreal's volumetric fog's light scattering. |
 | `crystalgraphics.world.lightsAirHistory` | true, false | `true` | Lit air jittered through each froxel and blended over the last frames: Unreal's r.VolumetricFog.TemporalReprojection. |
 | `crystalgraphics.world.lightsAirHistoryWeight` | 0.0 to 0.99 | `0.9` | How much of the lit air's last frames each frame keeps: Unreal's r.VolumetricFog.HistoryWeight. |
@@ -387,23 +413,24 @@ The 1.7.10 hotswap plugin and integration test run before CrystalGraphics' class
 | `crystalgraphics.world.lightsEntityTiles` | true, false | `true` | A shadow ray tests only the entities its 16x16 tile can meet; off, every tile keeps every entity. |
 | `crystalgraphics.world.lightsMeshShadows` | true, false | `true` | Our meshes withhold the lights through their distance fields; off, only blocks, entities and the screen do. |
 | `crystalgraphics.world.lightsMinScreenRadius` | 0.0 to 1.0 | `0.03` | A light whose bounding sphere is smaller than this share of the screen is not drawn; 0 keeps all. |
-| `crystalgraphics.world.lightsSamplesPerPixel` | 1 to 4 | `4` (2 below High) | Unreal's r.MegaLights.NumSamplesPerPixel: 1, 2 or 4 shadow rays a downsampled pixel: fewer, noisier where many lights overlap. |
-| `crystalgraphics.world.lightsSkip` | 0 to 127 | `0` | Parts the shadow rays leave out, a bit each, to tell which draws an artifact: 1 sun, 2 block light, 4 lights, 8 meshes, 16 screen, 32 blocks, 64 entities. |
+| `crystalgraphics.world.lightsSamplesPerPixel` | 1 to 4 | `4` | Unreal's r.MegaLights.NumSamplesPerPixel: 1, 2 or 4 shadow rays a downsampled pixel; fewer, noisier where many lights overlap. |
 | `crystalgraphics.world.lightsScreenSteps` | 4 to 64 | `24` | Steps a shadow ray takes across the screen's depth. |
 | `crystalgraphics.world.lightsScreenTrace` | 0.0 to 64.0 | `1.0` | Blocks a shadow ray is followed across the screen's depth before the world trace takes over: Unreal's r.MegaLights.ScreenTraces.MaxDistance, 100 cm. |
 | `crystalgraphics.world.lightsShadeScale` | 1 to 4 | `2` | Target pixels each way one texel of the shadowed lights' shading, history and filter stands for: 1 full, 2 half, 4 quarter resolution (3 reads as 2), upsampled by depth. |
 | `crystalgraphics.world.lightsShadowFrames` | 1.0 to 32.0 | `12.0` | Frames the shadowed lighting accumulates over: fewer ghost less and shimmer more. |
 | `crystalgraphics.world.lightsShadowSpatial` | 0.0 to 32.0 | `8.0` | Pixels the shadowed lighting is filtered across where it is still noisy; 0 for none. |
 | `crystalgraphics.world.lightsShadows` | true, false | `true` | Lights that cast shadows are withheld by the blocks and entities between them and a surface. |
+| `crystalgraphics.world.lightsSkip` | 0 to 127 | `0` | Parts the shadow rays leave out, a bit each, to tell which draws an artifact: 1 sun, 2 block light, 4 lights, 8 meshes, 16 screen, 32 blocks, 64 entities. |
 | `crystalgraphics.world.lightsVolume` | true, false | `true` | Transparent surfaces and particles lit by the world's lights, through Unreal's translucency lighting volume. |
 | `crystalgraphics.world.lightsVolumeCells` | 8 to 64 | `64` | Cells a side of each of the translucency lighting volume's two cascades: Unreal's r.TranslucencyLightingVolume.Dim. |
 | `crystalgraphics.world.lightsVolumeInner` | 1.0 to 128.0 | `15.0` | Blocks from the eye the translucency lighting volume's first cascade reaches: Unreal's r.TranslucencyLightingVolume.InnerDistance, 15 m. |
 | `crystalgraphics.world.lightsVolumeOuter` | 2.0 to 256.0 | `50.0` | Blocks from the eye its second reaches: r.TranslucencyLightingVolume.OuterDistance, 50 m. |
 | `crystalgraphics.world.lightsVolumeShadowRays` | 0 to 64 | `4` | Shadowed lights traced from each cell of the translucency volume; past them a cell's lights shine unshadowed. |
 | `crystalgraphics.world.mediaPixels` | 4 to 32 | `16` | Pixels of the screen a froxel of the air's grid spans across: Unreal's High 16, Epic 8 (four times the froxels). |
-| `crystalgraphics.world.mergeEmission` | true, false | `true` | What a new world renderer starts with: a transparent draw's codeless Emissive pass folded into its Forward draw; false draws every Emissive pass on its own (mergeEmission(boolean) live). |
+| `crystalgraphics.world.mergeEmission` | true, false | `true` | A translucent draw's codeless Emissive pass folded into its Forward draw; false draws every Emissive pass on its own. Overridable per view. |
 | `crystalgraphics.world.meshFieldFloats` | 65536 to 67108864 | `8388608` | Floats our meshes' distance fields share on the GPU; the least recently used are dropped past it. Read at launch. |
-| `crystalgraphics.world.skipUnready` | true, false | `true` | Holds a draw whose programs are not built yet, starting them and counting it as world.unready-draws; false compiles at the draw (skipUnready(boolean) live). |
+| `crystalgraphics.world.sceneEmission` | 0.0 to 16.0 | `0.5` | What every glow is multiplied by in the HDR scene (cg_SceneGlow). Overridable per view. |
+| `crystalgraphics.world.skipUnready` | true, false | `true` | Holds a draw whose programs are not built yet, starting them and counting it as scene.passes.unready; false compiles at the draw. Overridable per view. |
 | `crystalgraphics.world.sunCasterReach` | 0.0 to 128.0 | `48.0` | Blocks toward the sun past each shadow cascade its casters are taken from: their longest shadow. |
 | `crystalgraphics.world.sunShadowCascades` | 1 to 4 | `4` | Cascades of the sun's shadow map drawn, each 3 times the depth of the last. |
 | `crystalgraphics.world.sunShadowDistance` | 8.0 to 512.0 | `96.0` | Blocks from the eye the sun's shadow map reaches, in four cascades: Unreal's DynamicShadowDistanceMovableLight. |
