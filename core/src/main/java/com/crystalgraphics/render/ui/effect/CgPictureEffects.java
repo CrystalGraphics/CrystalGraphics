@@ -160,9 +160,12 @@ public final class CgPictureEffects {
                     c1z = Math.max(0f, l.spread()) * texelsPerLocal;
                     c0z = l.blur() * texelsPerLocal;
                     if (c0z > 0f && l.paint().kind() == CgEffectPaint.Kind.COLOUR && !l.stencil()) {
-                        float grown = c1z + (l.outlined() && outline != null ? outward(outline) * texelsPerLocal : 0f);
-                        blurred = CgPictureFields.shadow(field, l.inset(), grown, c0z,
-                                l.inset() ? l.offsetX() * texelsPerLocal : 0f, l.inset() ? l.offsetY() * texelsPerLocal : 0f);
+                        // Cast from the outline: an outer one from its outer edge, an inset one within its inner part
+                        float ring = l.outlined() && outline != null ? (l.inset() ? outline.width() - outward(outline)
+                                : outward(outline)) * texelsPerLocal : 0f;
+                        blurred = CgPictureFields.shadow(field, l.inset(), c1z + ring, c0z,
+                                l.inset() ? l.offsetX() * texelsPerLocal : 0f, l.inset() ? l.offsetY() * texelsPerLocal : 0f,
+                                l.inset() ? ring : 0f);
                         cellPending |= blurred == null;
                     }
                     if (l.inset()) {

@@ -210,11 +210,11 @@ public final class CgPictureFields {
     /**
      * {@code field}'s shadow or glow blurred: the silhouette grown by {@code spread}, blurred by a Gaussian of
      * {@code sigma}, and for an {@code inset} one the space outside it moved by its offset and cut by the picture's
-     * edge. All lengths in field texels. Null until built, at the frame's end; draw the step from the field meanwhile.
+     * edge less {@code clip} (an outline's inner part, as text's inset cells are). All lengths in field texels. Null until built, at the frame's end; draw the step from the field meanwhile.
      *
      * <pre>{@code
      * float t = texelsPerLocal;
-     * CgPictureShadow cell = CgPictureFields.shadow(field, false, step.spread() * t, step.blur() * t, 0f, 0f);
+     * CgPictureShadow cell = CgPictureFields.shadow(field, false, step.spread() * t, step.blur() * t, 0f, 0f, 0f);
      * }</pre>
      *
      * <ul>
@@ -224,9 +224,10 @@ public final class CgPictureFields {
      */
     @Nullable
     public static CgPictureShadow shadow(CgPictureField field, boolean inset, float spread, float sigma, float offsetX,
-                                         float offsetY) {
+                                         float offsetY, float clip) {
         ShadowKey key = new ShadowKey(inset, Math.round(Math.max(0f, spread) * 8f), Math.round(Math.max(0f, sigma) * 4f),
-                inset ? Math.round(offsetX * 4f) : 0, inset ? Math.round(offsetY * 4f) : 0);
+                inset ? Math.round(offsetX * 4f) : 0, inset ? Math.round(offsetY * 4f) : 0,
+                inset ? Math.round(Math.max(0f, clip) * 8f) : 0);
         synchronized (CgPictureFields.class) {
             ShadowCell c = SHADOWS.computeIfAbsent(field, f -> new HashMap<>()).get(key);
             if (c == null) {
@@ -375,11 +376,11 @@ public final class CgPictureFields {
         return out;
     }
 
-    /** A shadow cell's shape, quantised: spread in eighths of a texel, sigma and an inset's offset in quarters. */
-    private record ShadowKey(boolean inset, int spread, int sigma, int offsetX, int offsetY) {
+    /** A shadow cell's shape, quantised: spread and an inset's cut in eighths of a texel, sigma and its offset in quarters. */
+    private record ShadowKey(boolean inset, int spread, int sigma, int offsetX, int offsetY, int clip) {
 
         CgPictureFieldKernels.Shadow decoded() {
-            return new CgPictureFieldKernels.Shadow(inset, spread / 8f, sigma / 4f, offsetX / 4f, offsetY / 4f);
+            return new CgPictureFieldKernels.Shadow(inset, spread / 8f, sigma / 4f, offsetX / 4f, offsetY / 4f, clip / 8f);
         }
 
         /** Texels past the field's rect an outer blur needs where its padding is too narrow: three sigma and the spread. */

@@ -12,7 +12,7 @@ Properties {
     _Cell   ("The cell: texels across and down, then the field's top-left texel within it, x and y", vec4) = (1, 1, 0, 0)
     _Field  ("The field in its page: its top-left texel x and y, its texels across and down", vec4) = (0, 0, 1, 1)
     _Shape  ("The field's range in texels, the spread in texels, 1 for an inset shadow, the sigma in texels", vec4) = (48, 0, 0, 0)
-    _Offset ("An inset shadow's offset in texels, x and y", vec2) = (0, 0)
+    _Offset ("An inset shadow's offset in texels, x and y, then how far in its cut is: an outline's inner part", vec4) = (0, 0, 0, 0)
     _Target ("Where the cell's top-left texel goes in the page", vec2) = (0, 0)
 }
 
@@ -61,9 +61,9 @@ void Mask() {
     ivec2 f = c - ivec2(_Cell.zw);
     float m;
     if (_Shape.z > 0.5) {
-        float d = field_between(vec2(f) + 0.5 - _Offset);
+        float d = field_between(vec2(f) + 0.5 - _Offset.xy);
         m = clamp(0.5 - (d - _Shape.y), 0.0, 1.0);
-        CLIP_WRITE(clamp(field_at(f) + 0.5, 0.0, 1.0));
+        CLIP_WRITE(clamp(field_at(f) - _Offset.z + 0.5, 0.0, 1.0));
     } else {
         m = clamp(field_at(f) + _Shape.y + 0.5, 0.0, 1.0);
     }
@@ -95,7 +95,8 @@ void BlurY() {
     TO_WRITE(blur(cell_texel(int(CG_ELEMENT)), ivec2(0, 1)));
 }
 
-// The blur stored in every channel at its place in the page; an inset one cut by the picture's own edge.
+// The blur stored in every channel at its place in the page; an inset one cut by the picture's edge, less an outline's
+// inner part.
 void Store() {
     if (!CG_IN_RANGE) return;
     int i = int(CG_ELEMENT);

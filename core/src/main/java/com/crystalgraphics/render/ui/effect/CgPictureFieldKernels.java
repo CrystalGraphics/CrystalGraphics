@@ -159,10 +159,11 @@ public final class CgPictureFieldKernels {
     }
 
     /**
-     * A blurred shadow's or glow's shape, in field texels: whether it is cast inside, its spread, its Gaussian sigma, and
-     * an inset one's offset (an outer one is moved where it is drawn).
+     * A blurred shadow's or glow's shape, in field texels: whether it is cast inside, its spread, its Gaussian sigma, an
+     * inset one's offset (an outer one is moved where it is drawn), and how far inside the edge an inset one is cut: an
+     * outline's inner part, which it sits within.
      */
-    public record Shadow(boolean inset, float spread, float sigma, float offsetX, float offsetY) {
+    public record Shadow(boolean inset, float spread, float sigma, float offsetX, float offsetY, float clip) {
     }
 
     /**
@@ -172,7 +173,7 @@ public final class CgPictureFieldKernels {
      * reads is ordered before the store that writes it.
      *
      * <pre>{@code
-     * CgPictureFieldKernels.recordShadow(rec, page, field, new Shadow(false, 2f, 6f, 0f, 0f), margin, cell);
+     * CgPictureFieldKernels.recordShadow(rec, page, field, new Shadow(false, 2f, 6f, 0f, 0f, 0f), margin, cell);
      * CgRenderer.executeNow(rec);
      * }</pre>
      */
@@ -190,7 +191,7 @@ public final class CgPictureFieldKernels {
                 .image("FIELD_IN", page, 0, f.atlasPageIndex())
                 .set("_Cell", cw, ch, margin, margin).set("_Field", f.atlasLeft(), f.atlasTop(), field.width(), field.height())
                 .set("_Shape", f.pxRange(), shadow.spread(), inset, shadow.sigma())
-                .set("_Offset", shadow.offsetX(), shadow.offsetY());
+                .set("_Offset", shadow.offsetX(), shadow.offsetY(), shadow.clip(), 0f);
         mask.end();
         CgComputePass blur = rec.compute("crystalgraphics.pictureShadows.blur");
         blur.dispatch(shadowKernel("BlurX"), n).bind("FROM", a).bind("TO", b)

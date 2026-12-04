@@ -2776,7 +2776,7 @@ com/crystalgraphics/api/canvas/CgPictureFields
   method public,static of (Ljava/lang/String;II)Lcom/crystalgraphics/api/canvas/CgPictureField;
   method public,static of (Ljava/lang/String;IIIIII)Lcom/crystalgraphics/api/canvas/CgPictureField;
   method public,static releaseAll ()V
-  method public,static shadow (Lcom/crystalgraphics/api/canvas/CgPictureField;ZFFFF)Lcom/crystalgraphics/api/canvas/CgPictureShadow;
+  method public,static shadow (Lcom/crystalgraphics/api/canvas/CgPictureField;ZFFFFF)Lcom/crystalgraphics/api/canvas/CgPictureShadow;
 com/crystalgraphics/api/canvas/CgPictureShadow
   access public,final,record
   extends java/lang/Record
@@ -16334,7 +16334,8 @@ com/crystalgraphics/render/ui/effect/CgPictureFieldKernels
 com/crystalgraphics/render/ui/effect/CgPictureFieldKernels$Shadow
   access public,final,record
   extends java/lang/Record
-  method public <init> (ZFFFF)V
+  method public <init> (ZFFFFF)V
+  method public clip ()F
   method public inset ()Z
   method public offsetX ()F
   method public offsetY ()F
