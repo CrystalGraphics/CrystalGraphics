@@ -9756,6 +9756,7 @@ com/crystalgraphics/image/codec/CgFrameCanvas$Blend
   access public,final,enum
   extends java/lang/Enum
   field public,static,final OVER Lcom/crystalgraphics/image/codec/CgFrameCanvas$Blend;
+  field public,static,final OVER_WEBP Lcom/crystalgraphics/image/codec/CgFrameCanvas$Blend;
   field public,static,final SOURCE Lcom/crystalgraphics/image/codec/CgFrameCanvas$Blend;
   method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/image/codec/CgFrameCanvas$Blend;
   method public,static values ()[Lcom/crystalgraphics/image/codec/CgFrameCanvas$Blend;
@@ -9775,7 +9776,6 @@ com/crystalgraphics/image/codec/CgFrameReader
   method public,abstract durationMs ()I
   method public,abstract info ()Lcom/crystalgraphics/image/codec/CgImageInfo;
   method public,abstract next ()Z
-  field public,static,final OVER_WEBP Lcom/crystalgraphics/image/codec/CgFrameCanvas$Blend;
   method public,abstract pixels ()[B
   method public,abstract problem ()Ljava/lang/String;
 com/crystalgraphics/image/codec/CgImageCaps
@@ -9871,13 +9871,18 @@ com/crystalgraphics/image/codec/webp/CgWebpCodec
   method public format ()Lcom/crystalgraphics/image/codec/CgImageFormat;
   method public info ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgImageInfo;
   method public open ([BLcom/crystalgraphics/image/codec/CgImageInfo;Lcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgFrameReader;
-  implements com/crystalgraphics/platform/service/CgGameThreads$Binding
-  method public <init> ()V
-  method public <init> (Ljava/util/function/BooleanSupplier;)V
-  method public drain ()V
-  method public execute (Ljava/lang/Runnable;)V
-  method public isAvailable ()Z
-  method public isCurrent ()Z
+com/crystalgraphics/image/codec/webp/CgWebpEncoder
+  access public,final
+  extends java/lang/Object
+  field public,static,final MAX_SIDE I
+  method public,static encode ([BII)[B
+com/crystalgraphics/image/codec/webp/CgWebpMux
+  access public,final
+  extends java/lang/Object
+  method public <init> (II)V
+  method public add ([BI)Lcom/crystalgraphics/image/codec/webp/CgWebpMux;
+  method public finish (I)[B
+  method public,static convert ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)[B
 com/crystalgraphics/job/CgHostThread
   access public,final,enum
   extends java/lang/Enum
@@ -9897,6 +9902,13 @@ com/crystalgraphics/job/CgHostThread
 com/crystalgraphics/job/CgHostThread$Queue
   access public,final
   extends java/lang/Object
+  implements com/crystalgraphics/platform/service/CgGameThreads$Binding
+  method public <init> ()V
+  method public <init> (Ljava/util/function/BooleanSupplier;)V
+  method public drain ()V
+  method public execute (Ljava/lang/Runnable;)V
+  method public isAvailable ()Z
+  method public isCurrent ()Z
 com/crystalgraphics/job/CgJob
   access public,final
   extends com/crystalgraphics/job/CgJobBase
@@ -20532,7 +20544,7 @@ com/crystalgraphics/text/font/Sfnt$Decorations
 com/crystalgraphics/text/font/Sfnt$Face
   access public,final,record
   extends java/lang/Record
-  method public <init> (ILjava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;IZIFFZLcom/crystalgraphics/text/font/CodePointCoverage;)V
+  method public <init> (ILjava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;IZIFFZZLcom/crystalgraphics/text/font/CodePointCoverage;)V
   method public coverage ()Lcom/crystalgraphics/text/font/CodePointCoverage;
   method public family ()Ljava/lang/String;
   method public familyNames ()Ljava/util/List;
@@ -20543,6 +20555,7 @@ com/crystalgraphics/text/font/Sfnt$Face
   method public maxWeight ()F
   method public minWeight ()F
   method public outlines ()Z
+  method public pictures ()Z
   method public style ()Ljava/lang/String;
   method public weight ()I
   method public width ()I

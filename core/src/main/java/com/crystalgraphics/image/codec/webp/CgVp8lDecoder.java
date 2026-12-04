@@ -16,11 +16,11 @@ import com.crystalgraphics.image.codec.CgImageFormat;
  */
 final class CgVp8lDecoder {
 
-    private static final int[] CODE_LENGTH_ORDER =
+    static final int[] CODE_LENGTH_ORDER =
             {17, 18, 0, 1, 2, 3, 4, 5, 16, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
 
     /** Short distances name a pixel near by: its x and y offset. */
-    private static final byte[] NEAR = {
+    static final byte[] NEAR = {
             0, 1, 1, 0, 1, 1, -1, 1, 0, 2, 2, 0, 1, 2, -1, 2, 2, 1, -2, 1, 2, 2, -2, 2, 0, 3, 3, 0, 1, 3, -1, 3,
             3, 1, -3, 1, 2, 3, -2, 3, 3, 2, -3, 2, 0, 4, 4, 0, 1, 4, -1, 4, 4, 1, -4, 1, 3, 3, -3, 3, 2, 4, -2, 4,
             4, 2, -4, 2, 0, 5, 3, 4, -3, 4, 4, 3, -4, 3, 5, 0, 1, 5, -1, 5, 5, 1, -5, 1, 2, 5, -2, 5, 5, 2, -5, 2,
@@ -99,7 +99,7 @@ final class CgVp8lDecoder {
         return pixels;
     }
 
-    private static int subsample(int size, int bits) {
+    static int subsample(int size, int bits) {
         return size + (1 << bits) - 1 >> bits;
     }
 
@@ -295,56 +295,47 @@ final class CgVp8lDecoder {
                 int mode = modes[(y >> size) * blocks + block] >> 8 & 0xF;
                 int to = row + Math.min((block + 1) << size, width);
                 for (int p = row + Math.max(block << size, 1); p < to; p++) {
-                    // Past the row's end, "above right" is this row's first pixel
-                    int left = out[p - 1], top = out[p - width], topLeft = out[p - width - 1];
-                    int topRight = out[p - width + 1];
-                    int predicted;
-                    switch (mode) {
-                        case 1:
-                            predicted = left;
-                            break;
-                        case 2:
-                            predicted = top;
-                            break;
-                        case 3:
-                            predicted = topRight;
-                            break;
-                        case 4:
-                            predicted = topLeft;
-                            break;
-                        case 5:
-                            predicted = average(average(left, topRight), top);
-                            break;
-                        case 6:
-                            predicted = average(left, topLeft);
-                            break;
-                        case 7:
-                            predicted = average(left, top);
-                            break;
-                        case 8:
-                            predicted = average(topLeft, top);
-                            break;
-                        case 9:
-                            predicted = average(top, topRight);
-                            break;
-                        case 10:
-                            predicted = average(average(left, topLeft), average(top, topRight));
-                            break;
-                        case 11:
-                            predicted = select(left, top, topLeft);
-                            break;
-                        case 12:
-                            predicted = gradient(left, top, topLeft);
-                            break;
-                        case 13:
-                            predicted = halfGradient(average(left, top), topLeft);
-                            break;
-                        default:
-                            predicted = 0xFF000000;
-                    }
-                    out[p] = add(out[p], predicted);
+                    out[p] = add(out[p], predicted(mode, out, p, width));
                 }
             }
+        }
+    }
+
+    /**
+     * Predictor {@code mode}'s guess for {@code px[p]}, which is past the first row and column. Past a row's end,
+     * "above right" is this row's first pixel.
+     */
+    static int predicted(int mode, int[] px, int p, int width) {
+        int left = px[p - 1], top = px[p - width], topLeft = px[p - width - 1], topRight = px[p - width + 1];
+        switch (mode) {
+            case 1:
+                return left;
+            case 2:
+                return top;
+            case 3:
+                return topRight;
+            case 4:
+                return topLeft;
+            case 5:
+                return average(average(left, topRight), top);
+            case 6:
+                return average(left, topLeft);
+            case 7:
+                return average(left, top);
+            case 8:
+                return average(topLeft, top);
+            case 9:
+                return average(top, topRight);
+            case 10:
+                return average(average(left, topLeft), average(top, topRight));
+            case 11:
+                return select(left, top, topLeft);
+            case 12:
+                return gradient(left, top, topLeft);
+            case 13:
+                return halfGradient(average(left, top), topLeft);
+            default:
+                return 0xFF000000;
         }
     }
 
