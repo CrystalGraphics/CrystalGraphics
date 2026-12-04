@@ -172,7 +172,9 @@ canvas.box(x, y, 48, 48).fill(PARTY).radius(8).draw();               // any box 
 CgBrush corner = CgBrush.image(PARTY).region(0, 0, 16, 16);          // part of it, in the file's pixels
 ```
 
-- It draws nothing until it has decoded.
+- The address can be a resource id, a file path, a `data:` URL or an `https:` one
+  ([`STORAGE.md`](STORAGE.md#11-the-web) says how the web is fetched, cached and limited).
+- It draws nothing until it has decoded, and nothing if it fails: `PARTY.error()` says why.
 - Every drawing of one file is in step, from the first time it was drawn.
 - A kept layer or cached paint that holds one is redrawn while it plays, and again when it is paused, sought or
   switched off.

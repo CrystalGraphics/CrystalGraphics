@@ -114,6 +114,16 @@ Its size is the image's. Asking for it loads the file on the asking thread:
 float aspect = ICON.getWidth() / (float) ICON.getHeight();   // decodes icon.png here
 ```
 
+### Animations and web pictures are `CgImage`'s
+
+A texture is one picture. A GIF or WebP loads as its **first frame**. To play an animation (GIF, APNG, WebP), to load
+one from the web, or to decode a picture for the size it is drawn at, use a `CgImage`
+([`UI.md`](UI.md#pictures-still-and-animated)):
+
+```java
+static final CgImage PARTY = CgImages.of("mymod:textures/emoji/party.gif");
+```
+
 ---
 
 ## 3. The settings file

@@ -14,6 +14,8 @@ It comes in three parts:
 - **Downloads**: a described transfer — named, reported, cancellable, resumed, retried, verified — and a
   `download/locations.json` per product that says where each artifact lives.
 
+A fourth, **the web** (section 11), fetches the pictures, style sheets and fonts that a UI or a mod links to.
+
 Read sections 1 and 2 first; the rest is by need.
 
 ## If you have written this by hand before
@@ -64,6 +66,7 @@ CgDownloads.located(LOCATIONS, "engine/jar").named("Engine").reporting(progress)
 8. [Setting up a product](#8-setting-up-a-product)
 9. [Testing](#9-testing)
 10. [Questions people ask](#10-questions-people-ask)
+11. [The web](#11-the-web)
 
 ## 1. The words you need
 
@@ -350,3 +353,102 @@ timeout is 15 seconds, three attempts.
 **Can I pin a digest in master's file?** No; it is ignored. Pins live in the jar, which is what makes a moved link safe.
 
 **Where do I put my own folders?** Beside `CONFIG` and `CACHE`, under `layout.rootIn(base)`, named in your own class.
+
+## 11. The web
+
+Give the engine an address and it gives you the file: fetched off your thread, checked, cached on disk, and shared by
+everyone who asks for it. `https:`, `data:`, resource ids and file paths all go through the same call.
+
+A downloaded **artifact** your mod needs to run (a jar, a native, a pack of data) is section 6's, which verifies a
+digest. This is for what a UI **links to**.
+
+### A picture
+
+Most of the time you want `CgImage`, which does all of this for you and plays animations
+([`UI.md`](UI.md#pictures-still-and-animated)):
+
+```java
+static final CgImage BANNER = CgImages.of("https://example.com/banner.webp");
+
+canvas.image(BANNER, x, y, 192, 64);      // nothing until it has arrived, then the picture
+```
+
+### The bytes
+
+```java
+CgWebResource rules = CgWeb.fetch("https://example.com/rules.txt").kind(CgWeb.Kind.DATA).start();
+rules.whenReady(bytes -> show(new String(bytes, StandardCharsets.UTF_8)))
+     .onChange(bytes -> show(new String(bytes, StandardCharsets.UTF_8)))   // the site had a newer one
+     .onFailure(why -> show("Could not load the rules: " + why));
+// ... when you are done with it
+rules.release();
+```
+
+Listeners run when your thread next drains its jobs. The client's frame thread and the server thread do; a thread of
+your own that never calls the job loop hears nothing.
+
+| `kind(...)` | Largest body | For |
+|---|---|---|
+| `IMAGE` (the default) | 16 MB | pictures |
+| `STYLESHEET` | 2 MB | CSS |
+| `FONT` | 8 MB | font files |
+| `DATA` | 8 MB | anything else |
+
+`priority(...)` is `VISIBLE` (the default), `SOON` or `PREFETCH`. To have files ready for a first screen, name them as
+the mod loads:
+
+```java
+CgWeb.preload(plan, "mymod:web", List.of("https://example.com/a.png", "https://example.com/b.png"));
+```
+
+### The cache
+
+- Files are kept under the engine's cache folder, `web`, and follow the site's own HTTP caching headers.
+- A copy that has gone stale is handed over at once and checked behind it. Listen with `onChange` where the newer one
+  matters.
+- A failure is remembered: the same address answers failed, without asking the site, for a second, then twice as long
+  each time, up to ten minutes.
+- With no network, cached files still answer.
+- `CgWeb.clearCache()` deletes every file nothing is holding.
+
+### What it refuses
+
+- Every scheme but `https:` and `http:`. Plain `http` needs the player's setting, except to this machine.
+- An address with a user name or password in it, and a request never sends cookies or credentials.
+- More than five redirects, and a body over its kind's limit.
+- A fetch the player has turned off.
+
+### The player's settings
+
+In `config/crystalgraphics.toml`, under `web`:
+
+| Key | Default | What it does |
+|---|---|---|
+| `enabled` | on | fetching anything from the web |
+| `servers` | on | showing what a server's UI links to, through that server |
+| `route` | on | on a server: fetching its UIs' links for its players |
+| `http` | off | plain `http:` links |
+| `cache_mb` | 0 | the most disk the cache keeps; 0 takes a share of the free space |
+
+### What a server's UI links to
+
+A player who joins a server has not agreed to talk to every site its UIs name. So an address that **came from the
+server** is fetched by the server and sent over the game connection: the player only ever contacts the server.
+
+CrystalGUI does this for you for a server's pages and style sheets. When your own code takes an address from a server,
+two lines do it:
+
+```java
+// server, before it tells the player the address
+CgWebRoute.allow(player.getUUID(), List.of(bannerUrl));
+
+// client
+CgImage banner = CgImages.of(CgWeb.ofServer(bannerUrl));     // or CgWeb.fetch(bannerUrl).fromServer()
+```
+
+- The server fetches only what it **allowed** that player, so a client cannot ask it for anything else.
+- Style sheets are allowed with `allowSheets`, which also allows what they link to.
+- A server never fetches private or local addresses (`-Dcrystalgraphics.web.route.local=true`, for tests, lets it).
+- The route carries files up to 7 MB, and sends a GIF as the smaller animated WebP.
+- `CgWeb.ofServer` marks the address itself, so it stays routed wherever you pass it.
+
