@@ -20358,6 +20358,52 @@ com/crystalgraphics/storage/web/CgWeb$Kind
   method public maxBytes ()I
   method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/storage/web/CgWeb$Kind;
   method public,static values ()[Lcom/crystalgraphics/storage/web/CgWeb$Kind;
+com/crystalgraphics/storage/web/CgWebCache
+  access public,final
+  extends java/lang/Object
+  method public body (Lcom/crystalgraphics/storage/web/CgWebEntry;)[B
+  method public clear (Ljava/util/function/Predicate;)V
+  method public flush ()V
+  method public get (Lcom/crystalgraphics/storage/web/CgWebUrl;)Lcom/crystalgraphics/storage/web/CgWebEntry;
+  method public limit ()J
+  method public limit (J)V
+  method public picture (Lcom/crystalgraphics/storage/web/CgWebUrl;III)V
+  method public renew (Lcom/crystalgraphics/storage/web/CgWebEntry;Lcom/crystalgraphics/storage/web/CgWebResponse;)Lcom/crystalgraphics/storage/web/CgWebEntry;
+  method public size ()J
+  method public store (Lcom/crystalgraphics/storage/web/CgWebUrl;Lcom/crystalgraphics/storage/web/CgWebResponse;)Lcom/crystalgraphics/storage/web/CgWebEntry;
+  method public,static inMemory ()Lcom/crystalgraphics/storage/web/CgWebCache;
+  method public,static open (Ljava/nio/file/Path;)Lcom/crystalgraphics/storage/web/CgWebCache;
+com/crystalgraphics/storage/web/CgWebEntry
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JILjava/util/Map;JJJIII)V
+  method public answeredBy ()Ljava/lang/String;
+  method public etag ()Ljava/lang/String;
+  method public frames ()I
+  method public hash ()Ljava/lang/String;
+  method public headers ()Ljava/util/Map;
+  method public height ()I
+  method public lastModified ()Ljava/lang/String;
+  method public requestMillis ()J
+  method public responseMillis ()J
+  method public size ()J
+  method public status ()I
+  method public url ()Ljava/lang/String;
+  method public usableOnError ()Z
+  method public use (J)Lcom/crystalgraphics/storage/web/CgWebEntry$Use;
+  method public usedMillis ()J
+  method public width ()I
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/storage/web/CgWebEntry$Use
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final FRESH Lcom/crystalgraphics/storage/web/CgWebEntry$Use;
+  field public,static,final STALE_CHECK_FIRST Lcom/crystalgraphics/storage/web/CgWebEntry$Use;
+  field public,static,final STALE_SERVE_AND_CHECK Lcom/crystalgraphics/storage/web/CgWebEntry$Use;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/storage/web/CgWebEntry$Use;
+  method public,static values ()[Lcom/crystalgraphics/storage/web/CgWebEntry$Use;
 com/crystalgraphics/storage/web/CgWebException
   access public
   extends java/io/IOException
