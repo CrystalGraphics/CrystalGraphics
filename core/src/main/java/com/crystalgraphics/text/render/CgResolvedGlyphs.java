@@ -94,6 +94,8 @@ final class CgResolvedGlyphs {
     boolean playsPictures;
     /** Whether one of them will show another frame on its own. */
     boolean picturesAnimating;
+    /** Whether a picture is drawn from another size's cell while its own is made. */
+    boolean standInPictures;
 
     CgResolvedGlyphs(CgFontRegistry registry) {
         this.registry = registry;
@@ -147,6 +149,7 @@ final class CgResolvedGlyphs {
         movingCount = 0;
         playsPictures = false;
         picturesAnimating = false;
+        standInPictures = false;
         originX = x;
         originY = y;
         long contentGeneration = registry.getAtlasContentGeneration();
@@ -191,7 +194,7 @@ final class CgResolvedGlyphs {
             if (moving != null) {
                 CgGlyphPicture[] pictures = hit.movingPictures();
                 for (int i = 0; i < moving.length; i++) {
-                    placements[moving[i]] = registry.resolveEmoji(pictures[i], effectiveTargetPx, frame);
+                    placements[moving[i]] = resolvePicture(pictures[i], effectiveTargetPx, frame);
                     playing(pictures[i]);
                 }
             }
@@ -367,8 +370,8 @@ final class CgResolvedGlyphs {
         for (int i = 0; i < glyphCount; i++) {
             if (scratchEmoji[i] != null) {
                 hasPictures = true;
-                scratchPlacements[i] = registry.resolveEmoji(scratchEmoji[i], effectiveTargetPx, frame);
-                if (scratchPlacements[i] == null) hasDeferredGlyphs = true;
+                scratchPlacements[i] = resolvePicture(scratchEmoji[i], effectiveTargetPx, frame);
+                if (scratchPlacements[i] == null || standInPictures) hasDeferredGlyphs = true;
                 if (scratchEmoji[i].frames() > 1) addMoving(i, scratchEmoji[i]);
                 continue;
             }
@@ -409,6 +412,12 @@ final class CgResolvedGlyphs {
         CgTrace.add(CgChannels.TEXT, "glyph.resolvePlacements.reusedDistanceField", reused);
         CgTrace.add(CgChannels.TEXT, "glyph.resolvePlacements.queried", glyphCount - reused);
         return usedBitmapFallback;
+    }
+
+    private CgGlyphPlacement resolvePicture(CgGlyphPicture picture, int px, long frame) {
+        CgGlyphPlacement placement = registry.resolveEmoji(picture, px, frame);
+        if (placement != null && registry.isEmojiStandIn(picture, px, placement)) standInPictures = true;
+        return placement;
     }
 
     private void addMoving(int glyph, CgGlyphPicture picture) {

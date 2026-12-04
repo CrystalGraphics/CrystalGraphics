@@ -34,8 +34,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 /**
  * Emoji pictures as glyphs: each scaled on a worker for the pixel size it is drawn at, into its own colour
  * atlas, and its shadow cells into the bitmap atlas. An animated one is a cell per frame, made together, and a draw
- * gets the cell of the frame showing; its shadow is its first frame's. The registry's, under its monitor; only the
- * finished queue is touched off it.
+ * gets the cell of the frame showing; its shadow is its first frame's. While a size is being made, a draw gets the
+ * nearest size already made. The registry's, under its monitor; only the finished queue is touched off it.
  */
 final class CgEmojiGlyphs {
 
@@ -52,8 +52,8 @@ final class CgEmojiGlyphs {
     private final Set<CgGlyphKey> pending = new HashSet<>();
     private final AtomicInteger working = new AtomicInteger();
     private CgGlyphAtlas atlas;
-    /** Each moving picture's cell keys at each size asked, kept so a draw of one allocates nothing. */
-    private final Map<CgGlyphPicture, Sized[]> moving = new WeakHashMap<>();
+    /** Each picture's cell keys at each size asked, kept so a draw allocates nothing and a stand-in can be found. */
+    private final Map<CgGlyphPicture, Sized[]> sizes = new WeakHashMap<>();
 
     private record Sized(int px, CgGlyphKey[] keys) {
     }
@@ -63,39 +63,58 @@ final class CgEmojiGlyphs {
         return atlas;
     }
 
-    /** The picture at {@code emPx}, its frame showing now, or null while a worker makes it. */
+    /**
+     * The picture at {@code emPx}, its frame showing now. While a worker makes that size, the nearest size made
+     * ({@link #isStandIn}), or null where none is.
+     */
     @Nullable
     CgGlyphPlacement resolve(CgGlyphPicture emoji, int emPx, long frame, int atlasSize) {
         int px = cellPx(emoji, emPx);
         if (atlas == null) {
             atlas = CgGlyphAtlas.createForRegistry(atlasSize, atlasSize, CgGlyphAtlas.Type.COLOUR);
         }
-        if (emoji.frames() > 1) return resolveMoving(emoji, px, frame);
-        CgGlyphKey key = key(emoji, px, 0);
-        CgGlyphPlacement cached = atlas.get(key, frame);
-        if (cached == null) submit(key, () -> Collections.singletonList(picture(emoji, key, px)));
-        return cached;
+        CgGlyphKey[] keys = keys(emoji, px);
+        boolean moves = keys.length > 1;
+        int showing = moves ? emoji.frameAt(CgFrameClock.seconds()) : 0;
+        CgGlyphPlacement cached = atlas.get(keys[showing], frame);
+        if (cached != null) return cached;
+        submit(keys[0], () -> moves ? frames(emoji, keys, px) : Collections.singletonList(picture(emoji, keys[0], px)));
+        return standIn(emoji, px, showing, frame);
     }
 
-    private CgGlyphPlacement resolveMoving(CgGlyphPicture emoji, int px, long frame) {
-        CgGlyphKey[] keys = keys(emoji, px);
-        CgGlyphPlacement cached = atlas.get(keys[emoji.frameAt(CgFrameClock.seconds())], frame);
-        if (cached == null) submit(keys[0], () -> frames(emoji, keys, px));
-        return cached;
+    /** Whether {@code placement}, {@link #resolve}'s answer at {@code emPx}, is another size's cell. */
+    static boolean isStandIn(CgGlyphPicture emoji, int emPx, CgGlyphPlacement placement) {
+        return placement.hasGeometry() && placement.key().getFontKey().getTargetPx() != cellPx(emoji, emPx);
+    }
+
+    /** The made cell nearest {@code px}, a larger one before a smaller, or null. */
+    @Nullable
+    private CgGlyphPlacement standIn(CgGlyphPicture emoji, int px, int showing, long frame) {
+        CgGlyphPlacement best = null;
+        int bestScore = Integer.MAX_VALUE;
+        for (Sized s : sizes.get(emoji)) {
+            int score = Math.abs(s.px() - px) * 2 - (s.px() > px ? 1 : 0);
+            if (s.px() == px || score >= bestScore) continue;
+            CgGlyphPlacement made = atlas.get(s.keys()[showing], frame);
+            if (made == null || !made.hasGeometry()) continue;
+            best = made;
+            bestScore = score;
+        }
+        return best;
     }
 
     private CgGlyphKey[] keys(CgGlyphPicture emoji, int px) {
-        Sized[] sizes = moving.get(emoji);
-        if (sizes != null) {
-            for (Sized s : sizes) {
+        Sized[] asked = sizes.get(emoji);
+        if (asked != null) {
+            for (Sized s : asked) {
                 if (s.px() == px) return s.keys();
             }
         }
         CgGlyphKey[] keys = new CgGlyphKey[emoji.frames()];
         for (int i = 0; i < keys.length; i++) keys[i] = key(emoji, px, i);
-        Sized[] grown = sizes == null ? new Sized[1] : Arrays.copyOf(sizes, sizes.length + 1);
+        Sized[] grown = asked == null ? new Sized[1] : Arrays.copyOf(asked, asked.length + 1);
         grown[grown.length - 1] = new Sized(px, keys);
-        moving.put(emoji, grown);
+        sizes.put(emoji, grown);
         return keys;
     }
 

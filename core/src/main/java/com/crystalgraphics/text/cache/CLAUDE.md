@@ -126,7 +126,8 @@ pictures are new glyphs.
 
 An animated picture owns `serial()`..`serial()+frames()-1` (`api.text.CgGlyphSerials`), a cell per frame, all made by
 one job with frame 0 committed last, so a draw that finds frame 0 finds the rest. A draw takes the cell its clock
-shows and allocates nothing; a shadow is frame 0's. A batch holding one is not replayed, and counts live while it
+shows and allocates nothing; a shadow is frame 0's. While a new size is made (a zoom), a draw gets the nearest size
+made and counts degraded, never a hole. A batch holding one is not replayed, and counts live while it
 plays and playback while held (`CgTextBatch.animatedDraws`/`playbackDraws`).
 
 A face of pictures alone (`CgFont.isPictureOnly()`) never reaches FreeType here: the layout gives its every glyph a

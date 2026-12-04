@@ -711,7 +711,7 @@ public final class CgTextBatch {
 
         // A glyph not yet in the atlas, or refused by the budget at its tier, makes the draw degraded: paint again. One
         // not in the atlas at all is also a hole.
-        boolean standIn = false, hole = false;
+        boolean standIn = resolvedGlyphs.standInPictures, hole = false;
         for (int i = 0; i < glyphCount; i++) {
             CgGlyphPlacement placement = resolvedGlyphs.placements[i];
             if (placement == null) {
@@ -1307,9 +1307,9 @@ public final class CgTextBatch {
     private void placeGlyph(CgGlyphPlacement p, int localIndex, int baseTargetPx, int effectiveTargetPx,
                             boolean snap, float dx, float dy) {
         int placementTargetPx = p.key().getFontKey().getTargetPx();
-        // A shadow cell keeps the raster size it was built at, which one standing in for a cell still building at a
-        // new size does not share with this draw.
-        boolean ownRaster = p.isDistanceField() || p.key().getShadowCell() != null;
+        // A shadow cell or a picture's cell keeps the raster size it was built at, which one standing in for a cell
+        // still building at a new size does not share with this draw; nor does a picture too small for the size drawn.
+        boolean ownRaster = p.isDistanceField() || p.isPicture() || p.key().getShadowCell() != null;
         float scale = CgResolvedGlyphs.logicalMetricScale(baseTargetPx, ownRaster ? placementTargetPx : effectiveTargetPx);
         // Plane bounds are in raster space: normalised to the layout's. Bearings are from the pen, Y down.
         float bearingX = p.planeLeft() * scale, bearingY = p.planeTop() * scale;

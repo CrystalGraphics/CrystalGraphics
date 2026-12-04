@@ -20806,6 +20806,7 @@ com/crystalgraphics/text/cache/CgFontRegistry
   method public getDecorationWhiteTexel (Lcom/crystalgraphics/api/font/CgFontKey;IZ)Lcom/crystalgraphics/text/atlas/CgGlyphAtlas$WhiteTexel;
   method public getPendingAsyncGlyphCount ()I
   method public getResolvedMsdfConfig (Lcom/crystalgraphics/api/font/CgFontKey;)Lcom/crystalgraphics/text/msdf/CgMsdfAtlasConfig;
+  method public isEmojiStandIn (Lcom/crystalgraphics/api/text/CgGlyphPicture;ILcom/crystalgraphics/api/font/CgGlyphPlacement;)Z
   method public maxShadowCellPx ()I
   method public maxStrokeWidthEm (Lcom/crystalgraphics/api/font/CgFont;)F
   method public maxStrokeWidthEm (Lcom/crystalgraphics/api/font/CgFontFamily;)F

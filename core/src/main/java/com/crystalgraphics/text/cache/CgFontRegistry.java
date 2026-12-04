@@ -602,17 +602,24 @@ public class CgFontRegistry {
     }
 
     /**
-     * A picture glyph at an em of {@code emPx} pixels, or null while a worker decodes it. Its plane bounds are in
-     * the pixels of the size its key holds, which is smaller than {@code emPx} for a small or very large picture.
+     * A picture glyph at an em of {@code emPx} pixels. While a worker makes that size, the cell of the nearest size
+     * made ({@link #isEmojiStandIn}), or null where none is. Its plane bounds are in the pixels of the size its key
+     * holds, which is also smaller than {@code emPx} for a small or very large picture.
      *
      * <pre>{@code
-     * CgGlyphPlacement p = registry.resolveEmoji(CgEmojiPacks.find("pakacord", "kek"), 32, frame);
-     * if (p == null) degraded++;                 // asked for; draw again next frame
-     * else if (p.hasGeometry()) draw(p);         // no geometry: the picture would not decode
+     * CgGlyphPicture kek = CgEmojiPacks.find("pakacord", "kek");
+     * CgGlyphPlacement p = registry.resolveEmoji(kek, 32, frame);
+     * if (p == null || registry.isEmojiStandIn(kek, 32, p)) degraded++;    // draw again next frame
+     * if (p != null && p.hasGeometry()) draw(p);  // no geometry: the picture would not decode
      * }</pre>
      */
     public synchronized CgGlyphPlacement resolveEmoji(CgGlyphPicture emoji, int emPx, long currentFrame) {
         return emojiGlyphs.resolve(emoji, emPx, currentFrame, atlasSize);
+    }
+
+    /** Whether {@code placement}, from {@link #resolveEmoji} at {@code emPx}, is another size's cell. */
+    public boolean isEmojiStandIn(CgGlyphPicture emoji, int emPx, CgGlyphPlacement placement) {
+        return CgEmojiGlyphs.isStandIn(emoji, emPx, placement);
     }
 
     /** {@link #resolveShadowCell} for an emoji's picture: from its alpha, in the bitmap atlas. */

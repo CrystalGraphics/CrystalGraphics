@@ -4,6 +4,7 @@ import com.crystalgraphics.api.canvas.CgCanvas;
 import com.crystalgraphics.api.font.CgFont;
 import com.crystalgraphics.api.font.CgFontFamily;
 import com.crystalgraphics.api.font.CgFontStyle;
+import com.crystalgraphics.api.font.CgGlyphPlacement;
 import com.crystalgraphics.api.text.CgText;
 import com.crystalgraphics.api.text.CgTextLayout;
 import com.crystalgraphics.asset.load.CgAssetRef;
@@ -151,18 +152,57 @@ public class CgEmojiAnimationTest {
         glyphs.releaseAll();
     }
 
+    /** A zoom asks for a size not made yet: the last one made is drawn meanwhile, still or playing. */
+    @Test
+    public void anotherSizesCellStandsInWhileANewSizeIsMade() throws Exception {
+        CgFontRegistry glyphs = new CgFontRegistry(1024);
+        for (String name : new String[]{"gif", "png"}) {
+            CgEmoji emoji = pack().find(name);
+            int small = name.equals("png") ? 12 : 24;
+            glyphs.resolveEmoji(emoji, small, 1);
+            assertTrue(glyphs.awaitAsyncGlyphs(10_000));
+            glyphs.tickFrame(2);
+            assertNotNull(glyphs.resolveEmoji(emoji, small, 3));
+
+            CgGlyphPlacement standIn = glyphs.resolveEmoji(emoji, small + 1, 3);
+            assertNotNull(name + " left a hole", standIn);
+            assertEquals(small, standIn.key().getFontKey().getTargetPx());
+            assertTrue(glyphs.isEmojiStandIn(emoji, small + 1, standIn));
+
+            assertTrue(glyphs.awaitAsyncGlyphs(10_000));
+            glyphs.tickFrame(4);
+            CgGlyphPlacement made = glyphs.resolveEmoji(emoji, small + 1, 5);
+            assertEquals(small + 1, made.key().getFontKey().getTargetPx());
+            assertFalse(glyphs.isEmojiStandIn(emoji, small + 1, made));
+        }
+        glyphs.releaseAll();
+    }
+
+    /** A stand-in is painted again and is no hole. */
+    @Test
+    public void textDrawnFromAStandInIsDegradedAndWhole() throws Exception {
+        pack();
+        CgText text = CgText.of(CgTextLayout.of("<shop:gif>", CgFontFamily.of(font)).build());
+        CgCanvas canvas = canvas();
+        draw(canvas, text);
+        settleGlyphs();
+        draw(canvas, text);
+
+        long degraded = canvas.degradedDraws(), holes = canvas.incompleteDraws();
+        canvas.save().scale(0.75f, 0.75f);
+        draw(canvas, text);
+        canvas.restore();
+        assertEquals(holes, canvas.incompleteDraws());
+        assertEquals(degraded + 1, canvas.degradedDraws());
+    }
+
     @Test
     public void textHoldingOneIsDrawnAgainWhileItPlays() throws Exception {
         CgEmoji gif = pack().find("gif");
         CgText text = CgText.of(CgTextLayout.of("hi <shop:gif>", CgFontFamily.of(font)).build());
         CgCanvas canvas = canvas();
         draw(canvas, text);
-        // Font glyphs stay pending until a frame commits them
-        long[] frame = {1_000};
-        until(() -> {
-            CgFontRegistry.get().tickFrame(frame[0]++);
-            return CgFontRegistry.get().getPendingAsyncGlyphCount() == 0;
-        });
+        settleGlyphs();
 
         long live = canvas.liveDraws(), playback = canvas.playbackDraws();
         draw(canvas, text);
@@ -180,6 +220,17 @@ public class CgEmojiAnimationTest {
         CgText still = CgText.of(CgTextLayout.of("hi <shop:png>", CgFontFamily.of(font)).build());
         draw(canvas, still);
         assertEquals(playback + 3, canvas.playbackDraws());
+    }
+
+    /** The shared registry's frames only go forward, whichever test ticks it. */
+    private static long frame = 1_000;
+
+    /** Glyphs stay pending until a frame commits them. */
+    private void settleGlyphs() throws InterruptedException {
+        until(() -> {
+            CgFontRegistry.get().tickFrame(frame++);
+            return CgFontRegistry.get().getPendingAsyncGlyphCount() == 0;
+        });
     }
 
     private CgCanvas canvas() {
