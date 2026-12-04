@@ -333,9 +333,11 @@ public final class CgPictureFields {
         synchronized (CgPictureFields.class) {
             for (int i = 0; i < batch.length; i++) batch[i].landed(sizes[i], places[i], built[i], ranges[i], failed[i]);
             for (int i = 0; i < shadows.length; i++) {
-                shadows[i].built = made[i];
                 if (made[i] == null) SHADOW_QUEUE.add(shadows[i]);   // no room or no page yet: tried again next frame
-                else shadows[i].queued = false;
+                else {
+                    shadows[i].built = made[i];   // a rebuild keeps drawing the last until this lands
+                    shadows[i].queued = false;
+                }
             }
         }
     }
@@ -366,6 +368,18 @@ public final class CgPictureFields {
     /** The atlas's pages as this recording's texture, as they are once every placement is made. */
     private static CgGraphTexture page(CgGlyphPlacement p) {
         return CgGraphTexture.imported("pictureFields", CgTextures.target("pictureFields", CgGlyphAtlas.texture(p.atlasId()), null));
+    }
+
+    /** Queues every built shadow cell of {@code field} to be built again in place: its silhouette changed. Lock held. */
+    private static void rebuildShadows(CgPictureField field) {
+        Map<ShadowKey, ShadowCell> cells = SHADOWS.get(field);
+        if (cells == null) return;
+        for (ShadowCell c : cells.values()) {
+            if (c.built != null && !c.queued) {
+                c.queued = true;
+                SHADOW_QUEUE.add(c);
+            }
+        }
     }
 
     /** The queued shadow cells, at most {@link #BUILDS_PER_FRAME}, of fields still in the atlas. */
@@ -536,6 +550,7 @@ public final class CgPictureFields {
             builtTexels = texels;
             builtRange = range;
             if (field == null || field.placement() != p) field = new CgPictureField(p, size.pad(), size.width(), size.height());
+            else rebuildShadows(field);   // the same cell drawn again: its blurs follow, the last of each drawn meanwhile
         }
     }
 
