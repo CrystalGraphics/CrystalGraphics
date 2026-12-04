@@ -147,6 +147,15 @@ canvas.box(x, y, 12, 16).mask(CgBrush.texture(digits).layer(7), gold).draw();  /
 canvas.box(x, y, 64, 64).fill(spark).blend(CgBlendMode.ADDITIVE).draw();       // light added onto what is behind
 ```
 
+Many pieces of one image, laid where you say, in one call (a border cut your own way, a map's tiles):
+
+```java
+canvas.pieces(CgBrush.image(frame), x, y, w, h, sink -> {       // x, y, w, h: the bounds of them all
+    sink.piece(x, y, 8, 8, 0, 0, 16, 16);                       // where it lands, then the image's pixels it shows
+    sink.piece(x + 8, y, w - 8, 8, 16, 0, 16, 16);
+});
+```
+
 - **A box reuses one builder.** Describe and draw it in one statement; never keep a `CgCanvasBox`.
 - **What a fill can be** (colours, gradients, brushes with nine-slices and tiling, grids) is [`PAINT.md`](PAINT.md).
 

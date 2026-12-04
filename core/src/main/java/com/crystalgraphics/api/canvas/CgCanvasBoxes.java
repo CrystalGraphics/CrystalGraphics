@@ -1,5 +1,7 @@
 package com.crystalgraphics.api.canvas;
 
+import java.util.function.Consumer;
+
 import javax.annotation.Nullable;
 
 import com.crystalgraphics.api.material.CgBlendMode;
@@ -31,6 +33,7 @@ final class CgCanvasBoxes {
 
     private final CgCanvas canvas;
     private final Tiles tiles = new Tiles();
+    private final Sourced sourced = new Sourced();
     /** The layer of the array {@link #picture} last answered. */
     private int pictureLayer;
 
@@ -169,21 +172,10 @@ final class CgCanvasBoxes {
             borderOver(box, material);
             return;
         }
-        tiles.texture = texture;
-        tiles.layer = image != null ? pictureLayer : texture.isArray() ? brush.layer() : -1;
-        tiles.brush = brush;
-        tiles.argb = CgCanvas.mul(brush.tint(), box.argb);
-        tiles.mask = box.mask;
-        tiles.material = material;
-        tiles.x0 = box.x;
-        tiles.y0 = box.y;
-        tiles.x1 = box.x + box.w;
-        tiles.y1 = box.y + box.h;
+        tiles.prepare(box, brush, texture, image, material);
         CgCanvasTiles.of(brush, image == null ? texture.getWidth() : image.width(),
                 image == null ? texture.getHeight() : image.height(), box.x, box.y, box.w, box.h, MAX_TILES, tiles);
-        tiles.texture = null;
-        tiles.brush = null;
-        tiles.material = null;
+        tiles.release();
         if (clipped) cv.restore();
         borderOver(box, material);
     }
@@ -229,6 +221,42 @@ final class CgCanvasBoxes {
         return array;
     }
 
+    /** {@link CgCanvas#pieces}: the box carries the bounds, and nothing of its own. */
+    void pieces(CgCanvasBox box, CgBrush brush, Consumer<CgPieceSink> lay) {
+        CgCanvas cv = canvas;
+        if (cv.recording == null) throw new IllegalStateException("drawing on a canvas that records nowhere: begin() first");
+        CgImage image = brush.picture();
+        if (image == null && brush.texture() == null) {
+            throw new IllegalArgumentException("pieces need a brush of an image or a texture: " + brush);
+        }
+        if (!brush.draws() || !(box.w > 0f && box.h > 0f) || cv.opacity <= 0f) return;
+        cv.pass();
+        CgTexture texture = image == null ? brush.texture() : picture(image, brush, false, box.w, box.h);
+        if (texture == null) return;
+        tiles.prepare(box, brush, texture, image, CgUiMaterials.element(CgBlendMode.PREMULTIPLIED));
+        sourced.width = image == null ? texture.getWidth() : image.width();
+        sourced.height = image == null ? texture.getHeight() : image.height();
+        sourced.left = brush.hasRegion() ? brush.regionX() : 0f;
+        sourced.top = brush.hasRegion() ? brush.regionY() : 0f;
+        try {
+            lay.accept(sourced);
+        } finally {
+            tiles.release();
+        }
+    }
+
+    /** {@link CgPieceSink}'s source pixels as the texture coordinates {@link #tiles} takes. */
+    private final class Sourced implements CgPieceSink {
+        float width, height, left, top;
+
+        @Override
+        public void piece(float x, float y, float w, float h, float sx, float sy, float sw, float sh) {
+            if (!(w > 0f && h > 0f && sw > 0f && sh > 0f)) return;
+            float u = (left + sx) / width, v = (top + sy) / height;
+            tiles.piece(x, y, w, h, u, v, u + sw / width, v + sh / height);
+        }
+    }
+
     /** A box's border over what its brush drew: one more element, transparent but its border. */
     private void borderOver(CgCanvasBox box, CgMaterialInterface material) {
         if (box.borderTop + box.borderRight + box.borderBottom + box.borderLeft > 0f) {
@@ -252,6 +280,26 @@ final class CgCanvasBoxes {
         boolean mask;
         /** The box the pieces fill: a piece's side on it fades, every other side is hard. */
         float x0, y0, x1, y1;
+
+        void prepare(CgCanvasBox box, CgBrush brush, CgTexture texture, @Nullable CgImage image,
+                     CgMaterialInterface material) {
+            this.texture = texture;
+            layer = image != null ? pictureLayer : texture.isArray() ? brush.layer() : -1;
+            this.brush = brush;
+            argb = CgCanvas.mul(brush.tint(), box.argb);
+            mask = box.mask;
+            this.material = material;
+            x0 = box.x;
+            y0 = box.y;
+            x1 = box.x + box.w;
+            y1 = box.y + box.h;
+        }
+
+        void release() {
+            texture = null;
+            brush = null;
+            material = null;
+        }
 
         @Override
         public void piece(float x, float y, float w, float h, float u0, float v0, float u1, float v1) {

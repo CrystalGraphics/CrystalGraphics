@@ -4,6 +4,7 @@ import com.crystalgraphics.api.paint.effect.CgEffect;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.logging.Logger;
+import java.util.function.Consumer;
 
 import javax.annotation.Nullable;
 
@@ -1040,6 +1041,29 @@ public final class CgCanvas {
     /** A brush over a rect: its region, nine-slice, tiling, sampler and tint; an SVG brush's document fitted to it. */
     public CgCanvas image(CgBrush brush, float x, float y, float w, float h) {
         return box(x, y, w, h).fill(brush).draw();
+    }
+
+    /**
+     * Rects of a brush's image laid onto rects of the canvas, meeting as a nine-slice's pieces do: a side inside the
+     * bounds is hard, so two pieces meeting inside a pixel cover it once. CSS's {@code border-image}, an atlas layout.
+     *
+     * <pre>{@code
+     * CgBrush atlas = CgBrush.image(CgImages.of("mymod:textures/ui/frame.png")).sampler(CgSampler.NEAREST_CLAMP);
+     * canvas.pieces(atlas, x, y, 64, 16, pieces -> {
+     *     pieces.piece(x, y, 8, 16, 0, 0, 8, 16);            // the left cap, texel for texel
+     *     pieces.piece(x + 8, y, 56, 16, 8, 0, 4, 16);       // four columns of the file, stretched
+     * });
+     * }</pre>
+     *
+     * <ul>
+     *   <li>The brush is an image or a texture; its sampler, tint and region apply, its nine-slice and tiling do not.</li>
+     *   <li>{@code x, y, w, h} bound every piece; one reaching outside is drawn there unclipped.</li>
+     *   <li>A picture still loading lays nothing and counts as loading; an animation plays, every piece one frame.</li>
+     * </ul>
+     */
+    public CgCanvas pieces(CgBrush brush, float x, float y, float w, float h, Consumer<CgPieceSink> lay) {
+        boxes.pieces(box.reset(x, y, w, h), brush, lay);
+        return this;
     }
 
     /**

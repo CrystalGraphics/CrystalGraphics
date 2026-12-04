@@ -2512,6 +2512,7 @@ com/crystalgraphics/api/canvas/CgCanvas
   method public pictureEffects (Lcom/crystalgraphics/api/canvas/CgPicture;FFFFFLcom/crystalgraphics/api/paint/effect/CgEffect;IZ)Z
   method public pictureEffects (Lcom/crystalgraphics/api/canvas/CgPictureField;FFFFLcom/crystalgraphics/api/paint/effect/CgEffect;IZ)Z
   method public picturesPending ()I
+  method public pieces (Lcom/crystalgraphics/api/paint/brush/CgBrush;FFFFLjava/util/function/Consumer;)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public pixelSnap (Z)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public playbackDraws ()J
   method public recording ()Z
@@ -2790,6 +2791,10 @@ com/crystalgraphics/api/canvas/CgPictureShadow
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/api/canvas/CgPieceSink
+  access public,abstract,interface
+  extends java/lang/Object
+  method public,abstract piece (FFFFFFFF)V
 com/crystalgraphics/api/canvas/CgUiMaterials
   access public,final
   extends java/lang/Object
@@ -9765,6 +9770,8 @@ com/crystalgraphics/image/CgImage
   method public error ()Ljava/lang/String;
   method public frames ()Lcom/crystalgraphics/image/CgImageFrames;
   method public height ()I
+  method public loadNow (J)Lcom/crystalgraphics/image/CgImage;
+  method public loaded ()Z
   method public loopCount ()I
   method public name ()Ljava/lang/String;
   method public playback ()Lcom/crystalgraphics/image/CgImagePlayback;
@@ -20304,6 +20311,14 @@ com/crystalgraphics/storage/download/CgDownloads$Request
   method public open ()Lcom/crystalgraphics/storage/download/CgDownload;
   method public reporting (Lcom/crystalgraphics/job/progress/CgProgress;)Lcom/crystalgraphics/storage/download/CgDownloads$Request;
   method public verifying (Ljava/lang/String;)Lcom/crystalgraphics/storage/download/CgDownloads$Request;
+com/crystalgraphics/storage/web/CgDataUrl
+  access public,final
+  extends java/lang/Object
+  method public body ()[B
+  method public mimeType ()Ljava/lang/String;
+  method public,static describe (Ljava/lang/String;)Ljava/lang/String;
+  method public,static is (Ljava/lang/String;)Z
+  method public,static parse (Ljava/lang/String;I)Lcom/crystalgraphics/storage/web/CgDataUrl;
 com/crystalgraphics/tag/CgGameplayTag
   access public,final
   extends java/lang/Object
