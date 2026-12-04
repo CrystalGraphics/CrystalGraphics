@@ -28,10 +28,10 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
-/** A {@code <:name:namespace>} token is one glyph an em wide, its picture's. */
+/** A {@code <namespace:name>} token is one glyph an em wide, its picture's. */
 public class CgPictureEmojiLayoutTest {
 
-    private static final String TOKEN = "<:kek:testpack>";
+    private static final String TOKEN = "<testpack:kek>";
 
     @Rule
     public final TemporaryFolder folder = new TemporaryFolder();
@@ -79,7 +79,7 @@ public class CgPictureEmojiLayoutTest {
     @Test
     public void aTokenNamingNothingAndOneNotAskedForStayText() throws Exception {
         loadPack();
-        assertNull(layout("<:nope:testpack>").baked().emoji());
+        assertNull(layout("<testpack:nope>").baked().emoji());
         assertNull(CgTextLayout.of(TOKEN, family()).emoji(false).build().baked().emoji());
     }
 

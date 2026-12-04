@@ -82,7 +82,7 @@ submit order**: a later label covers an earlier one, shadow and all.
 - **The draw's colour tints every layer**; a span's colour replaces its fill's colour (0 in the batch: no span colour).
 - **A colour emoji's layers** (`CgBakedGlyphs.colourLayer`, baked by the layout from `CgColorGlyphs`) fill in their own
   colour, `ownArgb`: the tint's alpha and the layer's opacity fade it, nothing else changes it. An outline skips them.
-- **A picture glyph** (`CgBakedGlyphs.emoji`, a `<:name:namespace>` token) draws under the bitmap material as
+- **A picture glyph** (`CgBakedGlyphs.emoji`, a `<namespace:name>` token) draws under the bitmap material as
   `text.glsl`'s kind -6, over the registry's colour atlas: its own colours, only the alpha and opacity applying. No
   outline, skew, gradient or material reaches it; a sharp shadow is its silhouette, a blurred one a shadow cell built
   from its alpha, an inset one nothing. A layout holding one is never kept as distance-field (its cells are per size).

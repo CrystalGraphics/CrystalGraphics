@@ -7,11 +7,11 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The {@code <:name:namespace>} tokens of a string that name a loaded emoji. Text layout draws these; what a field or a
+ * The {@code <namespace:name>} tokens of a string that name a loaded emoji. Text layout draws these; what a field or a
  * picker needs to treat one as a single character.
  *
  * <pre>{@code
- * for (CgEmojiTokens.Token t : CgEmojiTokens.find("gg <:kek:pakacord>")) {
+ * for (CgEmojiTokens.Token t : CgEmojiTokens.find("gg <pakacord:kek>")) {
  *     t.start();   // 3, its first char
  *     t.end();     // past its '>'
  *     t.emoji();   // the pack's kek
@@ -32,7 +32,7 @@ public final class CgEmojiTokens {
     public record Token(int start, int end, CgEmoji emoji) {
     }
 
-    private static final Pattern TOKEN = Pattern.compile("<:([A-Za-z0-9_]{2,32}|~icon):([a-z0-9_.-]{2,64})>");
+    private static final Pattern TOKEN = Pattern.compile("<([a-z0-9_.-]{2,64}):([A-Za-z0-9_]{2,32}|~icon)>");
 
     private CgEmojiTokens() {
     }
@@ -44,7 +44,7 @@ public final class CgEmojiTokens {
         Matcher m = TOKEN.matcher(text);
         List<Token> out = null;
         for (boolean found = m.find(from); found; found = m.find()) {
-            CgEmoji emoji = CgEmojiPacks.find(m.group(2), m.group(1));
+            CgEmoji emoji = CgEmojiPacks.find(m.group(1), m.group(2));
             if (emoji == null) continue;
             if (out == null) out = new ArrayList<>();
             out.add(new Token(m.start(), m.end(), emoji));
@@ -77,7 +77,7 @@ public final class CgEmojiTokens {
     public static Token at(CharSequence text, int at) {
         Matcher m = TOKEN.matcher(text).region(at, text.length());
         if (!m.lookingAt()) return null;
-        CgEmoji emoji = CgEmojiPacks.find(m.group(2), m.group(1));
+        CgEmoji emoji = CgEmojiPacks.find(m.group(1), m.group(2));
         return emoji == null ? null : new Token(at, m.end(), emoji);
     }
 
@@ -89,11 +89,18 @@ public final class CgEmojiTokens {
         return open(text) < 0 ? 0 : drawn ? CgEmojiPacks.generation() : -1;
     }
 
-    /** The first {@code "<:"}, or -1. */
+    /** The first {@code "<namespace:"}, or -1: code is full of {@code <}, so one alone says nothing. */
     private static int open(CharSequence text) {
-        for (int i = 0, n = text.length() - 1; i < n; i++) {
-            if (text.charAt(i) == '<' && text.charAt(i + 1) == ':') return i;
+        for (int i = 0, n = text.length(); i < n; i++) {
+            if (text.charAt(i) != '<') continue;
+            int j = i + 1;
+            while (j < n && namespaceChar(text.charAt(j))) j++;
+            if (j - i > 2 && j < n && text.charAt(j) == ':') return i;
         }
         return -1;
+    }
+
+    private static boolean namespaceChar(char c) {
+        return c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_' || c == '.' || c == '-';
     }
 }

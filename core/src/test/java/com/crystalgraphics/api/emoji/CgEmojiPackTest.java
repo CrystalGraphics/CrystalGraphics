@@ -72,7 +72,7 @@ public class CgEmojiPackTest {
         assertEquals(List.of("kek", "pepe_sad"), names(pack));
         assertEquals(CgEmojiPack.ICON, pack.icon().name());
         assertSame(pack.icon(), pack.find(CgEmojiPack.ICON));
-        assertEquals("<:kek:shop>", pack.find("KEK").token());
+        assertEquals("<shop:kek>", pack.find("KEK").token());
         assertEquals("shrunk to the kept side", CgEmojiPack.KEPT_SIDE, pack.find("kek").width());
         assertEquals(CgEmojiPack.KEPT_SIDE / 2, pack.find("kek").height());
         assertTrue(pack.find("kek").image().pixels().isReadOnly());

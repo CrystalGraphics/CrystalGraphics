@@ -106,7 +106,7 @@ public final class CgEmojiPacks {
         return null;
     }
 
-    /** The emoji {@code <:name:namespace>} names, or null. */
+    /** The emoji {@code <namespace:name>} names, or null. */
     @Nullable
     public static CgEmoji find(String namespace, String name) {
         CgEmojiPack pack = pack(namespace);

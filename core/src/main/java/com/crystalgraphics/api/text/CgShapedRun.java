@@ -182,7 +182,7 @@ public final class CgShapedRun {
     private boolean[] safeToBreakBefore;
 
     /**
-     * The picture this run is, from a {@code <:name:namespace>} token ({@code sourceStart} to {@code sourceEnd}): one
+     * The picture this run is, from a {@code <namespace:name>} token ({@code sourceStart} to {@code sourceEnd}): one
      * glyph, one em wide, never split. Null for a run of text. A copy of a run carries it.
      */
     private CgEmoji emoji;

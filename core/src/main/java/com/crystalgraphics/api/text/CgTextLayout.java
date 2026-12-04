@@ -178,7 +178,7 @@ public record CgTextLayout(List<List<CgShapedRun>> lines, float totalWidth, floa
         @Setter
         @Accessors(fluent = true, chain = true)
         private float letterSpacing;
-        /** True (the default) draws {@code <:name:namespace>} tokens as pictures; see {@link CgParagraphKnobs#emoji()}. */
+        /** True (the default) draws {@code <namespace:name>} tokens as pictures; see {@link CgParagraphKnobs#emoji()}. */
         @Setter
         @Accessors(fluent = true, chain = true)
         private boolean emoji = true;

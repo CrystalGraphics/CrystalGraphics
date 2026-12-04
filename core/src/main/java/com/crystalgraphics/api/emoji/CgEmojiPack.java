@@ -83,7 +83,7 @@ public final class CgEmojiPack {
         return NAMESPACE.matcher(namespace).matches() && !namespace.equals("..") ? namespace : null;
     }
 
-    /** What its emoji are written under: {@code <:name:namespace>}. */
+    /** What its emoji are written under: {@code <namespace:name>}. */
     public String namespace() {
         return namespace;
     }

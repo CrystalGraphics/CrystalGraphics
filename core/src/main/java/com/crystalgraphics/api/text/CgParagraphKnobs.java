@@ -30,7 +30,7 @@ package com.crystalgraphics.api.text;
  *                          instead of the real per-line max-over-metrics computation
  * @param letterSpacing     logical pixels added after each character, as Slate's {@code LetterSpacing} is added to
  *                          each advance as it shapes; 0 is none, negative tightens
- * @param emoji             draws a {@code <:name:namespace>} naming a loaded emoji as its picture ({@code api.emoji});
+ * @param emoji             draws a {@code <namespace:name>} naming a loaded emoji as its picture ({@code api.emoji});
  *                          false leaves it as written, as a code editor does
  */
 public record CgParagraphKnobs(

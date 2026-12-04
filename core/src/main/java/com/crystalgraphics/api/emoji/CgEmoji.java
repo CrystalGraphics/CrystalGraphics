@@ -9,7 +9,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  *
  * <pre>{@code
  * CgEmoji kek = CgEmojiPacks.find("pakacord", "kek");
- * String written = kek.token();                 // "<:kek:pakacord>", what goes into a string
+ * String written = kek.token();                 // "<pakacord:kek>", what goes into a string
  * CgImageData pixels = kek.image();             // RGBA, at most 256 a side
  * }</pre>
  */
@@ -44,9 +44,9 @@ public final class CgEmoji {
         return name;
     }
 
-    /** {@code <:name:namespace>}, the form it takes in a string. */
+    /** {@code <namespace:name>}, the form it takes in a string. */
     public String token() {
-        return "<:" + name + ":" + namespace + ">";
+        return "<" + namespace + ":" + name + ">";
     }
 
     /**
