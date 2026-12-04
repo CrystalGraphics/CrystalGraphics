@@ -9708,6 +9708,23 @@ com/crystalgraphics/i18n/CgLangFiles$Opener
   access public,abstract,interface
   extends java/lang/Object
   method public,abstract open (Ljava/lang/String;Ljava/lang/String;)Ljava/util/List;
+com/crystalgraphics/image/CgImage
+  access public,final
+  extends java/lang/Object
+  method public count ()I
+  method public decodedHeight ()I
+  method public decodedWidth ()I
+  method public error ()Ljava/lang/String;
+  method public frames ()Lcom/crystalgraphics/image/CgImageFrames;
+  method public height ()I
+  method public loopCount ()I
+  method public name ()Ljava/lang/String;
+  method public ready ()Z
+  method public release ()V
+  method public sized (FF)Lcom/crystalgraphics/image/CgImage;
+  method public stream ()Lcom/crystalgraphics/image/CgImageStream;
+  method public version ()I
+  method public width ()I
 com/crystalgraphics/image/CgImageFrames
   access public,final
   extends java/lang/Object
@@ -9719,6 +9736,28 @@ com/crystalgraphics/image/CgImageFrames
   method public pixels (I)Ljava/nio/ByteBuffer;
   method public totalMs ()J
   method public width ()I
+com/crystalgraphics/image/CgImageStream
+  access public,final
+  extends java/lang/Object
+  method public count ()I
+  method public durationMs ()I
+  method public frame (I)Ljava/nio/ByteBuffer;
+  method public shown ()I
+com/crystalgraphics/image/CgImages
+  access public,final
+  extends java/lang/Object
+  method public,static of (Ljava/lang/String;)Lcom/crystalgraphics/image/CgImage;
+  method public,static of (Ljava/lang/String;FF)Lcom/crystalgraphics/image/CgImage;
+  method public,static of (Ljava/lang/String;[B)Lcom/crystalgraphics/image/CgImage;
+com/crystalgraphics/image/cache/CgDecodedCache
+  access public,final
+  extends java/lang/Object
+  method public <init> (Ljava/nio/file/Path;)V
+  method public key ([BII)Ljava/lang/String;
+  method public load (Ljava/lang/String;)Lcom/crystalgraphics/image/CgImageFrames;
+  method public offer (Ljava/lang/String;Lcom/crystalgraphics/image/CgImageFrames;J)V
+  method public,static readBackNanos (J)J
+  method public,static shared ()Lcom/crystalgraphics/image/cache/CgDecodedCache;
 com/crystalgraphics/image/codec/CgDecodeRequest
   access public,final,record
   extends java/lang/Record
@@ -16806,6 +16845,21 @@ com/crystalgraphics/render/ui/path/CgPathCells
   method public <init> ()V
   method public fill (Ljava/util/List;ZFF)I
   method public records ()[F
+com/crystalgraphics/render/ui/path/CgPathCoverage
+  access public,final
+  extends java/lang/Object
+  method public <init> (II)V
+  method public close ()V
+  method public cubicTo (FFFFFF)V
+  method public lineTo (FF)V
+  method public moveTo (FF)V
+  method public quadTo (FFFF)V
+  method public resolve ([F[IZ)V
+  method public edges ()[I
+  method public slice ()[I
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/render/ui/path/CgPathDash
   access public,final
   extends java/lang/Object
@@ -16845,21 +16899,6 @@ com/crystalgraphics/render/ui/path/CgPathTriangulator$Fill
   method public <init> ([F[I[I)V
   method public cells ()[F
   method public count ()I
-com/crystalgraphics/render/ui/path/CgPathCoverage
-  access public,final
-  extends java/lang/Object
-  method public <init> (II)V
-  method public close ()V
-  method public cubicTo (FFFFFF)V
-  method public lineTo (FF)V
-  method public moveTo (FF)V
-  method public quadTo (FFFF)V
-  method public resolve ([F[IZ)V
-  method public edges ()[I
-  method public slice ()[I
-  method public,final equals (Ljava/lang/Object;)Z
-  method public,final hashCode ()I
-  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/render/ui/property/CgClipTree
   access public,final
   extends java/lang/Object
@@ -17027,6 +17066,12 @@ com/crystalgraphics/render/ui/svg/CgSvgPath$Polyline
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/render/ui/svg/CgSvgRaster
+  access public,final
+  extends java/lang/Object
+  method public,static draw (Lcom/crystalgraphics/render/ui/svg/CgSvgScene;Lcom/crystalgraphics/render/ui/svg/CgSvgTransform;III)[B
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/render/ui/svg/CgSvgResolver
   access public,final
   extends java/lang/Object
@@ -17066,12 +17111,6 @@ com/crystalgraphics/render/ui/svg/CgSvgScene
   method public nodes ()Ljava/util/List;
   method public width ()F
   method public,final equals (Ljava/lang/Object;)Z
-com/crystalgraphics/render/ui/svg/CgSvgRaster
-  access public,final
-  extends java/lang/Object
-  method public,static draw (Lcom/crystalgraphics/render/ui/svg/CgSvgScene;Lcom/crystalgraphics/render/ui/svg/CgSvgTransform;III)[B
-  method public,final hashCode ()I
-  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/render/ui/svg/CgSvgScene$DropShadow
   access public,final,record
   extends java/lang/Record
@@ -21315,6 +21354,7 @@ com/crystalgraphics/util/io/CgTextureIO
   field public,static FOLLOW_MC_CONVENTION Z
   method public,static load (Ljava/lang/String;)Lcom/crystalgraphics/util/io/CgTextureIO$CgImageData;
   method public,static resize (Lcom/crystalgraphics/util/io/CgTextureIO$CgImageData;IIZ)Lcom/crystalgraphics/util/io/CgTextureIO$CgImageData;
+  method public,static resize (Ljava/nio/ByteBuffer;IILjava/nio/ByteBuffer;IIZ)V
   method public,static rgba (Ljava/awt/image/BufferedImage;)Lcom/crystalgraphics/util/io/CgTextureIO$CgImageData;
 com/crystalgraphics/util/io/CgTextureIO$CgImageData
   access public,final,record
@@ -21334,6 +21374,7 @@ com/crystalgraphics/util/trace/CgChannels
   field public,static,final GL Lcom/crystalgraphics/trace/CgTraceChannel;
   field public,static,final GL_DETAIL Lcom/crystalgraphics/trace/CgTraceChannel;
   field public,static,final GPU_GROUPS Lcom/crystalgraphics/trace/CgTraceChannel;
+  field public,static,final IMAGE Lcom/crystalgraphics/trace/CgTraceChannel;
   field public,static,final MISC Lcom/crystalgraphics/trace/CgTraceChannel;
   field public,static,final NET Lcom/crystalgraphics/trace/CgTraceChannel;
   field public,static,final PICTURES Lcom/crystalgraphics/trace/CgTraceChannel;

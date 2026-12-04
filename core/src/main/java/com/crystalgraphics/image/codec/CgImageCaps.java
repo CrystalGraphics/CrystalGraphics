@@ -1,5 +1,7 @@
 package com.crystalgraphics.image.codec;
 
+import com.crystalgraphics.variable.CgVar;
+
 /**
  * How large a picture may be before it is refused: the guard against a file built to exhaust memory or time.
  *
@@ -11,26 +13,34 @@ package com.crystalgraphics.image.codec;
  *
  * <p>{@code maxDecodedBytes} counts what is held at once: every frame of a whole decode, one frame of a streamed one.
  * Defaults come from the {@code crystalgraphics.image.maxSide}, {@code .maxDecodedBytes}, {@code .maxFrames},
- * {@code .maxEncodedBytes}, {@code .maxWebBytes} and {@code .maxFrameMillis} system properties.</p>
+ * {@code .maxEncodedBytes}, {@code .maxWebBytes} and {@code .maxFrameMillis} variables.</p>
  *
  * @param maxFrameMillis how long one frame may take to decode
  */
 public record CgImageCaps(int maxSide, long maxDecodedBytes, int maxFrames, int maxEncodedBytes, int maxFrameMillis) {
 
-    private static final String PREFIX = "crystalgraphics.image.";
+    private static final CgVar.Int MAX_SIDE = var("maxSide", 16384, "The most pixels a side of a picture may have.");
+    private static final CgVar.Int MAX_DECODED = var("maxDecodedBytes", 256 << 20,
+            "The most bytes of decoded pixels a picture may hold at once.");
+    private static final CgVar.Int MAX_FRAMES = var("maxFrames", 10_000, "The most frames a picture may have.");
+    private static final CgVar.Int MAX_ENCODED = var("maxEncodedBytes", 64 << 20, "The largest picture file read.");
+    private static final CgVar.Int MAX_WEB = var("maxWebBytes", 16 << 20, "The largest picture file read from the web.");
+    private static final CgVar.Int MAX_FRAME_MILLIS = var("maxFrameMillis", 5000,
+            "The longest one frame may take to decode, in milliseconds.");
+
+    private static CgVar.Int var(String name, int fallback, String description) {
+        return CgVar.integer("crystalgraphics.image." + name, fallback, 1, Integer.MAX_VALUE, description);
+    }
 
     /** A file from a jar, a pack or a folder. */
     public static CgImageCaps local() {
-        return new CgImageCaps(Integer.getInteger(PREFIX + "maxSide", 16384),
-                Long.getLong(PREFIX + "maxDecodedBytes", 256L << 20),
-                Integer.getInteger(PREFIX + "maxFrames", 10_000),
-                Integer.getInteger(PREFIX + "maxEncodedBytes", 64 << 20),
-                Integer.getInteger(PREFIX + "maxFrameMillis", 5000));
+        return new CgImageCaps(MAX_SIDE.get(), MAX_DECODED.get(), MAX_FRAMES.get(), MAX_ENCODED.get(),
+                MAX_FRAME_MILLIS.get());
     }
 
     /** A file from the web. */
     public static CgImageCaps web() {
-        return local().withMaxEncodedBytes(Integer.getInteger(PREFIX + "maxWebBytes", 16 << 20));
+        return local().withMaxEncodedBytes(MAX_WEB.get());
     }
 
     public CgImageCaps withMaxSide(int side) {

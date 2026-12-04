@@ -232,9 +232,17 @@ public final class CgTextureIO {
      */
     public static CgImageData resize(CgImageData source, int width, int height, boolean premultiplied) {
         if (source.channels() != 4) throw new IllegalArgumentException("not RGBA: " + source.channels() + " channels");
-        int sw = source.width(), sh = source.height();
-        ByteBuffer in = source.pixels();
         ByteBuffer out = ByteBuffer.allocateDirect(width * height * 4).order(ByteOrder.nativeOrder());
+        resize(source.pixels(), source.width(), source.height(), out, width, height, premultiplied);
+        return new CgImageData(out, width, height, 4);
+    }
+
+    /**
+     * The same, from {@code in}'s {@code sw x sh} RGBA8 pixels into {@code out}'s first {@code width * height * 4}
+     * bytes, both read by index; allocates nothing.
+     */
+    public static void resize(ByteBuffer in, int sw, int sh, ByteBuffer out, int width, int height,
+                              boolean premultiplied) {
         double stepX = sw / (double) width, stepY = sh / (double) height;
         for (int y = 0; y < height; y++) {
             double y0 = y * stepY, y1 = y0 + stepY;
@@ -261,7 +269,6 @@ public final class CgTextureIO {
                 out.put(o + 3, (byte) Math.round(a / total));
             }
         }
-        return new CgImageData(out, width, height, 4);
     }
 
     /**

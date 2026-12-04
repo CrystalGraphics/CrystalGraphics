@@ -99,6 +99,11 @@ Every package guide (`CLAUDE.md`) under `src/main/java/com/crystalgraphics/`. Re
 | `frame/CLAUDE.md` | `CgWorld`, `CgTickGroup`, `CgTickFunction` — the world's per-frame schedule |
 | `demo/CLAUDE.md` | `CgRenderDemo` and its scenes — the in-game world demo, platform-agnostic |
 
+### Pictures
+| Path | What it covers |
+|---|---|
+| `image/CLAUDE.md` | `CgImage`, `CgImages`, streaming, the decoded cache and the codecs: still and animated pictures, headless |
+
 ### CrystalShader Pipeline
 | Path | What it covers |
 |---|---|
