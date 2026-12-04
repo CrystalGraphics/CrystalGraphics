@@ -297,35 +297,35 @@ public final class CgPictureFields {
             built[i] = texels;
             places[i] = p;
         }
-        CgComputePass run = rec.compute("crystalgraphics.pictureFields");
+        // Every cell placed before the page is imported: a placement that grows the atlas replaces its texture
+        ShadowCell[] shadows = takeShadows();
+        CgGlyphPlacement[] cells = new CgGlyphPlacement[shadows.length];
+        for (int i = 0; i < shadows.length; i++) {
+            CgPictureField f = shadows[i].field;
+            if (CgGlyphAtlas.texture(f.placement().atlasId()) == null) continue;   // the field's page is gone
+            int margin = shadows[i].key.margin(f.pad());
+            cells[i] = placeIn(shadows[i].atlasKey(), f.width() + 2 * margin, f.height() + 2 * margin,
+                    f.placement().pxRange());
+        }
         CgGraphTexture page = null;
+        for (CgGlyphPlacement p : places) if (page == null && p != null) page = page(p);
+        for (CgGlyphPlacement p : cells) if (page == null && p != null) page = page(p);
+        CgComputePass run = rec.compute("crystalgraphics.pictureFields");
         int records = 0;
         for (int i = 0; i < batch.length; i++) {
             if (sources[i] == null) continue;
-            if (page == null) {
-                page = CgGraphTexture.imported("pictureFields",
-                        CgTextures.target("pictureFields", CgGlyphAtlas.texture(places[i].atlasId()), null));
-            }
             CgPictureFieldKernels.record(run, sources[i], sizes[i], ranges[i], page, places[i].atlasPageIndex(),
                     places[i].atlasLeft(), places[i].atlasTop());
             records++;
         }
         run.end();
-        ShadowCell[] shadows = takeShadows();
         CgPictureShadow[] made = new CgPictureShadow[shadows.length];
         for (int i = 0; i < shadows.length; i++) {
+            if (cells[i] == null) continue;
             ShadowCell c = shadows[i];
-            CgPictureField f = c.field;
-            if (CgGlyphAtlas.texture(f.placement().atlasId()) == null) continue;   // the field's page is gone
-            int margin = c.key.margin(f.pad());
-            CgGlyphPlacement p = placeIn(c.atlasKey(), f.width() + 2 * margin, f.height() + 2 * margin, f.placement().pxRange());
-            if (p == null) continue;
-            if (page == null) {
-                page = CgGraphTexture.imported("pictureFields",
-                        CgTextures.target("pictureFields", CgGlyphAtlas.texture(p.atlasId()), null));
-            }
-            CgPictureFieldKernels.recordShadow(rec, page, f, c.key.decoded(), margin, p);
-            made[i] = new CgPictureShadow(p, margin);
+            int margin = c.key.margin(c.field.pad());
+            CgPictureFieldKernels.recordShadow(rec, page, c.field, c.key.decoded(), margin, cells[i]);
+            made[i] = new CgPictureShadow(cells[i], margin);
             records++;
         }
         if (records > 0) CgRenderer.executeNow(rec);
@@ -360,6 +360,11 @@ public final class CgPictureFields {
         if (want <= RANGE) return RANGE;
         double step = Math.ceil(2 * Math.log(want / RANGE) / Math.log(2) - 1e-9);
         return (float) Math.min(MAX_RANGE, Math.round(RANGE * Math.pow(2, step / 2)));
+    }
+
+    /** The atlas's pages as this recording's texture, as they are once every placement is made. */
+    private static CgGraphTexture page(CgGlyphPlacement p) {
+        return CgGraphTexture.imported("pictureFields", CgTextures.target("pictureFields", CgGlyphAtlas.texture(p.atlasId()), null));
     }
 
     /** The queued shadow cells, at most {@link #BUILDS_PER_FRAME}, of fields still in the atlas. */
