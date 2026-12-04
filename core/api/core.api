@@ -3027,6 +3027,7 @@ com/crystalgraphics/api/font/CgFontFamily
   method public withFallback (Lcom/crystalgraphics/api/font/CgFontFallback;)Lcom/crystalgraphics/api/font/CgFontFamily;
   method public,static combineMetrics (Ljava/lang/Iterable;)Lcom/crystalgraphics/api/font/CgFontMetrics;
   method public,static of (Lcom/crystalgraphics/api/font/CgFont;[Lcom/crystalgraphics/api/font/CgFont;)Lcom/crystalgraphics/api/font/CgFontFamily;
+  method public,static ordered (Ljava/util/List;)Lcom/crystalgraphics/api/font/CgFontFamily;
 com/crystalgraphics/api/font/CgFontFamily$ResolvedFontRun
   access public,final
   extends java/lang/Object
@@ -3122,10 +3123,14 @@ com/crystalgraphics/api/font/CgFontSource
   method public getFont ()Lcom/crystalgraphics/api/font/CgFont;
   method public getKey ()Lcom/crystalgraphics/api/font/CgFontKey;
   method public getMetrics ()Lcom/crystalgraphics/api/font/CgFontMetrics;
+  method public getRange ()Lcom/crystalgraphics/text/font/CodePointCoverage;
   method public getSourceLabel ()Ljava/lang/String;
   method public hasLoadedFont ()Z
+  method public isDeferred ()Z
+  method public limitedTo (Lcom/crystalgraphics/text/font/CodePointCoverage;)Lcom/crystalgraphics/api/font/CgFontSource;
   method public requireFont ()Lcom/crystalgraphics/api/font/CgFont;
   method public toString ()Ljava/lang/String;
+  method public,static deferred (Lcom/crystalgraphics/text/font/CodePointCoverage;Ljava/lang/String;Ljava/util/function/IntFunction;)Lcom/crystalgraphics/api/font/CgFontSource;
 com/crystalgraphics/api/font/CgFontStyle
   access public,final,enum
   extends java/lang/Enum
@@ -20997,7 +21002,8 @@ com/crystalgraphics/text/layout/CgShapedRunCache
 com/crystalgraphics/text/layout/CgShapedRunCache$FamilyKey
   access public,final,record
   extends java/lang/Record
-  method public <init> (Ljava/util/List;Ljava/lang/Object;)V
+  method public <init> (Ljava/util/List;Ljava/util/List;Ljava/lang/Object;)V
+  method public deferred ()Ljava/util/List;
   method public equals (Ljava/lang/Object;)Z
   method public fallback ()Ljava/lang/Object;
   method public fonts ()Ljava/util/List;

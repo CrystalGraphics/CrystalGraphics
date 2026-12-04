@@ -35,6 +35,10 @@ import java.util.logging.Logger;
  * CgFontFamily anything = family.withFallback(CgSystemFonts.get().fallback(Locale.getDefault()));
  * }</pre>
  *
+ * <p>{@link #ordered} takes the faces in the order they are tried, which CSS's {@code unicode-range} faces need: the
+ * primary is then the first that draws a space, wherever it comes, and a {@linkplain CgFontSource#deferred deferred}
+ * face loads when a character in its range first reaches it.</p>
+ *
  * <p>A {@link CgFontFallback} is asked only for a character no declared source covers, once per
  * code point. A font it supplies joins {@link #getDiscoveredSources()} and is tried before it is
  * asked again — except by a Han character in text that shows its language, which is asked about in
@@ -68,6 +72,13 @@ public final class CgFontFamily {
     @Getter(AccessLevel.NONE)
     @ToString.Exclude
     private final Set<Long> uncovered = ConcurrentHashMap.newKeySet();
+    /** What each deferred face loaded, and those by key. */
+    @Getter(AccessLevel.NONE)
+    @ToString.Exclude
+    private final Map<CgFontSource, CgFontSource> loadedDeferred = new ConcurrentHashMap<>();
+    @Getter(AccessLevel.NONE)
+    @ToString.Exclude
+    private final Map<CgFontKey, CgFontSource> deferredByKey = new ConcurrentHashMap<>();
     @Getter(AccessLevel.NONE)
     @ToString.Exclude
     private final Map<Map<String, Float>, CgFontFamily> axisVariants = new ConcurrentHashMap<>();
@@ -85,38 +96,89 @@ public final class CgFontFamily {
 
     public CgFontFamily(String familyId, CgFontSource primarySource, List<CgFontSource> fallbackSources,
                         CgFontFallback fallback) {
-        if (primarySource == null) {
-            throw new IllegalArgumentException("primarySource must not be null");
+        this(familyId, primarySource, primaryFirst(primarySource, fallbackSources), fallback, true);
+    }
+
+    private static List<CgFontSource> primaryFirst(CgFontSource primarySource, List<CgFontSource> fallbackSources) {
+        List<CgFontSource> ordered = new ArrayList<CgFontSource>();
+        ordered.add(primarySource);
+        if (fallbackSources != null) ordered.addAll(fallbackSources);
+        return ordered;
+    }
+
+    private CgFontFamily(String familyId, CgFontSource primarySource, List<CgFontSource> ordered,
+                         CgFontFallback fallback, boolean unused) {
+        if (primarySource == null || primarySource.isDeferred()) {
+            throw new IllegalArgumentException("primarySource must be a loaded face");
         }
 
         this.familyId = familyId;
         this.primarySource = primarySource;
         this.targetPx = primarySource.getKey().getTargetPx();
 
-        List<CgFontSource> ordered = new ArrayList<CgFontSource>();
-        ordered.add(primarySource);
-
-        List<CgFontSource> fallbacks = fallbackSources != null
-                ? new ArrayList<CgFontSource>(fallbackSources)
-                : Collections.<CgFontSource>emptyList();
-        for (CgFontSource source : fallbacks) {
+        List<CgFontSource> loaded = new ArrayList<CgFontSource>();
+        loaded.add(primarySource);
+        List<CgFontSource> fallbacks = new ArrayList<CgFontSource>();
+        for (CgFontSource source : ordered) {
             if (source == null) {
                 throw new IllegalArgumentException("fallbackSources must not contain null entries");
             }
+            if (source == primarySource) continue;
+            fallbacks.add(source);
+            if (source.isDeferred()) continue;
             if (source.getKey().getTargetPx() != targetPx) {
                 throw new IllegalArgumentException(
                         "All family sources must share the same targetPx. Expected "
                                 + targetPx + ", got " + source.getKey().getTargetPx()
                                 + " for " + source.getKey());
             }
-            ordered.add(source);
+            loaded.add(source);
         }
 
         this.fallbackSources = Collections.unmodifiableList(fallbacks);
-        this.allSources = Collections.unmodifiableList(ordered);
-        this.sourcesByKey = Collections.unmodifiableMap(indexSources(ordered));
-        this.layoutMetrics = combineMetrics(ordered);
+        this.allSources = Collections.unmodifiableList(new ArrayList<CgFontSource>(ordered));
+        this.sourcesByKey = Collections.unmodifiableMap(indexSources(loaded));
+        this.layoutMetrics = combineMetrics(loaded);
         this.fallback = fallback;
+    }
+
+    /**
+     * A family trying {@code sources} in their order, as CSS tries {@code unicode-range} faces. Its primary, which line
+     * metrics and an ellipsis come from, is the first loaded face that draws a space, else the first loaded one.
+     *
+     * @throws IllegalArgumentException if no face of {@code sources} is loaded
+     */
+    public static CgFontFamily ordered(List<CgFontSource> sources) {
+        CgFontSource primary = null;
+        for (CgFontSource source : sources) {
+            if (source.isDeferred()) continue;
+            if (primary == null) primary = source;
+            if (source.canDisplayCodePoint(' ')) {
+                primary = source;
+                break;
+            }
+        }
+        if (primary == null) throw new IllegalArgumentException("a family needs a loaded face");
+        return new CgFontFamily(null, primary, sources, null, true);
+    }
+
+    /** {@code declared} as a face that can be asked: itself, or what a deferred one loads for {@code codePoint}. */
+    private CgFontSource loaded(CgFontSource declared, int codePoint) {
+        if (!declared.isDeferred()) return declared;
+        if (!declared.getRange().contains(codePoint)) return null;
+        CgFontSource known = loadedDeferred.get(declared);
+        if (known != null && known.hasLoadedFont()) return known;
+        CgFontSource made;
+        try {
+            made = declared.load(targetPx);
+        } catch (RuntimeException e) {
+            LOGGER.log(Level.WARNING, "A deferred face did not load: " + declared.getSourceLabel(), e);
+            return null;
+        }
+        if (made == null || made.getKey().getTargetPx() != targetPx) return null;
+        loadedDeferred.put(declared, made);
+        deferredByKey.put(made.getKey(), made);
+        return made;
     }
 
     public static CgFontFamily of(CgFont primary, CgFont... fallbacks) {
@@ -137,7 +199,7 @@ public final class CgFontFamily {
 
     /** These sources, asking {@code fallback} for any character none of them covers. */
     public CgFontFamily withFallback(CgFontFallback fallback) {
-        return new CgFontFamily(familyId, primarySource, fallbackSources, fallback);
+        return new CgFontFamily(familyId, primarySource, allSources, fallback, true);
     }
 
     /**
@@ -156,13 +218,14 @@ public final class CgFontFamily {
         if (kept != null && kept.primarySource.hasLoadedFont()) {
             return kept;
         }
-        List<CgFontSource> sized = new ArrayList<CgFontSource>(fallbackSources.size());
-        for (CgFontSource source : fallbackSources) {
-            sized.add(new CgFontSource(source.requireFont().atSize(targetPx), source.getSourceLabel()));
+        CgFontSource primary = null;
+        List<CgFontSource> sized = new ArrayList<CgFontSource>(allSources.size());
+        for (CgFontSource source : allSources) {
+            CgFontSource each = source.atSize(targetPx);
+            if (source == primarySource) primary = each;
+            sized.add(each);
         }
-        CgFontFamily made = new CgFontFamily(familyId,
-                new CgFontSource(primarySource.requireFont().atSize(targetPx), primarySource.getSourceLabel()),
-                sized, fallback);
+        CgFontFamily made = new CgFontFamily(familyId, primary, sized, fallback, true);
         sizes.put(targetPx, made);
         return made;
     }
@@ -188,34 +251,16 @@ public final class CgFontFamily {
         }
         return axisVariants.computeIfAbsent(Map.copyOf(values), wanted -> {
             boolean changed = false;
-            CgFontSource primary = varied(primarySource, wanted);
-            changed |= primary != primarySource;
-            List<CgFontSource> fallbacks = new ArrayList<CgFontSource>(fallbackSources.size());
-            for (CgFontSource source : fallbackSources) {
-                CgFontSource each = varied(source, wanted);
+            CgFontSource primary = null;
+            List<CgFontSource> varied = new ArrayList<CgFontSource>(allSources.size());
+            for (CgFontSource source : allSources) {
+                CgFontSource each = source.withAxes(wanted);
                 changed |= each != source;
-                fallbacks.add(each);
+                if (source == primarySource) primary = each;
+                varied.add(each);
             }
-            return changed ? new CgFontFamily(familyId, primary, fallbacks, fallback) : this;
+            return changed ? new CgFontFamily(familyId, primary, varied, fallback, true) : this;
         });
-    }
-
-    /** {@code source} with {@code values} on whichever of its axes it has, or {@code source} itself when none. */
-    private static CgFontSource varied(CgFontSource source, Map<String, Float> values) {
-        CgFont font = source.requireFont();
-        Map<String, CgFontVariation> merged = new LinkedHashMap<String, CgFontVariation>();
-        for (CgFontVariation each : font.getVariations()) merged.put(each.getTag(), each);
-        boolean any = false;
-        for (Map.Entry<String, Float> entry : values.entrySet()) {
-            CgFontAxisInfo axis = font.axis(entry.getKey());
-            if (axis == null) continue;
-            float value = Math.max(axis.getMinValue(), Math.min(axis.getMaxValue(), entry.getValue()));
-            merged.put(entry.getKey(), new CgFontVariation(entry.getKey(), value));
-            any = true;
-        }
-        if (!any) return source;
-        CgFont instance = font.withVariations(new ArrayList<CgFontVariation>(merged.values()));
-        return instance == font ? source : new CgFontSource(instance, source.getSourceLabel());
     }
 
     /** What {@link #getFallback()} has supplied so far, in the order it was found. */
@@ -229,6 +274,9 @@ public final class CgFontFamily {
 
     public CgFont resolveLoadedFont(CgFontKey key) {
         CgFontSource source = sourcesByKey.get(key);
+        if (source == null) {
+            source = deferredByKey.get(key);
+        }
         if (source == null) {
             source = discoveredByKey.get(key);
         }
@@ -259,8 +307,9 @@ public final class CgFontFamily {
             }
         }
 
-        for (CgFontSource source : allSources) {
-            if (source.canDisplayCodePoint(codePoint)) {
+        for (CgFontSource declared : allSources) {
+            CgFontSource source = loaded(declared, codePoint);
+            if (source != null && source.canDisplayCodePoint(codePoint)) {
                 return source;
             }
         }
@@ -393,8 +442,9 @@ public final class CgFontFamily {
             if (preferred != null) return preferred;
         }
 
-        for (CgFontSource source : allSources) {
-            if (!source.canDisplayCodePoint(firstCodePoint)) {
+        for (CgFontSource declared : allSources) {
+            CgFontSource source = loaded(declared, firstCodePoint);
+            if (source == null || !source.canDisplayCodePoint(firstCodePoint)) {
                 continue;
             }
             if (clusterFitsSource(text, clusterStart, clusterEnd, source)) {
@@ -446,8 +496,9 @@ public final class CgFontFamily {
 
     /** The first face, declared, then discovered, then the fallback's, that draws the cluster as presented. */
     private CgFontSource presenting(String text, int start, int end, int first, boolean emoji) {
-        for (CgFontSource source : allSources) {
-            if (presents(source, text, start, end, first, emoji)) return source;
+        for (CgFontSource declared : allSources) {
+            CgFontSource source = loaded(declared, first);
+            if (source != null && presents(source, text, start, end, first, emoji)) return source;
         }
         for (CgFontSource source : discovered) {
             if (presents(source, text, start, end, first, emoji)) return source;

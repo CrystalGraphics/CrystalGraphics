@@ -97,20 +97,28 @@ public final class CgShapedRunCache {
     public static FamilyKey familyKey(CgFontFamily family) {
         List<CgFontSource> sources = family.getAllSources();
         List<CgFontKey> keys = new ArrayList<>(sources.size());
-        for (CgFontSource source : sources) keys.add(source.getKey());
-        return new FamilyKey(keys, family.getFallback());
+        List<CgFontSource> deferred = null;
+        for (CgFontSource source : sources) {
+            if (!source.isDeferred()) {
+                keys.add(source.getKey());
+            } else {
+                if (deferred == null) deferred = new ArrayList<>();
+                deferred.add(source);
+            }
+        }
+        return new FamilyKey(keys, deferred == null ? List.of() : deferred, family.getFallback());
     }
 
-    /** {@link #familyKey}'s answer: fonts compared by value, the fallback by identity. */
-    public record FamilyKey(List<CgFontKey> fonts, Object fallback) {
+    /** {@link #familyKey}'s answer: fonts compared by value, deferred faces and the fallback by identity. */
+    public record FamilyKey(List<CgFontKey> fonts, List<CgFontSource> deferred, Object fallback) {
         @Override
         public int hashCode() {
-            return 31 * fonts.hashCode() + System.identityHashCode(fallback);
+            return 31 * (31 * fonts.hashCode() + deferred.hashCode()) + System.identityHashCode(fallback);
         }
 
         @Override
         public boolean equals(Object o) {
-            return o instanceof FamilyKey k && fallback == k.fallback && fonts.equals(k.fonts);
+            return o instanceof FamilyKey k && fallback == k.fallback && fonts.equals(k.fonts) && deferred.equals(k.deferred);
         }
     }
 
