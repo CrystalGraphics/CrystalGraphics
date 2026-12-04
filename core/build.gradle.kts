@@ -199,7 +199,10 @@ val headlessTestTask = tasks.register<Test>("headlessTest") {
     // GeckoLib models and animations, each folder's geo/ and animations/ loaded and converted: -PgeckoAssets=<dir>;...
     providers.gradleProperty("geckoAssets").orNull?.let { systemProperty("crystalgraphics.geckoAssets", it) }
     // A longer fuzz of the image codecs: -Pfuzz=<iterations>
-    providers.gradleProperty("fuzz").orNull?.let { systemProperty("crystalgraphics.fuzz.iterations", it) }
+    providers.gradleProperty("fuzz").orNull?.let {
+        systemProperty("crystalgraphics.fuzz.iterations", it)
+        jvmArgs("-XX:-OmitStackTraceInFastThrow")
+    }
     // An imported anim_graph file checked against the census it was imported from: -PanimGraphFile= -PanimGraphCensus=
     providers.gradleProperty("animGraphFile").orNull?.let { systemProperty("crystalgraphics.animGraph.file", it) }
     providers.gradleProperty("animGraphCensus").orNull?.let { systemProperty("crystalgraphics.animGraph.census", it) }

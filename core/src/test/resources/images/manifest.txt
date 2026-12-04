@@ -9,10 +9,11 @@ gif-transparent-dispose-3.gif	24	16	0	100,100,100	0	ok
 gif-local-palette.gif	24	16	1	100,100,100	0	ok
 gif-interlaced.gif	24	19	0	100,100	0	ok
 gif-past-screen.gif	24	16	0	100,100	0	ok
+gif-off-screen.gif	24	16	0	100,100,100,100	0	ok
 gif-delays.gif	24	16	0	100,100,20,50,1000	0	ok
 gif-loop-3.gif	24	16	4	100,100	0	ok
-gif-87a.gif	24	16	1	100	0	ok
-gif-still-large-table.gif	200	200	1	100	0	ok
+gif-87a.gif	24	16	1	0	0	ok
+gif-still-large-table.gif	200	200	1	0	0	ok
 gif-truncated.gif	24	16	0	100,100	0	partial:2
 gif-bomb.gif	65535	65535	1	-	0	refuse
 png-c0-d1.png	13	11	1	0	0	ok

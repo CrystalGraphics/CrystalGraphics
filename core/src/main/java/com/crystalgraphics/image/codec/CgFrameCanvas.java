@@ -51,8 +51,9 @@ public final class CgFrameCanvas {
     /** Composites a {@code w}x{@code h} frame of RGBA8 {@code rgba} at {@code x}, {@code y}. */
     public void draw(byte[] rgba, int x, int y, int w, int h, Blend blend, Disposal then) {
         dispose();
-        x0 = Math.max(0, x);
-        y0 = Math.max(0, y);
+        // Within the canvas even when the frame is wholly outside it: a copy of nothing still needs a valid start
+        x0 = Math.min(width, Math.max(0, x));
+        y0 = Math.min(height, Math.max(0, y));
         x1 = Math.max(x0, (int) Math.min(width, (long) x + w));
         y1 = Math.max(y0, (int) Math.min(height, (long) y + h));
         disposal = then;

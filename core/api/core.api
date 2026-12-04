@@ -9819,6 +9819,14 @@ com/crystalgraphics/image/codec/CgImageInfo
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/image/codec/gif/CgGifCodec
+  access public,final
+  extends java/lang/Object
+  implements com/crystalgraphics/image/codec/CgImageCodec
+  method public <init> ()V
+  method public format ()Lcom/crystalgraphics/image/codec/CgImageFormat;
+  method public info ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgImageInfo;
+  method public open ([BLcom/crystalgraphics/image/codec/CgImageInfo;Lcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgFrameReader;
 com/crystalgraphics/image/codec/jpeg/CgImageIoCodec
   access public,final
   extends java/lang/Object

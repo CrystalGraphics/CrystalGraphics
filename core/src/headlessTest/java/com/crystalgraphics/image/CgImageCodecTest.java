@@ -22,7 +22,7 @@ import static org.junit.Assert.assertTrue;
 /** Every fixture of a format the codecs read, against its reference frames. */
 public class CgImageCodecTest {
 
-    private static final String[] READ = {"png", "jpg", "bmp"};
+    private static final String[] READ = {"png", "jpg", "bmp", "gif"};
 
     @Test
     public void everyFixtureDecodesToItsReference() throws IOException {

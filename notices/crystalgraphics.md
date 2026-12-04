@@ -622,10 +622,10 @@ WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWIS
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-## image-rs: the png and image crates (MIT)
+## image-rs: the png, image, gif and weezl crates (MIT)
 
-`com/crystalgraphics/image/codec` ports PNG decoding from the `png` crate and the animation compositing from the
-`image` crate. Both are MIT or Apache 2.0, taken as MIT. `png`: Copyright (c) 2015 nwin. `image`: Copyright (c) the
+`com/crystalgraphics/image/codec` ports PNG decoding from the `png` crate, GIF from the `gif` and `weezl` crates,
+and the animation compositing from the `image` crate. All are MIT or Apache 2.0, taken as MIT. `png` and `gif`: Copyright (c) 2015 nwin. `weezl`: Copyright (c) HeroicKatora 2020. `image`: Copyright (c) the
 image-rs developers.
 
 ```
