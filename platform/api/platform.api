@@ -1782,6 +1782,7 @@ com/crystalgraphics/platform/rhi/CgRHI
   field public,static,final ASYNC_COMPUTE Lcom/crystalgraphics/variable/CgVar$Text;
   field public,static,final BINDLESS Lcom/crystalgraphics/variable/CgVar$Bool;
   field public,static,final BINDLESS_SET I
+  field public,static,final CRASH_REPORT Lcom/crystalgraphics/variable/CgVar$Bool;
   field public,static,final PRESENT_MODE Lcom/crystalgraphics/variable/CgVar$Text;
   field public,static,final SYNC_VALIDATION Lcom/crystalgraphics/variable/CgVar$Bool;
   field public,static,final TRANSFER Lcom/crystalgraphics/variable/CgVar$Bool;

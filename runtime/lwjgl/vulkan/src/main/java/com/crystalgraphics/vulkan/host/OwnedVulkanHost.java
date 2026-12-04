@@ -34,6 +34,7 @@ import org.lwjgl.vulkan.VkLayerSettingsCreateInfoEXT;
 import org.lwjgl.vulkan.VkLayerProperties;
 import org.lwjgl.vulkan.VkPhysicalDevice;
 import org.lwjgl.vulkan.VkPhysicalDeviceDynamicRenderingFeaturesKHR;
+import org.lwjgl.vulkan.VkPhysicalDeviceFaultFeaturesEXT;
 import org.lwjgl.vulkan.VkPhysicalDeviceFeatures2;
 import org.lwjgl.vulkan.VkPhysicalDeviceLineRasterizationFeaturesEXT;
 import org.lwjgl.vulkan.VkPhysicalDeviceFeatures;
@@ -61,6 +62,8 @@ import java.util.Set;
 import java.util.TreeMap;
 
 import static com.crystalgraphics.vulkan.format.VulkanCheck.check;
+import static org.lwjgl.vulkan.EXTDeviceFault.VK_EXT_DEVICE_FAULT_EXTENSION_NAME;
+import static org.lwjgl.vulkan.NVDeviceDiagnosticCheckpoints.VK_NV_DEVICE_DIAGNOSTIC_CHECKPOINTS_EXTENSION_NAME;
 import static org.lwjgl.system.MemoryStack.stackPush;
 import static org.lwjgl.vulkan.EXTDebugUtils.*;
 import static org.lwjgl.vulkan.EXTLineRasterization.VK_EXT_LINE_RASTERIZATION_EXTENSION_NAME;
@@ -134,7 +137,7 @@ public final class OwnedVulkanHost implements CgVulkanHost, AutoCloseable {
     private final int family;
     private boolean bresenhamLines;
     private boolean multiDrawIndirect, indirectCount, indirectFirstInstance, drawParameters, independentBlend,
-            textureCompressionBC, bindless;
+            textureCompressionBC, bindless, checkpoints, deviceFault;
     private final VkQueue queue;
     /** Async compute's queue and its family; null and -1 where there is none, or it is turned off. */
     private final VkQueue asyncQueue;
@@ -260,6 +263,18 @@ public final class OwnedVulkanHost implements CgVulkanHost, AutoCloseable {
     @Override public boolean independentBlend() { return independentBlend; }
     @Override public boolean bindless() { return bindless; }
     @Override public boolean textureCompressionBC() { return textureCompressionBC; }
+
+    @Override public boolean checkpoints() { return checkpoints; }
+    @Override public boolean deviceFault() { return deviceFault; }
+
+    @Override
+    public VkQueue[] queues() {
+        List<VkQueue> all = new ArrayList<>();
+        all.add(queue);
+        if (asyncQueue != null) all.add(asyncQueue);
+        if (transferQueue != null) all.add(transferQueue);
+        return all.toArray(new VkQueue[0]);
+    }
 
     @Override public boolean asyncCompute() { return asyncQueue != null; }
 
@@ -1004,7 +1019,14 @@ public final class OwnedVulkanHost implements CgVulkanHost, AutoCloseable {
                 .pNext(hasSync2 ? hasSync2Feature.address() : hasLines ? hasLineModes.address() : 0L);
         VkPhysicalDeviceVulkan12Features has12 = VkPhysicalDeviceVulkan12Features.calloc(stack).sType$Default()
                 .pNext(has11.address());
-        vkGetPhysicalDeviceFeatures2(physical, VkPhysicalDeviceFeatures2.calloc(stack).sType$Default().pNext(has12.address()));
+        Set<String> offered = extensions(stack, physical);
+        boolean offersFault = CgRHI.CRASH_REPORT.get() && offered.contains(VK_EXT_DEVICE_FAULT_EXTENSION_NAME);
+        VkPhysicalDeviceFaultFeaturesEXT hasFault = VkPhysicalDeviceFaultFeaturesEXT.calloc(stack).sType$Default()
+                .pNext(has12.address());
+        vkGetPhysicalDeviceFeatures2(physical, VkPhysicalDeviceFeatures2.calloc(stack).sType$Default()
+                .pNext(offersFault ? hasFault.address() : has12.address()));
+        deviceFault = offersFault && hasFault.deviceFault();
+        checkpoints = CgRHI.CRASH_REPORT.get() && offered.contains(VK_NV_DEVICE_DIAGNOSTIC_CHECKPOINTS_EXTENSION_NAME);
         bresenhamLines = hasLines && hasLineModes.bresenhamLines();
         // Barriers with their stages per barrier, and the events a split transition will wait on.
         boolean sync2 = hasSync2 && hasSync2Feature.synchronization2();
@@ -1038,6 +1060,8 @@ public final class OwnedVulkanHost implements CgVulkanHost, AutoCloseable {
         asyncFamily = has12.timelineSemaphore() ? chooseAsyncFamily(stack) : -1;
         transferFamily = has12.timelineSemaphore() ? chooseTransferFamily(stack) : -1;
         System.out.println("[crystalgraphics] vulkan queue families: " + families(stack));
+        System.out.println("[crystalgraphics] vulkan crash report: checkpoints " + (checkpoints ? "on" : "off")
+                + ", device fault " + (deviceFault ? "on" : "off"));
         // A multi-draw's bases and gl_DrawID in a shader.
         VkPhysicalDeviceVulkan11Features v11 = VkPhysicalDeviceVulkan11Features.calloc(stack).sType$Default()
                 .shaderDrawParameters(drawParameters).pNext(dynamic.address());
@@ -1054,6 +1078,8 @@ public final class OwnedVulkanHost implements CgVulkanHost, AutoCloseable {
             names.add(VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME);
         if (bresenhamLines) names.add(VK_EXT_LINE_RASTERIZATION_EXTENSION_NAME);
         if (sync2) names.add(VK_KHR_SYNCHRONIZATION_2_EXTENSION_NAME);
+        if (checkpoints) names.add(VK_NV_DEVICE_DIAGNOSTIC_CHECKPOINTS_EXTENSION_NAME);
+        if (deviceFault) names.add(VK_EXT_DEVICE_FAULT_EXTENSION_NAME);
         PointerBuffer ext = stack.mallocPointer(names.size());
         for (String name : names) ext.put(stack.UTF8(name));
         ext.flip();
@@ -1067,7 +1093,10 @@ public final class OwnedVulkanHost implements CgVulkanHost, AutoCloseable {
         if (transferFamily >= 0) {
             queues.get(count - 1).sType$Default().queueFamilyIndex(transferFamily).pQueuePriorities(stack.floats(1f));
         }
-        VkDeviceCreateInfo ci = VkDeviceCreateInfo.calloc(stack).sType$Default().pNext(v12.address())
+        VkPhysicalDeviceFaultFeaturesEXT fault = VkPhysicalDeviceFaultFeaturesEXT.calloc(stack).sType$Default()
+                .deviceFault(true).pNext(v12.address());
+        VkDeviceCreateInfo ci = VkDeviceCreateInfo.calloc(stack).sType$Default()
+                .pNext(deviceFault ? fault.address() : v12.address())
                 .pQueueCreateInfos(queues).ppEnabledExtensionNames(ext).pEnabledFeatures(enable);
         PointerBuffer pp = stack.mallocPointer(1);
         check(vkCreateDevice(physical, ci, null, pp), "vkCreateDevice");

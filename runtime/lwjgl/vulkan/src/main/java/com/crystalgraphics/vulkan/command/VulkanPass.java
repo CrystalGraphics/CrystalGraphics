@@ -206,23 +206,27 @@ final class VulkanPass implements CgRenderPass {
 
     @Override
     public void draw(int vertexCount, int instanceCount, int firstVertex, int firstInstance) {
+        mark("draw", vertexCount, instanceCount);
         vkCmdDraw(cmd(), vertexCount, instanceCount, firstVertex, firstInstance);
     }
 
     @Override
     public void drawIndexed(int indexCount, int instanceCount, int firstIndex, int baseVertex, int firstInstance) {
+        mark("draw indexed", indexCount, instanceCount);
         vkCmdDrawIndexed(cmd(), indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
     }
 
     @Override
     public void drawIndirect(CgGpuBuffer buffer, long offset, int drawCount, int stride) {
         requireMultiDraw(drawCount);
+        mark("draw indirect", drawCount, stride);
         vkCmdDrawIndirect(cmd(), ((VulkanBuffer) buffer).buffer, offset, drawCount, stride);
     }
 
     @Override
     public void drawIndexedIndirect(CgGpuBuffer buffer, long offset, int drawCount, int stride) {
         requireMultiDraw(drawCount);
+        mark("draw indexed indirect", drawCount, stride);
         vkCmdDrawIndexedIndirect(cmd(), ((VulkanBuffer) buffer).buffer, offset, drawCount, stride);
     }
 
@@ -230,6 +234,7 @@ final class VulkanPass implements CgRenderPass {
     public void drawIndirectCount(CgGpuBuffer buffer, long offset, CgGpuBuffer count, long countOffset, int maxDraws,
                                   int stride) {
         requireIndirectCount();
+        mark("draw indirect count", maxDraws, stride);
         vkCmdDrawIndirectCount(cmd(), ((VulkanBuffer) buffer).buffer, offset, ((VulkanBuffer) count).buffer, countOffset,
                 maxDraws, stride);
     }
@@ -238,8 +243,13 @@ final class VulkanPass implements CgRenderPass {
     public void drawIndexedIndirectCount(CgGpuBuffer buffer, long offset, CgGpuBuffer count, long countOffset,
                                          int maxDraws, int stride) {
         requireIndirectCount();
+        mark("draw indexed indirect count", maxDraws, stride);
         vkCmdDrawIndexedIndirectCount(cmd(), ((VulkanBuffer) buffer).buffer, offset, ((VulkanBuffer) count).buffer,
                 countOffset, maxDraws, stride);
+    }
+
+    private void mark(String kind, int a, int b) {
+        device.crumbs().mark(cmd(), kind, pipeline == null ? null : pipeline.desc.label(), a, b);
     }
 
     private void requireMultiDraw(int drawCount) {

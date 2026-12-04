@@ -136,11 +136,13 @@ final class VulkanComputePass implements CgComputePass {
 
     @Override
     public void dispatch(int groupsX, int groupsY, int groupsZ) {
+        device.crumbs().mark(cmd(), "dispatch", pipeline.label(), groupsX, groupsY);
         vkCmdDispatch(cmd(), groupsX, groupsY, groupsZ);
     }
 
     @Override
     public void dispatchIndirect(CgGpuBuffer buffer, long offset) {
+        device.crumbs().mark(cmd(), "dispatch indirect", pipeline.label(), (int) offset, 0);
         vkCmdDispatchIndirect(cmd(), ((VulkanBuffer) buffer).buffer, offset);
     }
 

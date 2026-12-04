@@ -130,6 +130,21 @@ public interface CgVulkanHost {
     /** Whether the device was created with {@code textureCompressionBC}: BC7 images may be made and sampled. */
     boolean textureCompressionBC();
 
+    /** Whether {@code VK_NV_device_diagnostic_checkpoints} is enabled, for {@code VulkanBreadcrumbs}. */
+    default boolean checkpoints() {
+        return false;
+    }
+
+    /** Whether the device was created with {@code VK_EXT_device_fault}'s {@code deviceFault}. */
+    default boolean deviceFault() {
+        return false;
+    }
+
+    /** Every queue work is submitted to: what a crash report asks for its checkpoints. */
+    default VkQueue[] queues() {
+        return new VkQueue[] {queue()};
+    }
+
     /** Whether {@link #beginAsync} records onto a compute queue of its own, overlapping the frame's other work. */
     boolean asyncCompute();
 

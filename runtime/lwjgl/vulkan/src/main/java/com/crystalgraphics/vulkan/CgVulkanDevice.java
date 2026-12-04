@@ -111,6 +111,10 @@ import com.crystalgraphics.vulkan.host.CgVulkanHost;
 import com.crystalgraphics.vulkan.host.CgVulkanImage;
 import com.crystalgraphics.vulkan.host.VulkanReport;
 
+import com.crystalgraphics.vulkan.crash.VulkanBreadcrumbs;
+import com.crystalgraphics.vulkan.crash.VulkanCrashReport;
+import com.crystalgraphics.vulkan.format.VulkanCheck;
+
 import static com.crystalgraphics.vulkan.format.VulkanCheck.check;
 import static org.lwjgl.system.MemoryStack.stackPush;
 import static org.lwjgl.system.MemoryUtil.memAlloc;
@@ -183,6 +187,7 @@ public final class CgVulkanDevice implements CgRHI, AutoCloseable {
     /** The bindless heap, where the host enabled descriptor indexing; null otherwise. */
     private final VulkanBindless bindless;
     private final VulkanEncoder encoder;
+    private final VulkanBreadcrumbs crumbs;
     private VulkanTexture surfaceColor, surfaceDepth;
     private final CgTransientMemory transientMemory = new TransientMemory();
     private VulkanBuffer scratch;
@@ -245,6 +250,8 @@ public final class CgVulkanDevice implements CgRHI, AutoCloseable {
         queryPools = new VulkanQueryPools(device);
         events = new VulkanEvents(device);
         bindless = host.bindless() ? new VulkanBindless(device) : null;
+        crumbs = new VulkanBreadcrumbs(host);
+        if (CRASH_REPORT.get()) VulkanCheck.onDeviceLost(() -> VulkanCrashReport.write(host, crumbs));
         encoder = new VulkanEncoder(this);
         resize(width, height);
     }
@@ -299,6 +306,9 @@ public final class CgVulkanDevice implements CgRHI, AutoCloseable {
 
     public VkDevice vk() { return device; }
     public CgVulkanHost host() { return host; }
+
+    /** The markers a crash report reads: every draw, dispatch and copy leaves one. */
+    public VulkanBreadcrumbs crumbs() { return crumbs; }
     VulkanFormats formats() { return formats; }
     public VulkanStaging staging() { return staging; }
     public float timestampPeriod() { return timestampPeriod; }

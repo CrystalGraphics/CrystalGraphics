@@ -260,6 +260,7 @@ public final class VulkanEncoder implements CgCommandList {
         outsideTransfer("beginCompute");
         syncTransfers();
         computePushed.forget();
+        device.crumbs().mark(cmd(), "compute pass", label, 0, 0);
         openCompute = new VulkanComputePass(device, this);
         return openCompute;
     }
@@ -482,6 +483,7 @@ public final class VulkanEncoder implements CgCommandList {
                 m.putLong(VkRenderingInfo.PSTENCILATTACHMENT, s.address + stencilAt);
             }
         }
+        device.crumbs().mark(cmd, "pass", desc.label(), desc.width(), desc.height());
         nvkCmdBeginRenderingKHR(cmd, s.address);
         graphicsPushed.forget();
         open = new VulkanPass(device, this, desc, laid);
@@ -610,6 +612,7 @@ public final class VulkanEncoder implements CgCommandList {
         use((VulkanBuffer) dst);
         VkCommandBuffer cmd = cmd();
         before(cmd);
+        device.crumbs().mark(cmd, "fill", dst.label(), (int) dstOffset, (int) size);
         vkCmdFillBuffer(cmd, ((VulkanBuffer) dst).buffer, dstOffset, size, value);
         after(cmd);
     }
@@ -628,6 +631,7 @@ public final class VulkanEncoder implements CgCommandList {
             cmd = cmd();
             before(cmd);
         }
+        device.crumbs().mark(cmd, "copy buffer", dst.label(), (int) dstOffset, (int) size);
         copyRegion(cmd, s.buffer, d.buffer, srcOffset, dstOffset, size);
         if (transfer) wroteOnTransfer(d);
         else after(cmd);
@@ -696,6 +700,7 @@ public final class VulkanEncoder implements CgCommandList {
                 VK_ACCESS_TRANSFER_WRITE_BIT);
         VulkanScratch s = VulkanScratch.get(VkBufferImageCopy.SIZEOF);
         region(s.bytes, 0, srcOffset, t, region, layer, layers);
+        device.crumbs().mark(cmd, "transfer upload", t.desc().label(), region.width(), region.height());
         nvkCmdCopyBufferToImage(cmd, src.buffer, t.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, s.address);
         device.barriers += t.transition(cmd, region.mip(), 1, layer, layers, t.resting,
                 VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0);
@@ -755,6 +760,7 @@ public final class VulkanEncoder implements CgCommandList {
     /** Records the copies waiting for the next to share their source and texture: one call. */
     private void emitCopies(VkCommandBuffer cmd) {
         if (pending == 0) return;
+        device.crumbs().mark(cmd, "upload", pendingDst.desc().label(), pending, 0);
         nvkCmdCopyBufferToImage(cmd, pendingSrc.buffer, pendingDst.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, pending,
                 regionsAddress);
         device.frameCopyCalls++;
@@ -827,6 +833,7 @@ public final class VulkanEncoder implements CgCommandList {
             c.dstSubresource().aspectMask(copyAspect(d)).mipLevel(dr.mip()).baseArrayLayer(dl).layerCount(layers);
             c.dstOffset().set(dr.x(), dr.y(), volume(d) ? dr.z() : 0);
             c.extent().set(sr.width(), sr.height(), volume(s) ? sr.depth() : 1);
+            device.crumbs().mark(cmd, "copy texture into", dst.desc().label(), sr.width(), sr.height());
             vkCmdCopyImage(cmd, s.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, d.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, c);
         }
         rest(cmd, s, sr.mip(), 1, sl, layers);
@@ -854,6 +861,7 @@ public final class VulkanEncoder implements CgCommandList {
         before(cmd);
         to(cmd, s, src.baseMip(), 1, src.baseLayer(), 1, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
         to(cmd, d, dst.baseMip(), 1, dst.baseLayer(), 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+        device.crumbs().mark(cmd, "blit into", d.desc().label(), dx1 - dx0, dy1 - dy0);
         // Through the scratch, every field written: a struct per blit built a segment per field.
         if (copy) {
             VulkanScratch k = VulkanScratch.get(VkImageCopy.SIZEOF);
@@ -913,6 +921,7 @@ public final class VulkanEncoder implements CgCommandList {
                     .baseArrayLayer(src.baseLayer()).layerCount(1);
             c.imageOffset().set(sx0, sy0, 0);
             c.imageExtent().set(w, h, 1);
+            device.crumbs().mark(cmd, "depth copy into", d.desc().label(), w, h);
             vkCmdCopyImageToBuffer(cmd, s.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, scratch.buffer, c);
             VulkanBarriers.global(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
                     VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT);
@@ -950,6 +959,7 @@ public final class VulkanEncoder implements CgCommandList {
             r.srcSubresource().aspectMask(VK_IMAGE_ASPECT_COLOR_BIT).mipLevel(src.baseMip()).baseArrayLayer(src.baseLayer()).layerCount(1);
             r.dstSubresource().aspectMask(VK_IMAGE_ASPECT_COLOR_BIT).mipLevel(dst.baseMip()).baseArrayLayer(dst.baseLayer()).layerCount(1);
             r.extent().set(src.width(), src.height(), 1);
+            device.crumbs().mark(cmd, "resolve into", d.desc().label(), src.width(), src.height());
             vkCmdResolveImage(cmd, s.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, d.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, r);
         }
         rest(cmd, s, src.baseMip(), 1, src.baseLayer(), 1);
@@ -979,6 +989,7 @@ public final class VulkanEncoder implements CgCommandList {
     private void mipmaps(VulkanTexture t) {
         VkCommandBuffer cmd = cmd();
         int w = t.desc().width(), h = t.desc().height(), z = volume(t) ? t.desc().depthOrLayers() : 1;
+        device.crumbs().mark(cmd, "mipmaps", t.desc().label(), w, h);
         try (MemoryStack stack = stackPush()) {
             for (int mip = 1; mip < t.desc().mips(); mip++) {
                 device.barriers += t.transition(cmd, mip - 1, 1, 0, t.layers, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
@@ -1067,6 +1078,7 @@ public final class VulkanEncoder implements CgCommandList {
         to(cmd, t, region.mip(), 1, layer, layers, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
         VulkanScratch s = VulkanScratch.get(VkBufferImageCopy.SIZEOF);
         region(s.bytes, 0, dstOffset, t, region, layer, layers);
+        device.crumbs().mark(cmd, "readback", t.desc().label(), region.width(), region.height());
         nvkCmdCopyImageToBuffer(cmd, t.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dst.buffer, 1, s.address);
         rest(cmd, t, region.mip(), 1, layer, layers);
         after(cmd);

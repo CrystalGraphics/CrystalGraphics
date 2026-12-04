@@ -77,6 +77,9 @@ public interface CgRHI {
                     + " frame's queue (ENGINE_API.md, Async).");
     CgVar.Bool SYNC_VALIDATION = CgVar.bool("crystalgraphics.vulkan.syncValidation", false, CgVar.DEV | CgVar.RESTART,
             "With the validation layer on, its synchronization checks too.");
+    CgVar.Bool CRASH_REPORT = CgVar.bool("crystalgraphics.vulkan.crashReport", true, CgVar.DEV | CgVar.RESTART,
+            "A marker before each draw, dispatch and copy, and on a lost device a report of the ones it was on and the"
+                    + " driver's fault, written to gpu-crash-<time>.txt (an owned device, where the driver offers it).");
     CgVar.Text PRESENT_MODE = CgVar.text("crystalgraphics.vulkan.presentMode", "", CgVar.DEV | CgVar.RESTART,
             "immediate, mailbox or fifo: forces one the surface offers (an owned device); empty lets the host choose.");
 
