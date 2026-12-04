@@ -54,8 +54,12 @@ import com.crystalgraphics.util.trace.CgChannels;
  */
 public final class CgUiRecorder {
 
-    /** Trace counters, per frame: what {@code UiHints} reads. */
-    public static final String ELEMENTS = "ui-elements", DRAWS = "ui-draws", PASSES = "ui-passes";
+    /**
+     * Trace counters, per frame: what {@code UiHints} reads. {@code LIVE} counts what was drawn with a material, never
+     * kept ({@code CgCanvas.live()}).
+     */
+    public static final String ELEMENTS = "ui-elements", DRAWS = "ui-draws", PASSES = "ui-passes",
+            LIVE = "ui-live-draws";
 
     private final CgChunkBuilder chunk = new CgChunkBuilder();
     @Nullable private CgRecording recording;

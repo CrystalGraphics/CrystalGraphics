@@ -40,6 +40,8 @@ import com.crystalgraphics.render.ui.property.CgSpatialTree;
 import com.crystalgraphics.render.view.CgView;
 import com.crystalgraphics.text.render.CgTextDraw;
 import com.crystalgraphics.text.render.CgTextGamma;
+import com.crystalgraphics.trace.CgTrace;
+import com.crystalgraphics.util.trace.CgChannels;
 
 /**
  * A 2D canvas for screens, HUDs and textures: rectangles filled by any paint, rounded, bordered and shadowed; images
@@ -143,7 +145,7 @@ public final class CgCanvas {
     // A paint chunk being taken: what the tables held at its start, and the union of what it drew
     private boolean chunking;
     private int chunkClips, chunkNodes, chunkClip, chunkNode, chunkEffects, chunkEffect;
-    private long chunkTextDraws, chunkDegraded, chunkPathDraws;
+    private long chunkTextDraws, chunkDegraded, chunkLive, chunkPathDraws;
     private long chunkPasses;
     private float chunkX0, chunkY0, chunkX1, chunkY1;
 
@@ -847,6 +849,7 @@ public final class CgCanvas {
         chunkTextDraws = text.draws;
         chunkPathDraws = pathDraws;
         chunkDegraded = degradedDraws();
+        chunkLive = liveDraws();
         return this;
     }
 
@@ -859,7 +862,7 @@ public final class CgCanvas {
         chunking = false;
         int count = recorder.untape();
         return into.capture(this, count, recording, chunkClips, chunkNodes, chunkEffects, chunkClip, chunkNode, chunkEffect,
-                recorder.passes() == chunkPasses, degradedDraws() != chunkDegraded,
+                recorder.passes() == chunkPasses, degradedDraws() != chunkDegraded, liveDraws() != chunkLive,
                 text.draws != chunkTextDraws ? text.gamma : null, pathDraws != chunkPathDraws, chunkX0, chunkY0, chunkX1,
                 chunkY1);
     }
@@ -1133,6 +1136,28 @@ public final class CgCanvas {
     }
 
     /**
+     * Counts an item drawn with a material: a material may change its picture every frame (a shader reading the
+     * frame's time, a texture someone writes), so nothing drawn with one is kept. {@link #liveDraws} rises, so a chunk
+     * that drew one isn't kept, and a kept layer that drew one walks again next frame. Text's and picture effects'
+     * material steps and a material brush count themselves; a draw of a material of your own calls it.
+     *
+     * <pre>{@code
+     * canvas.box(x, y, w, h).fill(CgBrush.material(aurora)).draw();   // counted by the brush
+     * pass.draw(mesh, myMaterial);  canvas.live();                     // a material drawn another way
+     * }</pre>
+     */
+    public CgCanvas live() {
+        live++;
+        CgTrace.add(CgChannels.GL, CgUiRecorder.LIVE, 1);
+        return this;
+    }
+
+    /** Items drawn with a material since the canvas was made: see {@link #live()}. Rises only. */
+    public long liveDraws() {
+        return live + text.live();
+    }
+
+    /**
      * A picture's strokes, glows and shadows, drawn from its silhouette ({@link CgPictureField}) as a glyph's are from
      * its field: {@code effect}'s steps under the picture ({@code over} false), then, once the caller has drawn the
      * picture at the same rect, those over it. The effect's first {@code FILL} is the picture itself; any other
@@ -1200,7 +1225,7 @@ public final class CgCanvas {
     }
 
     /** Items that drew nothing yet, still loading: {@link #loading()}. Rises only. */
-    private long loading;
+    private long loading, live;
 
     // ── Paths ──────────────────────────────────────────────────────────
 

@@ -63,6 +63,8 @@ public final class CgPaintChunk {
         CLIP_DEPTH,
         /** A text item drew a glyph or shadow below its tier, still generating: kept, it would stay that way. */
         DEGRADED,
+        /** Something was drawn with a material, which may change every frame ({@link CgCanvas#live()}). */
+        LIVE,
         /** Replayed after the glyph atlases evicted or the canvas's text gamma changed: its glyph quads are stale. */
         STALE_TEXT,
         /** Replayed after the path atlas filled and was placed again: its paths' cells are gone. */
@@ -154,9 +156,10 @@ public final class CgPaintChunk {
      */
     Refusal capture(CgCanvas canvas, int count, CgRecording recording, int clipsBefore, int nodesBefore,
                     int effectsBefore, int baseClip, int baseNode, int baseEffect, boolean onePass, boolean degraded,
+                    boolean live,
                     @Nullable CgTextGamma textGamma, boolean paths, float bx0, float by0, float bx1, float by1) {
         clear();
-        refusal = degraded ? Refusal.DEGRADED
+        refusal = degraded ? Refusal.DEGRADED : live ? Refusal.LIVE
                 : keep(canvas, count, recording, clipsBefore, nodesBefore, effectsBefore, baseClip, baseNode, baseEffect,
                         onePass);
         if (refusal != Refusal.NONE) {

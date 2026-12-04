@@ -56,6 +56,7 @@ final class CgCanvasBoxes {
             throw new IllegalStateException("a box's own material blends as its state says; blend(" + box.blend
                     + ") is the canvas's element's");
         }
+        if (own != null) cv.live();   // its picture may change every frame: never kept
         CgMaterialInterface material = own != null ? own
                 : CgUiMaterials.element(box.blend != null ? box.blend : CgBlendMode.PREMULTIPLIED);
         if (box.shadow != null && !box.shadow.inside()) shadow(box, material);

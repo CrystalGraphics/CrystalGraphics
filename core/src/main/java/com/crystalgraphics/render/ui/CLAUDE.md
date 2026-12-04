@@ -33,6 +33,10 @@ property trees. `CgCanvasPrimitives` holds its path materials (curves and the co
 - **An SVG op shares the path cache** under its own key (tier, op, coloured, stroke half-width): a fill in its own colours
   accumulates premultiplied (`colourCoverage`) and draws as a premultiplied texture, every other op white coverage
   under its colour. The tessellation is the reference: change `svg/` and score `steps/UI7/truth.py` before and after.
+- **A canvas records with the frame's time** (`CgCanvasRecorder`'s camera, and every layer's lens after it): a UI
+  material reading `CG_TIME` animates as a world one does. **What is drawn with a material is never kept**: text's and
+  picture effects' material steps and a material box count `CgCanvas.live()`, so a chunk that drew one is refused
+  (`Refusal.LIVE`) and a kept layer that drew one walks again next frame.
 - **A chunk names only what it made**, besides the clip and node it began under: replay renumbers those alone, so an
   outer clip or node, a one-frame texture or a new pass refuses the capture (`CgPaintChunk.Refusal`).
 - **A layer's draws blend by their blend's layer form** (`CgUiRecorder.layered`, `CgBlendState.layered`): a straight-

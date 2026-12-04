@@ -48,7 +48,7 @@ public final class CgPictureEffects {
     private boolean[] additive = new boolean[8];
     private CgEffect.Step[] stepOf = new CgEffect.Step[8];
     private int count;
-    private boolean loading;
+    private boolean loading, drewMaterial;
     private final Vector3f origin = new Vector3f(), right = new Vector3f(), up = new Vector3f();
 
     /**
@@ -63,6 +63,7 @@ public final class CgPictureEffects {
         boolean linear = CgTextBatch.blendsLinearly(target.target());
         boolean drew = false;
         loading = false;
+        drewMaterial = false;
         for (int i = 0; i < n; i++) {
             CgMaterialInterface material;
             CgRenderState state = null;
@@ -81,6 +82,7 @@ public final class CgPictureEffects {
             }
             target.textQuads(material, state, CgGlyphAtlas.texture(field.placement().atlasId()), q, i, 1, node);
             drew = true;
+            drewMaterial |= state != null;
         }
         return drew;
     }
@@ -88,6 +90,11 @@ public final class CgPictureEffects {
     /** Whether the last {@link #draw} skipped a step whose material is still loading. */
     public boolean loading() {
         return loading;
+    }
+
+    /** Whether the last {@link #draw} drew a step with a material, whose picture may change every frame. */
+    public boolean drewMaterial() {
+        return drewMaterial;
     }
 
     /** The quads {@link #draw} lands, into {@link #quads()}; their count. */

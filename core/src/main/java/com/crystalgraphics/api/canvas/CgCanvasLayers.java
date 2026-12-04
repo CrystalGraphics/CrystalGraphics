@@ -209,7 +209,7 @@ final class CgCanvasLayers {
     void place(CgCanvasLayer l) {
         if (l.cell != null) {
             l.texture = layerTexture(l.w, l.h);
-            l.lens.screenLens(l.w, l.h);
+            l.lens.screenLens(l.w, l.h).time(canvas.camera.time());
             l.load = CgLoad.CLEAR;
             l.opened = true;
             return;
@@ -246,7 +246,7 @@ final class CgCanvasLayers {
         l.w = w;
         l.h = h;
         l.texture = layerTexture(w, h);
-        l.lens.screenLens(w, h);
+        l.lens.screenLens(w, h).time(canvas.camera.time());
         l.load = CgLoad.CLEAR;
         l.opened = true;
     }
@@ -432,7 +432,7 @@ final class CgCanvasLayers {
                                     int shadowArgb, @Nullable CgFilter.Op through) {
         int pw = picture.getWidth(), ph = picture.getHeight();
         CgGraphTexture out = layerTexture(pw, ph);
-        filters.begin(canvas.recording, out, CgLoad.CLEAR, filterLens.screenLens(pw, ph));
+        filters.begin(canvas.recording, out, CgLoad.CLEAR, filterLens.screenLens(pw, ph).time(canvas.camera.time()));
         if (shadow != null) {
             filterElement(CgUiElements.FILL_MASK, shadowArgb, false, dx, dy, pw, ph);
             filters.draw(CgInstanceKind.ELEMENT, CgUiMaterials.element(), null, shadow, null, 0, filterRecord, 0, 1,
@@ -455,7 +455,8 @@ final class CgCanvasLayers {
      * each open layer's picture, outermost first. What a pane in the innermost sees behind it.
      */
     void drawOver(CgGraphTexture capture, boolean behind, int w, int h) {
-        filters.begin(canvas.recording, capture, CgLoad.load(), filterLens.screenLens(capture.getWidth(), capture.getHeight()));
+        filters.begin(canvas.recording, capture, CgLoad.load(),
+                filterLens.screenLens(capture.getWidth(), capture.getHeight()).time(canvas.camera.time()));
         float top = capture.getHeight() - h;
         if (behind) {
             filterElement(CgUiElements.FILL_TEXTURE, 0xFFFFFFFF, true, 0f, top, w, h);
@@ -471,7 +472,8 @@ final class CgCanvasLayers {
      * carried to it: what a pane sees over the kept layer below them.
      */
     void drawOver(CgGraphTexture capture, int first, float x, float y) {
-        filters.begin(canvas.recording, capture, CgLoad.load(), filterLens.screenLens(capture.getWidth(), capture.getHeight()));
+        filters.begin(canvas.recording, capture, CgLoad.load(),
+                filterLens.screenLens(capture.getWidth(), capture.getHeight()).time(canvas.camera.time()));
         drawLayers(first, x, y);
         filters.end();
     }

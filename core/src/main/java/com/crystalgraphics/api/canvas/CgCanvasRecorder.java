@@ -7,6 +7,7 @@ import java.util.List;
 import com.crystalgraphics.camera.CgCamera;
 import com.crystalgraphics.gpu.resource.CgTextureDesc;
 import com.crystalgraphics.platform.rhi.format.CgFormat;
+import com.crystalgraphics.render.CgFrameClock;
 import com.crystalgraphics.render.graph.CgExecutor;
 import com.crystalgraphics.render.graph.CgFrame;
 import com.crystalgraphics.render.graph.CgFrameBuilder;
@@ -108,7 +109,8 @@ public final class CgCanvasRecorder {
             hold.reset();
         }
         if (picture == null) picture = requestTexture("canvas_picture", this.width, this.height, PICTURE_FORMAT);
-        CgCamera lens = camera.screenLens(this.width, this.height);
+        // The frame clock, which a material's CG_TIME reads: a UI pass animates as a world pass does
+        CgCamera lens = camera.screenLens(this.width, this.height).time(CgFrameClock.seconds());
         // A clear of its own, so a pass of the caller's into the picture before the canvas's first draw survives
         recording.raster("canvas_picture_clear").color(picture, CgLoad.CLEAR).camera(lens).end();
         canvas.begin(recording, picture, CgLoad.load(), lens, scale);

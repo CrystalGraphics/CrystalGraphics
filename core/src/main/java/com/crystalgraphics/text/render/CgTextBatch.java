@@ -18,6 +18,7 @@ import com.crystalgraphics.api.text.CgTextDecorationRect;
 import com.crystalgraphics.api.text.CgText;
 import com.crystalgraphics.api.text.CgTextLayout;
 import com.crystalgraphics.render.CgFrameClock;
+import com.crystalgraphics.render.ui.CgUiRecorder;
 import com.crystalgraphics.render.ui.element.CgQuadRecord;
 import com.crystalgraphics.render.draw.CgBufferHandle;
 import com.crystalgraphics.render.draw.CgChunkBuilder;
@@ -147,7 +148,7 @@ public final class CgTextBatch {
     private final Matrix4f camera = new Matrix4f(), viewPose = new Matrix4f(), pixelPose = new Matrix4f();
     private static final Matrix4f IDENTITY = new Matrix4f();
 
-    private long degradedDraws, incompleteDraws;
+    private long degradedDraws, incompleteDraws, materialDraws;
 
     /** Sort keys, grown to the glyph count. */
     private long[] sortKeys = new long[0];
@@ -222,6 +223,11 @@ public final class CgTextBatch {
     /** How many draws resolved a glyph or shadow below what they asked for. Rises only. */
     public long degradedDraws() {
         return degradedDraws;
+    }
+
+    /** Runs drawn with a material step since the batch was made, whose picture may change every frame. Rises only. */
+    public long materialDraws() {
+        return materialDraws;
     }
 
     /**
@@ -611,6 +617,10 @@ public final class CgTextBatch {
                 material = CgTextMaterials.of(df, !world, draw.gamma, additive, linear);
             }
             canvas.textQuads(material, state, CgGlyphAtlas.texture(atlasId), src, from, count, draw.spatialNode);
+            if (paint != null) {
+                materialDraws++;
+                CgTrace.add(CgChannels.GL, CgUiRecorder.LIVE, 1);
+            }
         }
     }
 

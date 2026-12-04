@@ -99,6 +99,7 @@ final class CgCanvasKeptLayers {
         kept.beginWalk(now, full);
         walk.degradedAtOpen = cv.degradedDraws();
         walk.incompleteAtOpen = cv.incompleteDraws();
+        walk.liveAtOpen = cv.liveDraws();
         if (moved && !full) kept.damageMoved();
         CgCanvasLayer l = cv.layers.open(Float.NaN, 0f, 0f, 0f);
         l.kept = walk;
@@ -107,7 +108,7 @@ final class CgCanvasKeptLayers {
         l.w = pw;
         l.h = ph;
         l.texture = kept.pending;
-        l.lens.screenLens(kept.pending.getWidth(), kept.pending.getHeight());
+        l.lens.screenLens(kept.pending.getWidth(), kept.pending.getHeight()).time(canvas.camera.time());
         l.load = CgLoad.CLEAR;
         l.opened = true;
         l.passMark = recording.passCount();
@@ -218,8 +219,9 @@ final class CgCanvasKeptLayers {
             kept.shown = CgKeptLayer.Shown.of(kept.texture, l.w, l.h);
             kept.drawCount++;
         }
-        // A degraded picture, shown or not, walks again next frame
-        kept.revision = canvas.degradedDraws() == walk.degradedAtOpen ? walk.revision : CgKeptLayer.NONE;
+        // A degraded picture, or one drawn with a material, shown or not, walks again next frame
+        kept.revision = canvas.degradedDraws() == walk.degradedAtOpen && canvas.liveDraws() == walk.liveAtOpen
+                ? walk.revision : CgKeptLayer.NONE;
         composite(walk);
     }
 

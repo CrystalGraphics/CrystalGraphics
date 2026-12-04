@@ -133,8 +133,9 @@ public final class CgKeptLayer implements CgPicture {
         int x0, y0;
         float opacity = 1f;
         long revision;
-        /** The canvas's degraded and incomplete draws as the walk opened: more at its close and it walks again, or has holes. */
-        long degradedAtOpen, incompleteAtOpen;
+        /** The canvas's degraded, incomplete and material draws as the walk opened: more at its close and it walks
+         * again, or has holes. */
+        long degradedAtOpen, incompleteAtOpen, liveAtOpen;
 
         /** Where its picture's top-left lands, in the device pixels of the node it was opened under. */
         public int x() {

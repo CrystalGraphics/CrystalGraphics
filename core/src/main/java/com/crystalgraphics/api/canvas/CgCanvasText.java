@@ -67,7 +67,13 @@ final class CgCanvasText {
         boolean screen = cv.camera.projection().m23() == 0f;
         boolean drew = e.draw(target, pose(), cv.clip, cv.base, gamma, field, x, y, w, h, effect, tint, over, screen);
         if (e.loading()) cv.loading();   // a step's material is still loading: painted again once it has
+        if (e.drewMaterial()) cv.live();
         return drew;
+    }
+
+    /** Text runs drawn with a material: see {@link CgCanvas#live()}. */
+    long live() {
+        return batch == null ? 0 : batch.materialDraws();
     }
 
     /** Text items that drew below the tier they asked for, still generating. */
