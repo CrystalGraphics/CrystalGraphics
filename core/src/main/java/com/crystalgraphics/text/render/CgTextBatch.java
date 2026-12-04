@@ -832,7 +832,8 @@ public final class CgTextBatch {
     }
 
     /**
-     * One draw's glyphs, decorations and shadows as quads, sorted by paint step, then atlas and mode
+     * One draw's glyphs, decorations and shadows as quads, sorted by paint step, then a colour glyph's layer level,
+     * then atlas and mode
      * ({@link CgTextSortKey}), so its runs are as few as its states. An underline runs with its font's glyphs.
      */
     private void sortAndRecord(int glyphCount, CgTextDecorationRect[] decorations, int baseTargetPx,
@@ -841,6 +842,7 @@ public final class CgTextBatch {
                                float outlineAlign, float unit, float texelsPerLocal) {
         CgGlyphPlacement[] placements = resolvedGlyphs.placements;
         byte[] colourLayer = layout.baked().colourLayer();
+        float[] penX = layout.baked().penX(), penY = layout.baked().penY();
         List<CgEffect.Step> layers = draw.style.effect().steps();
 
         List<CgResolvedGlyphs.ResolvedDecoration> resolvedDecorations;
@@ -897,13 +899,25 @@ public final class CgTextBatch {
                     boolean outlineLayer = l.kind() == CgEffect.Kind.STROKE;
                     if (outlineLayer && !(wantMsdf && l.width() > 0f)) continue;
                     int scope = draw.scopeOf(step);
+                    // The colour glyph layer last keyed, and its level: its layers paint bottom first
+                    int under = -1, level = 0;
+                    long underKey = 0L;
                     for (int i = 0; i < glyphCount; i++) {
                         CgGlyphPlacement p = placements[i];
                         if (p == null || !p.hasGeometry() || outlineLayer && !p.isDistanceField()) continue;
                         // Stroking each layer of an emoji would draw lines inside its picture
                         if (outlineLayer && (colourLayer[i] & CgBakedGlyphs.LAYER) != 0) continue;
                         if (scope >= 0 && draw.glyphScope(i) != scope) continue;
-                        sortKeys[count++] = CgTextSortKey.forGlyph(p, i, stage);
+                        long key = CgTextSortKey.forGlyph(p, i, stage);
+                        if ((colourLayer[i] & CgBakedGlyphs.LAYER) != 0) {
+                            // One colour glyph's layers share a pen position
+                            level = under >= 0 && penX[under] == penX[i] && penY[under] == penY[i]
+                                    ? CgTextSortKey.levelOver(underKey, key, level) : 0;
+                            under = i;
+                            underKey = key;
+                            key = CgTextSortKey.atLevel(key, level);
+                        }
+                        sortKeys[count++] = key;
                     }
                 }
                 Arrays.sort(sortKeys, 0, count);

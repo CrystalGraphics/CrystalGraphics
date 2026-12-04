@@ -17,9 +17,10 @@ import com.crystalgraphics.api.font.CgGlyphPlacement;
  * <pre>
  *   [63]     unused, always zero   see "Why bit 63 stays clear"
  *   [62:57]  stage                 paint step within one draw (6 bits) -- see "Stage"
- *   [56]     mode                  0 = bitmap, 1 = distance field
- *   [55:32]  atlasId               the atlas, CgGlyphAtlas.getId() (24 bits)
- *   [31:17]  pxRange               high bits of the SDF range's float bits (15 bits)
+ *   [56:51]  level                 order among a colour glyph's layers (6 bits) -- see "Level"
+ *   [50]     mode                  0 = bitmap, 1 = distance field
+ *   [49:26]  atlasId               the atlas, CgGlyphAtlas.getId() (24 bits)
+ *   [25:17]  pxRange               high bits of the SDF range's float bits (9 bits)
  *   [16]     kind                  0 = glyph, 1 = decoration
  *   [15:0]   localIndex            index into whichever source array {@code kind} selects
  * </pre>
@@ -33,6 +34,12 @@ import com.crystalgraphics.api.font.CgGlyphPlacement;
  *
  * <p>It costs nothing where nothing needs it: {@link #batchOf} ignores the stage, so shadow instances
  * and the text they belong to in one atlas stay one contiguous run and one call.</p>
+ *
+ * <h3>Level</h3>
+ * <p>A colour glyph's layers overlap and must paint bottom first, but they can resolve to different batches, as while
+ * some are still bitmap stand-ins for a distance field. A layer that would sort ahead of the one under it takes the
+ * next level ({@link #levelOver}); one that would not shares it, so a glyph whose layers are all in one batch stays at
+ * level 0 and costs no run. {@link #batchOf} ignores the level.</p>
  *
  * <h3>Why the field order is what it is</h3>
  * <p>Coarsest-to-finest, so one numeric sort produces the batching order directly:
@@ -70,9 +77,8 @@ final class CgTextSortKey {
      * Top bits of {@code pxRange}'s raw float bits.
      *
      * <p>Valid as an ordering only because pxRange is always {@code >= 0}, which makes IEEE-754
-     * bit patterns monotonic in value. Fifteen bits keep the sign, the exponent and six mantissa bits,
-     * so ranges within about 1.6% of each other tie -- still far finer than two real atlas bands
-     * differ (12 and 24 differ in the exponent alone).
+     * bit patterns monotonic in value. Nine bits keep the sign and the exponent, so ranges within one power of two
+     * tie; two real atlas bands differ by that much (12 and 24).
      *
      * <p>It is NO LONGER a batch dimension: pxRange rides the instance (CG_QUAD_CUSTOM1.w), so two
      * atlas bands draw in one call, and it stays in the SORT key only to group like glyphs, which
@@ -82,11 +88,13 @@ final class CgTextSortKey {
      * so it adds no batch granularity beyond {@code atlasId} today. Kept because promoting
      * pxRange to a per-instance value is a live option.
      */
-    private static final int PX_RANGE_BITS = 15;
+    private static final int PX_RANGE_BITS = 9;
     /** GL texture id. Real ids are small; {@link #MAX_TEXTURE_ID} is checked, not assumed. */
     private static final int TEXTURE_BITS = 24;
     /** Bitmap vs distance field. MSDF and MTSDF share one shader keyword, so they share a mode. */
     private static final int MODE_BITS = 1;
+    /** Order among a colour glyph's layers. @see #levelOver */
+    private static final int LEVEL_BITS = 6;
     /** Paint step within one draw. @see #MAX_STAGE */
     private static final int STAGE_BITS = 6;
     /** Bit 63, deliberately unused so the signed sort matches the intended unsigned order. */
@@ -107,10 +115,13 @@ final class CgTextSortKey {
     private static final int PX_RANGE_SHIFT = KIND_SHIFT + KIND_BITS;
     private static final int TEXTURE_SHIFT = PX_RANGE_SHIFT + PX_RANGE_BITS;
     private static final int MODE_SHIFT = TEXTURE_SHIFT + TEXTURE_BITS;
-    private static final int STAGE_SHIFT = MODE_SHIFT + MODE_BITS;
+    private static final int LEVEL_SHIFT = MODE_SHIFT + MODE_BITS;
+    private static final int STAGE_SHIFT = LEVEL_SHIFT + LEVEL_BITS;
 
     private static final long INDEX_MASK = (1L << INDEX_BITS) - 1L;
     private static final long KIND_DECORATION = 1L << KIND_SHIFT;
+    /** What orders two entries of one stage and level, before their indices. */
+    private static final long ORDER_MASK = (1L << LEVEL_SHIFT) - 1L & ~INDEX_MASK;
 
     /**
      * Isolates mode + atlasId: everything a material transition depends on, and
@@ -129,7 +140,27 @@ final class CgTextSortKey {
     /** Largest paint step; a draw with more is submitted as successive sorts. */
     static final int MAX_STAGE = (1 << STAGE_BITS) - 1;
 
+    /** Past this many changes of batch within one colour glyph, its top layers share a level. */
+    static final int MAX_LEVEL = (1 << LEVEL_BITS) - 1;
+
     private CgTextSortKey() {}
+
+    /**
+     * The level of a layer painted over {@code under}, which is at {@code level}: the same where sorting already keeps
+     * them in order, else the next. Both keys are of one stage, without their levels, {@code over}'s index the higher.
+     */
+    static int levelOver(long under, long over, int level) {
+        return (over & ORDER_MASK) < (under & ORDER_MASK) ? Math.min(level + 1, MAX_LEVEL) : level;
+    }
+
+    /** {@code key}, which has no level, at {@code level}. */
+    static long atLevel(long key, int level) {
+        return key | (long) level << LEVEL_SHIFT;
+    }
+
+    static int levelOf(long key) {
+        return (int) (key >>> LEVEL_SHIFT) & MAX_LEVEL;
+    }
 
     /** Key for a glyph at {@code localIndex} in the resolved placements array. */
     static long forGlyph(CgGlyphPlacement placement, int localIndex) {
@@ -190,6 +221,7 @@ final class CgTextSortKey {
     /** Human-readable breakdown, for assertion messages and debugging. */
     static String describe(long key) {
         return "SortKey[stage=" + stageOf(key)
+                + ", level=" + levelOf(key)
                 + ", mode=" + (isDistanceField(key) ? "df" : "bitmap")
                 + ", texture=" + (int) ((key >>> TEXTURE_SHIFT) & ((1L << TEXTURE_BITS) - 1L))
                 + ", pxRangeBits=" + ((key >>> PX_RANGE_SHIFT) & ((1L << PX_RANGE_BITS) - 1L))

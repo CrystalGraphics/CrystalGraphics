@@ -116,6 +116,26 @@ public class CgTextSortKeyTest {
         assertEquals(insetBitmap, sorted[2]);
     }
 
+    /** A bitmap layer over a field layer must not sort under it, as it does between glyphs. */
+    @Test
+    public void colourLayersKeepTheirOrderAcrossBatches() {
+        long[] layers = {key(true, 1, 24f, false, 0), key(true, 1, 24f, false, 1), key(false, 2, 0f, false, 2),
+                key(true, 1, 24f, false, 3)};
+        long[] sorted = new long[layers.length];
+        int level = 0;
+        for (int i = 0; i < layers.length; i++) {
+            if (i > 0) level = CgTextSortKey.levelOver(layers[i - 1], layers[i], level);
+            sorted[i] = CgTextSortKey.atLevel(layers[i], level);
+        }
+        Arrays.sort(sorted);
+        for (int i = 0; i < sorted.length; i++) {
+            assertEquals(CgTextSortKey.describe(sorted[i]), i, CgTextSortKey.localIndexOf(sorted[i]));
+        }
+        assertEquals("only the step down takes a level", 1, level);
+        assertEquals("level is not a batch dimension", CgTextSortKey.batchOf(layers[0]),
+                CgTextSortKey.batchOf(sorted[3]));
+    }
+
     /** Stage must not split a batch: a shadow and its text in one atlas are one run, one call. */
     @Test
     public void batchIdentityIgnoresStage() {
