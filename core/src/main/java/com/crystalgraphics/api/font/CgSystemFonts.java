@@ -203,7 +203,7 @@ public final class CgSystemFonts {
         if (faces == null) return List.of();
         List<CgSystemFontFace> out = new ArrayList<>();
         for (CgSystemFontFace face : faces) {
-            if (face.hasOutlines()) out.add(face);
+            if (face.isDrawable()) out.add(face);
         }
         return out;
     }
@@ -365,7 +365,7 @@ public final class CgSystemFonts {
             }
             List<CgSystemFontFace> order = new ArrayList<>();
             for (CgSystemFontFace face : index().faces) {
-                if (face.hasOutlines() && face.getCoverageSize() > 0
+                if (face.isDrawable() && face.getCoverageSize() > 0
                         && !ScriptFallbacks.isPlaceholderFamily(face.getFamily())) {
                     order.add(face);
                 }
@@ -387,7 +387,7 @@ public final class CgSystemFonts {
         CgSystemFontFace best = null;
         Comparator<CgSystemFontFace> order = matchOrder(style);
         for (CgSystemFontFace face : faces) {
-            if (face.hasOutlines() && (best == null || order.compare(face, best) < 0)) {
+            if (face.isDrawable() && (best == null || order.compare(face, best) < 0)) {
                 best = face;
             }
         }

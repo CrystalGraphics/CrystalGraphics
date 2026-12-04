@@ -1,6 +1,6 @@
 package com.crystalgraphics.text.render;
 
-import com.crystalgraphics.api.emoji.CgEmoji;
+import com.crystalgraphics.api.text.CgGlyphPicture;
 import com.crystalgraphics.api.font.CgFont;
 import com.crystalgraphics.api.font.CgFontKey;
 import com.crystalgraphics.api.font.CgGlyphKey;
@@ -56,7 +56,7 @@ final class CgResolvedGlyphs {
     private int[] scratchSubPixel = new int[0];
     /** Each glyph's synthetic skew in 64ths, for a key of the other tier: a distance-field key holds none. */
     private int[] scratchSkew = new int[0];
-    private CgEmoji[] scratchEmoji = new CgEmoji[0];
+    private CgGlyphPicture[] scratchEmoji = new CgGlyphPicture[0];
     /** The last resolve held a picture, whose cell is made for one size. */
     private boolean hasPictures;
     private CgGlyphKey[] scratchGlyphKeys = new CgGlyphKey[0];

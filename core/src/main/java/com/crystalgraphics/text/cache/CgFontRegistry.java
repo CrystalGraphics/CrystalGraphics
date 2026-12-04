@@ -1,5 +1,6 @@
 package com.crystalgraphics.text.cache;
 
+import com.crystalgraphics.api.text.CgGlyphPicture;
 import com.crystalgraphics.api.emoji.CgEmoji;
 import com.crystalgraphics.freetype.FTBitmap;
 import com.crystalgraphics.freetype.FTFace;
@@ -598,7 +599,7 @@ public class CgFontRegistry {
     }
 
     /**
-     * An emoji's picture at an em of {@code emPx} pixels, or null while a worker decodes it. Its plane bounds are in
+     * A picture glyph at an em of {@code emPx} pixels, or null while a worker decodes it. Its plane bounds are in
      * the pixels of the size its key holds, which is smaller than {@code emPx} for a small or very large picture.
      *
      * <pre>{@code
@@ -607,12 +608,12 @@ public class CgFontRegistry {
      * else if (p.hasGeometry()) draw(p);         // no geometry: the picture would not decode
      * }</pre>
      */
-    public synchronized CgGlyphPlacement resolveEmoji(CgEmoji emoji, int emPx, long currentFrame) {
+    public synchronized CgGlyphPlacement resolveEmoji(CgGlyphPicture emoji, int emPx, long currentFrame) {
         return emojiGlyphs.resolve(emoji, emPx, currentFrame, atlasSize);
     }
 
     /** {@link #resolveShadowCell} for an emoji's picture: from its alpha, in the bitmap atlas. */
-    public synchronized CgGlyphPlacement resolveEmojiShadowCell(CgEmoji emoji, int emPx, CgShadowCell cell,
+    public synchronized CgGlyphPlacement resolveEmojiShadowCell(CgGlyphPicture emoji, int emPx, CgShadowCell cell,
                                                                 long currentFrame) {
         return emojiGlyphs.resolveShadow(emoji, emPx, cell, currentFrame, getBitmapAtlas());
     }

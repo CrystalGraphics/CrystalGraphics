@@ -119,9 +119,13 @@ Also builds text-shadow cells: it answers `CgShadowCell.GlyphSource` with an unh
 
 ### `CgEmojiGlyphs`
 
-Picture emoji as glyphs: the pack's kept pixels scaled on a worker for the size drawn, placed in a `COLOUR` atlas of
-their own, a blurred shadow's cell (from the alpha) in the bitmap atlas. The registry's, under its monitor. Keyed by
-`CgEmoji.serial()`, so a reloaded pack's pictures are new glyphs.
+Picture glyphs (`api.text.CgGlyphPicture`: a pack's emoji, a colour font's stored strike): decoded and scaled on a
+worker for the size drawn, placed in a `COLOUR` atlas of their own, a blurred shadow's cell (from the alpha) in the
+bitmap atlas. The registry's, under its monitor. Keyed by the picture's `serial()`, so a reloaded pack's or font's
+pictures are new glyphs.
+
+A face of pictures alone (`CgFont.isPictureOnly()`) never reaches FreeType here: the layout gives its every glyph a
+picture (`CgColorFont.BLANK` for none), and the warmer skips it.
 
 ### `package-info.java`
 

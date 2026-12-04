@@ -377,8 +377,10 @@ public class CgGlyphAtlasPage {
         int ph = packed.height();
 
         boolean distanceField = type == CgGlyphAtlas.Type.MSDF || type == CgGlyphAtlas.Type.MTSDF;
-        float insetX = distanceField && pw > 1 ? 0.5f : 0.0f;
-        float insetY = distanceField && ph > 1 ? 0.5f : 0.0f;
+        // Cells abut, and the space beside one is never written: no sample may reach past its own texels
+        boolean inset = distanceField || type == CgGlyphAtlas.Type.COLOUR;
+        float insetX = inset && pw > 1 ? 0.5f : 0.0f;
+        float insetY = inset && ph > 1 ? 0.5f : 0.0f;
         float u0 = (px + insetX) / pageWidth;
         float v0 = (py + insetY) / pageHeight;
         float u1 = (px + pw - insetX) / pageWidth;
@@ -391,12 +393,17 @@ public class CgGlyphAtlasPage {
         float resolvedPlaneBottom;
         float resolvedPlaneRight;
         float resolvedPlaneTop;
-        // A colour cell carries its own transparent border, so its bounds are given and its UVs the whole cell
-        if (distanceField || type == CgGlyphAtlas.Type.COLOUR) {
+        if (distanceField) {
             resolvedPlaneLeft = planeLeft;
             resolvedPlaneBottom = planeBottom;
             resolvedPlaneRight = planeRight;
             resolvedPlaneTop = planeTop;
+        } else if (type == CgGlyphAtlas.Type.COLOUR) {
+            // Its plane is one unit a texel, so it comes in with its UVs; both edges are transparent border
+            resolvedPlaneLeft = planeLeft + insetX;
+            resolvedPlaneBottom = planeBottom + insetY;
+            resolvedPlaneRight = planeRight - insetX;
+            resolvedPlaneTop = planeTop - insetY;
         } else {
             resolvedPlaneLeft = bearingX;
             resolvedPlaneTop = bearingY;

@@ -1,6 +1,7 @@
 package com.crystalgraphics.text.layout;
 
-import com.crystalgraphics.api.emoji.CgEmoji;
+import com.crystalgraphics.text.color.CgColorFont;
+import com.crystalgraphics.api.text.CgGlyphPicture;
 import com.crystalgraphics.api.emoji.CgEmojiTokens;
 import java.util.Arrays;
 import java.util.Collections;
@@ -864,7 +865,7 @@ public final class CgTextLayoutEngine {
         boolean[] syntheticBold = new boolean[glyphCount];
         float[] syntheticSkew = new float[glyphCount];
         byte[] colourLayer = new byte[glyphCount];
-        CgEmoji[] emoji = null;
+        CgGlyphPicture[] emoji = null;
         float[] lineHeights = new float[lines.size()];
         int[] lineStart = new int[lines.size() + 1];
         List<CgTextDecorationRect> decorationRects = new ArrayList<>();
@@ -902,12 +903,17 @@ public final class CgTextLayoutEngine {
                 // "the glyph moves". If line-box growth is wanted later it belongs with the
                 // per-line metrics pass, not here.
                 float baselineShift = run.baselineShift();
-                CgEmoji picture = run.emoji();
-                CgColorGlyphs colour = font == null || picture != null ? CgColorGlyphs.NONE : CgColorGlyphs.of(font);
+                CgGlyphPicture token = run.emoji();
+                CgColorGlyphs colour = font == null || token != null ? CgColorGlyphs.NONE : CgColorGlyphs.of(font);
+                CgColorFont strikes = font == null || token != null ? null : CgColorFont.of(font);
                 for (int i = 0; i < ids.length; i++) {
                     // A colour emoji is its layers, bottom first, at one pen position
                     int colourGlyph = colour.isEmpty() ? -1 : colour.find(ids[i]);
                     int layers = colourGlyph < 0 ? 1 : colour.layerCount(colourGlyph);
+                    // A pack token is its picture; a colour font's glyph is one where it has no layers
+                    CgGlyphPicture picture = token != null || strikes == null || colourGlyph >= 0 ? token
+                            : strikes.picture(ids[i]);
+                    if (picture == null && font != null && font.isPictureOnly()) picture = CgColorFont.BLANK;
                     for (int layer = 0; layer < layers; layer++) {
                         fontKeys[index] = fontKey;
                         fonts[index] = font;
@@ -926,7 +932,7 @@ public final class CgTextLayoutEngine {
                             if (argb != CgColorGlyphs.FOREGROUND) argbColor[index] = argb;
                         }
                         if (picture != null) {
-                            if (emoji == null) emoji = new CgEmoji[glyphCount];
+                            if (emoji == null) emoji = new CgGlyphPicture[glyphCount];
                             emoji[index] = picture;
                             colourLayer[index] = (byte) (CgBakedGlyphs.LAYER | CgBakedGlyphs.OWN_COLOUR);
                             argbColor[index] = 0xFFFFFFFF;

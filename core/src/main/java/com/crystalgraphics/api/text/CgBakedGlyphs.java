@@ -1,6 +1,5 @@
 package com.crystalgraphics.api.text;
 
-import com.crystalgraphics.api.emoji.CgEmoji;
 import com.crystalgraphics.api.font.CgFont;
 import com.crystalgraphics.api.font.CgFontKey;
 
@@ -85,7 +84,7 @@ public record CgBakedGlyphs(
         boolean[] syntheticBold,
         float[] syntheticSkew,
         byte[] colourLayer,
-        CgEmoji[] emoji
+        CgGlyphPicture[] emoji
 ) {
 
     /** Shared empty instance for zero-glyph layouts (e.g. an empty-string layout). */

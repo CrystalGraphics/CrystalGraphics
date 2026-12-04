@@ -2799,11 +2799,18 @@ com/crystalgraphics/api/canvas/CgUiMaterials
 com/crystalgraphics/api/emoji/CgEmoji
   access public,final
   extends java/lang/Object
+  implements com/crystalgraphics/api/text/CgGlyphPicture
+  method public boxHeight ()F
+  method public boxLeft ()F
+  method public boxTop ()F
+  method public boxWidth ()F
   method public frames ()I
   method public height ()I
   method public image ()Lcom/crystalgraphics/util/io/CgTextureIO$CgImageData;
+  method public maxPx ()I
   method public name ()Ljava/lang/String;
   method public namespace ()Ljava/lang/String;
+  method public pixels (I)Lcom/crystalgraphics/util/io/CgTextureIO$CgImageData;
   method public serial ()I
   method public toString ()Ljava/lang/String;
   method public token ()Ljava/lang/String;
@@ -2911,6 +2918,7 @@ com/crystalgraphics/api/font/CgFont
   method public getVariationAxes ()Ljava/util/List;
   method public getVariations ()Ljava/util/List;
   method public isDisposed ()Z
+  method public isPictureOnly ()Z
   method public isSizeBound ()Z
   method public isVariableFont ()Z
   method public restoreBaseFontSizeForShaping ()V
@@ -3219,6 +3227,7 @@ com/crystalgraphics/api/font/CgSystemFontFace
   method public getWidth ()I
   method public hasOutlines ()Z
   method public hashCode ()I
+  method public isDrawable ()Z
   method public isItalic ()Z
   method public isVariableWeight ()Z
   method public toString ()Ljava/lang/String;
@@ -4811,11 +4820,11 @@ com/crystalgraphics/api/text/CgBakedGlyphs
   field public,static,final EMPTY Lcom/crystalgraphics/api/text/CgBakedGlyphs;
   field public,static,final LAYER B
   field public,static,final OWN_COLOUR B
-  method public <init> (I[Lcom/crystalgraphics/api/font/CgFontKey;[Lcom/crystalgraphics/api/font/CgFont;[I[F[F[F[I[Z[F[I[Lcom/crystalgraphics/api/text/CgTextDecorationRect;[Z[F[B[Lcom/crystalgraphics/api/emoji/CgEmoji;)V
+  method public <init> (I[Lcom/crystalgraphics/api/font/CgFontKey;[Lcom/crystalgraphics/api/font/CgFont;[I[F[F[F[I[Z[F[I[Lcom/crystalgraphics/api/text/CgTextDecorationRect;[Z[F[B[Lcom/crystalgraphics/api/text/CgGlyphPicture;)V
   method public argbColor ()[I
   method public colourLayer ()[B
   method public decorations ()[Lcom/crystalgraphics/api/text/CgTextDecorationRect;
-  method public emoji ()[Lcom/crystalgraphics/api/emoji/CgEmoji;
+  method public emoji ()[Lcom/crystalgraphics/api/text/CgGlyphPicture;
   method public fontKeys ()[Lcom/crystalgraphics/api/font/CgFontKey;
   method public fonts ()[Lcom/crystalgraphics/api/font/CgFont;
   method public glyphCount ()I
@@ -4841,6 +4850,16 @@ com/crystalgraphics/api/text/CgFontFeature
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
   method public,static enable (Ljava/lang/String;)Lcom/crystalgraphics/api/text/CgFontFeature;
+com/crystalgraphics/api/text/CgGlyphPicture
+  access public,abstract,interface
+  extends java/lang/Object
+  method public,abstract boxHeight ()F
+  method public,abstract boxLeft ()F
+  method public,abstract boxTop ()F
+  method public,abstract boxWidth ()F
+  method public,abstract maxPx ()I
+  method public,abstract pixels (I)Lcom/crystalgraphics/util/io/CgTextureIO$CgImageData;
+  method public,abstract serial ()I
 com/crystalgraphics/api/text/CgParagraphKnobs
   access public,final,record
   extends java/lang/Record
@@ -9844,6 +9863,21 @@ com/crystalgraphics/image/codec/png/CgPngCodec
   method public format ()Lcom/crystalgraphics/image/codec/CgImageFormat;
   method public info ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgImageInfo;
   method public open ([BLcom/crystalgraphics/image/codec/CgImageInfo;Lcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgFrameReader;
+com/crystalgraphics/image/codec/webp/CgWebpCodec
+  access public,final
+  extends java/lang/Object
+  implements com/crystalgraphics/image/codec/CgImageCodec
+  method public <init> ()V
+  method public format ()Lcom/crystalgraphics/image/codec/CgImageFormat;
+  method public info ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgImageInfo;
+  method public open ([BLcom/crystalgraphics/image/codec/CgImageInfo;Lcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgFrameReader;
+  implements com/crystalgraphics/platform/service/CgGameThreads$Binding
+  method public <init> ()V
+  method public <init> (Ljava/util/function/BooleanSupplier;)V
+  method public drain ()V
+  method public execute (Ljava/lang/Runnable;)V
+  method public isAvailable ()Z
+  method public isCurrent ()Z
 com/crystalgraphics/job/CgHostThread
   access public,final,enum
   extends java/lang/Enum
@@ -9863,21 +9897,6 @@ com/crystalgraphics/job/CgHostThread
 com/crystalgraphics/job/CgHostThread$Queue
   access public,final
   extends java/lang/Object
-com/crystalgraphics/image/codec/webp/CgWebpCodec
-  access public,final
-  extends java/lang/Object
-  implements com/crystalgraphics/image/codec/CgImageCodec
-  method public <init> ()V
-  method public format ()Lcom/crystalgraphics/image/codec/CgImageFormat;
-  method public info ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgImageInfo;
-  method public open ([BLcom/crystalgraphics/image/codec/CgImageInfo;Lcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgFrameReader;
-  implements com/crystalgraphics/platform/service/CgGameThreads$Binding
-  method public <init> ()V
-  method public <init> (Ljava/util/function/BooleanSupplier;)V
-  method public drain ()V
-  method public execute (Ljava/lang/Runnable;)V
-  method public isAvailable ()Z
-  method public isCurrent ()Z
 com/crystalgraphics/job/CgJob
   access public,final
   extends com/crystalgraphics/job/CgJobBase
@@ -20369,8 +20388,8 @@ com/crystalgraphics/text/cache/CgFontRegistry
   method public queueGlyph (Lcom/crystalgraphics/api/font/CgFont;Lcom/crystalgraphics/api/font/CgGlyphKey;IIJ)V
   method public releaseAll ()V
   method public releaseFontAtlases (Lcom/crystalgraphics/api/font/CgFontKey;)V
-  method public resolveEmoji (Lcom/crystalgraphics/api/emoji/CgEmoji;IJ)Lcom/crystalgraphics/api/font/CgGlyphPlacement;
-  method public resolveEmojiShadowCell (Lcom/crystalgraphics/api/emoji/CgEmoji;ILcom/crystalgraphics/text/shadow/CgShadowCell;J)Lcom/crystalgraphics/api/font/CgGlyphPlacement;
+  method public resolveEmoji (Lcom/crystalgraphics/api/text/CgGlyphPicture;IJ)Lcom/crystalgraphics/api/font/CgGlyphPlacement;
+  method public resolveEmojiShadowCell (Lcom/crystalgraphics/api/text/CgGlyphPicture;ILcom/crystalgraphics/text/shadow/CgShadowCell;J)Lcom/crystalgraphics/api/font/CgGlyphPlacement;
   method public resolveGlyph (Lcom/crystalgraphics/api/font/CgFont;Lcom/crystalgraphics/api/font/CgGlyphKey;IIJ)Lcom/crystalgraphics/api/font/CgGlyphPlacement;
   method public resolveMsdfAtlasConfig (Lcom/crystalgraphics/api/font/CgFontKey;)Lcom/crystalgraphics/text/msdf/CgMsdfAtlasConfig;
   method public resolveShadowCell (Lcom/crystalgraphics/api/font/CgFont;Lcom/crystalgraphics/api/font/CgFontKey;IZILcom/crystalgraphics/text/shadow/CgShadowCell;J)Lcom/crystalgraphics/api/font/CgGlyphPlacement;
@@ -20424,6 +20443,14 @@ com/crystalgraphics/text/cache/CgRasterFontKey
   method public getBaseFontKey ()Lcom/crystalgraphics/api/font/CgFontKey;
   method public hashCode ()I
   method public toString ()Ljava/lang/String;
+com/crystalgraphics/text/color/CgColorFont
+  access public,final
+  extends java/lang/Object
+  field public,static,final BLANK Lcom/crystalgraphics/api/text/CgGlyphPicture;
+  method public picture (I)Lcom/crystalgraphics/api/text/CgGlyphPicture;
+  method public,static of (Lcom/crystalgraphics/api/font/CgFont;)Lcom/crystalgraphics/text/color/CgColorFont;
+  method public,static open (Lcom/crystalgraphics/api/font/CgFontData;)Lcom/crystalgraphics/harfbuzz/HBFont;
+  method public,static storesPictures (Lcom/crystalgraphics/api/font/CgFontData;)Z
 com/crystalgraphics/text/font/CgColorGlyphs
   access public,final
   extends java/lang/Object

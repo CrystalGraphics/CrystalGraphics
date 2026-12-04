@@ -143,7 +143,7 @@ final class CgFontWarmer {
      * What is queued for which tier is {@link CgFontRegistry#warmAscii}'s contract.
      */
     void enqueueAscii(CgFont font, int... effectiveTargetPx) {
-        if (font == null || font.isDisposed()) return;
+        if (font == null || font.isDisposed() || font.isPictureOnly()) return;
 
         for (int codePoint : ASCII_ORDER) {
             int glyphId = font.getGlyphIndex(codePoint);

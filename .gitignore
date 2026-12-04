@@ -26,6 +26,7 @@ cache
 
 # a run directory's, not a source package's
 !**/src/**/debug/
+!**/src/**/cache/
 usernamecache.json
 banned-ips.json
 banned-players.json

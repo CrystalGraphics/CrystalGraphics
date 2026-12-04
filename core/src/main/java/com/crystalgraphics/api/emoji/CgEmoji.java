@@ -1,5 +1,6 @@
 package com.crystalgraphics.api.emoji;
 
+import com.crystalgraphics.api.text.CgGlyphPicture;
 import com.crystalgraphics.util.io.CgTextureIO.CgImageData;
 
 import java.util.concurrent.atomic.AtomicInteger;
@@ -13,7 +14,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * CgImageData pixels = kek.image();             // RGBA, at most 256 a side
  * }</pre>
  */
-public final class CgEmoji {
+public final class CgEmoji implements CgGlyphPicture {
 
     private static final AtomicInteger SERIALS = new AtomicInteger();
 
@@ -29,7 +30,42 @@ public final class CgEmoji {
         this.frames = frames;
     }
 
+    /** How far above the baseline a pack emoji's square starts, in ems: Twemoji's box, an eighth below it. */
+    private static final float ASCENT = 0.875f;
+
+    @Override
+    public float boxLeft() {
+        return 0f;
+    }
+
+    @Override
+    public float boxTop() {
+        return ASCENT;
+    }
+
+    @Override
+    public float boxWidth() {
+        return 1f;
+    }
+
+    @Override
+    public float boxHeight() {
+        return 1f;
+    }
+
+    /** The kept picture's longer side: drawn larger, it is magnified. */
+    @Override
+    public int maxPx() {
+        return Math.max(width(), height());
+    }
+
+    @Override
+    public CgImageData pixels(int emPx) {
+        return image;
+    }
+
     /** Distinct for every emoji read, so a pack read again is not the old one: what is cached from the picture keys on it. */
+    @Override
     public int serial() {
         return serial;
     }

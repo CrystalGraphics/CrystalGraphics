@@ -52,6 +52,8 @@ public final class Sfnt {
     private static final int GLYF = 0x676C7966;
     private static final int CFF = 0x43464620;
     private static final int CFF2 = 0x43464632;
+    private static final int SBIX = 0x73626978;
+    private static final int CBDT = 0x43424454;
     private static final int WGHT = 0x77676874;
 
     /** Above this a table is corrupt rather than large; the biggest real cmap is a few hundred KB. */
@@ -77,12 +79,12 @@ public final class Sfnt {
      * @param weight       CSS weight of the default instance, 1–1000
      * @param width        {@code usWidthClass}, 1–9 with 5 normal
      * @param minWeight    lowest weight a variable face reaches; equal to {@code weight} for a static one
-     * @param outlines     has {@code glyf}, {@code CFF } or {@code CFF2}; a bitmap-only face (colour
-     *                     emoji in {@code sbix}/{@code CBDT}) has nothing this renderer can draw
+     * @param outlines     has {@code glyf}, {@code CFF } or {@code CFF2}
+     * @param pictures     stores colour pictures, {@code sbix} or {@code CBDT}
      */
     public record Face(int index, String family, String legacyFamily, List<String> familyNames, String style,
                        int weight, boolean italic, int width,
-                       float minWeight, float maxWeight, boolean outlines,
+                       float minWeight, float maxWeight, boolean outlines, boolean pictures,
                        CodePointCoverage coverage) {
 
         public boolean isVariableWeight() {
@@ -444,8 +446,10 @@ public final class Sfnt {
         }
 
         boolean outlines = tables.containsKey(GLYF) || tables.containsKey(CFF) || tables.containsKey(CFF2);
+        boolean pictures = tables.containsKey(SBIX) || tables.containsKey(CBDT);
         return new Face(index, family, legacyFamily != null ? legacyFamily : family, familyNames,
-                style != null ? style : "Regular", weight, italic, width, minWeight, maxWeight, outlines, coverage);
+                style != null ? style : "Regular", weight, italic, width, minWeight, maxWeight, outlines, pictures,
+                coverage);
     }
 
     private static ByteBuffer table(Source source, Map<Integer, long[]> tables, int tag) throws IOException {

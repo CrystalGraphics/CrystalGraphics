@@ -1,6 +1,6 @@
 package com.crystalgraphics.text.render;
 
-import com.crystalgraphics.api.emoji.CgEmoji;
+import com.crystalgraphics.api.text.CgGlyphPicture;
 import javax.annotation.Nullable;
 import com.crystalgraphics.api.font.CgFontKey;
 import com.crystalgraphics.api.font.CgFontStyle;
@@ -265,7 +265,7 @@ final class CgTextShadowPlan {
                             pictureCell = CgShadowCell.forOuterShadow(deviceSigma, 0f, effectiveTargetPx,
                                     registry.maxShadowCellPx());
                         }
-                        CgEmoji emoji = baked.emoji()[g];
+                        CgGlyphPicture emoji = baked.emoji()[g];
                         CgFontKey own = p.key().getFontKey();
                         Lineage lineage = new Lineage(own.getFontPath(), 0, own.getStyle(), own.getVariations(),
                                 emoji.serial(), false, s, false);

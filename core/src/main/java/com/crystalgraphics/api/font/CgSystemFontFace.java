@@ -91,9 +91,14 @@ public final class CgSystemFontFace {
         return face.coverage().size();
     }
 
-    /** False for a bitmap-only face, such as a colour emoji font, which this renderer cannot draw. */
+    /** False for a face of pictures alone, such as a colour emoji font. */
     public boolean hasOutlines() {
         return face.outlines();
+    }
+
+    /** Whether it has anything to draw: outlines, or stored colour pictures. */
+    public boolean isDrawable() {
+        return face.outlines() || face.pictures();
     }
 
     @Override

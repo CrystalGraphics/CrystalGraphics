@@ -1,5 +1,6 @@
 package com.crystalgraphics.api.font;
 
+import com.crystalgraphics.text.color.CgColorFont;
 import com.crystalgraphics.freetype.FTFace;
 import com.crystalgraphics.freetype.FTLoadFlags;
 import com.crystalgraphics.freetype.FTVariationAxisInfo;
@@ -80,6 +81,8 @@ public class CgFont {
 
     private boolean disposed;
     private Runnable disposeListener;
+    /** @see #isPictureOnly() */
+    private boolean pictureOnly;
 
     private CgFont(String logicalName,
                    int faceIndex,
@@ -243,9 +246,11 @@ public class CgFont {
         validate(data, logicalName, style);
         List<CgFontVariation> canonicalVariations = CgFontKey.canonicalizeVariations(variations);
         LoadedNativeState state = loadNativeState(data, canonicalVariations, null, false);
-        return new CgFont(logicalName, faceIndex, style, data, canonicalVariations,
+        CgFont font = new CgFont(logicalName, faceIndex, style, data, canonicalVariations,
                 false, null, null, state.variationAxes,
                 state.ftLibrary, state.ftFace, null, null);
+        font.pictureOnly = state.pictureOnly;
+        return font;
     }
 
     private static CgFont loadSized(CgFontData data,
@@ -261,9 +266,11 @@ public class CgFont {
         }
         List<CgFontVariation> canonicalVariations = CgFontKey.canonicalizeVariations(variations);
         LoadedNativeState state = loadNativeState(data, canonicalVariations, Integer.valueOf(targetPx), true);
-        return new CgFont(logicalName, faceIndex, style, data, canonicalVariations,
+        CgFont font = new CgFont(logicalName, faceIndex, style, data, canonicalVariations,
                 true, Integer.valueOf(targetPx), state.metrics, state.variationAxes,
                 state.ftLibrary, state.ftFace, state.hbFont, baseFont);
+        font.pictureOnly = state.pictureOnly;
+        return font;
     }
 
     /**
@@ -297,18 +304,34 @@ public class CgFont {
         try {
             face = data.openFace(ftLib);
             applyVariationsToFace(face, variations);
-            if (targetPx != null) {
-                face.setPixelSizes(0, targetPx.intValue());
+            // A face of stored pictures alone has no size to set: HarfBuzz shapes and measures it instead
+            boolean pictureOnly = false;
+            try {
+                face.setPixelSizes(0, targetPx != null ? targetPx.intValue() : 16);
+            } catch (FreeTypeException e) {
+                if (!CgColorFont.storesPictures(data)) {
+                    if (targetPx != null) throw e;
+                } else {
+                    pictureOnly = true;
+                }
             }
 
             List<CgFontAxisInfo> availableAxes = extractVariationAxes(face);
             CgFontMetrics metrics = null;
-            if (createHbFont) {
+            if (createHbFont && pictureOnly) {
+                int px = targetPx.intValue();
+                hbFont = CgColorFont.open(data);
+                // 26.6 pixels, as the FreeType-backed font gives the shaper
+                hbFont.setScale(px * 64, px * 64);
+                hbFont.setPpem(px, px);
+                applyVariationsToHbFont(hbFont, variations);
+                metrics = pictureMetrics(hbFont, px);
+            } else if (createHbFont) {
                 hbFont = FreeTypeHarfBuzzIntegration.createHBFontFromFTFace(face);
                 applyVariationsToHbFont(hbFont, variations);
                 metrics = extractMetrics(face, targetPx.intValue(), data);
             }
-            return new LoadedNativeState(ftLib, face, hbFont, availableAxes, metrics);
+            return new LoadedNativeState(ftLib, face, hbFont, availableAxes, metrics, pictureOnly);
         } catch (RuntimeException e) {
             destroyQuietly(hbFont, face, ftLib);
             throw e;
@@ -432,7 +455,31 @@ public class CgFont {
     }
 
     public boolean canDisplayCodePoint(int codePoint) {
-        return getGlyphIndex(codePoint) != 0;
+        int glyph = getGlyphIndex(codePoint);
+        if (glyph == 0 || !pictureOnly) return glyph != 0;
+        // A picture face's glyph with no picture would draw blank: another face's job, unless it is invisible anyway
+        if (Character.isWhitespace(codePoint) || codePoint == 0x200D || codePoint >= 0xFE00 && codePoint <= 0xFE0F
+                || codePoint >= 0xE0000 && codePoint <= 0xE007F) {
+            return true;
+        }
+        CgColorFont colour = CgColorFont.of(this);
+        return colour != null && colour.picture(glyph) != null;
+    }
+
+    /** Whether this face holds stored pictures alone: FreeType cannot size or rasterise it. */
+    public boolean isPictureOnly() {
+        return pictureOnly;
+    }
+
+    private static CgFontMetrics pictureMetrics(HBFont font, int px) {
+        int[] extents = new int[3];
+        boolean found = font.horizontalExtents(extents);
+        float ascender = found ? extents[0] / 64f : px * 0.8f;
+        float descender = found ? Math.abs(extents[1]) / 64f : px * 0.2f;
+        float lineGap = found ? Math.max(0f, extents[2] / 64f) : 0f;
+        float thickness = px / 14f;
+        return new CgFontMetrics(ascender, descender, lineGap, ascender + descender + lineGap, ascender * 0.5f,
+                ascender * 0.7f, px * 0.12f, thickness, -px * 0.3f, thickness);
     }
 
     /**
@@ -627,7 +674,7 @@ public class CgFont {
     public void restoreBaseFontSizeForShaping() {
         checkNotDisposed();
         requireSizeBound("Cannot restore shaping size on an unsized font.");
-        if (ftFace == null) {
+        if (ftFace == null || pictureOnly) {
             return;
         }
         synchronized (faceLock) {
@@ -859,6 +906,7 @@ public class CgFont {
     }
 
     private static final class LoadedNativeState {
+        private final boolean pictureOnly;
         private final FreeTypeLibrary ftLibrary;
         private final FTFace ftFace;
         private final HBFont hbFont;
@@ -869,10 +917,11 @@ public class CgFont {
                                   FTFace ftFace,
                                   HBFont hbFont,
                                   List<CgFontAxisInfo> variationAxes,
-                                  CgFontMetrics metrics) {
+                                  CgFontMetrics metrics, boolean pictureOnly) {
             this.ftLibrary = ftLibrary;
             this.ftFace = ftFace;
             this.hbFont = hbFont;
+            this.pictureOnly = pictureOnly;
             this.variationAxes = variationAxes;
             this.metrics = metrics;
         }
