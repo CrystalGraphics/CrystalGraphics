@@ -31,6 +31,7 @@ import com.crystalgraphics.asset.codec.CgAssetVersions;
 import com.crystalgraphics.platform.service.CgCacheDirectory;
 import com.crystalgraphics.loading.task.CgLoadPlan;
 import com.crystalgraphics.asset.codec.CgAssetYaml;
+import com.crystalgraphics.asset.kind.CgLookKinds;
 import com.crystalgraphics.asset.registry.CgAssetEntry;
 import com.crystalgraphics.asset.registry.CgAssetRegistry;
 import com.crystalgraphics.asset.tree.CgAssetChildren;
@@ -489,6 +490,16 @@ public final class CgVfxAssets {
     }
 
     private void reread(String saved) {
+        int emoji = saved.indexOf(":ui/emoji/");
+        if (emoji > 0 && !saved.endsWith(".yaml")) {
+            CgAssetRef<?> pack = declare(CgLookKinds.EMOJI_PACK, saved.substring(0, emoji) + ":pack");
+            if (pack.load == null) return;
+            if (pack.load.state() == CgAssetState.FAILED) retryFailed();   // half copied when first read
+            else if (pack.load.asset() != null && pack.load.state().atLeast(CgAssetState.COMPILED)) {
+                recompile(pack, CgChange.STRUCTURAL);
+            }
+            return;
+        }
         String tail = "/assets/" + saved.replace(':', '/');
         List<CgAssetRef<?>> hit = new ArrayList<>();
         synchronized (this) {
@@ -764,6 +775,11 @@ public final class CgVfxAssets {
             fresh.put(r, CgAssetData.of(live.id(), live.kind(), live.delta(), parent));
         }
         compiling++;
+        Map<CgAssetRef<?>, Path> files = new HashMap<>();
+        for (CgAssetRef<?> r : order) {
+            CgAssetEntry e = registry.entry(r.kind(), r.id());
+            if (e != null && e.file() != null) files.put(r, e.file());
+        }
         CgJob.on(loop).run(() -> {
             Map<String, Object> made = new HashMap<>();
             List<Object> definitions = new ArrayList<>();
@@ -771,9 +787,18 @@ public final class CgVfxAssets {
                 CgAssetData a = e.getValue();
                 CgValidation v = a.validate(CgValidation.Usecase.LOAD);
                 if (!v.valid()) throw new CgAssetException(a.id() + ": " + v.errors() + " validation errors, first " + v.issues().get(0));
-                Object d = CgAssetCompiler.of(a.kind()).compile(a, (kind, id) -> {
-                    Object m = made.get(kind.id() + '|' + id);
-                    return m != null ? m : declare(kind, id).loaded();
+                Path file = files.get(e.getKey());
+                Object d = CgAssetCompiler.of(a.kind()).compile(a, new CgAssetCompiler.Dependencies() {
+                    @Override
+                    public Object definition(CgType kind, String id) {
+                        Object m = made.get(kind.id() + '|' + id);
+                        return m != null ? m : declare(kind, id).loaded();
+                    }
+
+                    @Override
+                    public Path file() {
+                        return file;
+                    }
                 });
                 made.put(a.kind().id() + '|' + a.id(), d);
                 definitions.add(d);

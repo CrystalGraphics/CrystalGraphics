@@ -64,6 +64,28 @@ public final class CgTextureIO {
     }
 
     /**
+     * {@code src} as 4 channels with straight alpha, rows top first whatever the convention, a gray picture's samples
+     * as stored.
+     *
+     * <pre>{@code
+     * CgImageData picture = CgTextureIO.rgba(ImageIO.read(stream));
+     * }</pre>
+     */
+    public static CgImageData rgba(BufferedImage src) {
+        int w = src.getWidth(), h = src.getHeight();
+        boolean gray = src.getColorModel().getColorSpace().getType() == ColorSpace.TYPE_GRAY;
+        ByteBuffer buf = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder());
+        int[] row = new int[w];
+        for (int y = 0; y < h; y++) {
+            if (gray) grayRow(src, y, row);
+            else src.getRGB(0, y, w, 1, row, 0, w);
+            writeRowToBuffer(buf, row, w, 4);
+        }
+        buf.flip();
+        return new CgImageData(buf, w, h, 4);
+    }
+
+    /**
      * Converts a {@link BufferedImage} into a direct {@link ByteBuffer} preserving
      * the source's native channel count (1 = grayscale, 3 = RGB, 4 = RGBA).
      * Rows top first unless {@link #FOLLOW_MC_CONVENTION} is off. Always 8-bit per channel (GL_UNSIGNED_BYTE).
@@ -156,8 +178,56 @@ public final class CgTextureIO {
         }
     }
     /**
+     * An RGBA picture at {@code width} x {@code height}, each pixel the average of the area it covers, colour weighted by
+     * alpha so a transparent pixel's colour does not bleed into an edge.
+     *
+     * <pre>{@code
+     * CgImageData half = CgTextureIO.resize(picture, picture.width() / 2, picture.height() / 2, false);
+     * CgImageData texels = CgTextureIO.resize(picture, 32, 32, true);    // colour times alpha, for a texture
+     * }</pre>
+     *
+     * <ul>
+     *   <li>{@code source} is 4 channels with straight alpha; anything else throws.</li>
+     *   <li>Meant for shrinking: enlarging gives hard pixel edges.</li>
+     * </ul>
+     */
+    public static CgImageData resize(CgImageData source, int width, int height, boolean premultiplied) {
+        if (source.channels() != 4) throw new IllegalArgumentException("not RGBA: " + source.channels() + " channels");
+        int sw = source.width(), sh = source.height();
+        ByteBuffer in = source.pixels();
+        ByteBuffer out = ByteBuffer.allocateDirect(width * height * 4).order(ByteOrder.nativeOrder());
+        double stepX = sw / (double) width, stepY = sh / (double) height;
+        for (int y = 0; y < height; y++) {
+            double y0 = y * stepY, y1 = y0 + stepY;
+            for (int x = 0; x < width; x++) {
+                double x0 = x * stepX, x1 = x0 + stepX;
+                double r = 0, g = 0, b = 0, a = 0;
+                for (int sy = (int) y0; sy < sh && sy < y1; sy++) {
+                    double hy = Math.min(y1, sy + 1) - Math.max(y0, sy);
+                    for (int sx = (int) x0; sx < sw && sx < x1; sx++) {
+                        int p = (sy * sw + sx) * 4;
+                        double weight = (in.get(p + 3) & 0xFF) * hy * (Math.min(x1, sx + 1) - Math.max(x0, sx));
+                        a += weight;
+                        r += (in.get(p) & 0xFF) * weight;
+                        g += (in.get(p + 1) & 0xFF) * weight;
+                        b += (in.get(p + 2) & 0xFF) * weight;
+                    }
+                }
+                double total = stepX * stepY;
+                double colour = premultiplied ? total * 255.0 : a;
+                int o = (y * width + x) * 4;
+                out.put(o, (byte) (colour == 0 ? 0 : Math.round(r / colour)));
+                out.put(o + 1, (byte) (colour == 0 ? 0 : Math.round(g / colour)));
+                out.put(o + 2, (byte) (colour == 0 ? 0 : Math.round(b / colour)));
+                out.put(o + 3, (byte) Math.round(a / total));
+            }
+        }
+        return new CgImageData(out, width, height, 4);
+    }
+
+    /**
      * Decoded image: direct {@link ByteBuffer} + dimensions + channel count (1, 3, or 4).
-     * Pixels are 8-bit, tightly packed, bottom-left origin (GL convention).
+     * Pixels are 8-bit, tightly packed, rows top first ({@link #FOLLOW_MC_CONVENTION}).
      */
     @Desugar
     public record CgImageData(ByteBuffer pixels, int width, int height, int channels) {

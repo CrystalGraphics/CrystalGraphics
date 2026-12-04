@@ -23,9 +23,11 @@ import javax.annotation.Nullable;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.crystalgraphics.api.emoji.CgEmojiPacks;
 import com.crystalgraphics.asset.codec.CgAssetYaml;
 import com.crystalgraphics.asset.kind.CgAssetKinds;
 import com.crystalgraphics.asset.kind.CgGameplayKinds;
+import com.crystalgraphics.asset.kind.CgLookKinds;
 import com.crystalgraphics.asset.registry.CgAssetRegistry;
 import com.crystalgraphics.asset.registry.CgAssetSource;
 import com.crystalgraphics.object.CgType;
@@ -87,6 +89,7 @@ public final class CgAssetMounts {
         // The roots hot reload watches: crystalgraphics.resourceOverrideDirs, then a dev run's source folders
         List<Path> dev = new ArrayList<>();
         for (File f : CgIO.overrideRoots()) dev.add(f.toPath());
+        CgEmojiPacks.install();
         namespaces = mount(CgVfxAssets.instance().registry(), dev, CgModLoader.roots()).mounted();
         declareNetTypes(CgVfxAssets.instance());
         CgActorFiles.declare(CgVfxAssets.instance());
@@ -183,7 +186,8 @@ public final class CgAssetMounts {
             Path root = ROOTS.get(ns);
             Preload preload = root == null ? Preload.NONE : Preload.read(root.resolve(PRELOAD));
             for (CgAssetEntry e : registry.entries(ns)) {
-                if (e.binary() || e.redirect() != null || !(preload.all() || e.kind() == CgGameplayKinds.CUE)) continue;
+                if (e.binary() || e.redirect() != null
+                        || !(preload.all() || e.kind() == CgGameplayKinds.CUE || e.kind() == CgLookKinds.EMOJI_PACK)) continue;
                 if (add(ahead, seen, e)) own++;
             }
             for (Map.Entry<CgType, List<String>> d : preload.declared().entrySet()) {

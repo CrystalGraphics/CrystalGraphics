@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.nio.file.Path;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -21,6 +22,7 @@ import com.crystalgraphics.asset.codec.CgAssetVersions;
 import com.crystalgraphics.asset.codec.CgAssetYaml;
 import com.crystalgraphics.asset.kind.CgParticleKinds;
 import com.crystalgraphics.asset.kind.CgSequenceKinds;
+import com.crystalgraphics.asset.kind.CgLookKinds;
 import com.crystalgraphics.asset.registry.CgAssetEntry;
 import com.crystalgraphics.asset.registry.CgAssetRegistry;
 import com.crystalgraphics.asset.tree.CgAssetChildren;
@@ -124,6 +126,10 @@ public final class CgAssetPipeline {
         }
         CgAssetLoad reading = load;
         start(load, () -> {
+            // A pack whose file is its folder or zip: the compiler reads what is in it
+            if (kind == CgLookKinds.EMOJI_PACK && !entry.file().toString().endsWith(".yaml")) {
+                return Collections.singletonMap(CgType.VERSION, kind.version());
+            }
             String text = new String(Files.readAllBytes(entry.file()), StandardCharsets.UTF_8);
             if (kind == CgSequenceKinds.SEQUENCE && entry.file().toString().endsWith(CgClipMarkers.SUFFIX)) {
                 // A GeckoLib clip's notify sequence, translated from the clip's own file
@@ -339,6 +345,8 @@ public final class CgAssetPipeline {
         CgAssetCompiler<?> compiler = CgAssetCompiler.of(load.kind());
         String namespace = load.id().substring(0, Math.max(0, load.id().indexOf(':')));
         CgUnits units = CgUnits.of(asset.resolved().get(CgType.UNITS), registry.units(namespace));
+        CgAssetEntry entry = registry.entry(load.kind(), load.id());
+        Path file = entry == null ? null : entry.file();
         CgAssetCompiler.Dependencies answers = new CgAssetCompiler.Dependencies() {
             @Override
             public Object definition(CgType kind, String id) {
@@ -348,6 +356,11 @@ public final class CgAssetPipeline {
             @Override
             public CgUnits units() {
                 return units;
+            }
+
+            @Override
+            public Path file() {
+                return file;
             }
         };
         start(load, () -> {

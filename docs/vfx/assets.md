@@ -39,6 +39,7 @@ emitters:
 | `text_style` | `ui/text_styles` | | `stage` | `stages` |
 | `effect` | `ui/effects` | | | |
 | `actor` | `actors` | | `net_type` | `net_types` |
+| `emoji_pack` | `ui/emoji` | | | |
 
 ### Shipping them in your mod
 

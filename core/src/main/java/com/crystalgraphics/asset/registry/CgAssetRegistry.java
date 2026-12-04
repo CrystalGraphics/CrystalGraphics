@@ -41,6 +41,7 @@ import com.crystalgraphics.widget.CgUiScale;
 import com.crystalgraphics.i18n.CgKitStrings;
 import com.crystalgraphics.asset.codec.CgAssetYaml;
 import com.crystalgraphics.asset.kind.CgAssetKinds;
+import com.crystalgraphics.asset.kind.CgLookKinds;
 import com.crystalgraphics.asset.kind.CgModuleTypes;
 import com.crystalgraphics.asset.kind.CgParticleKinds;
 import com.crystalgraphics.asset.kind.CgSequenceKinds;
@@ -115,6 +116,10 @@ public final class CgAssetRegistry {
             "carried.json", "ruled.json", "subtitle_style.yaml", "look.yaml"));
     /** A namespace's folders that hold no assets: an importer's reports, a game's data kept for gameplay. */
     private static final Set<String> NOT_ASSETS = new HashSet<>(Arrays.asList("import", "roles", "strings", "fonts"));
+    /** Where an emoji pack's manifest and pictures are, under its namespace. */
+    private static final String EMOJI_FOLDER = "ui/emoji/";
+    /** A namespace's emoji pack, {@code <namespace>:pack}. */
+    private static final String EMOJI_PACK_PATH = "pack";
     /** Binary folders and the extensions they hold. */
     private static final Map<String, List<String>> BINARIES = new HashMap<>();
     private static final String REDIRECT = "redirect";
@@ -126,6 +131,7 @@ public final class CgAssetRegistry {
         BINARIES.put("textures/", Collections.singletonList(".png"));
         BINARIES.put("fields/", Collections.singletonList(".fga"));
         BINARIES.put("sounds/", Collections.singletonList(".ogg"));
+        BINARIES.put(EMOJI_FOLDER, Arrays.asList(".png", ".jpg", ".jpeg", ".gif"));
     }
 
     /** A YAML file the listing found, before it is read. */
@@ -318,6 +324,8 @@ public final class CgAssetRegistry {
         }
         if (failed.get() != null) throw failed.get();
         for (List<CgAssetEntry> file : gathered) found.addAll(file);
+        CgAssetEntry bare = barePack(namespace, root, source, found);
+        if (bare != null) found.add(bare);
         found.sort((a, b) -> a.id().compareTo(b.id()));
         for (int i = 1; i < found.size(); i++) {
             CgAssetEntry a = found.get(i - 1), b = found.get(i);
@@ -352,6 +360,22 @@ public final class CgAssetRegistry {
         CgUiScale.registerKit(namespace, root);
         return new Gathered(namespace, root, found, keys, links, Files.isRegularFile(index) ? readIndex(index) : null,
                 kitUnits);
+    }
+
+    /**
+     * The pack of a folder holding emoji pictures and no {@code pack.yaml}: an entry whose file is the folder, which the
+     * pipeline loads as an empty manifest. Null where there are no pictures, or the manifest is among {@code found}.
+     */
+    @Nullable
+    private static CgAssetEntry barePack(String namespace, Path root, CgAssetSource source, List<CgAssetEntry> found) {
+        String id = namespace + ":" + EMOJI_PACK_PATH, pictures = namespace + ":" + EMOJI_FOLDER;
+        long modified = -1;
+        for (CgAssetEntry e : found) {
+            if (e.kind() == CgLookKinds.EMOJI_PACK && e.id().equals(id)) return null;
+            if (e.kind() == null && e.id().startsWith(pictures)) modified = Math.max(modified, e.modified());
+        }
+        return modified < 0 ? null : new CgAssetEntry(id, CgLookKinds.EMOJI_PACK, source, root.resolve("ui").resolve("emoji"),
+                null, null, Collections.emptyList(), modified, Collections.emptyMap());
     }
 
     /** The share of a scan its walk takes: 1.2 s of Kakarot's 1.7. */
@@ -458,6 +482,28 @@ public final class CgAssetRegistry {
         if (was != null) throw new CgAssetException(key(kind, id) + " is registered twice: " + where(was) + " and " + where(e));
         fire(new CgAssetRegistryEvent(CgAssetRegistryEvent.Type.ADDED, e.namespace(), e, null));
         return e;
+    }
+
+    /**
+     * Registers one emoji pack a player installed: {@code folderOrZip}, whose files are the pack's. The pack is the one
+     * entry registered, whatever else it holds, and is left out of {@link #hash}; its compiler reads the files.
+     *
+     * <pre>{@code
+     * registry.addPlayerPack("pakacord", game.resolve("crystalgraphics/emoji/pakacord.zip"));   // pakacord:pack
+     * registry.remove(CgLookKinds.EMOJI_PACK, "pakacord:pack");                                  // taken away again
+     * }</pre>
+     *
+     * @throws CgAssetException if the namespace has a pack already
+     */
+    public synchronized void addPlayerPack(String namespace, Path folderOrZip) {
+        CgAssetKinds.register();
+        String id = namespace + ":" + EMOJI_PACK_PATH;
+        CgAssetEntry e = new CgAssetEntry(id, CgLookKinds.EMOJI_PACK, CgAssetSource.PLAYER, folderOrZip, null, null,
+                Collections.emptyList(), 0, Collections.emptyMap());
+        if (entries.putIfAbsent(key(CgLookKinds.EMOJI_PACK, id), e) != null) {
+            throw new CgAssetException("there is already an emoji pack " + namespace);
+        }
+        fire(new CgAssetRegistryEvent(CgAssetRegistryEvent.Type.ADDED, namespace, e, null));
     }
 
     /** Registers the engine's own assets: its built-in modules, each compiled to its {@code CgModuleTypes.Module}. */
@@ -715,11 +761,13 @@ public final class CgAssetRegistry {
 
     /**
      * A namespace's registry hash: its ids, kinds and redirects, which a client compares with its server's at login.
-     * It sees an asset added, removed, moved or retyped; a changed file's bytes are the cook's hash.
+     * It sees an asset added, removed, moved or retyped; a changed file's bytes are the cook's hash. A player's own
+     * packs are not in it.
      */
     public String hash(String namespace) {
         Map<String, String> lines = new TreeMap<>();
         for (CgAssetEntry e : entries(namespace)) {
+            if (e.source() == CgAssetSource.PLAYER) continue;
             lines.put(key(e.kind(), e.id()), e.redirect() == null ? "" : "-> " + e.redirect());
         }
         try {

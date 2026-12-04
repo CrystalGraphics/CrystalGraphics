@@ -1,5 +1,6 @@
 package com.crystalgraphics.lifecycle;
 
+import com.crystalgraphics.api.emoji.CgEmojiPacks;
 import com.crystalgraphics.command.CgActorCommands;
 import com.crystalgraphics.command.CgAnimDebugCommands;
 import com.crystalgraphics.world.actor.CgEntityActors;
@@ -222,6 +223,8 @@ public final class CgEngineLifecycle {
         CgKitActorFile.preload(CgLoadPlan.get());
         listeners.dispatch("onLoad", l -> l.onLoad(CgLoadPlan.get()));
         CgEntityActors.preload(CgLoadPlan.get());
+        // The player's own, on the client alone: mods' packs are mounted with their assets
+        CgEmojiPacks.mountPlayerPacks();
         CgLoadPlan.get().seal();
     }
 
@@ -409,6 +412,7 @@ public final class CgEngineLifecycle {
     }
 
     static void frame() {
+        CgEmojiPacks.pollPlayerFolder();
         listeners.dispatch("onFrame", FRAME);
     }
 

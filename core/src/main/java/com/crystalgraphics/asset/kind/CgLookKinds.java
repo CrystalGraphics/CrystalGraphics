@@ -220,6 +220,16 @@ public final class CgLookKinds {
             .property("effects", CgValueType.idList(EFFECT_STEP))
             .register();
 
+    /**
+     * {@code ui/emoji/pack.yaml}: a namespace's picture emoji ({@code CgEmojiPack}), one pack a namespace. A folder of
+     * pictures with no manifest is a pack too.
+     */
+    public static final CgType EMOJI_PACK = CgTypes.kind("crystalgraphics:emoji_pack").folder("ui/emoji").version(1)
+            .property("name", STRING)
+            .property("icon", STRING)
+            .property("emoji", CgValueType.mapOf(STRING))
+            .register();
+
     static {
         CgAssetVersions.step(TEXT_STYLE, 1, CgLookKinds::textStyleFromV1);
     }

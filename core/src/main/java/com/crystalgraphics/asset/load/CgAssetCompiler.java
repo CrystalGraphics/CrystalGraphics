@@ -1,5 +1,6 @@
 package com.crystalgraphics.asset.load;
 
+import java.nio.file.Path;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -53,6 +54,15 @@ public interface CgAssetCompiler<D> {
          */
         default CgUnits units() {
             return CgUnits.HOST;
+        }
+
+        /**
+         * The asset's file, for a kind whose definition reads what lies beside it; null for a builder's asset. A folder
+         * where the asset is one that has no manifest ({@code emoji_pack}).
+         */
+        @Nullable
+        default Path file() {
+            return null;
         }
     }
 

@@ -13,5 +13,7 @@ public enum CgAssetSource {
     /** A jar's {@code assets/<namespace>/cooked/}. */
     COOKED,
     /** A jar's source YAML, for a mod that ships no cook: read, and warned once. */
-    JAR
+    JAR,
+    /** A pack the player installed on this client: no part of what both sides agree on. */
+    PLAYER
 }

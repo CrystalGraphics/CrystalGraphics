@@ -2796,6 +2796,66 @@ com/crystalgraphics/api/canvas/CgUiMaterials
   method public,static image (Lcom/crystalgraphics/api/material/CgBlendMode;)Lcom/crystalgraphics/api/material/CgMaterial;
   method public,static image (Lcom/crystalgraphics/api/texture/CgTexture;)Lcom/crystalgraphics/api/material/CgMaterialInstance;
   method public,static image (Lcom/crystalgraphics/api/texture/CgTexture;Lcom/crystalgraphics/api/material/CgBlendMode;)Lcom/crystalgraphics/api/material/CgMaterialInstance;
+com/crystalgraphics/api/emoji/CgEmoji
+  access public,final
+  extends java/lang/Object
+  method public frames ()I
+  method public height ()I
+  method public image ()Lcom/crystalgraphics/util/io/CgTextureIO$CgImageData;
+  method public name ()Ljava/lang/String;
+  method public namespace ()Ljava/lang/String;
+  method public serial ()I
+  method public toString ()Ljava/lang/String;
+  method public token ()Ljava/lang/String;
+  method public width ()I
+com/crystalgraphics/api/emoji/CgEmojiPack
+  access public,final
+  extends java/lang/Object
+  field public,static,final ICON Ljava/lang/String;
+  field public,static,final KEPT_SIDE I
+  field public,static,final MAX_EMOJI I
+  field public,static,final MAX_PACK_BYTES I
+  field public,static,final MAX_PICTURE_BYTES I
+  field public,static,final MAX_SIDE I
+  method public emoji ()Ljava/util/List;
+  method public find (Ljava/lang/String;)Lcom/crystalgraphics/api/emoji/CgEmoji;
+  method public icon ()Lcom/crystalgraphics/api/emoji/CgEmoji;
+  method public name ()Ljava/lang/String;
+  method public namespace ()Ljava/lang/String;
+  method public toString ()Ljava/lang/String;
+  method public,static namespaceFor (Ljava/lang/String;)Ljava/lang/String;
+com/crystalgraphics/api/emoji/CgEmojiPacks
+  access public,final
+  extends java/lang/Object
+  field public,static,final PACK Ljava/lang/String;
+  method public,static all ()Ljava/util/List;
+  method public,static find (Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/api/emoji/CgEmoji;
+  method public,static generation ()I
+  method public,static install ()V
+  method public,static mount (Ljava/nio/file/Path;)Lcom/crystalgraphics/asset/load/CgAssetRef;
+  method public,static mountPlayerPacks ()V
+  method public,static pack (Ljava/lang/String;)Lcom/crystalgraphics/api/emoji/CgEmojiPack;
+  method public,static playerFolder ()Ljava/nio/file/Path;
+  method public,static pollPlayerFolder ()V
+com/crystalgraphics/api/emoji/CgEmojiTokens
+  access public,final
+  extends java/lang/Object
+  method public,static at (Ljava/lang/CharSequence;I)Lcom/crystalgraphics/api/emoji/CgEmojiTokens$Token;
+  method public,static cacheKey (Ljava/lang/CharSequence;Z)I
+  method public,static containing (Ljava/lang/CharSequence;I)Lcom/crystalgraphics/api/emoji/CgEmojiTokens$Token;
+  method public,static find (Ljava/lang/CharSequence;)Ljava/util/List;
+  method public,static mayHold (Ljava/lang/CharSequence;)Z
+  method public,static snap (Ljava/lang/CharSequence;I)I
+com/crystalgraphics/api/emoji/CgEmojiTokens$Token
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (IILcom/crystalgraphics/api/emoji/CgEmoji;)V
+  method public emoji ()Lcom/crystalgraphics/api/emoji/CgEmoji;
+  method public end ()I
+  method public start ()I
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/api/font/CgDefaultFont
   access public,final
   extends java/lang/Object
