@@ -22,6 +22,7 @@ import java.util.concurrent.Executor;
  *
  * <pre>{@code
  * CgImage flame = CgImages.of("mymod:textures/flame.webp");   // a resource, or a file's absolute path
+ * CgImage remote = CgImages.of("https://example.com/a.webp"); // fetched through CgWeb, cached, and swapped for newer
  * if (flame.ready()) { ... flame.frames() ... }                // false until decoded
  * flame.release();                                             // when done; the last release frees it
  * }</pre>
@@ -43,6 +44,8 @@ import java.util.concurrent.Executor;
  *   <li>Release each handle you got from {@code of}, once; never one from {@link CgImage#sized}.</li>
  *   <li>A file that cannot be read gives a handle whose {@link CgImage#error()} says why; it is logged once.</li>
  *   <li>A file saved over reloads in place: {@link CgImage#version()} changes.</li>
+ *   <li>A web picture not fetched yet draws nothing and counts as loading; give it a size, or it lays out at 0 the
+ *       first time it is ever seen.</li>
  *   <li>Safe from any thread; works on a dedicated server.</li>
  * </ul>
  */
@@ -67,7 +70,7 @@ public final class CgImages {
         CgTrace.counter(CgChannels.IMAGE, "image-streamed", CgImage.STREAMED.get());
     }
 
-    /** The picture at {@code path}: a resource id, a file or a {@code data:} URL; at its own size. */
+    /** The picture at {@code path}: a resource id, a file, a {@code data:} or an http(s) URL; at its own size. */
     public static CgImage of(String path) {
         return acquire(path).full();
     }
@@ -85,7 +88,13 @@ public final class CgImages {
     }
 
     private static synchronized CgImageSource acquire(String path) {
-        CgImageSource source = SHARED.computeIfAbsent(path, CgImageSource::new);
+        CgImageSource source = SHARED.get(path);
+        if (source == null) {
+            source = new CgImageSource(path);
+            SHARED.put(path, source);
+        } else {
+            source.recheck();
+        }
         source.refs++;
         return source;
     }

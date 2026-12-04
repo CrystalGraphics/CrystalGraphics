@@ -160,6 +160,17 @@ public class CgWebSchedulerTest {
     }
 
     @Test
+    public void aRaisedFetchGoesAheadOfTheQueue() {
+        for (int i = 0; i < CgWebScheduler.PER_HOST; i++) fetch("busy" + i);
+        fetch("first", CgWeb.Kind.IMAGE, CgWeb.Priority.SOON);
+        CgWebResource laidOut = fetch("later", CgWeb.Kind.IMAGE, CgWeb.Priority.PREFETCH);
+        laidOut.raise(CgWeb.Priority.VISIBLE).raise(CgWeb.Priority.PREFETCH);
+        settle();
+        assertEquals("later", sent.get(CgWebScheduler.PER_HOST));
+        assertEquals("first", sent.get(CgWebScheduler.PER_HOST + 1));
+    }
+
+    @Test
     public void sixToAHostAndSixteenInAll() {
         for (int i = 0; i < 10; i++) fetch("a" + i);
         assertEquals(CgWebScheduler.PER_HOST, network.size());

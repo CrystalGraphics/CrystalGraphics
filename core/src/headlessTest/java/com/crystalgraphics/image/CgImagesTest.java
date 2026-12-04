@@ -49,14 +49,15 @@ public class CgImagesTest {
         before = CgImages.workers;
         CgImages.workers = Runnable::run;
         folder = temp.newFolder("pictures").toPath();
-        CgCacheDirectory.DIR.set(CgVar.Source.CODE, temp.newFolder("cache").toString());
+        // Over the build's own -D, which sends every other test's cache under build/
+        CgCacheDirectory.DIR.set(CgVar.Source.CONSOLE, temp.newFolder("cache").toString());
         CgIO.mount("imagestest", folder);
     }
 
     @After
     public void tearDown() {
         CgImages.workers = before;
-        CgCacheDirectory.DIR.clear(CgVar.Source.CODE);
+        CgCacheDirectory.DIR.clear(CgVar.Source.CONSOLE);
         CgImages.RESIDENT_BYTES.clear(CgVar.Source.CODE);
     }
 

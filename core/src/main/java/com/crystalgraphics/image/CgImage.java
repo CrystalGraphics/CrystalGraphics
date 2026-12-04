@@ -1,5 +1,6 @@
 package com.crystalgraphics.image;
 
+import com.crystalgraphics.storage.web.CgWeb;
 import com.crystalgraphics.image.cache.CgDecodedCache;
 import com.crystalgraphics.image.codec.CgDecodeRequest;
 import com.crystalgraphics.image.codec.CgImageCodecs;
@@ -140,6 +141,11 @@ public final class CgImage {
      */
     public CgImage loadNow(long maxPixels) {
         if (content != null || requested || source.error != null) return this;
+        // Nothing of the web's can be read here: it loads when it arrives
+        if (source.pending()) {
+            load();
+            return this;
+        }
         int load;
         synchronized (this) {
             if (requested || source.disposed) return this;
@@ -149,7 +155,7 @@ public final class CgImage {
         try {
             byte[] file = source.read();
             CgImageInfo info = CgImageCodecs.info(file, source.request());
-            source.info = info;
+            source.header(info);
             if (info.frames() > 1 || (long) info.width() * info.height() > maxPixels) {
                 load();
             } else {
@@ -170,12 +176,16 @@ public final class CgImage {
     /** The file's width; 0 until its header is read, which asking starts. */
     public int width() {
         CgImageInfo info = info();
-        return info == null ? 0 : info.width();
+        if (info != null) return info.width();
+        int[] cached = source.cachedSize();
+        return cached == null ? 0 : cached[0];
     }
 
     public int height() {
         CgImageInfo info = info();
-        return info == null ? 0 : info.height();
+        if (info != null) return info.height();
+        int[] cached = source.cachedSize();
+        return cached == null ? 0 : cached[1];
     }
 
     /** Frames; 1 for a still, 0 until known. */
@@ -357,10 +367,18 @@ public final class CgImage {
         return requested;
     }
 
-    synchronized void load() {
-        if (source.disposed) return;
-        requested = true;
-        int load = ++generation;
+    void load() {
+        int load;
+        synchronized (this) {
+            if (source.disposed) return;
+            requested = true;
+            load = ++generation;
+        }
+        if (source.pending()) {
+            // Loaded again as the bytes arrive
+            source.fetch(CgWeb.Priority.VISIBLE);
+            return;
+        }
         CgImages.workers.execute(() -> {
             try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.IMAGE, "image.decode")) {
                 publish(load, decode(source.read()));
@@ -408,7 +426,7 @@ public final class CgImage {
     private Content decode(byte[] file) throws IOException {
         CgDecodeRequest request = source.request();
         CgImageInfo info = CgImageCodecs.info(file, request);
-        source.info = info;
+        source.header(info);
         int width = info.width(), height = info.height();
         int longer = Math.max(width, height);
         int limit = bucket == FULL ? longer : side(bucket);

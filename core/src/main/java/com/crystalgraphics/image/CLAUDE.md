@@ -9,6 +9,7 @@ if (drawn.ready()) { ... drawn.frames() or drawn.stream() ... }
 image.release();
 
 CgImages.of("data:image/gif;base64,R0lGOD...");                   // a data: URL is a path too
+CgImages.of("https://example.com/banner.webp");                   // and an http(s) one, through CgWeb
 CgImages.of("mymod:textures/gui/panel.png").loadNow(1 << 20);     // a small still, there on the first frame
 ```
 
@@ -42,5 +43,9 @@ CgImages.of("mymod:textures/gui/panel.png").loadNow(1 << 20);     // a small sti
   an animation streams past `residentBytes` or 256 frames (a texture array's layers).
 - **Every file is untrusted**: sizes checked against `CgImageCaps` before allocating, a cancel checkpoint per frame,
   a broken file gives what it has and says why. A change to a codec or the cache reader runs `CgImageFuzzTest`.
+- **A web picture** reads nothing until `CgWeb` hands its bytes over: `SOON` for its size, `VISIBLE` for a draw.
+  Meanwhile it counts as loading, and its size comes from the web cache's index (`CgWeb.cachedPicture`). Newer
+  bytes swap in place, keeping what shows until they decode; asking for a held path again revalidates it. A failure
+  is in `error()` and the next `of` retries, within `CgWebFailures`' backoff.
 - **Delays of 10 ms or less play as 100 ms** (GIF and APNG, as browsers).
 - Fixtures: `src/test/resources/images`, with `manifest.txt`.

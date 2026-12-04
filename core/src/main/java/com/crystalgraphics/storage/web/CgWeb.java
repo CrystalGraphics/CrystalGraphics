@@ -9,6 +9,7 @@ import com.crystalgraphics.settings.CgGraphicsSettings;
 import com.crystalgraphics.trace.CgTrace;
 import com.crystalgraphics.util.trace.CgChannels;
 
+import javax.annotation.Nullable;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -150,6 +151,37 @@ public final class CgWeb {
         }
     }
 
+    /**
+     * Opens the cache now, so {@link #cachedPicture} answers from the first frame. The engine calls it on a worker as
+     * a client starts; it reads the cache's index, so never on the frame thread.
+     */
+    public static void openCache() {
+        Shared.cache();
+    }
+
+    /**
+     * A web picture's size as last decoded, as {@code {width, height, frames}}, or null where the cache holds none.
+     * Reads no file, so a frame may ask: until the cache has opened, in the background, it answers null.
+     *
+     * <pre>{@code
+     * int[] size = CgWeb.cachedPicture("https://example.com/banner.webp");
+     * if (size != null) layout(size[0], size[1]);       // before any byte of it is read
+     * }</pre>
+     */
+    @Nullable
+    public static int[] cachedPicture(String url) {
+        CgWebCache cache = Shared.cache;
+        if (cache == null) {
+            CgJob.executor(CgJobLane.BACKGROUND).execute(Shared::cache);
+            return null;
+        }
+        try {
+            return cache.size(CgWebUrl.parse(url).toString());
+        } catch (CgWebException notAUrl) {
+            return null;
+        }
+    }
+
     /** Deletes every cached file no resource holds. */
     public static void clearCache() {
         Shared.SCHEDULER.clear();
@@ -183,7 +215,7 @@ public final class CgWeb {
 
         static final CgWebScheduler SCHEDULER = CgWeb.scheduler(Shared::cache, Shared::policy, CgWebRoute.Client.GAME);
 
-        private static CgWebCache cache;
+        private static volatile CgWebCache cache;
 
         private static CgWebPolicy policy() {
             return CgGraphicsSettings.WEB.get()

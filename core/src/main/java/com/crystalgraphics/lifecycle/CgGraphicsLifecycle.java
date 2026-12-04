@@ -319,7 +319,7 @@ public final class CgGraphicsLifecycle {
 
     /**
      * The start's work that touches no GL, on a worker, begun once: the text library's natives (about 130 ms charged to
-     * whichever thread first touched a font), the built-in effects' classes (their static definitions: materials, kits,
+     * whichever thread first touched a font), the web cache's index, the built-in effects' classes (their static definitions: materials, kits,
      * YAML read from the jar, which a dedicated server initializes too, so they hold no GL). Never a texture: until the
      * render thread's first GL call claims the context, any thread passes {@code CgRHI.onDeviceThread}, and a worker loading
      * one would issue GL with no context. The text material is not warmed here: the world renderer's collector builds
@@ -348,6 +348,13 @@ public final class CgGraphicsLifecycle {
             LOGGER.log(Level.WARNING, "Opening the default font ahead failed; it opens at first use instead", t);
         }
         took.append(", default font ").append((System.nanoTime() - font) / 1_000_000L);
+        long web = System.nanoTime();
+        try {
+            CgWeb.openCache();                      // a cached web picture has its size on its first frame
+        } catch (Throwable t) {
+            LOGGER.log(Level.WARNING, "Opening the web cache ahead failed; it opens at first use instead", t);
+        }
+        took.append(", web cache ").append((System.nanoTime() - web) / 1_000_000L);
         for (Class<?> c : AHEAD) {
             long at = System.nanoTime();
             try {

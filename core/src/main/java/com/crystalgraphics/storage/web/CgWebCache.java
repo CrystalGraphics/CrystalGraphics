@@ -27,6 +27,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongSupplier;
 import java.util.function.Predicate;
 
@@ -67,6 +68,8 @@ public final class CgWebCache {
     private final Map<String, CgWebEntry> kept = new HashMap<>();
     /** {@code no-store} answers, oldest first. */
     private final LinkedHashMap<String, Held> session = new LinkedHashMap<>();
+    /** Decoded sizes by URL, read without the lock a write of the index holds. */
+    private final Map<String, int[]> sizes = new ConcurrentHashMap<>();
     private long limit;
     private long sessionBytes;
     private boolean dirty;
@@ -239,6 +242,7 @@ public final class CgWebCache {
 
     /** Records what a picture's bytes turned out to be, so a layout can size it before decoding it again. */
     public void picture(CgWebUrl url, int width, int height, int frames) {
+        sizes.put(url.toString(), new int[] {width, height, frames});
         synchronized (this) {
             String key = url.toString();
             Held held = session.get(key);
@@ -254,6 +258,13 @@ public final class CgWebCache {
         flushIfDue();
     }
 
+    /** {@code {width, height, frames}} as {@link #picture} last said, or null. Reads no file and takes no lock. */
+    @Nullable
+    int[] size(String url) {
+        int[] size = sizes.get(url);
+        return size == null ? null : size.clone();
+    }
+
     /** Deletes everything but the URLs {@code inUse} answers true for. */
     public synchronized void clear(Predicate<String> inUse) {
         for (String url : new ArrayList<>(kept.keySet())) {
@@ -265,6 +276,7 @@ public final class CgWebCache {
             sessionBytes -= held.body.length;
             it.remove();
         }
+        sizes.keySet().removeIf(url -> !inUse.test(url));
         for (Path orphan : orphans()) delete(orphan);
         dirty = true;
         write();
@@ -404,6 +416,11 @@ public final class CgWebCache {
                 read.put(url, entry);
             }
             kept.putAll(read);
+            for (CgWebEntry entry : read.values()) {
+                if (entry.width() > 0) {
+                    sizes.put(entry.url(), new int[] {entry.width(), entry.height(), entry.frames()});
+                }
+            }
         } catch (NoSuchFileException fresh) {
             // Nothing kept yet
         } catch (IOException | RuntimeException e) {

@@ -1,5 +1,8 @@
 package com.crystalgraphics.image;
 
+import com.crystalgraphics.storage.web.CgWeb;
+import com.crystalgraphics.storage.web.CgWebResource;
+import com.crystalgraphics.storage.web.CgWebUrl;
 import com.crystalgraphics.image.codec.CgDecodeRequest;
 import com.crystalgraphics.image.codec.CgImageCaps;
 import com.crystalgraphics.image.codec.CgImageCodecs;
@@ -38,6 +41,17 @@ final class CgImageSource implements CgReloadable {
     volatile String error;
     private boolean headerAsked;
 
+    /** An http(s) path: its bytes come from {@link CgWeb}, and may be replaced by newer ones. */
+    private final boolean web;
+    /** Under this object's lock. */
+    @Nullable
+    private CgWebResource resource;
+    private boolean fetchStarted;
+    private CgWeb.Priority priority = CgWeb.Priority.PREFETCH;
+    /** The web's bytes once here. */
+    @Nullable
+    private volatile byte[] fetched;
+
     final CgImagePlayback playback = new CgImagePlayback();
     private final CgImage full = new CgImage(this, CgImage.FULL);
     /** By bucket, made when first asked for; under this object's lock for writes. */
@@ -47,12 +61,14 @@ final class CgImageSource implements CgReloadable {
         this.path = path;
         this.name = CgDataUrl.is(path) ? CgDataUrl.describe(path) : path;
         this.given = null;
+        this.web = CgWebUrl.is(path);
     }
 
     CgImageSource(String name, byte[] file) {
         this.path = name;
         this.name = name;
         this.given = file;
+        this.web = false;
     }
 
     CgImage full() {
@@ -75,6 +91,11 @@ final class CgImageSource implements CgReloadable {
     /** The file's bytes, recorded for reload. */
     byte[] read() throws IOException {
         if (given != null) return given;
+        if (web) {
+            byte[] bytes = fetched;
+            if (bytes == null) throw new IOException("not fetched yet");
+            return bytes;
+        }
         try (CgIO.Reads reads = CgIO.recordReads()) {
             byte[] file = CgImages.read(path);
             CgAssetReloader.track(this, reads.paths());
@@ -82,14 +103,93 @@ final class CgImageSource implements CgReloadable {
         }
     }
 
+    /** Whether its bytes are still to come from the web: what asks for them calls {@link #fetch}. */
+    boolean pending() {
+        return web && fetched == null;
+    }
+
+    /** Asks the web for it, or makes the asking more urgent. */
+    synchronized void fetch(CgWeb.Priority wanted) {
+        if (disposed || !pending()) return;
+        if (wanted.ordinal() < priority.ordinal()) priority = wanted;
+        if (resource != null) {
+            resource.raise(priority);
+            return;
+        }
+        if (fetchStarted) return;
+        fetchStarted = true;
+        // From a worker, so its news arrives with no thread's job loop to drain
+        CgImages.workers.execute(this::start);
+    }
+
+    /** Someone else asks for a web picture already held: asked again, which revalidates a stale one, as a page does. */
+    synchronized void recheck() {
+        // Not asked yet, or being asked: that fetch is as new as any
+        if (!web || disposed || resource == null || resource.state() == CgWebResource.State.LOADING) return;
+        CgImages.workers.execute(this::start);
+    }
+
+    private void start() {
+        CgWeb.Priority wanted;
+        synchronized (this) {
+            if (disposed) return;
+            wanted = priority;
+        }
+        CgWebResource started = CgWeb.fetch(path).priority(wanted).start();
+        CgWebResource old;
+        synchronized (this) {
+            if (disposed) {
+                started.release();
+                return;
+            }
+            old = resource;
+            resource = started;
+            started.raise(priority);
+        }
+        // Outside the lock: a listener may be told here and now
+        started.onChange(this::arrived).whenReady(this::arrived).onFailure(why -> {
+            if (fetched == null) fail(new IOException(why));
+        });
+        // After the new one holds the slot, so it keeps what it has
+        if (old != null) old.release();
+    }
+
+    /** The first bytes, or newer ones: every size asked for decodes them, keeping what it shows meanwhile. */
+    private void arrived(byte[] bytes) {
+        // The same bytes again are the same array
+        if (disposed || bytes == fetched) return;
+        fetched = bytes;
+        refresh();
+    }
+
+    /** Its size as the web cache last knew it, before any byte is here; null for none. */
+    @Nullable
+    int[] cachedSize() {
+        return web && info == null ? CgWeb.cachedPicture(path) : null;
+    }
+
+    /** What the header says, kept against the URL for {@link #cachedSize} next time. */
+    void header(CgImageInfo read) {
+        info = read;
+        CgWebResource now;
+        synchronized (this) {
+            now = resource;
+        }
+        if (now != null) now.picture(read.width(), read.height(), read.frames());
+    }
+
     /** Reads the header on a worker, once, for a size asked before anything decodes. */
     synchronized void askHeader() {
-        if (headerAsked || info != null) return;
+        if (info != null) return;
+        if (pending()) {
+            fetch(CgWeb.Priority.SOON);
+            return;
+        }
+        if (headerAsked) return;
         headerAsked = true;
         CgImages.workers.execute(() -> {
             try {
-                CgImageInfo read = CgImageCodecs.info(read(), request());
-                info = read;
+                header(CgImageCodecs.info(read(), request()));
             } catch (IOException | CancellationException e) {
                 fail(e);
             }
@@ -124,11 +224,20 @@ final class CgImageSource implements CgReloadable {
     void dispose() {
         disposed = true;
         CgAssetReloader.untrack(this);
-        full.drop();
+        CgWebResource held;
         synchronized (this) {
-            for (CgImage image : buckets) {
-                if (image != null) image.drop();
-            }
+            held = resource;
+            resource = null;
+        }
+        if (held != null) held.release();
+        full.drop();
+        // A handle's lock is taken before this one's, never inside it
+        CgImage[] made;
+        synchronized (this) {
+            made = buckets.clone();
+        }
+        for (CgImage image : made) {
+            if (image != null) image.drop();
         }
     }
 }

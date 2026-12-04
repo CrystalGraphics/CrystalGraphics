@@ -40,7 +40,7 @@ public final class CgWebResource {
 
     private final CgWebScheduler scheduler;
     final CgWebScheduler.Slot slot;
-    final CgWeb.Priority priority;
+    volatile CgWeb.Priority priority;
     /** Null for one started on a worker. */
     @Nullable
     private final CgJobLoop loop;
@@ -107,6 +107,24 @@ public final class CgWebResource {
     public String answeredBy() {
         String answered = slot.now().answeredBy();
         return answered == null ? slot.url : answered;
+    }
+
+    /**
+     * Makes it more urgent, such as a picture laid out and now drawn; never less.
+     *
+     * <pre>{@code
+     * CgWebResource art = CgWeb.fetch(url).priority(CgWeb.Priority.SOON).start();
+     * art.raise(CgWeb.Priority.VISIBLE);               // it is on screen now
+     * }</pre>
+     */
+    public CgWebResource raise(CgWeb.Priority wanted) {
+        if (wanted.ordinal() < priority.ordinal()) priority = wanted;
+        return this;
+    }
+
+    /** Records a picture's size against its URL, so {@link CgWeb#cachedPicture} answers it before its bytes are read. */
+    public void picture(int width, int height, int frames) {
+        if (!released) scheduler.picture(this, width, height, frames);
     }
 
     /** Runs once, with the first bytes. */

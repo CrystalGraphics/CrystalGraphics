@@ -170,6 +170,8 @@ val headlessTestTask = tasks.register<Test>("headlessTest") {
     // The format's schemas, where the private plan checkout sits beside this one; the bible gate skips without them.
     val spec = rootProject.file("../plan/crystalgraphics/vfx-aaa/spec")
     if (spec.isDirectory) systemProperty("crystalgraphics.spec", spec.absolutePath)
+    // Caches a test fills go under build/, not into the source tree
+    systemProperty("crystalgraphics.cache.dir", layout.buildDirectory.dir("test-cache").get().asFile.absolutePath)
     // The user docs' generated reference tables rewritten (ReferenceDocsTest): -PupdateDocs=true
     providers.gradleProperty("updateDocs").orNull?.let { systemProperty("crystalgraphics.docs.update", it) }
     // The kits' round-trip gate, asked for: -Pkits=<namespace>=<dir>;...
@@ -216,6 +218,7 @@ val headlessTestTask = tasks.register<Test>("headlessTest") {
 
 tasks.named<Test>("test") {
     systemProperty("crystalgraphics.graph.check", "throw")   // CgGraphCheck: undeclared accesses refused
+    systemProperty("crystalgraphics.cache.dir", layout.buildDirectory.dir("test-cache").get().asFile.absolutePath)
     // The kits, for what a client loads of them (a puppet's model and clip): -Pkits=<namespace>=<dir>;...
     providers.gradleProperty("kits").orNull?.let { systemProperty("crystalgraphics.kits", it) }
     // Skinned glTFs loaded and cooked both ways: -PskinnedMeshes=<folder of .glb>,...

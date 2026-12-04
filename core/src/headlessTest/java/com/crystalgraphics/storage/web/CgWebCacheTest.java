@@ -137,6 +137,8 @@ public class CgWebCacheTest {
         cache.flush();
 
         CgWebCache again = open();
+        // The size is known without asking for the entry, as a frame asks it
+        assertArrayEquals(new int[] {32, 16, 4}, again.size(url("a").toString()));
         CgWebEntry entry = again.get(url("a"));
         assertNotNull(entry);
         assertEquals("https://example.com/moved/a", entry.answeredBy());
