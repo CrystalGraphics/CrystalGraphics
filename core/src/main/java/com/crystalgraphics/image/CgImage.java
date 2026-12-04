@@ -94,6 +94,46 @@ public final class CgImage {
         return content != null;
     }
 
+    /** Whether it has decoded; unlike {@link #ready()}, asking starts nothing. */
+    public boolean loaded() {
+        return content != null;
+    }
+
+    /**
+     * Reads a still on the caller if nothing has, so a draw in this frame shows it, as a GUI texture is shown from the
+     * first. An animation, or a still over {@code maxPixels}, loads on a worker as ever.
+     *
+     * <pre>{@code
+     * CgImages.of("mymod:textures/gui/panel.png").loadNow(1 << 20);     // there on its first frame
+     * }</pre>
+     *
+     * <ul>
+     *   <li>It reads and decodes on the calling thread: keep the cap to what a frame can bear.</li>
+     * </ul>
+     */
+    public CgImage loadNow(long maxPixels) {
+        if (content != null || requested || source.error != null) return this;
+        int load;
+        synchronized (this) {
+            if (requested || source.disposed) return this;
+            requested = true;
+            load = ++generation;
+        }
+        try {
+            byte[] file = source.read();
+            CgImageInfo info = CgImageCodecs.info(file, source.request());
+            source.info = info;
+            if (info.frames() > 1 || (long) info.width() * info.height() > maxPixels) {
+                load();
+            } else {
+                publish(load, decode(file));
+            }
+        } catch (IOException | CancellationException e) {
+            source.fail(e);
+        }
+        return this;
+    }
+
     /** Why it cannot be read, or null. */
     @Nullable
     public String error() {
@@ -296,7 +336,7 @@ public final class CgImage {
         int load = ++generation;
         CgImages.workers.execute(() -> {
             try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.IMAGE, "image.decode")) {
-                publish(load, decode());
+                publish(load, decode(source.read()));
             } catch (IOException | CancellationException e) {
                 source.fail(e);
             }
@@ -335,8 +375,7 @@ public final class CgImage {
         if (c != null && c.stream != null) c.stream.close();
     }
 
-    private Content decode() throws IOException {
-        byte[] file = source.read();
+    private Content decode(byte[] file) throws IOException {
         CgDecodeRequest request = source.request();
         CgImageInfo info = CgImageCodecs.info(file, request);
         source.info = info;

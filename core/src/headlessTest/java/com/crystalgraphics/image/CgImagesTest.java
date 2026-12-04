@@ -21,10 +21,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.Random;
 import java.util.concurrent.Executor;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
@@ -382,5 +384,45 @@ public class CgImagesTest {
                 assertEquals("round " + round, 12, read.width());
             }
         }
+    }
+
+    @Test
+    public void aDataUrlIsAPicture() throws IOException {
+        String url = "data:image/webp;base64," + Base64.getEncoder().encodeToString(animation(8, 8, 3));
+        CgImage image = CgImages.of(url);
+        assertTrue(image.error(), image.ready());
+        assertEquals(3, image.count());
+        assertEquals(8, image.width());
+        assertTrue("a long URL is shortened", image.name().length() < 70);
+        image.release();
+        // Released, so the same URL is a new handle
+        CgImage again = CgImages.of(url);
+        assertNotSame(image, again);
+        again.release();
+    }
+
+    @Test
+    public void loadNowReadsASmallStillHereAndNothingElse() throws IOException {
+        CgImages.workers = queued::add;
+        CgImage still = CgImages.of(write("still.webp", animation(16, 8, 1))).loadNow(1000);
+        assertTrue(still.loaded());
+        assertEquals(16, still.width());
+        assertEquals(1, still.frames().count());
+        assertTrue(queued.isEmpty());
+
+        CgImage large = CgImages.of(write("large.webp", animation(64, 64, 1))).loadNow(1000);
+        assertFalse(large.loaded());
+        assertFalse("a worker has it", queued.isEmpty());
+        queued.clear();
+
+        CgImage playing = CgImages.of(write("playing.webp", animation(16, 8, 3))).loadNow(1000);
+        assertFalse(playing.loaded());
+        while (!queued.isEmpty()) queued.poll().run();
+        assertTrue(playing.loaded());
+
+        CgImage missing = CgImages.of("imagestest:none.png").loadNow(1000);
+        assertNotNull(missing.error());
+        assertFalse(missing.loaded());
+        for (CgImage each : new CgImage[] {still, large, playing, missing}) each.release();
     }
 }

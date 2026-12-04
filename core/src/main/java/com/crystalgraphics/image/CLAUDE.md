@@ -7,6 +7,9 @@ CgImage image = CgImages.of("mymod:textures/emoji/party.gif");   // shared, refe
 CgImage drawn = image.sized(32, 32);                              // decoded for the size drawn
 if (drawn.ready()) { ... drawn.frames() or drawn.stream() ... }
 image.release();
+
+CgImages.of("data:image/gif;base64,R0lGOD...");                   // a data: URL is a path too
+CgImages.of("mymod:textures/gui/panel.png").loadNow(1 << 20);     // a small still, there on the first frame
 ```
 
 | File | Owns |
@@ -28,6 +31,9 @@ image.release();
 - **A drawing that stops changing is still kept**: `CgImagePlayback.epoch()` moves with every control and the player's
   `ANIMATE_PICTURES`, and whatever keeps a drawing that counted `CgCanvas.playbackDraws()` redraws it then (paint
   chunks, kept layers, quad components). A new cache of canvas drawing does the same.
+- **`loadNow` reads on the caller**: only a still within its pixel cap decodes there; anything else goes to a worker.
+  `loaded()` asks for nothing, where `ready()` starts the load.
+- **A drawn size waits on the full one**: while a bucket loads, the canvas draws the full size if it is already there.
 - **A draw asks for the frame; nothing ticks.** Canvases and materials call `currentFrame()` as they record, so an
   animation nobody draws costs nothing.
 - **Materials** (`env/handed/image.glsl`): the CPU writes the frame showing into the table, so a material matches the

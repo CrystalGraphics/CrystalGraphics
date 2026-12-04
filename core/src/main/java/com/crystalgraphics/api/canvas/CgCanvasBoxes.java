@@ -103,8 +103,7 @@ final class CgCanvasBoxes {
                 || paint instanceof CgBrush pictured && pictured.draws() && pictured.picture() != null) {
             CgBrush brush = box.image == null ? (CgBrush) paint : null;
             CgImage image = brush == null ? box.image : brush.picture();
-            // A region is in the file's pixels, so only a whole picture is decoded at the size shown
-            texture = picture(image, brush == null || !brush.hasRegion(), w, h);
+            texture = picture(image, brush, true, w, h);
             if (texture == null) {
                 CgUiElements.fill(record, 0, CgUiElements.FILL_COLOR, 0, 0f);
             } else {
@@ -164,7 +163,7 @@ final class CgCanvasBoxes {
         }
         CgImage image = brush.picture();
         // Slices and tiles are sized in the file's pixels, so it is decoded whole
-        CgTexture texture = image == null ? brush.texture() : picture(image, false, box.w, box.h);
+        CgTexture texture = image == null ? brush.texture() : picture(image, brush, false, box.w, box.h);
         if (texture == null) {
             if (clipped) cv.restore();
             borderOver(box, material);
@@ -192,18 +191,30 @@ final class CgCanvasBoxes {
     /**
      * The array {@code image} draws from over {@code w x h} units, its layer in {@link #pictureLayer}; null until it
      * has decoded, counted as loading, and for one that cannot be read. One still playing counts as live.
+     *
+     * <p>{@code sized}: decoded no larger than drawn, the file's size drawn from a smaller decode being its smaller
+     * mip. A nearest sampler reads the file's own texels, so pixel art is never resampled.</p>
      */
     @Nullable
-    private CgTexture picture(CgImage image, boolean sized, float w, float h) {
+    private CgTexture picture(CgImage image, @Nullable CgBrush brush, boolean sized, float w, float h) {
         CgCanvas cv = canvas;
         // The size is asked first: until the header is read there is no bucket to pick
         if (image.width() == 0) {
             if (image.error() == null) cv.loading();
             return null;
         }
-        if (sized) {
+        if (sized && (brush == null || brush.sampler() == null || brush.sampler().filter() != CgSampler.Filter.NEAREST)) {
             float scale = cv.linearScale();
-            image = image.sized(w * scale, h * scale);
+            float dw = w * scale, dh = h * scale;
+            if (brush != null && brush.hasRegion()) {
+                // The size the whole file is drawn at, for its region to be drawn this large
+                dw *= image.width() / (float) Math.max(1, brush.regionWidth());
+                dh *= image.height() / (float) Math.max(1, brush.regionHeight());
+            }
+            CgImage drawn = image.sized(dw, dh);
+            // The size already decoded is drawn while the right one loads
+            if (drawn != image && !drawn.ready() && image.loaded()) cv.loading();
+            else image = drawn;
         }
         CgImageTexture kept = CgImageTexture.of(image);
         CgTexture array = kept.texture();

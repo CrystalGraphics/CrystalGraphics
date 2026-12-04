@@ -7,6 +7,7 @@ import com.crystalgraphics.image.codec.CgImageException;
 import com.crystalgraphics.image.codec.CgImageInfo;
 import com.crystalgraphics.mc.CgAssetReloader;
 import com.crystalgraphics.mc.CgReloadable;
+import com.crystalgraphics.storage.web.CgDataUrl;
 import com.crystalgraphics.util.io.CgIO;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -22,6 +23,9 @@ final class CgImageSource implements CgReloadable {
 
     private static final Logger LOG = LogManager.getLogger("CrystalGraphics");
 
+    /** What it was asked as: a path, a data: URL, or the name given with its bytes. */
+    final String path;
+    /** What errors and logs call it: {@link #path}, a data: URL shortened. */
     final String name;
     @Nullable
     private final byte[] given;
@@ -40,11 +44,13 @@ final class CgImageSource implements CgReloadable {
     private final CgImage[] buckets = new CgImage[CgImage.BUCKETS];
 
     CgImageSource(String path) {
-        this.name = path;
+        this.path = path;
+        this.name = CgDataUrl.is(path) ? CgDataUrl.describe(path) : path;
         this.given = null;
     }
 
     CgImageSource(String name, byte[] file) {
+        this.path = name;
         this.name = name;
         this.given = file;
     }
@@ -70,7 +76,7 @@ final class CgImageSource implements CgReloadable {
     byte[] read() throws IOException {
         if (given != null) return given;
         try (CgIO.Reads reads = CgIO.recordReads()) {
-            byte[] file = CgImages.read(name);
+            byte[] file = CgImages.read(path);
             CgAssetReloader.track(this, reads.paths());
             return file;
         }

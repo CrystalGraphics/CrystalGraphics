@@ -5,6 +5,7 @@ import com.crystalgraphics.job.CgJob;
 import com.crystalgraphics.job.CgJobLane;
 import com.crystalgraphics.util.io.CgIO;
 import com.crystalgraphics.settings.CgGraphicsSettings;
+import com.crystalgraphics.storage.web.CgDataUrl;
 import com.crystalgraphics.variable.CgVar;
 
 import java.io.ByteArrayOutputStream;
@@ -63,7 +64,7 @@ public final class CgImages {
     private CgImages() {
     }
 
-    /** The picture at {@code path}, a resource id or a file, at its own size. */
+    /** The picture at {@code path}: a resource id, a file or a {@code data:} URL; at its own size. */
     public static CgImage of(String path) {
         return acquire(path).full();
     }
@@ -89,13 +90,14 @@ public final class CgImages {
     static synchronized void release(CgImageSource source) {
         if (source.refs <= 0) throw new IllegalStateException(source.name + " released more often than it was got");
         if (--source.refs > 0) return;
-        SHARED.remove(source.name, source);
+        SHARED.remove(source.path, source);
         source.dispose();
     }
 
     /** The whole file, read within the caps. */
     static byte[] read(String path) throws IOException {
         int most = CgImageCaps.local().maxEncodedBytes();
+        if (CgDataUrl.is(path)) return CgDataUrl.parse(path, most).body();
         try (InputStream in = CgIO.openStream(path)) {
             if (in == null) throw new IOException("no such file");
             ByteArrayOutputStream out = new ByteArrayOutputStream();
