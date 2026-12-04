@@ -1,8 +1,10 @@
 // A picture's silhouette as a distance field, built from a texture already on the GPU: CgPictureFieldKernels' three
 // kernels, each over the field's texels (padding included), x fastest. The same field CgAlphaDistanceField builds on
-// the CPU: each texel's coverage the average of the picture's pixels it covers; inside, the distance to the nearest
-// texel not fully covered, less half a texel, plus that texel's coverage; outside, the same on 1 - coverage, negated;
-// stored as distance / range + 0.5 in every channel.
+// the CPU: each texel's coverage the picture's as drawn, at any scale up or down (the exact mean of the pixels under
+// it, or for a smooth picture enlarged, where its bilinear alpha crosses a half); inside, the distance to the nearest texel not fully covered plus where the edge lies inside it; outside, the
+// same on 1 - coverage, negated; stored as distance / range + 0.5 in every channel. The edge is placed by its
+// coverage and direction: Stefan Gustavson's antialiased transform (edtaa3func.c, MIT, (c) 2009-2012 Stefan
+// Gustavson), edgedf and computegradient.
 //
 // The nearest seeds come by jump flooding (Rong and Tan, I3D 2006): each texel keeps its nearest seed of each set, and
 // a pass at step k looks at the eight texels k away and keeps the nearest of theirs, at steps halving to 1.
@@ -14,7 +16,8 @@ Properties {
     _Source ("The picture, or the picture drawn over black where matted", sampler2D) = "black"
     _White  ("The picture drawn over white, where matted", sampler2D) = "white"
     _Matted ("1 where the picture is a matted pair: alpha is 1 less the mean of white minus black", int) = 0
-    _Field  ("The field: texels across and down, padding included, the padding, picture pixels a texel takes", vec4) = (1, 1, 0, 1)
+    _Field  ("The field: texels across and down, padding included, the padding, then 0", vec4) = (1, 1, 0, 0)
+    _Smooth ("1 where the picture draws bilinearly: enlarged, its edge is where its alpha crosses a half", int) = 1
     _Region ("The picture in its texture: first pixel x and y, then the step to the next column and row (1 or -1)", vec4) = (0, 0, 1, 1)
     _Size   ("The picture's pixels across and down", vec2) = (1, 1)
     _Step   ("A flood's step, in texels", int) = 1
@@ -56,29 +59,51 @@ int squared(ivec2 a, ivec2 b) {
     return d.x * d.x + d.y * d.y;
 }
 
+// The picture's alpha at a pixel, clamped to its edge (CgAlphaDistanceField.at).
+float alpha_px(ivec2 q) {
+    ivec2 size = ivec2(_Size);
+    q = clamp(q, ivec2(0), size - 1);
+    return alpha_at(ivec2(_Region.xy) + q * ivec2(_Region.zw));
+}
+
+// The mean of the picture's alpha over a rect in pixels, each pixel weighted by how much of it the rect covers.
+float box_mean(vec2 lo, vec2 hi) {
+    ivec2 size = ivec2(_Size);
+    float sum = 0.0;
+    int yEnd = min(size.y, int(ceil(hi.y))), xEnd = min(size.x, int(ceil(hi.x)));
+    for (int y = int(lo.y); y < yEnd; y++) {
+        float wy = min(hi.y, float(y + 1)) - max(lo.y, float(y));
+        for (int x = int(lo.x); x < xEnd; x++) {
+            sum += alpha_px(ivec2(x, y)) * wy * (min(hi.x, float(x + 1)) - max(lo.x, float(x)));
+        }
+    }
+    return sum / ((hi.x - lo.x) * (hi.y - lo.y));
+}
+
+// How much of a texel centred at `at` in pixels, `k` pixels across, lies where the bilinear alpha is over a half: its
+// signed distance to that line in texels, from the alpha and its slope at the centre, plus a half.
+float half_alpha(vec2 at, vec2 k) {
+    vec2 f = at - 0.5;
+    ivec2 q = ivec2(floor(f));
+    vec2 t = f - vec2(q);
+    float a00 = alpha_px(q), a10 = alpha_px(q + ivec2(1, 0)), a01 = alpha_px(q + ivec2(0, 1)), a11 = alpha_px(q + ivec2(1, 1));
+    float a = mix(mix(a00, a10, t.x), mix(a01, a11, t.x), t.y);
+    vec2 g = vec2(mix(a10 - a00, a11 - a01, t.y), mix(a01 - a00, a11 - a10, t.x)) * k;
+    return clamp(0.5 + (a - 0.5) / max(length(g), 1e-4), 0.0, 1.0);
+}
+
 // A texel's coverage, and itself as a seed of each set it belongs to.
 void Cover() {
     int i = int(CG_ELEMENT);
     ivec2 p = texel_of(i);
-    int pad = int(_Field.z), scale = int(_Field.w);
-    ivec2 size = ivec2(_Size);
+    int pad = int(_Field.z);
+    ivec2 inner = ivec2(_Field.xy) - 2 * pad;
     ivec2 t = p - ivec2(pad);
-    ivec2 inner = (size + ivec2(scale - 1)) / scale;
     float cover = 0.0;
     if (t.x >= 0 && t.y >= 0 && t.x < inner.x && t.y < inner.y) {
-        float sum = 0.0;
-        int n = 0;
-        for (int dy = 0; dy < scale; dy++) {
-            int py = t.y * scale + dy;
-            if (py >= size.y) break;
-            for (int dx = 0; dx < scale; dx++) {
-                int px = t.x * scale + dx;
-                if (px >= size.x) break;
-                sum += alpha_at(ivec2(_Region.xy) + ivec2(px, py) * ivec2(_Region.zw));
-                n++;
-            }
-        }
-        cover = sum / float(max(n, 1));
+        vec2 k = _Size / vec2(inner);
+        cover = _Smooth != 0 && k.x < 1.0 && k.y < 1.0 ? half_alpha((vec2(t) + 0.5) * k, k)
+                : box_mean(vec2(t) * k, vec2(t + 1) * k);
     }
     COVER_WRITE(cover);
     SEEDS_TO_WRITE(ivec4(cover > INSIDE_EPS ? p : ivec2(-1), cover < 1.0 - INSIDE_EPS ? p : ivec2(-1)));
@@ -116,19 +141,54 @@ void Flood() {
     SEEDS_TO_WRITE(best);
 }
 
+// Where a straight edge lies in a texel it covers a of, facing g: its distance from the texel's centre, positive away
+// from the covered side. Gustavson's edgedf: linear for an edge along an axis, the corner's square root on a diagonal.
+float edge_offset(vec2 g, float a) {
+    if (g.x == 0.0 || g.y == 0.0) return 0.5 - a;
+    g = abs(normalize(g));
+    if (g.x < g.y) g = g.yx;
+    float a1 = 0.5 * g.y / g.x;
+    if (a < a1) return 0.5 * (g.x + g.y) - sqrt(2.0 * g.x * g.y * a);
+    if (a < 1.0 - a1) return (0.5 - a) * g.x;
+    return -0.5 * (g.x + g.y) + sqrt(2.0 * g.x * g.y * (1.0 - a));
+}
+
+// How far texel p is from the edge passing through edge texel q, on its side: across, the distance to the edge's line
+// (its normal the coverage gradient, computegradient's Sobel weighted by the square root of two; its offset from q's
+// centre by q's coverage, edgedf), exact on a straight edge however it is turned; along it, only what lies past q's own
+// half texel, so a corner's distance is to the corner. With no gradient, the coverage offset along the way to q.
+float to_edge(ivec2 p, ivec2 q, bool inside) {
+    int w = field_width();
+    int c = q.y * w + q.x;
+    float a = min(1.0, COVER(c));
+    vec2 v = vec2(p - q);
+    vec2 g = vec2(0.0);
+    if (q.x >= 1 && q.y >= 1 && q.x < w - 1 && q.y < int(_Field.y) - 1) {
+        const float R2 = 1.4142136;
+        g.x = -COVER(c - w - 1) - R2 * COVER(c - 1) - COVER(c + w - 1)
+            + COVER(c - w + 1) + R2 * COVER(c + 1) + COVER(c + w + 1);
+        g.y = -COVER(c - w - 1) - R2 * COVER(c - w) - COVER(c - w + 1)
+            + COVER(c + w - 1) + R2 * COVER(c + w) + COVER(c + w + 1);
+    }
+    if (g.x == 0.0 && g.y == 0.0) return length(v) + 0.5 - (inside ? 1.0 - a : a);
+    vec2 u = normalize(g);   // into the shape: coverage rises
+    float across = -edge_offset(g, a) + dot(v, u);
+    float along = max(0.0, abs(v.y * u.x - v.x * u.y) - 0.5);
+    return sqrt(across * across + along * along);
+}
+
 // The signed distance from each texel's centre to the edge, encoded, stored at its place in the page.
 void Resolve() {
     if (!CG_IN_RANGE) return;   // general, for STORE where the field lands: no barriers
     int i = int(CG_ELEMENT);
     ivec2 p = texel_of(i);
-    int w = field_width();
     float cover = COVER(i);
     ivec4 s = SEEDS_FROM(i);
     float d;
     if (cover > 0.5) {
-        d = s.z < 0 ? 1.0e10 : length(vec2(p - s.zw)) - 0.5 + min(1.0, COVER(s.w * w + s.z));
+        d = s.z < 0 ? 1.0e10 : to_edge(p, s.zw, true);
     } else {
-        d = s.x < 0 ? -1.0e10 : -(length(vec2(p - s.xy)) - 0.5 + (1.0 - min(1.0, COVER(s.y * w + s.x))));
+        d = s.x < 0 ? -1.0e10 : -to_edge(p, s.xy, false);
     }
     FIELD_STORE(ivec2(_Target.xy) + p, vec4(clamp(d / _Target.z + 0.5, 0.0, 1.0)));
 }

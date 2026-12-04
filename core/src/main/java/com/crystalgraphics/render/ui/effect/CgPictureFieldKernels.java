@@ -29,7 +29,7 @@ import java.util.function.Consumer;
  * checked against.
  *
  * <pre>{@code
- * CgAlphaDistanceField.Size size = CgAlphaDistanceField.Size.of(w, h, 96, 48f);
+ * CgAlphaDistanceField.Size size = CgAlphaDistanceField.Size.of(w, h, 96, 48f);   // its long side 96 texels
  * CgComputePass run = recording.compute("fields");
  * CgPictureFieldKernels.record(run, CgPictureFieldKernels.Source.of(texture, 0, 0, 1, 1, w, h), size, 48f,
  *         atlasPage, layer, placement.atlasLeft(), placement.atlasTop());
@@ -53,14 +53,16 @@ public final class CgPictureFieldKernels {
 
     /**
      * Where a picture is in its texture: the texture, the picture over white where it is a matted pair, its first pixel
-     * (its top-left as shown) and the step to the next column and row, each 1 or -1, and its size in pixels.
+     * (its top-left as shown) and the step to the next column and row, each 1 or -1, its size in pixels, and whether it
+     * is sampled bilinearly, as a smooth picture draws, or by its nearest pixel, as pixel art does.
      *
      * <pre>{@code
-     * Source.of(page, 32, 63, 1, -1, 16, 16);   // a 16x16 cell of a bottom-up page, its top row at row 63
+     * Source.of(page, 32, 63, 1, -1, 16, 16);             // a 16x16 cell of a bottom-up page, its top row at row 63
+     * Source.of(sheet, 0, 0, 1, 1, 16, 16).nearest();     // pixel art: its field keeps the pixels' square steps
      * }</pre>
      */
     public record Source(CgTexture texture, @Nullable CgTexture white, int x, int y, int stepX, int stepY, int width,
-                         int height) {
+                         int height, boolean smooth) {
 
         public Source {
             if (Math.abs(stepX) != 1 || Math.abs(stepY) != 1) {
@@ -70,7 +72,7 @@ public final class CgPictureFieldKernels {
         }
 
         public static Source of(CgTexture texture, int x, int y, int stepX, int stepY, int width, int height) {
-            return new Source(texture, null, x, y, stepX, stepY, width, height);
+            return new Source(texture, null, x, y, stepX, stepY, width, height, true);
         }
 
         /**
@@ -93,7 +95,12 @@ public final class CgPictureFieldKernels {
 
         /** The same region of a pair drawn over black ({@link #texture}) and over white: alpha from the difference. */
         public Source matted(CgTexture overWhite) {
-            return new Source(texture, overWhite, x, y, stepX, stepY, width, height);
+            return new Source(texture, overWhite, x, y, stepX, stepY, width, height, smooth);
+        }
+
+        /** The same region sampled by its nearest pixel: what a picture drawn with a nearest sampler shows. */
+        public Source nearest() {
+            return new Source(texture, white, x, y, stepX, stepY, width, height, false);
         }
     }
 
@@ -125,7 +132,7 @@ public final class CgPictureFieldKernels {
         float fw = size.width(), fh = size.height();
         var first = run.dispatch(kernel("Cover"), n).bind("COVER", cover).bind("SEEDS_TO", a)
                 .texture("_Source", source.texture()).set("_Matted", source.white() != null ? 1 : 0)
-                .set("_Field", fw, fh, size.pad(), size.scale())
+                .set("_Smooth", source.smooth() ? 1 : 0).set("_Field", fw, fh, size.pad(), 0f)
                 .set("_Region", source.x(), source.y(), source.stepX(), source.stepY())
                 .set("_Size", source.width(), source.height());
         if (source.white() != null) first.texture("_White", source.white());
@@ -133,7 +140,7 @@ public final class CgPictureFieldKernels {
         int step = Integer.highestOneBit(Math.max(1, Math.max(size.width(), size.height()) - 1));
         for (int extra = 0; step >= 1 && extra < 3; ) {
             run.dispatch(kernel("Flood"), n).bind("SEEDS_FROM", a).bind("SEEDS_TO", b).set("_Field", fw, fh, size.pad(),
-                    size.scale()).set("_Step", step);
+                    0f).set("_Step", step);
             CgGraphBuffer t = a;
             a = b;
             b = t;
@@ -141,7 +148,7 @@ public final class CgPictureFieldKernels {
             else extra++;
         }
         run.dispatch(kernel("Resolve"), n).bind("COVER", cover).bind("SEEDS_FROM", a).image("FIELD", target, 0, layer)
-                .set("_Field", fw, fh, size.pad(), size.scale()).set("_Target", x, y, range, 0f);
+                .set("_Field", fw, fh, size.pad(), 0f).set("_Target", x, y, range, 0f);
     }
 
     // Threads: any thread adds, the render thread drains
@@ -172,11 +179,11 @@ public final class CgPictureFieldKernels {
     }
 
     private static void checkNow(Consumer<Float> result) {
-        int w = 200, h = 120;   // past 96 texels, so each texel averages 3 x 3 pixels
+        int w = 200, h = 120, texels = 330;   // drawn larger than its pixels: each texel between two pixels, bilinearly
         byte[] alpha = testPicture(w, h);
         float range = 48f;
-        CgAlphaDistanceField cpu = CgAlphaDistanceField.of(alpha, w, h, 96, range);
-        CgAlphaDistanceField.Size size = CgAlphaDistanceField.Size.of(w, h, 96, range);
+        CgAlphaDistanceField cpu = CgAlphaDistanceField.of(alpha, w, h, texels, range, true);
+        CgAlphaDistanceField.Size size = CgAlphaDistanceField.Size.of(w, h, texels, range);
 
         ByteBuffer rgba = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder());
         for (byte a : alpha) rgba.put((byte) -1).put((byte) -1).put((byte) -1).put(a);

@@ -2473,7 +2473,9 @@ com/crystalgraphics/api/canvas/CgCanvas
   method public concat (FFFFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public currentOpacity ()F
   method public degradedDraws ()J
+  method public deviceLength (F)I
   method public deviceScale ()F
+  method public deviceSize (FF)I
   method public end ()V
   method public endChunk (Lcom/crystalgraphics/api/canvas/CgPaintChunk;)Lcom/crystalgraphics/api/canvas/CgPaintChunk$Refusal;
   method public endPass ()V
@@ -2761,16 +2763,18 @@ com/crystalgraphics/api/canvas/CgPictureFields
   access public,final
   extends java/lang/Object
   field public,static,final BUILDS_PER_FRAME I
+  field public,static,final MAX_RANGE F
   field public,static,final MAX_TEXELS I
+  field public,static,final MIN_TEXELS I
   field public,static,final RANGE F
   method public,static buildQueued ()V
   method public,static building (Lcom/crystalgraphics/api/texture/CgTexture;IIII)Z
   method public,static building (Lcom/crystalgraphics/api/vector/svg/CgSvg;)Z
-  method public,static of (Lcom/crystalgraphics/api/canvas/CgPicture$Image;J)Lcom/crystalgraphics/api/canvas/CgPictureField;
-  method public,static of (Lcom/crystalgraphics/api/texture/CgTexture;IIII)Lcom/crystalgraphics/api/canvas/CgPictureField;
-  method public,static of (Lcom/crystalgraphics/api/vector/svg/CgSvg;)Lcom/crystalgraphics/api/canvas/CgPictureField;
-  method public,static of (Ljava/lang/String;)Lcom/crystalgraphics/api/canvas/CgPictureField;
-  method public,static of (Ljava/lang/String;IIII)Lcom/crystalgraphics/api/canvas/CgPictureField;
+  method public,static of (Lcom/crystalgraphics/api/canvas/CgPicture$Image;JI)Lcom/crystalgraphics/api/canvas/CgPictureField;
+  method public,static of (Lcom/crystalgraphics/api/texture/CgTexture;IIIIII)Lcom/crystalgraphics/api/canvas/CgPictureField;
+  method public,static of (Lcom/crystalgraphics/api/vector/svg/CgSvg;II)Lcom/crystalgraphics/api/canvas/CgPictureField;
+  method public,static of (Ljava/lang/String;II)Lcom/crystalgraphics/api/canvas/CgPictureField;
+  method public,static of (Ljava/lang/String;IIIIII)Lcom/crystalgraphics/api/canvas/CgPictureField;
   method public,static releaseAll ()V
 com/crystalgraphics/api/canvas/CgUiMaterials
   access public,final
@@ -16267,19 +16271,17 @@ com/crystalgraphics/render/ui/effect/CgAlphaDistanceField
   method public height ()I
   method public pad ()I
   method public range ()F
-  method public scale ()I
   method public texels ()[B
   method public width ()I
-  method public,static of ([BIIIF)Lcom/crystalgraphics/render/ui/effect/CgAlphaDistanceField;
+  method public,static of ([BIIIFZ)Lcom/crystalgraphics/render/ui/effect/CgAlphaDistanceField;
 com/crystalgraphics/render/ui/effect/CgAlphaDistanceField$Size
   access public,final,record
   extends java/lang/Record
-  method public <init> (IIII)V
+  method public <init> (III)V
   method public height ()I
   method public innerHeight ()I
   method public innerWidth ()I
   method public pad ()I
-  method public scale ()I
   method public width ()I
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
@@ -16320,9 +16322,11 @@ com/crystalgraphics/render/ui/effect/CgPictureFieldKernels
 com/crystalgraphics/render/ui/effect/CgPictureFieldKernels$Source
   access public,final,record
   extends java/lang/Record
-  method public <init> (Lcom/crystalgraphics/api/texture/CgTexture;Lcom/crystalgraphics/api/texture/CgTexture;IIIIII)V
+  method public <init> (Lcom/crystalgraphics/api/texture/CgTexture;Lcom/crystalgraphics/api/texture/CgTexture;IIIIIIZ)V
   method public height ()I
   method public matted (Lcom/crystalgraphics/api/texture/CgTexture;)Lcom/crystalgraphics/render/ui/effect/CgPictureFieldKernels$Source;
+  method public nearest ()Lcom/crystalgraphics/render/ui/effect/CgPictureFieldKernels$Source;
+  method public smooth ()Z
   method public stepX ()I
   method public stepY ()I
   method public texture ()Lcom/crystalgraphics/api/texture/CgTexture;

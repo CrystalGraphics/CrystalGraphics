@@ -7,99 +7,138 @@ package com.crystalgraphics.render.ui.effect;
  * ({@code CgPictureFieldKernels.check}), and the shape both take ({@link Size}).
  *
  * <pre>{@code
- * CgAlphaDistanceField f = CgAlphaDistanceField.of(alpha, 256, 256, 128, 16f);  // at most 128 texels, a range of 16
- * atlas.allocateMsdf(key, f.texels(), f.width(), f.height(), ...);              // the picture spans f.inner()
+ * CgAlphaDistanceField f = CgAlphaDistanceField.of(alpha, 256, 256, 128, 16f, true);  // 128 texels across, range 16
+ * atlas.allocateMsdf(key, f.texels(), f.width(), f.height(), ...);                    // the picture less f.pad()
+ * CgAlphaDistanceField.of(alpha, 16, 16, 64, 48f, false);   // pixel art drawn at 4x: its pixels' square steps kept
  * }</pre>
  *
  * <ul>
  *   <li>{@code alpha} is row-major from the top, one byte a pixel, 0 to 255.</li>
- *   <li>The field is the picture shrunk so its long side is at most {@code maxTexels} (each texel the average of the
- *       pixels it covers), with {@code range / 2} texels of padding on every side, so an effect can reach that far
- *       past the edge.</li>
- *   <li>A distance is in field texels; {@link #scale()} pixels of the picture make one.</li>
+ *   <li>The field is the picture scaled so its long side is {@code texels}, up or down: build it at the size the
+ *       picture is drawn on screen and an error under a texel stays under a pixel. {@code range / 2} texels of padding
+ *       go on every side, so an effect can reach that far past the edge.</li>
+ *   <li>Each texel's coverage is the picture's as drawn: the exact mean of the pixels under it, or for a
+ *       {@code smooth} picture drawn larger than its pixels, where its bilinear alpha crosses a half, from the alpha
+ *       and its slope at the texel's centre. Enlarged, a one-pixel soft edge is a sharp edge across many texels, as
+ *       the picture shows it, rather than a ramp as wide.</li>
+ *   <li>A distance is in field texels.</li>
  * </ul>
  *
  * <p>Ported from Photocraft's {@code crates/compose/src/effects/distance.rs} (MIT, © 2026 ArtCraft Team and the
  * PhotoCraft contributors; see THIRD-PARTY.md): Felzenszwalb and Huttenlocher's exact Euclidean distance transform,
- * one dimension at a time ({@code dt1}, {@code edt_nearest}), and the outside distance seeded by the nearest texel's
- * coverage ({@code dist_outside}), taken from both sides as one signed field.</p>
+ * one dimension at a time ({@code dt1}, {@code edt_nearest}), taken from both sides as one signed field. Where an edge
+ * lies inside its texel comes from Stefan Gustavson's antialiased transform ({@code edtaa3func.c}, MIT, © 2009-2012
+ * Stefan Gustavson; see THIRD-PARTY.md): {@code edgedf} and {@code computegradient}.</p>
  */
 public final class CgAlphaDistanceField {
 
     private static final float INF = 1e20f;
 
     private final byte[] texels;
-    private final int width, height, pad, scale;
+    private final int width, height, pad;
     private final float range;
 
-    private CgAlphaDistanceField(byte[] texels, int width, int height, int pad, int scale, float range) {
+    private CgAlphaDistanceField(byte[] texels, int width, int height, int pad, float range) {
         this.texels = texels;
         this.width = width;
         this.height = height;
         this.pad = pad;
-        this.scale = scale;
         this.range = range;
     }
 
     /**
-     * {@code alpha}'s field.
+     * {@code alpha}'s field, its long side {@code texels} across.
      *
-     * @param maxTexels the most texels the picture's long side becomes
-     * @param range     the field's range in texels: the edge is 0.5, and {@code range / 2} texels either side 0 and 1
+     * @param texels the texels the picture's long side becomes
+     * @param range  the field's range in texels: the edge is 0.5, and {@code range / 2} texels either side 0 and 1
+     * @param smooth whether the picture is sampled bilinearly, as a smooth picture draws; nearest otherwise
      */
-    public static CgAlphaDistanceField of(byte[] alpha, int w, int h, int maxTexels, float range) {
+    public static CgAlphaDistanceField of(byte[] alpha, int w, int h, int texels, float range, boolean smooth) {
         if (alpha.length < w * h) throw new IllegalArgumentException("alpha is not " + w + "x" + h);
-        Size size = Size.of(w, h, maxTexels, range);
-        int scale = size.scale(), pad = size.pad();
-        int iw = size.innerWidth(), ih = size.innerHeight();
-        int fw = size.width(), fh = size.height();
+        Size size = Size.of(w, h, texels, range);
+        int pad = size.pad(), iw = size.innerWidth(), ih = size.innerHeight(), fw = size.width(), fh = size.height();
+        float kx = (float) w / iw, ky = (float) h / ih;
+        boolean edge = smooth && kx < 1f && ky < 1f;
 
-        // Coverage per texel: the average of the picture's pixels it covers, 0 in the padding
+        // Coverage per texel, 0 in the padding
         float[] cover = new float[fw * fh];
         for (int ty = 0; ty < ih; ty++) {
             for (int tx = 0; tx < iw; tx++) {
-                int sum = 0, n = 0;
-                for (int y = ty * scale; y < Math.min(h, (ty + 1) * scale); y++) {
-                    for (int x = tx * scale; x < Math.min(w, (tx + 1) * scale); x++) {
-                        sum += alpha[y * w + x] & 0xFF;
-                        n++;
-                    }
-                }
-                cover[(ty + pad) * fw + tx + pad] = sum / (255f * Math.max(1, n));
+                cover[(ty + pad) * fw + tx + pad] = edge ? halfAlpha(alpha, w, h, (tx + 0.5f) * kx, (ty + 0.5f) * ky, kx, ky)
+                        : boxMean(alpha, w, h, tx * kx, ty * ky, (tx + 1) * kx, (ty + 1) * ky);
             }
         }
         float[] signed = signedDistance(cover, fw, fh);
-        byte[] texels = new byte[fw * fh * 4];
+        byte[] out = new byte[fw * fh * 4];
         for (int i = 0; i < signed.length; i++) {
             float v = signed[i] / range + 0.5f;
             byte b = (byte) Math.round((v < 0f ? 0f : v > 1f ? 1f : v) * 255f);
-            texels[i * 4] = texels[i * 4 + 1] = texels[i * 4 + 2] = texels[i * 4 + 3] = b;
+            out[i * 4] = out[i * 4 + 1] = out[i * 4 + 2] = out[i * 4 + 3] = b;
         }
-        return new CgAlphaDistanceField(texels, fw, fh, pad, scale, range);
+        return new CgAlphaDistanceField(out, fw, fh, pad, range);
+    }
+
+    /** {@code alpha} at a pixel, clamped to the picture's edge, 0 to 1. */
+    private static float at(byte[] alpha, int w, int h, int x, int y) {
+        x = x < 0 ? 0 : Math.min(x, w - 1);
+        y = y < 0 ? 0 : Math.min(y, h - 1);
+        return (alpha[y * w + x] & 0xFF) / 255f;
+    }
+
+    /** The mean of {@code alpha} over a rect in pixels, each pixel weighted by how much of it the rect covers. */
+    private static float boxMean(byte[] alpha, int w, int h, float x0, float y0, float x1, float y1) {
+        float sum = 0f;
+        for (int y = (int) y0; y < Math.min(h, (int) Math.ceil(y1)); y++) {
+            float wy = Math.min(y1, y + 1) - Math.max(y0, y);
+            for (int x = (int) x0; x < Math.min(w, (int) Math.ceil(x1)); x++) {
+                sum += (alpha[y * w + x] & 0xFF) / 255f * wy * (Math.min(x1, x + 1) - Math.max(x0, x));
+            }
+        }
+        return sum / ((x1 - x0) * (y1 - y0));
     }
 
     /**
-     * A field's shape for a {@code w} by {@code h} picture: what {@link #of} builds, and what a field built on the GPU
-     * ({@code CgPictureFieldKernels}) takes.
+     * How much of a texel centred at {@code (px, py)} in pixels, {@code kx} by {@code ky} pixels, lies where the
+     * picture's bilinear alpha is over a half: its signed distance to that line in texels, from the alpha and its slope
+     * at the centre, plus a half.
+     */
+    private static float halfAlpha(byte[] alpha, int w, int h, float px, float py, float kx, float ky) {
+        float fx = px - 0.5f, fy = py - 0.5f;
+        int x0 = (int) Math.floor(fx), y0 = (int) Math.floor(fy);
+        float u = fx - x0, v = fy - y0;
+        float a00 = at(alpha, w, h, x0, y0), a10 = at(alpha, w, h, x0 + 1, y0);
+        float a01 = at(alpha, w, h, x0, y0 + 1), a11 = at(alpha, w, h, x0 + 1, y0 + 1);
+        float a = (a00 * (1f - u) + a10 * u) * (1f - v) + (a01 * (1f - u) + a11 * u) * v;
+        // The slope per texel: per pixel, times the pixels a texel spans
+        float gx = ((a10 - a00) * (1f - v) + (a11 - a01) * v) * kx, gy = ((a01 - a00) * (1f - u) + (a11 - a10) * u) * ky;
+        float g = Math.max((float) Math.sqrt(gx * gx + gy * gy), 1e-4f);
+        float c = 0.5f + (a - 0.5f) / g;
+        return c < 0f ? 0f : c > 1f ? 1f : c;
+    }
+
+    /**
+     * A field's shape for a {@code w} by {@code h} picture whose long side becomes {@code texels}: what {@link #of}
+     * builds, and what a field built on the GPU ({@code CgPictureFieldKernels}) takes.
      *
      * <pre>{@code
-     * CgAlphaDistanceField.Size s = CgAlphaDistanceField.Size.of(256, 128, 96, 48f);   // scale 3: 86 x 43, padded to 134 x 91
+     * CgAlphaDistanceField.Size s = CgAlphaDistanceField.Size.of(256, 128, 96, 48f);   // 96 x 48, padded to 144 x 96
+     * CgAlphaDistanceField.Size.of(16, 16, 64, 48f);                                   // 16 pixels up to 64 texels
      * }</pre>
      *
      * @param width  texels across, padding included
      * @param height texels down, padding included
      * @param pad    texels of padding on each side
-     * @param scale  picture pixels a texel takes, each way
      */
-    public record Size(int width, int height, int pad, int scale) {
+    public record Size(int width, int height, int pad) {
 
-        public static Size of(int w, int h, int maxTexels, float range) {
-            if (w <= 0 || h <= 0 || maxTexels <= 0) {
-                throw new IllegalArgumentException("a " + w + "x" + h + " picture at most " + maxTexels + " texels");
+        public static Size of(int w, int h, int texels, float range) {
+            if (w <= 0 || h <= 0 || texels <= 0) {
+                throw new IllegalArgumentException("a " + w + "x" + h + " picture at " + texels + " texels");
             }
-            int scale = Math.max(1, (Math.max(w, h) + maxTexels - 1) / maxTexels);
+            int iw = w >= h ? texels : Math.max(1, Math.round((float) texels * w / h));
+            int ih = h >= w ? texels : Math.max(1, Math.round((float) texels * h / w));
             int pad = (int) Math.ceil(range / 2f);
-            return new Size((w + scale - 1) / scale + 2 * pad, (h + scale - 1) / scale + 2 * pad, pad, scale);
+            return new Size(iw + 2 * pad, ih + 2 * pad, pad);
         }
 
         /** Texels across the picture itself. */
@@ -114,9 +153,12 @@ public final class CgAlphaDistanceField {
     }
 
     /**
-     * The signed distance from each texel's centre to the edge, in texels, positive inside: Photocraft's
-     * {@code dist_outside} from both sides. Outside, the distance to the nearest texel with any coverage less half a
-     * texel, plus the coverage that texel lacks, which places the edge inside it; inside, the same on {@code 1 - a}.
+     * The signed distance from each texel's centre to the edge, in texels, positive inside. Each edge texel knows where
+     * its edge passes: its normal is the coverage gradient (Gustavson's {@code computegradient}) and its offset from the
+     * texel's centre comes from its coverage ({@code edgedf}). A texel's distance is to the nearest edge texel's edge:
+     * across it, the distance to its line, exact on any straight edge however it is turned; along it, only what lies
+     * past the edge texel's own half texel, so a corner's distance is to the corner. The nearest edge texel is the
+     * nearest with any coverage outside and the nearest not fully covered inside.
      */
     static float[] signedDistance(float[] cover, int w, int h) {
         int n = w * h;
@@ -131,13 +173,63 @@ public final class CgAlphaDistanceField {
         edtNearest(notFull, w, h, dNotFull, nearNotFull);
         float[] out = new float[n];
         for (int i = 0; i < n; i++) {
-            if (cover[i] > 0.5f) {
-                out[i] = dNotFull[i] - 0.5f + Math.min(1f, cover[nearNotFull[i]]);
-            } else {
-                out[i] = -(dAny[i] - 0.5f + (1f - Math.min(1f, cover[nearAny[i]])));
-            }
+            int x = i % w, y = i / w;
+            boolean inside = cover[i] > 0.5f;
+            int q = inside ? nearNotFull[i] : nearAny[i];
+            float d = toEdge(cover, w, h, q, x - q % w, y - q / w, inside);
+            out[i] = inside ? d : -d;
         }
         return out;
+    }
+
+    /**
+     * How far a texel {@code (dx, dy)} from edge texel {@code q} is from the edge passing through {@code q}, on the
+     * side {@code inside} says. With no gradient to face (a texel alone, or at the field's border), the coverage
+     * offset along the way to {@code q}, as an edge square to it would lie.
+     */
+    static float toEdge(float[] cover, int w, int h, int q, int dx, int dy, boolean inside) {
+        float a = Math.min(1f, cover[q]);
+        int x = q % w, y = q / w;
+        float gx = 0f, gy = 0f;
+        if (x >= 1 && y >= 1 && x < w - 1 && y < h - 1) {
+            gx = -cover[q - w - 1] - SQRT2 * cover[q - 1] - cover[q + w - 1]
+                    + cover[q - w + 1] + SQRT2 * cover[q + 1] + cover[q + w + 1];
+            gy = -cover[q - w - 1] - SQRT2 * cover[q - w] - cover[q - w + 1]
+                    + cover[q + w - 1] + SQRT2 * cover[q + w] + cover[q + w + 1];
+        }
+        float g = (float) Math.sqrt(gx * gx + gy * gy);
+        if (g == 0f) {
+            float di = (float) Math.sqrt(dx * dx + dy * dy);
+            return di + 0.5f - (inside ? 1f - a : a);
+        }
+        float ux = gx / g, uy = gy / g;   // into the shape: coverage rises
+        // Across: q's centre lies -edgeOffset inside its edge, and the texel dx, dy further along the normal
+        float across = -edgeOffset(gx, gy, a) + dx * ux + dy * uy;
+        float along = Math.max(0f, Math.abs(dy * ux - dx * uy) - 0.5f);
+        return (float) Math.sqrt(across * across + along * along);
+    }
+
+    private static final float SQRT2 = 1.4142136f;
+
+    /**
+     * Where a straight edge lies in a texel it covers {@code a} of, facing {@code (gx, gy)}: its distance from the
+     * texel's centre, positive away from the covered side. Gustavson's {@code edgedf}: linear for an edge along an
+     * axis, the corner's square root for a diagonal one.
+     */
+    static float edgeOffset(float gx, float gy, float a) {
+        if (gx == 0f || gy == 0f) return 0.5f - a;
+        float length = (float) Math.sqrt(gx * gx + gy * gy);
+        gx = Math.abs(gx / length);
+        gy = Math.abs(gy / length);
+        if (gx < gy) {
+            float t = gx;
+            gx = gy;
+            gy = t;
+        }
+        float a1 = 0.5f * gy / gx;
+        if (a < a1) return 0.5f * (gx + gy) - (float) Math.sqrt(2f * gx * gy * a);
+        if (a < 1f - a1) return (0.5f - a) * gx;
+        return -0.5f * (gx + gy) + (float) Math.sqrt(2f * gx * gy * (1f - a));
     }
 
     /** Coverage above which a texel belongs to the shape: half an 8-bit step, as Photocraft's {@code INSIDE_EPS}. */
@@ -232,11 +324,6 @@ public final class CgAlphaDistanceField {
     /** Texels of padding on each side: the picture spans {@code [pad, width - pad)} by {@code [pad, height - pad)}. */
     public int pad() {
         return pad;
-    }
-
-    /** Picture pixels per texel. */
-    public int scale() {
-        return scale;
     }
 
     /** The range in texels: what a glyph's {@code pxRange} is. */

@@ -46,8 +46,7 @@ public class CgAlphaDistanceFieldTest {
         int w = 64, h = 32;
         byte[] alpha = new byte[w * h];
         for (int y = 8; y < 24; y++) for (int x = 16; x < 48; x++) alpha[y * w + x] = (byte) 0xFF;
-        CgAlphaDistanceField f = CgAlphaDistanceField.of(alpha, w, h, 32, 8f);
-        assertEquals(2, f.scale());
+        CgAlphaDistanceField f = CgAlphaDistanceField.of(alpha, w, h, 32, 8f, false);
         assertEquals(4, f.pad());
         assertEquals(32 + 8, f.width());
         assertEquals(16 + 8, f.height());
@@ -60,5 +59,98 @@ public class CgAlphaDistanceFieldTest {
         int edge = ((f.height() / 2) * f.width() + 12) * 4;
         float v = (f.texels()[edge] & 0xFF) / 255f;
         assertTrue("inside, half a texel past the edge: " + v, Math.abs(v - (0.5f + 0.5f / 8f)) < 1.5f / 255f);
+    }
+
+    @Test
+    public void aSlantedEdgeIsAsSmoothAsAStraightOne() {
+        // A half-plane turned 15 and 30 degrees, each texel's coverage box-filtered from 12 x 12 samples: near the edge,
+        // every texel's distance is the true one to within a quarter texel. Placing the edge along the way to the
+        // nearest edge texel rather than across the edge's own direction was 0.76 texels out at 15 degrees.
+        for (int degrees : new int[]{15, 30}) {
+            double t = Math.toRadians(degrees), nx = Math.cos(t), ny = Math.sin(t);
+            double edge = N / 2.0 * nx + N / 2.0 * ny + 0.3;
+            float worst = worst((x, y) -> x * nx + y * ny < edge, (x, y) -> edge - (x * nx + y * ny), 4.0);
+            assertTrue(degrees + " degrees, " + worst + " texels out", worst < 0.25f);
+        }
+    }
+
+    @Test
+    public void aDiagonalEdgeSitsWhereItsCornerOfCoverageSaysNotLinearly() {
+        // At 45 degrees a texel's coverage is a corner triangle or a band: where the edge lies is the corner's square
+        // root, not linear in the coverage. Within 0.06 texels (a linear offset is 0.074 out)
+        double s = Math.sqrt(0.5), edge = N * s + 0.3;
+        float worst = worst((x, y) -> (x + y) * s < edge, (x, y) -> edge - (x + y) * s, 4.0);
+        assertTrue(worst + " texels out", worst < 0.06f);
+    }
+
+    @Test
+    public void aDiscsEdgeIsRoundAllTheWay() {
+        // Every direction of edge at once: within 0.3 texels of the true distance near it (0.95 out before)
+        double r = 14.3, c = N / 2.0 + 0.2;
+        float worst = worst((x, y) -> Math.hypot(x - c, y - c) < r, (x, y) -> r - Math.hypot(x - c, y - c), 4.0);
+        assertTrue(worst + " texels out", worst < 0.3f);
+    }
+
+    private static final int N = 48, SAMPLES = 12;
+
+    private interface Shape {
+        boolean inside(double x, double y);
+    }
+
+    private interface Distance {
+        double to(double x, double y);
+    }
+
+    /** The largest error of the signed field of {@code shape}, box-filtered, over texels within {@code band} of its edge. */
+    private static float worst(Shape shape, Distance truth, double band) {
+        float[] cover = new float[N * N];
+        for (int y = 0; y < N; y++) {
+            for (int x = 0; x < N; x++) {
+                int in = 0;
+                for (int sy = 0; sy < SAMPLES; sy++) {
+                    for (int sx = 0; sx < SAMPLES; sx++) {
+                        if (shape.inside(x + (sx + 0.5) / SAMPLES - 0.5, y + (sy + 0.5) / SAMPLES - 0.5)) in++;
+                    }
+                }
+                cover[y * N + x] = in / (float) (SAMPLES * SAMPLES);
+            }
+        }
+        float[] d = CgAlphaDistanceField.signedDistance(cover, N, N);
+        float worst = 0f;
+        for (int y = 4; y < N - 4; y++) {
+            for (int x = 4; x < N - 4; x++) {
+                double expected = truth.to(x, y);
+                if (Math.abs(expected) <= band) worst = Math.max(worst, (float) Math.abs(d[y * N + x] - expected));
+            }
+        }
+        return worst;
+    }
+
+    @Test
+    public void aSmallPicturesSlantedEdgeStaysStraightDrawnLarge() {
+        // 16 pixels, an antialiased edge at 20 degrees, built at 8 times its size as a picture drawn at 800%
+        int w = 16, texels = 128;
+        double angle = Math.toRadians(20), nx = Math.cos(angle), ny = Math.sin(angle);
+        byte[] alpha = new byte[w * w];
+        for (int y = 0; y < w; y++) {
+            for (int x = 0; x < w; x++) {
+                double d = (x + 0.5 - 8) * nx + (y + 0.5 - 8) * ny;
+                alpha[y * w + x] = (byte) Math.round(Math.max(0, Math.min(1, 0.5 - d)) * 255);
+            }
+        }
+        CgAlphaDistanceField f = CgAlphaDistanceField.of(alpha, w, w, texels, 48f, true);
+        float k = (float) texels / w, worst = 0f;
+        for (int ty = 16; ty < texels - 16; ty++) {
+            for (int tx = 16; tx < texels - 16; tx++) {
+                double want = -(((tx + 0.5) / k - 8) * nx + ((ty + 0.5) / k - 8) * ny) * k;
+                if (Math.abs(want) > 6) continue;
+                int i = ((ty + f.pad()) * f.width() + tx + f.pad()) * 4;
+                float got = ((f.texels()[i] & 0xFF) / 255f - 0.5f) * f.range();
+                worst = Math.max(worst, (float) Math.abs(got - want));
+            }
+        }
+        // An eighth of a picture pixel: a soft edge drawn bilinearly wanders that far from the ideal line itself.
+        // Enlarged without the half-alpha edge, the field was off by over 5 texels
+        assertTrue("the edge within a texel of the line at 8x, worst " + worst, worst < 1f);
     }
 }

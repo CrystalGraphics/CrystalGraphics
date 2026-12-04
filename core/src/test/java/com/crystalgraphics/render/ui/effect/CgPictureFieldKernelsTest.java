@@ -42,12 +42,14 @@ public class CgPictureFieldKernelsTest {
     @Test
     public void theShapeIsTheCpuFieldsShape() {
         byte[] alpha = new byte[200 * 120];
-        CgAlphaDistanceField cpu = CgAlphaDistanceField.of(alpha, 200, 120, 96, 48f);
+        CgAlphaDistanceField cpu = CgAlphaDistanceField.of(alpha, 200, 120, 96, 48f, true);
         CgAlphaDistanceField.Size size = CgAlphaDistanceField.Size.of(200, 120, 96, 48f);
         assertEquals(cpu.width(), size.width());
         assertEquals(cpu.height(), size.height());
         assertEquals(cpu.pad(), size.pad());
-        assertEquals(cpu.scale(), size.scale());
-        assertEquals("200 pixels at most 96 texels: 3 each way", 3, size.scale());
+        assertEquals("96 texels across, 58 down, 24 of padding each side", 96 + 48, size.width());
+        assertEquals(58 + 48, size.height());
+        assertEquals("16 pixels drawn at 400%: 64 texels and the padding", 64 + 48,
+                CgAlphaDistanceField.Size.of(16, 16, 64, 48f).width());
     }
 }
