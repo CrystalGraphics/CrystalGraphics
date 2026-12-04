@@ -286,6 +286,10 @@ README. Legacy plateaus are `LegacyTree.kt`; check a widened legacy claim with
 - **A `CgPlatformService` method is abstract on purpose**: five classes implement the bundle
   (`PlatformService1710`, `PlatformServiceLegacy`, `PlatformServiceModern`, the harness's, core's
   `TestPlatformService`). Optional services are `CgService` slots instead.
+- **Gradle never deletes what `zipTree` unpacked** (`build/tmp/.cache/expanded`, a new copy for each new jar), and
+  with every node unpacking the merged jars that fills a disk. `com.crystalgraphics.singlejar` removes copies over a day
+  old from the projects a build runs (`ExpandedArchiveSweep`). A checkout that is no longer built keeps its last ones;
+  deleting those folders is always safe with no build running.
 - **`serverSmoke` is not a pass unless it printed `RESULT: pass`**; an absent report is a failure.
 - **Every stub was byte-identical when last checked.** A difference after a toolchain upgrade is a real
   finding, not noise — regenerate and investigate before committing.

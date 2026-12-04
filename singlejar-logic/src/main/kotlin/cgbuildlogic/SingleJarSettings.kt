@@ -20,6 +20,7 @@ class SingleJarSettingsPlugin : Plugin<Settings> {
         settings.extensions.create("singlejar", SingleJarSettings::class.java, settings)
         // A build that does not hold singlejar-logic still compiles its nodes against these stubs.
         stubDatabaseBeside()?.let { settings.gradle.extensions.extraProperties.set(STUB_DATABASE, it) }
+        sweepExpandedArchives(settings.gradle)
     }
 }
 
