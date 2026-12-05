@@ -21,12 +21,14 @@ import org.apache.logging.log4j.Logger;
 import javax.annotation.Nullable;
 import java.io.IOException;
 import java.io.InterruptedIOException;
+import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -57,7 +59,8 @@ import java.util.function.Supplier;
  *       what it links to, once sent; an {@code @import} it holds is a sheet in turn.</li>
  *   <li>The server fetches public addresses only, keeps one cache for every player, and sends a GIF as the smaller
  *       animated WebP.</li>
- *   <li>A body over {@value #MAX_BYTES} bytes is refused.</li>
+ *   <li>A file is held to its kind's cap, as a direct fetch is; one over 4 MB crosses in pieces, asked for in order,
+ *       and is counted against the player's minute whole when the first is sent.</li>
  *   <li>Either side can turn it off: {@code CgGraphicsSettings.WEB_ROUTE} on the server, {@code WEB_FROM_SERVERS} on
  *       the client.</li>
  *   <li>{@code -Dcrystalgraphics.web.route.local=true} lets a server fetch private and local addresses, for tests.</li>
@@ -68,37 +71,56 @@ public final class CgWebRoute {
     private static final Logger LOG = LogManager.getLogger("CrystalGraphics");
 
     /** The most one answer holds, under the connection's own limit on a message. */
-    public static final int MAX_BYTES = 7 << 20;
+    static final int PIECE = 4 << 20;
+    /** The files one player may be partway through; past it the oldest is dropped. */
+    static final int MAX_DOWNLOADS = 8;
+    private static final long DOWNLOAD_IDLE_MILLIS = 300_000;
 
     static final String OFF = "crystalgraphics/web_route_off";
     static final String NOT_SENT = "crystalgraphics/web_not_sent";
     static final String BUSY = "crystalgraphics/web_busy";
     static final String TOO_LARGE = "crystalgraphics/web_too_large";
+    static final String GONE = "crystalgraphics/web_gone";
     static final String FAILED = "crystalgraphics/web_failed";
 
     static final int MAX_ALLOWED = 4096, MAX_OUTSTANDING = 16, MAX_PER_MINUTE = 600;
-    static final long MAX_BYTES_PER_MINUTE = 128L << 20;
+    static final long MAX_BYTES_PER_MINUTE = 256L << 20;
 
     private static final boolean LOCAL = CgVar.bool("crystalgraphics.web.route.local", false, CgVar.RESTART,
             "Lets a server's web route fetch private and local addresses, for tests").get();
 
-    /** What a client asks: a URL, what it is, and the hash of the copy it holds, or empty. */
-    record Ask(String url, String kind, String have) {
+    /**
+     * What a client asks: a URL, what it is, and the hash of the copy it holds, or empty. Past 0, {@code offset} asks
+     * for the next piece of the file whose hash is {@code have}.
+     */
+    record Ask(String url, String kind, String have, int offset) {
         static final CgCodec<Ask> CODEC = CgCodecs.record(
                 CgCodecs.field("u", CgCodecs.STRING, Ask::url),
                 CgCodecs.field("k", CgCodecs.STRING, Ask::kind),
                 CgCodecs.field("h", CgCodecs.STRING, Ask::have),
+                CgCodecs.field("o", CgCodecs.INT, Ask::offset),
                 Ask::new);
     }
 
-    /** The server's answer; the body is empty where the held copy is still what it would send. */
-    record Answer(boolean unchanged, String type, String answeredBy, String control, byte[] body) {
+    /**
+     * The server's answer; the body is empty where the held copy is still what it would send. {@code size} and
+     * {@code hash} are the whole file's, and a body shorter than {@code size} is its first piece. A later piece says
+     * only its body.
+     */
+    record Answer(boolean unchanged, String type, String answeredBy, String control, byte[] body, int size,
+                  String hash) {
+        static Answer piece(byte[] body) {
+            return new Answer(false, "", "", "", body, 0, "");
+        }
+
         static final CgCodec<Answer> CODEC = CgCodecs.record(
                 CgCodecs.field("u", CgCodecs.BOOL, Answer::unchanged),
                 CgCodecs.field("t", CgCodecs.STRING, Answer::type),
                 CgCodecs.field("a", CgCodecs.STRING, Answer::answeredBy),
                 CgCodecs.field("c", CgCodecs.STRING, Answer::control),
                 CgCodecs.field("b", CgCodecs.BYTES, Answer::body),
+                CgCodecs.field("s", CgCodecs.INT, Answer::size),
+                CgCodecs.field("h", CgCodecs.STRING, Answer::hash),
                 Answer::new);
     }
 
@@ -222,6 +244,57 @@ public final class CgWebRoute {
         void sent(int length) {
             bytes += length;
         }
+
+        /** A file partway to this player. */
+        private static final class Download {
+            final byte[] body;
+            int next = PIECE;
+            long used;
+
+            Download(byte[] body, long now) {
+                this.body = body;
+                this.used = now;
+            }
+        }
+
+        private final LinkedHashMap<String, Download> downloads = new LinkedHashMap<>();
+
+        /** Keeps {@code body}, its first piece sent, for the player to ask for the rest. */
+        void hold(String url, String hash, byte[] body, long now) {
+            drop(now);
+            if (downloads.size() >= MAX_DOWNLOADS) downloads.remove(downloads.keySet().iterator().next());
+            downloads.put(url + ' ' + hash, new Download(shared(hash, body), now));
+        }
+
+        /** The piece at {@code offset}, or null unless it is the next one of a file held for this player. */
+        @Nullable
+        byte[] piece(String url, String hash, int offset, long now) {
+            drop(now);
+            String key = url + ' ' + hash;
+            Download download = downloads.get(key);
+            if (download == null || download.next != offset) return null;
+            byte[] piece = Arrays.copyOfRange(download.body, offset, Math.min(offset + PIECE, download.body.length));
+            download.next += piece.length;
+            download.used = now;
+            if (download.next >= download.body.length) downloads.remove(key);
+            return piece;
+        }
+
+        private void drop(long now) {
+            downloads.values().removeIf(each -> now - each.used > DOWNLOAD_IDLE_MILLIS);
+        }
+
+        // One copy of a file however many players are partway through it. Threads: the server's
+        private static final Map<String, WeakReference<byte[]>> SHARED = new HashMap<>();
+
+        private static byte[] shared(String hash, byte[] body) {
+            SHARED.values().removeIf(each -> each.get() == null);
+            WeakReference<byte[]> held = SHARED.get(hash);
+            byte[] same = held == null ? null : held.get();
+            if (same != null) return same;
+            SHARED.put(hash, new WeakReference<>(body));
+            return body;
+        }
     }
 
     // ── The server ──────────────────────────────────────────────────────────────────────────────
@@ -264,6 +337,13 @@ public final class CgWebRoute {
                 return;
             }
             Served served = served(connection);
+            if (ask.offset() > 0) {
+                // Admitted and counted whole with its first piece
+                byte[] piece = served.piece(url, ask.have(), ask.offset(), clock.getAsLong());
+                if (piece == null) reply.fail(GONE);
+                else reply.ok(Answer.piece(piece));
+                return;
+            }
             // Counted before it is looked at, so what is refused is limited too, its warning with it
             if (!served.admit(clock.getAsLong())) {
                 reply.fail(BUSY);
@@ -290,7 +370,7 @@ public final class CgWebRoute {
                     String type = resource.mimeType() == null ? "" : resource.mimeType();
                     String control = control(entry, clock.getAsLong());
                     String answeredBy = resource.answeredBy();
-                    // The cache's own, so up to MAX_BYTES are not hashed again on the server's thread
+                    // The cache's own, so a large file is not hashed again on the server's thread
                     String hash = entry != null ? entry.hash() : CgWebCache.sha256(bytes);
                     Body asFetched = new Body(bytes, type, hash);
                     over.run();
@@ -299,10 +379,10 @@ public final class CgWebRoute {
                             byte[] out = smaller(url, bytes);
                             return out == bytes ? asFetched : new Body(out, "image/webp", CgWebCache.sha256(out));
                         })
-                                .then(body -> answer(served, ask, answeredBy, control, body, reply))
-                                .onError(error -> answer(served, ask, answeredBy, control, asFetched, reply));
+                                .then(body -> answer(served, ask, url, kind, answeredBy, control, body, reply))
+                                .onError(error -> answer(served, ask, url, kind, answeredBy, control, asFetched, reply));
                     } else {
-                        answer(served, ask, answeredBy, control, asFetched, reply);
+                        answer(served, ask, url, kind, answeredBy, control, asFetched, reply);
                     }
                 }).onFailure(why -> {
                     over.run();
@@ -315,15 +395,24 @@ public final class CgWebRoute {
         private record Body(byte[] bytes, String type, String hash) {
         }
 
-        private void answer(Served served, Ask ask, String answeredBy, String control, Body body,
-                            CgRequest.Reply<Answer> reply) {
-            if (body.bytes.length > MAX_BYTES) {
+        private void answer(Served served, Ask ask, String url, CgWeb.Kind kind, String answeredBy, String control,
+                            Body body, CgRequest.Reply<Answer> reply) {
+            int size = body.bytes.length;
+            if (size > kind.maxBytes()) {
                 reply.fail(TOO_LARGE);
                 return;
             }
-            boolean unchanged = ask.have().equals(body.hash);
-            if (!unchanged) served.sent(body.bytes.length);
-            reply.ok(new Answer(unchanged, body.type, answeredBy, control, unchanged ? new byte[0] : body.bytes));
+            if (ask.have().equals(body.hash)) {
+                reply.ok(new Answer(true, body.type, answeredBy, control, new byte[0], 0, body.hash));
+                return;
+            }
+            served.sent(size);
+            byte[] first = body.bytes;
+            if (size > PIECE) {
+                served.hold(url, body.hash, body.bytes, clock.getAsLong());
+                first = Arrays.copyOf(body.bytes, PIECE);
+            }
+            reply.ok(new Answer(false, body.type, answeredBy, control, first, size, body.hash));
         }
 
         /** How much longer what the server holds is good for, as the client should hold it. */
@@ -480,6 +569,11 @@ public final class CgWebRoute {
             @Nullable
             CgReply<Answer> reply;
             boolean over;
+            /** A file arriving in pieces: what the first answer said, and the bytes so far. */
+            @Nullable
+            private Answer first;
+            private byte[] whole;
+            private int received;
 
             Send(CgWebUrl url, CgWeb.Kind kind, @Nullable CgWebEntry held, BooleanSupplier cancelled,
                  BiConsumer<CgWebResponse, IOException> done) {
@@ -561,29 +655,66 @@ public final class CgWebRoute {
                 send.finish(null, new InterruptedIOException("cancelled"));
                 return;
             }
-            CgProtocolConnection<Object> now = connection.get();
             asked.add(send);
-            send.reply = FETCH.ask(now, new Ask(send.url.toString(), send.kind.name(),
-                    send.held == null ? "" : send.held.hash()));
+            request(connection.get(), send, send.held == null ? "" : send.held.hash(), 0);
+        }
+
+        private void request(CgProtocolConnection<Object> now, Send send, String have, int offset) {
+            send.reply = FETCH.ask(now, new Ask(send.url.toString(), send.kind.name(), have, offset));
             send.reply.then(answer -> {
-                long at = System.currentTimeMillis();
-                Map<String, String> headers = new LinkedHashMap<>();
-                headers.put("cache-control", answer.control());
-                if (!answer.type().isEmpty()) headers.put("content-type", answer.type());
-                if (answer.unchanged() && send.held == null || answer.body().length > send.kind.maxBytes()) {
-                    send.finish(null, new CgWebException(send.url + ": the server's answer is no file"));
-                    return;
-                }
-                CgWebUrl answeredBy;
-                try {
-                    answeredBy = CgWebUrl.parse(answer.answeredBy());
-                } catch (CgWebException bad) {
-                    answeredBy = send.url;
-                }
-                confirmations(now).add(send.url.toString());
-                send.finish(new CgWebResponse(answer.unchanged() ? 304 : 200, answeredBy,
-                        Collections.unmodifiableMap(headers), answer.body(), at, at), null);
+                if (offset == 0) first(now, send, answer);
+                else next(now, send, answer);
             }).onError(error -> send.finish(null, new CgWebException(send.url + ": " + words(error.code()))));
+        }
+
+        private void first(CgProtocolConnection<Object> now, Send send, Answer answer) {
+            // The size is the server's word: held to the kind's cap before anything is allocated for it
+            if (answer.unchanged() && send.held == null || answer.body().length > send.kind.maxBytes()
+                    || !answer.unchanged() && (answer.size() > send.kind.maxBytes() || answer.body().length > answer.size())) {
+                noFile(send);
+            } else if (answer.unchanged() || answer.body().length == answer.size()) {
+                arrived(now, send, answer, answer.body());
+            } else if (answer.body().length == 0) {
+                noFile(send);
+            } else {
+                send.first = answer;
+                send.whole = Arrays.copyOf(answer.body(), answer.size());
+                send.received = answer.body().length;
+                request(now, send, answer.hash(), send.received);
+            }
+        }
+
+        private void next(CgProtocolConnection<Object> now, Send send, Answer answer) {
+            byte[] piece = answer.body();
+            if (piece.length == 0 || piece.length > send.whole.length - send.received) {
+                noFile(send);
+                return;
+            }
+            System.arraycopy(piece, 0, send.whole, send.received, piece.length);
+            send.received += piece.length;
+            if (send.received < send.whole.length) request(now, send, send.first.hash(), send.received);
+            else if (!CgWebCache.sha256(send.whole).equals(send.first.hash())) noFile(send);
+            else arrived(now, send, send.first, send.whole);
+        }
+
+        private static void noFile(Send send) {
+            send.finish(null, new CgWebException(send.url + ": the server's answer is no file"));
+        }
+
+        private static void arrived(CgProtocolConnection<Object> now, Send send, Answer answer, byte[] body) {
+            long at = System.currentTimeMillis();
+            Map<String, String> headers = new LinkedHashMap<>();
+            headers.put("cache-control", answer.control());
+            if (!answer.type().isEmpty()) headers.put("content-type", answer.type());
+            CgWebUrl answeredBy;
+            try {
+                answeredBy = CgWebUrl.parse(answer.answeredBy());
+            } catch (CgWebException bad) {
+                answeredBy = send.url;
+            }
+            confirmations(now).add(send.url.toString());
+            send.finish(new CgWebResponse(answer.unchanged() ? 304 : 200, answeredBy,
+                    Collections.unmodifiableMap(headers), body, at, at), null);
         }
 
         /** A refusal as a person reads it. */
@@ -596,6 +727,7 @@ public final class CgWebRoute {
                     new String[] {NOT_SENT, "the server did not send this link"},
                     new String[] {BUSY, "the server is asked for too much at once"},
                     new String[] {TOO_LARGE, "too large for the server to send"},
+                    new String[] {GONE, "the server stopped sending it"},
                     new String[] {CgRequest.UNSUPPORTED, "the server cannot serve web files"})) {
                 if (each[0].equals(kind)) return each[1];
             }

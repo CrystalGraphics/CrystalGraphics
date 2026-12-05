@@ -190,6 +190,38 @@ public class CgWebRouteTest {
     }
 
     @Test
+    public void aLargeFileArrivesInPieces() {
+        byte[] picture = noise(CgWebRoute.PIECE * 3 - 17);
+        files.put("large.png", picture);
+        players.get(0).allow(url("large.png"));
+        players.get(1).allow(url("large.png"));
+        CgWebResource first = players.get(0).fetch(url("large.png"));
+        CgWebResource second = players.get(1).fetch(url("large.png"));
+        assertArrayEquals(picture, await(first).bytes());
+        assertArrayEquals(picture, await(second).bytes());
+        assertEquals(1, hits("large.png"));
+    }
+
+    @Test
+    public void onlyTheNextPieceOfAFileHeldForThePlayerIsSent() {
+        CgWebRoute.Served served = new CgWebRoute.Served();
+        byte[] file = noise(CgWebRoute.PIECE * 2 + 5);
+        served.hold("u", "h", file, 0);
+        assertNull("not asked for", served.piece("other", "h", CgWebRoute.PIECE, 1));
+        assertNull("another file's hash", served.piece("u", "x", CgWebRoute.PIECE, 1));
+        assertNull("not the next", served.piece("u", "h", CgWebRoute.PIECE * 2, 1));
+        assertEquals(CgWebRoute.PIECE, served.piece("u", "h", CgWebRoute.PIECE, 1).length);
+        assertNull("sent already", served.piece("u", "h", CgWebRoute.PIECE, 1));
+        assertEquals(5, served.piece("u", "h", CgWebRoute.PIECE * 2, 1).length);
+        assertNull("done with", served.piece("u", "h", CgWebRoute.PIECE * 2 + 5, 1));
+
+        served.hold("u", "h", file, 0);
+        assertNull("left too long", served.piece("u", "h", CgWebRoute.PIECE, 400_000));
+        for (int i = 0; i <= CgWebRoute.MAX_DOWNLOADS; i++) served.hold("n" + i, "h", file, 500_000);
+        assertNull("the oldest gave way", served.piece("n0", "h", CgWebRoute.PIECE, 500_000));
+    }
+
+    @Test
     public void aUrlNoUiSentThatPlayerIsRefused() {
         files.put("secret.png", noise(100));
         players.get(1).allow(url("secret.png"));
@@ -317,10 +349,10 @@ public class CgWebRouteTest {
 
     @Test
     public void whatCannotBeSentSaysWhy() {
-        files.put("big.png", new byte[CgWebRoute.MAX_BYTES + 1]);
+        files.put("big.png", new byte[CgWeb.Kind.IMAGE.maxBytes() + 1]);
         players.get(0).allow(url("big.png"), url("missing.png"));
         CgWebResource big = await(players.get(0).fetch(url("big.png")));
-        assertTrue(big.failure(), big.failure().contains("too large"));
+        assertTrue(big.failure(), big.failure().contains("larger than 32 MB"));
         CgWebResource missing = await(players.get(0).fetch(url("missing.png")));
         assertTrue(missing.failure(), missing.failure().contains("could not fetch") && missing.failure().contains("404"));
 
@@ -371,14 +403,14 @@ public class CgWebRouteTest {
         CgWebRoute.allow(rig.client(0).id(), urls);
         CgProtocolConnection<Object> connection =
                 CgNetwork.forPlayer(rig.client(0).id());
-        for (String each : urls) server.serve(connection, new CgWebRoute.Ask(each, "IMAGE", ""), reply);
+        for (String each : urls) server.serve(connection, new CgWebRoute.Ask(each, "IMAGE", "", 0), reply);
         assertEquals(Collections.singletonList(CgWebRoute.BUSY), refused);
 
         // What is refused counts too, so a client cannot fill a server's log
         refused.clear();
         CgProtocolConnection<Object> other = CgNetwork.forPlayer(rig.client(1).id());
         for (int i = 0; i <= CgWebRoute.MAX_PER_MINUTE; i++) {
-            server.serve(other, new CgWebRoute.Ask(url("never"), "IMAGE", ""), reply);
+            server.serve(other, new CgWebRoute.Ask(url("never"), "IMAGE", "", 0), reply);
         }
         assertEquals(CgWebRoute.NOT_SENT, refused.get(0));
         assertEquals("a refusal is over at once", CgWebRoute.NOT_SENT, refused.get(CgWebRoute.MAX_OUTSTANDING + 1));

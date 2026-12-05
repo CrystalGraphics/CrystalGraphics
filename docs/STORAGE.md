@@ -451,6 +451,7 @@ CgImage banner = CgImages.of(CgWeb.ofServer(bannerUrl));     // or CgWeb.fetch(b
 - The server fetches only what it **allowed** that player, so a client cannot ask it for anything else.
 - Style sheets are allowed with `allowSheets`, which also allows what they link to.
 - A server never fetches private or local addresses (`-Dcrystalgraphics.web.route.local=true`, for tests, lets it).
-- The route carries files up to 7 MB, and sends a GIF as the smaller animated WebP.
+- The route holds a file to the same size as a direct fetch, sending one over 4 MB in pieces; a player is sent at
+  most 256 MB a minute. It sends a GIF as the smaller animated WebP.
 - `CgWeb.ofServer` marks the address itself, so it stays routed wherever you pass it.
 

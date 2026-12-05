@@ -20526,7 +20526,6 @@ com/crystalgraphics/storage/web/CgWebResponse
 com/crystalgraphics/storage/web/CgWebRoute
   access public,final
   extends java/lang/Object
-  field public,static,final MAX_BYTES I
   method public,static allow (Lcom/crystalgraphics/net/protocol/CgProtocolConnection;Ljava/util/Collection;)V
   method public,static allow (Ljava/util/UUID;Ljava/util/Collection;)V
   method public,static allowNamedBy (Lcom/crystalgraphics/net/protocol/CgProtocolConnection;Ljava/lang/String;)V
