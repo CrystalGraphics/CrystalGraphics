@@ -393,7 +393,7 @@ A thread that ends takes its listeners with it, as a closed UI document does: wh
 |---|---|---|
 | `IMAGE` (the default) | 16 MB | pictures |
 | `STYLESHEET` | 2 MB | CSS |
-| `FONT` | 8 MB | font files |
+| `FONT` | 16 MB | font files |
 | `DATA` | 8 MB | anything else |
 
 `priority(...)` is `VISIBLE` (the default), `SOON` or `PREFETCH`. To have files ready for a first screen, name them as

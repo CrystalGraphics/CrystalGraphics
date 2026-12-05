@@ -50,7 +50,7 @@ public final class CgWeb {
     public enum Kind {
         IMAGE(16 << 20, false),
         STYLESHEET(2 << 20, true),
-        FONT(8 << 20, true),
+        FONT(16 << 20, true),   // a Chinese or Japanese font is past 8 MB
         DATA(8 << 20, true);
 
         private final int maxBytes;
