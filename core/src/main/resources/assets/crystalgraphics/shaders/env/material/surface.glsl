@@ -3,6 +3,8 @@
 // cg_env.glsl, so it declares types, and functions that read only them. The engine fills a CgVertex from the material's vertex factory, and a
 // CgSurface with its defaults before surface() runs (CgGlslWriter).
 
+#include "crystalgraphics:shaders/lib/smooth_min.glsl"
+
 // A vertex as its factory supplies it. world is camera-relative and the one value the engine projects: move it to move
 // the vertex (World Position Offset), or assign it outright where the material places its own vertices.
 struct CgVertex {
@@ -78,6 +80,24 @@ struct CgUiInput {
 float cg_ui_corner_radius(CgUiInput i) {
     bool right = i.param.x > 0.5, bottom = i.param.y > 0.5;
     return bottom ? (right ? i.radiiX.z : i.radiiX.w) : (right ? i.radiiX.y : i.radiiX.x);
+}
+
+// How far in from the box's border the pixel is, in i.local's units, followed round its corners: for light, a line or a
+// pattern that runs round the box. radius is how round the turn is, from corner to middle; soften also rounds the fold
+// down the middle of the box, for a distance read deep inside it.
+float cg_ui_edge_distance(CgUiInput i, float radius, float soften) {
+    vec2 p = i.local - i.size * 0.5;
+    vec2 inset = i.size * 0.5 - sqrt(p * p + soften * soften);
+    return smooth_min_circular(inset.x, inset.y, radius);
+}
+
+float cg_ui_edge_distance(CgUiInput i, float radius) {
+    return cg_ui_edge_distance(i, radius, 0.0);
+}
+
+// As the box's own border-radius turns, so it follows whatever rounds the box
+float cg_ui_edge_distance(CgUiInput i) {
+    return cg_ui_edge_distance(i, cg_ui_corner_radius(i), 0.0);
 }
 
 #if !defined(CG_VERTEX_STAGE) && !defined(CG_COMPUTE_STAGE)

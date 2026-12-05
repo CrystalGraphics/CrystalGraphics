@@ -801,7 +801,7 @@ canvas.box(x, y, 120, 16).fill(0xFF40A0FF).material(pill).draw();
 | `local`, `size` | the pixel's place inside the element and the element's size, in the canvas's units: CSS pixels under CrystalGUI, whatever its UI scale (`fwidth(i.local)` is a screen pixel's size in them) |
 | `color` | the element's colour, straight alpha: a box's fill or tint, a curve's along its gradient, a text layer's paint |
 | `custom0`, `custom1` | zero on the canvas's elements; a primitive of your own may fill them |
-| `radiiX`, `radiiY` | a box's corner radii, across and down, top-left, top-right, bottom-right, bottom-left, as `sdf_rounded_box` takes them; `cg_ui_corner_radius(i)` is the one at the pixel's corner. Zero on any other element |
+| `radiiX`, `radiiY` | a box's corner radii, across and down, top-left, top-right, bottom-right, bottom-left, as `sdf_rounded_box` takes them; `cg_ui_corner_radius(i)` is the one at the pixel's corner. `cg_ui_edge_distance(i)` is how far in from the border the pixel is, followed round those corners, with no crease from corner to middle: for light or a line round the box; `(i, radius)` and `(i, radius, soften)` choose a rounder turn. Zero on any other element |
 | `distance` | on a `Text` step (a glyph, a picture's silhouette), the shape's distance field, Unreal's Font Signed Distance: `x` its signed distance (the median, + inside), `y` its true distance (round at corners), both in its units (an em of text, a picture's height), `z` screen pixels per unit, `w` the step's own coverage. On a box shadow, § 8.5. `(0, 0, 0, 1)` on any other element (§ 8.4) |
 
 | `CgUiSurface` | Starts as | Is |
