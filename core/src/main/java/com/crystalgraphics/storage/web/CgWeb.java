@@ -48,7 +48,7 @@ public final class CgWeb {
 
     /** What is fetched, which sets its size cap and whether it may arrive compressed. */
     public enum Kind {
-        IMAGE(16 << 20, false),
+        IMAGE(32 << 20, false),
         STYLESHEET(2 << 20, true),
         FONT(16 << 20, true),   // a Chinese or Japanese font is past 8 MB
         DATA(8 << 20, true);

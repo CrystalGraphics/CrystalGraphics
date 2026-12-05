@@ -26,7 +26,7 @@ public record CgImageCaps(int maxSide, long maxDecodedBytes, int maxFrames, int 
             "The most bytes of decoded pixels a picture may hold at once.");
     private static final CgVar.Int MAX_FRAMES = var("maxFrames", 10_000, "The most frames a picture may have.");
     private static final CgVar.Int MAX_ENCODED = var("maxEncodedBytes", 64 << 20, "The largest picture file read.");
-    private static final CgVar.Int MAX_WEB = var("maxWebBytes", 16 << 20, "The largest picture file read from the web.");
+    private static final CgVar.Int MAX_WEB = var("maxWebBytes", 32 << 20, "The largest picture file read from the web.");
     private static final CgVar.Int MAX_FRAME_MILLIS = var("maxFrameMillis", 5000,
             "The longest one frame may take to decode, in milliseconds.");
     private static final CgVar.Int EMOJI_SIDE = var("emojiSide", 128, "The most pixels a side of an emoji may have.");

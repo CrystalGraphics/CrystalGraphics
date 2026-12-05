@@ -391,7 +391,7 @@ A thread that ends takes its listeners with it, as a closed UI document does: wh
 
 | `kind(...)` | Largest body | For |
 |---|---|---|
-| `IMAGE` (the default) | 16 MB | pictures |
+| `IMAGE` (the default) | 32 MB | pictures |
 | `STYLESHEET` | 2 MB | CSS |
 | `FONT` | 16 MB | font files |
 | `DATA` | 8 MB | anything else |
