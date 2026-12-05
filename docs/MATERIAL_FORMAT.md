@@ -1098,7 +1098,7 @@ The same shader reads the same, with these differences:
 
 - It takes arguments as every `material()` does, and `var()` works in them.
 - A transition between two `material()` of one id, at the same place in the list, blends their arguments. Other ids, or
-  a material against `none`, change at once: write a fade-in as `_Amount 0` to `_Amount 1`.
+  a material against `none`, switch halfway through: write a fade-in as `_Amount 0` to `_Amount 1`.
 - Lengths in the shader are CSS pixels (`i.local`, `Reach`).
 
 ### 8.7 A material that changes one picture into another
