@@ -208,6 +208,8 @@ public final class CgUiRecorder {
     /** Lands what is drawn and ends the open pass; later elements need {@link #begin}. */
     public void end() {
         sealChunk();
+        // A clear is owed with nothing drawn: a raster ends the pass before its first draw, and the next one loads
+        if (pass == null && recording != null && load == CgLoad.CLEAR) openPass();
         if (pass != null) {
             pass.end();
             pass = null;
