@@ -172,6 +172,7 @@ public final class CgEffectPaint {
      * <ul>
      *   <li>{@code values}, where given, writes every value any draw of that child writes: they stay on it between
      *       draws.</li>
+     *   <li>{@code child} may answer null while something it needs is loading: asked again at the next draw.</li>
      *   <li>{@code key} is what makes two such paints equal: equal keys must mean the same child and values.</li>
      *   <li>A style file has no place for it: saving a style holding one throws.</li>
      * </ul>
@@ -291,8 +292,10 @@ public final class CgEffectPaint {
     private CgMaterialDefinition childOf(@Nullable CgMaterialDefinition loaded) {
         if (as == null || loaded == null) return loaded;
         CgMaterialDefinition[] made = applied;
-        if (made == null || made[0] != loaded) applied = made = new CgMaterialDefinition[] {loaded, as.apply(loaded)};
-        return made[1];
+        if (made != null && made[0] == loaded) return made[1];
+        CgMaterialDefinition child = as.apply(loaded);
+        if (child != null) applied = new CgMaterialDefinition[] {loaded, child};   // null: asked again next time
+        return child;
     }
 
     /**

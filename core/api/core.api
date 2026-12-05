@@ -10075,6 +10075,7 @@ com/crystalgraphics/job/CgHostThread
   method public call (Ljava/util/function/Supplier;)Lcom/crystalgraphics/job/reply/CgReply;
   method public isAvailable ()Z
   method public isCurrent ()Z
+  method public flat ()Lcom/crystalgraphics/gpu/resource/CgTexture2D;
   method public run (Ljava/lang/Runnable;)V
   method public,static answerThrough (Ljava/util/function/Supplier;)V
   method public,static drainFrames ()V

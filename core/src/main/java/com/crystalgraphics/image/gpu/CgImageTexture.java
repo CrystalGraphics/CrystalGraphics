@@ -57,6 +57,8 @@ public final class CgImageTexture implements CgImageAttachment {
     private CgTexture2DArray pixels;
     @Nullable
     private CgTexture2D timeline;
+    @Nullable
+    private CgTexture2D flat;
     private int uploaded = -1;
     private int timelineVersion = -1, timelineFrame = -1;
     private boolean timelinePlays;
@@ -177,6 +179,33 @@ public final class CgImageTexture implements CgImageAttachment {
         if (!closed) sync();
     }
 
+    /**
+     * Frame 0 as a 2D texture, for a material's {@code sampler2D}; null until the picture has decoded. Made once, and
+     * released with the handle.
+     *
+     * <pre>{@code
+     * CgImage image = CgImages.of("data:image/png;base64,...");
+     * if (image.ready()) material.set("_Mask", 1, CgImageTexture.of(image).flat());
+     * }</pre>
+     *
+     * <ul>
+     *   <li>Straight alpha, bilinear and clamped; an animation shows its first frame.</li>
+     * </ul>
+     */
+    @Nullable
+    public synchronized CgTexture2D flat() {
+        if (closed || flat != null) return flat;
+        CgImageFrames frames = image.frames();
+        CgImageStream stream = image.stream();
+        ByteBuffer first = frames != null ? frames.pixels(0) : stream != null ? stream.frame(0) : null;
+        if (first == null) return null;
+        int width = image.decodedWidth(), height = image.decodedHeight();
+        flat = CgTexture2D.create("crystalgraphics.image.flat", CgTextureDesc.of(width, height, CgFormat.RGBA8_UNORM));
+        flat.write(0, 0, 0, width, height, CgFormat.RGBA8_UNORM, first);
+        HELD.add(this);
+        return flat;
+    }
+
     @Override
     public synchronized void close() {
         closed = true;
@@ -187,6 +216,8 @@ public final class CgImageTexture implements CgImageAttachment {
         HELD.remove(this);
         if (pixels != null) pixels.release();
         if (timeline != null) timeline.release();
+        if (flat != null) flat.release();
+        flat = null;
         pixels = null;
         timeline = null;
         uploaded = timelineVersion = streamed = timelineFrame = -1;

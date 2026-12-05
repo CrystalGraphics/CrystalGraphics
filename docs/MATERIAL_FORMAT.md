@@ -829,7 +829,7 @@ They draw a **child of the material**, as a material file with `parent:` and tho
 | a `float` or `int` property | a number; `px` is dropped, `%` is a hundredth |
 | a `vec2` or `vec4` property | 2 or 4 numbers with spaces; a `vec4` also takes a colour |
 | a `color` property | any CSS colour |
-| a `sampler2D` property | `url()` of a resource, relative to the stylesheet. Never a file, a web or a `data:` address |
+| a `sampler2D` property | `url()` of any picture, as an image property takes one. A PNG, HDR or EXR resource or file loads as a texture asset (its settings file, wrapping by default); anything else shows its first frame, clamped |
 | a `switched` keyword | `on` or `off` |
 | a one-of (`SHAPE = SOFT \| HARD`) | one of its values, any case |
 
