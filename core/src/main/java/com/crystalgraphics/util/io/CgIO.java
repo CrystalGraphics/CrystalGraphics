@@ -206,12 +206,33 @@ public class CgIO {
         return ASSETS_PREFIX + DEFAULT_DOMAIN + "/" + bare;
     }
     
+    /** Whether a normalized path's {@code ..} climbs above {@code assets/<namespace>/}. */
+    private static boolean leavesNamespace(String normalized) {
+        int depth = -1;                                          // the namespace itself is depth 0
+        for (int start = ASSETS_PREFIX.length(), i = start; i <= normalized.length(); i++) {
+            if (i < normalized.length() && normalized.charAt(i) != '/' && normalized.charAt(i) != '\\') continue;
+            String part = normalized.substring(start, i);
+            start = i + 1;
+            if (part.isEmpty() || part.equals(".")) continue;
+            // All dots and spaces: Windows trims them, so ".. " climbs as ".." does
+            if (part.startsWith("..") && part.replace(".", "").trim().isEmpty()) {
+                if (--depth < 0) return true;
+            } else {
+                depth++;
+            }
+        }
+        return false;
+    }
+
     /**
      * Opens an InputStream for the given path using the same waterfall as
      * {@link #loadSource}: absolute path → harness shortcut → filesystem
      * override roots (in order, see {@link #RESOURCE_OVERRIDE_DIRS}) → MC
      * resource manager → classpath. Returns {@code null} if all resolution
      * strategies fail.
+     *
+     * <p>A namespaced path stays inside its namespace: one whose {@code ..} climbs out of it answers {@code null}, and
+     * a mounted folder gives only the files it holds.</p>
      *
      * @param path any supported path format (see {@link #normalizePath})
      * @return an open InputStream, or {@code null} on failure
@@ -232,6 +253,8 @@ public class CgIO {
         } catch (Throwable ignored) {}
 
         String normalized = normalizePath(path);
+        // A server's files name paths, and ".." would walk them anywhere on this machine
+        if (leavesNamespace(normalized)) return null;
         Reads reads = READS.get();
         if (reads != null) reads.paths.add(normalized);
 
@@ -248,8 +271,9 @@ public class CgIO {
             Path folder = slash > 0 ? MOUNTS.get(stripped.substring(0, slash)) : null;
             if (folder != null) {
                 try {
-                    Path file = folder.resolve(stripped.substring(slash + 1));
-                    if (Files.isRegularFile(file)) return Files.newInputStream(file);
+                    // An absolute remainder ("ns:/x", "ns:C:/x") replaces the folder when resolved
+                    Path file = folder.resolve(stripped.substring(slash + 1)).normalize();
+                    if (file.startsWith(folder.normalize()) && Files.isRegularFile(file)) return Files.newInputStream(file);
                 } catch (Throwable ignored) {}
             }
         }

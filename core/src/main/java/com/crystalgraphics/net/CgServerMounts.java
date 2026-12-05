@@ -23,6 +23,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import javax.annotation.Nullable;
@@ -65,6 +66,8 @@ import com.crystalgraphics.net.object.CgNetType;
  *       not hash to its name is dropped and counted ({@link #mismatched()}).</li>
  *   <li>Only allowed kinds are taken: images, language files and {@code net_type} files here, and what a consumer
  *       allows. Anything else is refused by name ({@link #refusedKinds()}).</li>
+ *   <li>A server's strings never name a place on the client: a namespace is lowercase letters, digits,
+ *       {@code _ . -}, a file's path stays inside its namespace, and a body is named by a SHA-256.</li>
  *   <li>The cache keeps bodies under a total cap ({@link #cacheCap}, 256 MB), least recently used first out.</li>
  *   <li>A floor a namespace names refuses a client below it with both versions named; the client is sent no body.</li>
  *   <li>Language files: the player's language and {@code en_us} alone.</li>
@@ -111,6 +114,22 @@ public final class CgServerMounts {
     static String kindOf(String path) {
         for (Map.Entry<String, Predicate<String>> e : KINDS.entrySet()) if (e.getValue().test(path)) return e.getKey();
         return null;
+    }
+
+    // ── What a client takes a server's word for ─────────────────────────────────────────────────
+
+    // All three become file paths on the client, so each is held to its shape before it is used as one
+    private static final Pattern NAMESPACE = Pattern.compile("[a-z0-9_.-]*[a-z0-9_-][a-z0-9_.-]*");
+    private static final Pattern HASH = Pattern.compile("[0-9a-f]{64}");
+
+    /** Whether {@code path} names a file inside a namespace's folder on every platform. */
+    private static boolean isFileInside(String path) {
+        if (path.indexOf('\\') >= 0 || path.indexOf(':') >= 0 || path.indexOf('\0') >= 0) return false;
+        for (String part : path.split("/", -1)) {
+            // Windows drops a name's trailing dots and spaces, which turns ".. " into ".."
+            if (part.isEmpty() || part.endsWith(".") || part.endsWith(" ")) return false;
+        }
+        return true;
     }
 
     // ── What a client supports, and what a server needs ─────────────────────────────────────────
@@ -464,7 +483,7 @@ public final class CgServerMounts {
         return MISMATCHED.get();
     }
 
-    /** Files of a kind this client does not allow, refused. */
+    /** Files refused: of a kind this client does not allow, or not a file inside their namespace. */
     public static long refusedKinds() {
         return REFUSED_KINDS.get();
     }
@@ -482,6 +501,10 @@ public final class CgServerMounts {
             unmountAll(connection);
         });
         for (String namespace : offers.keySet()) {
+            if (!NAMESPACE.matcher(namespace).matches()) {
+                LOGGER.warn("[cg-net] a server offered '{}', which is no namespace: refused", namespace);
+                continue;
+            }
             if (installed(namespace)) continue;
             PENDING.computeIfAbsent(connection, c -> ConcurrentHashMap.newKeySet()).add(namespace);
             fetch(connection, namespace, false);
@@ -530,6 +553,11 @@ public final class CgServerMounts {
             if (kind == null || !kind.equals(e.kind())) {
                 REFUSED_KINDS.incrementAndGet();
                 LOGGER.warn("[cg-net] {} offered {}, a kind this client does not take: refused", namespace, e.path());
+                continue;
+            }
+            if (!isFileInside(e.path()) || !HASH.matcher(e.hash()).matches()) {
+                REFUSED_KINDS.incrementAndGet();
+                LOGGER.warn("[cg-net] {} offered '{}', which is no file of its namespace: refused", namespace, e.path());
                 continue;
             }
             taken.add(e);

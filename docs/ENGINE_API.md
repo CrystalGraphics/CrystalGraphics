@@ -1101,6 +1101,9 @@ Do not rely on older font/text notes outside the `docs/font/` set — that is th
 | 2 | Minecraft resource manager | `IResourceManager` available (in-game) |
 | 3 | Classpath | Final fallback (always works in harness + tests) |
 
+A namespaced path stays inside its namespace: one whose `..` climbs out answers `null`, and a mounted folder gives
+only the files it holds.
+
 **Accepted path formats** — all normalized to `/assets/{domain}/{rest}` internally:
 
 ```

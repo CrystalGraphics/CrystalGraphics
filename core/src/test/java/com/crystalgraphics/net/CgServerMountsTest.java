@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.stream.Stream;
 
 import org.junit.After;
@@ -166,6 +167,43 @@ public class CgServerMountsTest {
         write("lang/en_us.json", "{\"shop.title\": \"Edited\"}");
         rig.tick(30);
         assertEquals("{\"shop.title\": \"Edited\"}", read("shop:lang/en_us.json"));
+    }
+
+    // Every path below that tries to get out lands inside temp, so a failing run touches nothing else
+
+    @Test
+    public void aFilePathThatLeavesTheMountIsNotWritten() {
+        CgServerMounts.offer("shop", served).generated("../../../escaped.png", () -> new byte[] {1});
+        rig = CgNetTestRig.of(1);
+        rig.tick(SETTLE);
+        assertTrue("the rest is mounted", CgServerMounts.mounted().contains("shop"));
+        assertFalse(Files.exists(temp.getRoot().toPath().resolve("cache").resolve("escaped.png")));
+    }
+
+    @Test
+    public void aNamespaceThatIsAPathDeletesNothing() throws IOException {
+        Path kept = temp.newFolder("victim").toPath().resolve("kept.txt");
+        Files.write(kept, new byte[] {1});
+        CgServerMounts.offer("../../../victim", temp.newFolder("empty").toPath());
+        try {
+            rig = CgNetTestRig.of(1);
+            rig.tick(SETTLE);
+            assertTrue(Files.exists(kept));
+            assertFalse(CgServerMounts.mounted().contains("../../../victim"));
+        } finally {
+            CgServerMounts.withdraw("../../../victim");
+        }
+    }
+
+    @Test
+    public void aHashThatIsAPathTakesNoLocalFile() throws IOException {
+        Files.write(temp.getRoot().toPath().resolve("secret"), "secret".getBytes(StandardCharsets.UTF_8));
+        CgServerMounts.Offer offer = CgServerMounts.offer("shop", served);
+        offer.manifest = new CgServerMounts.Manifest("forged",
+                List.of(new CgServerMounts.Entry("stolen.png", "image", "../../secret", 6)));
+        rig = CgNetTestRig.of(1);
+        rig.tick(15);                               // before the dev folder is looked at again
+        assertNull(read("shop:stolen.png"));
     }
 
     private Path cacheStore() {
