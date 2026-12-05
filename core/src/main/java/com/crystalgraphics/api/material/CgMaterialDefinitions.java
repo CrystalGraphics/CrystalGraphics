@@ -394,6 +394,9 @@ public final class CgMaterialDefinitions {
         BLEND_MODES.put(CgBlendMode.SUBTRACT, "Subtract");
         BLEND_MODES.put(CgBlendMode.MASK, "Mask");
         BLEND_MODES.put(CgBlendMode.ERASE, "Erase");
+        BLEND_MODES.put(CgBlendMode.SOURCE_IN, "SourceIn");
+        BLEND_MODES.put(CgBlendMode.SOURCE_OUT, "SourceOut");
+        BLEND_MODES.put(CgBlendMode.XOR, "Xor");
         SHADING.put(CgShadingModels.UNLIT, "Unlit");
         SHADING.put(CgShadingModels.LIT, "WorldLit");
         SHADING.put(CgShadingModels.SUBSURFACE, "Subsurface");

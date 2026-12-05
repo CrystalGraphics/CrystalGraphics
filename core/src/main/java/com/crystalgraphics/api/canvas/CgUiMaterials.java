@@ -46,7 +46,8 @@ public final class CgUiMaterials {
     public static final String IMAGE = "crystalgraphics:shaders/ui/image.shader";
 
     private static final CgBlendMode[] BLENDS = {CgBlendMode.PREMULTIPLIED, CgBlendMode.ADDITIVE, CgBlendMode.PLUS,
-            CgBlendMode.MODULATE, CgBlendMode.SUBTRACT, CgBlendMode.MASK, CgBlendMode.ERASE};
+            CgBlendMode.MODULATE, CgBlendMode.SUBTRACT, CgBlendMode.MASK, CgBlendMode.ERASE,
+            CgBlendMode.SOURCE_IN, CgBlendMode.SOURCE_OUT, CgBlendMode.XOR};
 
     private static final Map<CgBlendMode, CgMaterial> ELEMENTS = new EnumMap<>(CgBlendMode.class);
     private static final Map<CgBlendMode, CgMaterial> IMAGES = new EnumMap<>(CgBlendMode.class);

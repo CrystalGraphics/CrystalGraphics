@@ -196,6 +196,9 @@ A box lays itself over what is behind it (`PREMULTIPLIED`, normal "over") unless
 | `SUBTRACT` | subtracts | rare effects |
 | `MASK` | keeps what is behind only where the box is opaque | cutting out |
 | `ERASE` | removes what is behind where the box is opaque | holes in a layer |
+| `SOURCE_IN` | replaces what is behind with the box, where something was there | intersecting two shapes |
+| `SOURCE_OUT` | replaces what is behind with the box, where nothing was there | one shape less another |
+| `XOR` | keeps the box and what is behind where only one of them is | cutting a hole, inverting a stencil |
 
 The blend belongs to that one box: it costs no extra pass. A box with its own `material(...)` blends as that
 material's state says instead (§ 13).

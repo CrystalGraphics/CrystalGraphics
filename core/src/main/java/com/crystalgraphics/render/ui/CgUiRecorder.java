@@ -257,8 +257,9 @@ public final class CgUiRecorder {
         if (form != null) return form;
         CgRenderState state = pipeline.state();
         CgBlendState blend = state.getBlend() == null ? CgBlendState.DISABLED : state.getBlend();
-        // A blend that only scales what is there (a mask) scales the layer's alpha with its colour: it is its own form
-        CgBlendState inLayer = blend.enabled() && blend.srcRgb() == GLC.GL_ZERO && blend.srcAlpha() == GLC.GL_ZERO
+        // A Porter-Duff operator (a mask, an xor) treats the layer's alpha as its colour: it is its own form
+        CgBlendState inLayer = blend.enabled() && blend.srcRgb() == blend.srcAlpha() && (blend.srcRgb() == GLC.GL_ZERO
+                || blend.srcRgb() == GLC.GL_DST_ALPHA || blend.srcRgb() == GLC.GL_ONE_MINUS_DST_ALPHA)
                 ? blend : blend.layered();
         if (inLayer == null) {
             throw new IllegalStateException("a draw blended " + blend + " in a layer: a layer composites what is drawn into"

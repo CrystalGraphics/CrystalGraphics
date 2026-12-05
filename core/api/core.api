@@ -3291,7 +3291,10 @@ com/crystalgraphics/api/material/CgBlendMode
   field public,static,final OPAQUE Lcom/crystalgraphics/api/material/CgBlendMode;
   field public,static,final PLUS Lcom/crystalgraphics/api/material/CgBlendMode;
   field public,static,final PREMULTIPLIED Lcom/crystalgraphics/api/material/CgBlendMode;
+  field public,static,final SOURCE_IN Lcom/crystalgraphics/api/material/CgBlendMode;
+  field public,static,final SOURCE_OUT Lcom/crystalgraphics/api/material/CgBlendMode;
   field public,static,final SUBTRACT Lcom/crystalgraphics/api/material/CgBlendMode;
+  field public,static,final XOR Lcom/crystalgraphics/api/material/CgBlendMode;
   method public state ()Lcom/crystalgraphics/api/state/CgBlendState;
   method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/api/material/CgBlendMode;
   method public,static values ()[Lcom/crystalgraphics/api/material/CgBlendMode;

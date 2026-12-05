@@ -298,8 +298,10 @@ final class CgCanvasLayers {
         }
         CgCanvas cv = canvas;
         while (cv.depth > l.saveDepth) cv.restore();
-        // An empty mask still keeps nothing under it, so it needs its picture
-        if (l.blend == CgBlendMode.MASK) readable(l);
+        // Empty, these still keep nothing under them, so they need their picture
+        if (l.blend == CgBlendMode.MASK || l.blend == CgBlendMode.SOURCE_IN || l.blend == CgBlendMode.SOURCE_OUT) {
+            readable(l);
+        }
         if (l.opened && (l.maskPath != null || l.maskPaint != null)) mask(l);
         cv.recorder.end();
         count--;

@@ -44,7 +44,8 @@ import com.crystalgraphics.render.ui.path.CgPathCache;
  *   <li>Close layers in the reverse of their opening; a {@code try} does. What the layer saved and transformed inside
  *       is restored at its close.</li>
  *   <li>Its picture is premultiplied RGBA16F and lives for the frame: nothing is kept (kept layers are another thing).</li>
- *   <li>Drawn nothing, it composites nothing; a {@code MASK} one then clears all it covers.</li>
+ *   <li>Drawn nothing, it composites nothing; a {@code MASK}, {@code SOURCE_IN} or {@code SOURCE_OUT} one then
+ *       clears all it covers.</li>
  * </ul>
  */
 public final class CgCanvasLayer implements AutoCloseable {
@@ -171,13 +172,25 @@ public final class CgCanvasLayer implements AutoCloseable {
     /**
      * How the picture lands on what is under it: {@link CgBlendMode#PREMULTIPLIED} (over) by default, {@code ADDITIVE}
      * for a glow, its light added and nothing covered, {@code PLUS} for its colour and coverage both added, as two
-     * pictures cross-fading are, {@code MASK} to keep what is under only by this picture's alpha.
+     * pictures cross-fading are, {@code MASK} to keep what is under only by this picture's alpha. {@code SOURCE_IN},
+     * {@code SOURCE_OUT} and {@code XOR} are Porter-Duff's, over what is under it within the layer's bounds:
+     *
+     * <pre>{@code
+     * try (CgCanvasLayer hole = canvas.layer(0, 0, 64, 64)) {
+     *     canvas.fill(0, 0, 64, 64, 0xFFFFFFFF);
+     *     try (CgCanvasLayer cut = canvas.layer(0, 0, 64, 64).blend(CgBlendMode.XOR)) {
+     *         canvas.image(stencil, 0, 0, 64, 64);                  // the square with the stencil cut out of it
+     *     }
+     * }
+     * }</pre>
      */
     public CgCanvasLayer blend(CgBlendMode blend) {
         settable();
         if (blend != CgBlendMode.PREMULTIPLIED && blend != CgBlendMode.ADDITIVE && blend != CgBlendMode.PLUS
-                && blend != CgBlendMode.MASK) {
-            throw new IllegalArgumentException("a layer composites PREMULTIPLIED, ADDITIVE, PLUS or MASK, not " + blend);
+                && blend != CgBlendMode.MASK && blend != CgBlendMode.SOURCE_IN && blend != CgBlendMode.SOURCE_OUT
+                && blend != CgBlendMode.XOR) {
+            throw new IllegalArgumentException(
+                    "a layer composites PREMULTIPLIED, ADDITIVE, PLUS, MASK, SOURCE_IN, SOURCE_OUT or XOR, not " + blend);
         }
         this.blend = blend;
         return this;

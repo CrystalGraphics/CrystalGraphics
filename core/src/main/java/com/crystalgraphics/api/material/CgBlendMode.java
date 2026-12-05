@@ -55,7 +55,22 @@ public enum CgBlendMode {
      * {@code Blend ZERO ONE_MINUS_SRC_ALPHA}: what is behind, removed where the source covers it. Porter-Duff's
      * destination-out; what see-through glass replaces. No Unreal mode.
      */
-    ERASE(blend(GLC.GL_ZERO, GLC.GL_ONE_MINUS_SRC_ALPHA, GLC.GL_FUNC_ADD));
+    ERASE(blend(GLC.GL_ZERO, GLC.GL_ONE_MINUS_SRC_ALPHA, GLC.GL_FUNC_ADD)),
+    /**
+     * {@code Blend DST_ALPHA ZERO}: the source where something is behind it, in place of what was. Porter-Duff's
+     * source-in over premultiplied pictures; CSS's {@code mask-composite: intersect}. No Unreal mode.
+     */
+    SOURCE_IN(blend(GLC.GL_DST_ALPHA, GLC.GL_ZERO, GLC.GL_FUNC_ADD)),
+    /**
+     * {@code Blend ONE_MINUS_DST_ALPHA ZERO}: the source where nothing is behind it, in place of what was.
+     * Porter-Duff's source-out; CSS's {@code mask-composite: subtract}. No Unreal mode.
+     */
+    SOURCE_OUT(blend(GLC.GL_ONE_MINUS_DST_ALPHA, GLC.GL_ZERO, GLC.GL_FUNC_ADD)),
+    /**
+     * {@code Blend ONE_MINUS_DST_ALPHA ONE_MINUS_SRC_ALPHA}: the source and what is behind where only one of them is.
+     * Porter-Duff's xor; CSS's {@code mask-composite: exclude}. No Unreal mode.
+     */
+    XOR(blend(GLC.GL_ONE_MINUS_DST_ALPHA, GLC.GL_ONE_MINUS_SRC_ALPHA, GLC.GL_FUNC_ADD));
 
     private final CgBlendState state;
 
