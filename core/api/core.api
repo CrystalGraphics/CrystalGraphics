@@ -2895,6 +2895,7 @@ com/crystalgraphics/api/font/CgEmojiShortcodes
   method public,static categories ()Ljava/util/List;
   method public,static emoji (Ljava/lang/String;)Ljava/lang/String;
   method public,static matching (Ljava/lang/String;I)Ljava/util/List;
+  method public,static name (Ljava/lang/String;)Ljava/lang/String;
 com/crystalgraphics/api/font/CgEmojiShortcodes$Category
   access public,final,record
   extends java/lang/Record

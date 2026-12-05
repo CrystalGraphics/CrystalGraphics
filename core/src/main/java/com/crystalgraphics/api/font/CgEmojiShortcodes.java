@@ -17,6 +17,7 @@ import java.util.Map;
  * <pre>{@code
  * String crying = CgEmojiShortcodes.emoji("sob");                 // "😭"; null for a name Discord doesn't have
  * String brown = CgEmojiShortcodes.emoji("thumbsup_tone3");       // a skin tone's own name
+ * String name = CgEmojiShortcodes.name(crying);                   // "sob", and back
  *
  * // Discord's picker: its eight categories, each emoji once, in its order
  * for (CgEmojiShortcodes.Category category : CgEmojiShortcodes.categories()) {
@@ -67,6 +68,12 @@ public final class CgEmojiShortcodes {
     @Nullable
     public static String emoji(String name) {
         return name == null ? null : Table.BY_NAME.get(name.toLowerCase(Locale.ROOT));
+    }
+
+    /** The main name of {@code emoji}, as it is written ({@code "sob"} for 😭), or {@code null} when Discord has none. */
+    @Nullable
+    public static String name(String emoji) {
+        return emoji == null ? null : Table.NAMES.get(emoji);
     }
 
     /**
@@ -129,6 +136,7 @@ public final class CgEmojiShortcodes {
     private static final class Table {
         static final Map<String, String> BY_NAME = new HashMap<>();
         static final List<Entry> LISTED = new ArrayList<>();
+        static final Map<String, String> NAMES = new HashMap<>();
         static final List<Category> CATEGORIES;
 
         static {
@@ -140,6 +148,7 @@ public final class CgEmojiShortcodes {
                     if (columns.length < 3) continue;
                     String[] names = columns[1].split(" ");
                     for (String name : names) BY_NAME.put(name, columns[0]);
+                    NAMES.putIfAbsent(columns[0], names[0]);
                     if ("1".equals(columns[2])) continue;
                     String[] bare = new String[names.length];
                     for (int i = 0; i < names.length; i++) bare[i] = names[i].replace("_", "");
