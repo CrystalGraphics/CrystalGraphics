@@ -60,6 +60,8 @@ public final class CgSvgResolver {
     private boolean prepared;
     /** Numbers the filtered elements, so two with equal shadows stay two groups. */
     private int filteredElements;
+    /** Elements this walk may still visit: what bounds a file whose {@code <use>}s multiply. */
+    private int remaining = Integer.MAX_VALUE;
 
     /** Curve-flattening resolution, carried down to every shape — see {@link CgSvgPath#parse(String, int)}. */
     private final int steps;
@@ -123,6 +125,20 @@ public final class CgSvgResolver {
     @Nullable
     public static CgSvgScene resolve(List<CgSvgScanner.Tag> tags, int steps, String id) {
         return new CgSvgResolver(tags, steps).run(id);
+    }
+
+    /**
+     * As {@link #resolve(List, int)}, or element {@code id} alone where one is named, visiting no more than
+     * {@code maxElements} elements, {@code <use>}d ones each time.
+     *
+     * @return null when the file has no element {@code id}
+     * @throws IllegalArgumentException past {@code maxElements}
+     */
+    @Nullable
+    public static CgSvgScene resolve(List<CgSvgScanner.Tag> tags, int steps, @Nullable String id, int maxElements) {
+        CgSvgResolver resolver = new CgSvgResolver(tags, steps);
+        resolver.remaining = maxElements;
+        return resolver.run(id);
     }
 
     /** Whether the file names element {@code id}. */
@@ -424,6 +440,7 @@ public final class CgSvgResolver {
                             @Nullable CgSvgScene.DropShadow shadow) {
         CgSvgScanner.Tag tag = tags.get(index);
         if (tag.kind() == CgSvgScanner.Kind.CLOSE) return index;
+        if (remaining-- <= 0) throw new IllegalArgumentException("more elements than are drawn");
 
         int end = tag.kind() == CgSvgScanner.Kind.OPEN ? matchingClose(index) : index;
         String name = tag.name();

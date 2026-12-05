@@ -5395,6 +5395,7 @@ com/crystalgraphics/api/vector/svg/CgSvg
   method public,static generation ()I
   method public,static invalidateCache ()V
   method public,static load (Ljava/lang/String;)Lcom/crystalgraphics/api/vector/svg/CgSvg;
+  method public,static loading (Ljava/lang/String;)Z
   method public,static of (Ljava/lang/String;)Lcom/crystalgraphics/api/vector/svg/CgSvg;
   method public,static parse (Ljava/lang/String;)Lcom/crystalgraphics/api/vector/svg/CgSvg;
   method public,static preload (Ljava/util/Collection;)Ljava/util/concurrent/CompletableFuture;
@@ -17219,6 +17220,7 @@ com/crystalgraphics/render/ui/svg/CgSvgResolver
   method public,static over (Ljava/util/List;)Lcom/crystalgraphics/render/ui/svg/CgSvgResolver;
   method public,static resolve (Ljava/util/List;I)Lcom/crystalgraphics/render/ui/svg/CgSvgScene;
   method public,static resolve (Ljava/util/List;ILjava/lang/String;)Lcom/crystalgraphics/render/ui/svg/CgSvgScene;
+  method public,static resolve (Ljava/util/List;ILjava/lang/String;I)Lcom/crystalgraphics/render/ui/svg/CgSvgScene;
 com/crystalgraphics/render/ui/svg/CgSvgScanner
   access public,final
   extends java/lang/Object
@@ -19262,9 +19264,9 @@ com/crystalgraphics/settings/CgGraphicsSettings
   field public,static,final SUBTITLES Lcom/crystalgraphics/settings/CgSetting$Toggle;
   field public,static,final WEB Lcom/crystalgraphics/settings/CgSetting$Toggle;
   field public,static,final WEB_CACHE_MB Lcom/crystalgraphics/settings/CgSetting$Number;
+  field public,static,final WEB_FILE Lcom/crystalgraphics/settings/CgSettings;
   field public,static,final WEB_FROM_SERVERS Lcom/crystalgraphics/settings/CgSetting$Toggle;
   field public,static,final WEB_HTTP Lcom/crystalgraphics/settings/CgSetting$Toggle;
-  field public,static,final WEB_FILE Lcom/crystalgraphics/settings/CgSettings;
   field public,static,final WEB_ROUTE Lcom/crystalgraphics/settings/CgSetting$Toggle;
 com/crystalgraphics/settings/CgQuality
   access public,final,enum

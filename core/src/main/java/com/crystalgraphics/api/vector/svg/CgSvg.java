@@ -40,6 +40,19 @@ import com.crystalgraphics.trace.CgTrace;
  * CgSvg arrow = CgSvg.of("mymod:ui/icons/sheet.svg#arrow");   // or CgSvg.of("mymod:ui/icons/sheet.svg").symbol("arrow")
  * }</pre>
  *
+ * <p>An {@code http(s)} or {@code data:} URL is fetched and read on a worker: {@link #of} answers null until it has
+ * landed, and for good where it fails.</p>
+ *
+ * <pre>{@code
+ * CgSvg logo = CgSvg.of("https://example.com/logo.svg");        // null on the first asks
+ * if (logo == null && CgSvg.loading("https://example.com/logo.svg")) spinner();
+ * CgSvg dot = CgSvg.of("data:image/svg+xml,<svg viewBox='0 0 2 2'><circle cx='1' cy='1' r='1'/></svg>");
+ * }</pre>
+ *
+ * <p>Such a file is nobody's to trust: one over 1 MB, 10,000 elements ({@code <use>}d ones counted), 64 levels or the
+ * point budget of a large illustration is refused. In a {@code data:} URL a {@code #} starts the fragment, so write a
+ * colour's as {@code %23}, as a browser needs.</p>
+ *
  * <h3>What it reads</h3>
  *
  * <ul>
@@ -99,6 +112,8 @@ public final class CgSvg {
     @Nullable
     private List<CgSvgScanner.Tag> tags;
     private final Map<Integer, CgSvg> tiers = new ConcurrentHashMap<>();
+    /** The most elements a resolve visits: an untrusted file's budget, else none. */
+    private int maxElements = Integer.MAX_VALUE;
     @Nullable
     private String source;
     private long fingerprint;
@@ -120,13 +135,15 @@ public final class CgSvg {
     // ── Loading ──────────────────────────────────────────────────────────
 
     /**
-     * The shared document at {@code path} ({@code "namespace:path/file.svg"}, or {@code "...svg#id"} for a symbol),
-     * loaded once; null when it cannot be read.
+     * The shared document at {@code path} ({@code "namespace:path/file.svg"}, an {@code http(s)} or {@code data:} URL,
+     * or {@code "...svg#id"} for a symbol), loaded once; null when it cannot be read, and while a URL is on its way
+     * ({@link #loading}).
      *
      * @throws IllegalArgumentException naming the file, for a {@code <style>} block, a {@code class=} or a missing symbol
      */
     @Nullable
     public static CgSvg of(String path) {
+        if (CgSvgRemote.is(path)) return CgSvgRemote.of(path);
         CgSvg cached = CACHE.get(path);
         if (cached != null) return cached;
         int hash = path.indexOf('#');
@@ -142,12 +159,21 @@ public final class CgSvg {
     }
 
     /**
-     * {@code path} read and parsed now, uncached; null when it cannot be read.
+     * Whether {@code path} is a URL not yet landed or failed, asked for or not; false for a file, which {@link #of}
+     * reads at once. Starts nothing.
+     */
+    public static boolean loading(String path) {
+        return CgSvgRemote.is(path) && CgSvgRemote.loading(path);
+    }
+
+    /**
+     * {@code path} read and parsed now, uncached; null when it cannot be read. A URL answers as {@link #of} does.
      *
      * @throws IllegalArgumentException naming the file, for a {@code <style>} block or a {@code class=}
      */
     @Nullable
     public static CgSvg load(String path) {
+        if (CgSvgRemote.is(path)) return CgSvgRemote.of(path);
         String text;
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.MISC, "svg.load")) {
             text = CgIO.loadSource(path);
@@ -182,6 +208,56 @@ public final class CgSvg {
         }
     }
 
+    // The most a file from outside the game may ask for. Points are squared per shape: filling one is quadratic in them
+    private static final int MAX_TAGS = 10_000, MAX_NESTING = 64, MAX_ELEMENTS = 10_000;
+    private static final long MAX_POINTS = 200_000, MAX_SQUARED_POINTS = 40_000_000L;
+    private static final float MAX_EXTENT = 1e7f;
+
+    /**
+     * A file from outside the game, or its element {@code id}: held to the budgets above, with every tier it is drawn
+     * at built here, so nothing resolves or throws while it draws.
+     */
+    static CgSvg untrusted(String svg, String name, @Nullable String id) {
+        List<CgSvgScanner.Tag> tags = CgSvgScanner.scan(svg);
+        if (tags.size() > MAX_TAGS) throw new IllegalArgumentException("over " + MAX_TAGS + " tags");
+        int depth = 0;
+        for (CgSvgScanner.Tag tag : tags) {
+            if (tag.kind() == CgSvgScanner.Kind.OPEN && ++depth > MAX_NESTING) {
+                throw new IllegalArgumentException("nested over " + MAX_NESTING + " deep");
+            }
+            if (tag.kind() == CgSvgScanner.Kind.CLOSE) depth--;
+        }
+        refuseStyles(tags, name);
+        CgSvgScene finest = CgSvgResolver.resolve(tags, REFERENCE_STEPS, id, MAX_ELEMENTS);
+        if (finest == null) throw new IllegalArgumentException("no element id=\"" + id + "\"");
+        long points = 0, squared = 0;
+        for (CgSvgScene.Node node : finest.nodes()) {
+            long shape = 0;
+            for (CgSvgPath.Polyline contour : node.contours()) shape += contour.points().size();
+            points += shape;
+            squared += shape * shape;
+            if (points > MAX_POINTS || squared > MAX_SQUARED_POINTS) {
+                throw new IllegalArgumentException("more geometry than is drawn from outside the game");
+            }
+        }
+        for (float edge : boundsOf(finest)) {
+            if (!(Math.abs(edge) <= MAX_EXTENT)) throw new IllegalArgumentException("its size is not one that draws");
+        }
+        CgSvg document = new CgSvg(CgSvgResolver.resolve(tags, PARSE_STEPS, id, MAX_ELEMENTS));
+        document.tags = tags;
+        document.maxElements = MAX_ELEMENTS;
+        document.source = name;
+        document.tiers.put(PARSE_STEPS, document);
+        document.ops();
+        for (int steps : TIER_STEPS) {
+            CgSvg tier = new CgSvg(CgSvgResolver.resolve(tags, steps, id, MAX_ELEMENTS));
+            tier.source = name;
+            tier.ops();
+            document.tiers.put(steps, tier);
+        }
+        return document;
+    }
+
     /** The document at a chosen curve resolution and nothing else: judging artwork at the tier a size draws. */
     static CgSvg parse(String svg, int steps) {
         return new CgSvg(CgSvgResolver.resolve(CgSvgScanner.scan(svg), steps));
@@ -206,11 +282,12 @@ public final class CgSvg {
     public CgSvg symbol(String id) {
         List<CgSvgScanner.Tag> scanned = tags;
         if (scanned == null) throw new IllegalStateException("a tier of a document has no symbols; ask its document");
-        CgSvgScene found = CgSvgResolver.resolve(scanned, PARSE_STEPS, id);
+        CgSvgScene found = CgSvgResolver.resolve(scanned, PARSE_STEPS, id, maxElements);
         if (found == null) throw new IllegalArgumentException("SVG " + (source == null ? "(parsed text)" : source) + " has no element id=\"" + id + "\"");
         CgSvg symbol = new CgSvg(found);
         symbol.symbolOf = this;
         symbol.symbolId = id;
+        symbol.maxElements = maxElements;
         symbol.source = source == null ? null : source + "#" + id;
         symbol.tiers.put(PARSE_STEPS, symbol);
         return symbol;
@@ -295,9 +372,8 @@ public final class CgSvg {
 
     private CgSvg resolveAt(int steps) {
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.MISC, "svg.tier")) {
-            CgSvgScene resolved = symbolOf != null
-                    ? CgSvgResolver.resolve(symbolOf.tags, steps, symbolId)
-                    : CgSvgResolver.resolve(tags, steps);
+            CgSvgScene resolved = CgSvgResolver.resolve(symbolOf != null ? symbolOf.tags : tags, steps,
+                    symbolOf != null ? symbolId : null, maxElements);
             CgSvg tier = new CgSvg(resolved);
             tier.source = source;
             tier.ops();

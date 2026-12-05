@@ -404,6 +404,16 @@ A sprite sheet's icons are its `<symbol>`s, each in its own `viewBox`:
 CgSvg arrow = CgSvg.of("mymod:ui/icons/sheet.svg#arrow");                  // or CgSvg.of(sheet).symbol("arrow")
 ```
 
+**From the web or a `data:` URL**, `CgSvg.of` answers null until the file has landed, and for good if it fails:
+
+```java
+CgSvg logo = CgSvg.of("https://example.com/logo.svg");                     // asks, once; draw it when not null
+boolean waiting = CgSvg.loading("https://example.com/logo.svg");           // false once landed or failed
+```
+
+Such a file is refused past 1 MB, 10,000 elements (`<use>`d ones counted), 64 levels of nesting or the geometry of a
+very large illustration. In a `data:` URL write a colour's `#` as `%23`, as a browser needs.
+
 An icon is always sharp. Up to `CgPathCache.MAX_PX` pixels and not rotated, each of its shapes is rasterised once at
 the size shown, into the atlas paths share, and drawn pixel for pixel. Larger or turned, it is rasterised for its
 frame.
