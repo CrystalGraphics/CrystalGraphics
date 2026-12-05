@@ -1,5 +1,10 @@
 package com.crystalgraphics.render.precache;
 
+import com.crystalgraphics.material.CgMaterialProxy;
+import com.crystalgraphics.render.draw.CgInstanceKind;
+import com.crystalgraphics.render.draw.CgPipeline;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import com.crystalgraphics.render.scene.renderer.CgScenePipelines;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -221,6 +226,36 @@ public final class CgPipelinePrecache {
     public static final int MAX_PENDING = 4096;
     private static final AtomicInteger PENDING_COUNT = new AtomicInteger();
     private static volatile boolean warnedFull;
+
+    /**
+     * Whether a canvas can draw {@code material}, a {@code #domain ui} one, without compiling; where not, it is built over
+     * the next frames. For a keyword set known only as it is first drawn, which nothing precached. Any thread.
+     *
+     * <pre>{@code
+     * CgMaterial glow = base.keyword("GLOW", true);
+     * box.material(CgPipelinePrecache.canvasReady(glow) ? glow : base);   // ask each draw
+     * }</pre>
+     *
+     * <ul>
+     *   <li>A material that fails to compile answers true once tried; its draw reports it.</li>
+     *   <li>True for a material no canvas draws.</li>
+     * </ul>
+     */
+    public static boolean canvasReady(CgMaterial material) {
+        CgMaterialProxy proxy = CgMaterialProxy.of(material);
+        CgInstanceKind kind = proxy.canvasKind();
+        CgPipeline pipeline = kind == null ? null : proxy.pipeline(kind);
+        if (pipeline == null || pipeline.isBuilt()) return true;
+        CANVAS.add(pipeline);
+        return false;
+    }
+
+    /** Builds what {@link #canvasReady} was asked for, while the warm budget lasts. The engine's, once a frame. */
+    public static void frame() {
+        if (!CANVAS.isEmpty()) CANVAS.removeIf(CgPipeline::precache);
+    }
+
+    private static final Set<CgPipeline> CANVAS = ConcurrentHashMap.newKeySet();
 
     /** Pipelines not yet built under the settings in force, and collectors not yet collected: the loading screen's. */
     public static int remaining() {

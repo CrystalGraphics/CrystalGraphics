@@ -830,12 +830,14 @@ They draw a **child of the material**, as a material file with `parent:` and tho
 | a `vec2` or `vec4` property | 2 or 4 numbers with spaces; a `vec4` also takes a colour |
 | a `color` property | any CSS colour |
 | a `sampler2D` property | `url()` of any picture, as an image property takes one. A PNG, HDR or EXR resource or file loads as a texture asset (its settings file, wrapping by default); anything else shows its first frame, clamped |
-| a `switched` keyword | `on` or `off` |
+| a keyword | `on` or `off` |
 | a one-of (`SHAPE = SOFT \| HARD`) | one of its values, any case |
 
-- A name the material does not take, or a value of the wrong kind, is left out with one warning; the rest apply. A
-  keyword that is neither `switched` nor a one-of is a material file's choice.
+- A name the material does not take, or a value of the wrong kind, is left out with one warning; the rest apply.
 - A name given twice, or a comma with no pair, refuses the declaration.
+- Switched keywords and one-ofs are built with the material. Any other combination is built the first time it is
+  asked for, in the background: the element draws once it is ready. Each is a program kept for the session, so mark a
+  keyword CSS switches at runtime `switched`.
 - A `transition` mixes numbers, vectors and colours between two sets of one material with the same keywords and
   textures. Changing a `var()` alone starts it.
 - Each distinct set of values is its own draw: 100 cards in 100 colours are 100 draws.

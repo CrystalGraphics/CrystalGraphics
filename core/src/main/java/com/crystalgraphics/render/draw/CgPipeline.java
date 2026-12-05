@@ -100,7 +100,7 @@ public final class CgPipeline {
     private CgShader program;
     private int programRevision = -1;
     /** The shader revision {@link #precache} last answered true at: a built pipeline spends no warming budget. */
-    private int builtRevision = -1;
+    private volatile int builtRevision = -1;
     /** {@link #device}'s last answer and what it was asked: a draw asks again with the same pass. */
     private CgGraphicsPipeline deviceLast;
     private CgRenderState deviceLastPass;

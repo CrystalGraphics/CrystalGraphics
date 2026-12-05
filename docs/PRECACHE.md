@@ -34,6 +34,7 @@ Read this before drawing with a shader of your own, adding a shader to the engin
 | A shader whose keywords your renderer switches at runtime | mark them `switched` in the shader's `Keywords { }` ([`SHADERS.md`](SHADERS.md) § *Keywords: a program per combination*), then `pipelines.add(shader)`: every combination, none typed by hand |
 | A full-screen pass of your own renderer | `pipelines.addPass(shader)`, its permutation domain included |
 | A ui material made from a shader in code, no asset (a box's `material(m)`, a spline's own) | `pipelines.addCanvas(material)`: its permutation domain on its `Primitive` |
+| A ui keyword set known only as it is first drawn | `CgPipelinePrecache.canvasReady(material)` at each draw, from any thread: false until built, so draw without it |
 | A `.compute` kernel | `pipelines.add(kernel)`, or `pipelines.kernels(MyOps::precache)` for a set |
 | A VFX look known only at runtime (a summoned move, a pack loaded later) | `VFX.precache(LOOK)` on the render thread, then poll `VFX.ready()` |
 

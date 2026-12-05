@@ -1,5 +1,6 @@
 package com.crystalgraphics.lifecycle;
 
+import com.crystalgraphics.render.precache.CgPipelinePrecache;
 import com.crystalgraphics.api.material.CgMaterialDefinitions;
 import com.crystalgraphics.api.material.CgMaterialDefinition;
 import com.crystalgraphics.storage.web.CgWeb;
@@ -537,6 +538,7 @@ public final class CgGraphicsLifecycle {
                 try (CgTrace.Zone z = CgTrace.zone(CgChannels.MISC, PICTURE_FIELDS)) {
                     CgPictureFields.buildQueued();   // the silhouettes this frame's canvases asked for, drawn from the next
                 }
+                CgPipelinePrecache.frame();
             }
             CgImages.traceCounters();
             CgWeb.traceCounters();

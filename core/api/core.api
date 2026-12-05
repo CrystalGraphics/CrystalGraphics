@@ -15138,6 +15138,8 @@ com/crystalgraphics/render/precache/CgPipelinePrecache
   access public,final
   extends java/lang/Object
   field public,static,final MAX_PENDING I
+  method public,static canvasReady (Lcom/crystalgraphics/api/material/CgMaterial;)Z
+  method public,static frame ()V
   method public,static parseAhead ([Ljava/lang/String;)V
   method public,static register (Ljava/lang/String;Lcom/crystalgraphics/render/precache/CgPipelinePrecache$Collector;)V
   method public,static remaining ()I
