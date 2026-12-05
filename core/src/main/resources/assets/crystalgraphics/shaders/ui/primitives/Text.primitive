@@ -53,6 +53,7 @@ void fragment(in v2f i, out vec4 fragColor) {
     _cg_ui.color = i._cg_in_color;
     _cg_ui.custom0 = CG_QUAD_CUSTOM0;
     _cg_ui.custom1 = CG_QUAD_CUSTOM1;
+    _cg_ui.radiiX = _cg_ui.radiiY = vec4(0.0);
     // Before the material and any discard: both take derivatives
     float boxClip = CG_CLIP_QUAD_COVERAGE;
     float coverage = cg_text_coverage(_MainTex, _cg_ui.uv, i._cg_in_layer, _cg_ui.param, i._cg_in_gammaSmall,

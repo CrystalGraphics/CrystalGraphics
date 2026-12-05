@@ -156,6 +156,8 @@ void fragment(in v2f i, out vec4 fragColor) {
     _cg_ui.custom0 = vec4(0.0);
     _cg_ui.custom1 = vec4(0.0);
     _cg_ui.distance = vec4(0.0, 0.0, 0.0, 1.0);
+    _cg_ui.radiiX = rounded ? rx : vec4(0.0);
+    _cg_ui.radiiY = rounded ? ry : vec4(0.0);
     CgUiSurface s;
     s.color = fill;
     s.coverage = coverage;

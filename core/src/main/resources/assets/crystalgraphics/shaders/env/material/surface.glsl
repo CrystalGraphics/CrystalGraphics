@@ -1,6 +1,6 @@
 #pragma once
 // What a #domain surface material's vertex() and surface() take: included ahead of the material's own code, before
-// cg_env.glsl, so it declares types only. The engine fills a CgVertex from the material's vertex factory, and a
+// cg_env.glsl, so it declares types, and functions that read only them. The engine fills a CgVertex from the material's vertex factory, and a
 // CgSurface with its defaults before surface() runs (CgGlslWriter).
 
 // A vertex as its factory supplies it. world is camera-relative and the one value the engine projects: move it to move
@@ -67,7 +67,18 @@ struct CgUiInput {
     // distance (the median, + inside) and its true distance (round at corners), in its units (an em of text, a
     // picture's local unit); screen pixels per unit; and the step's own coverage. (0, 0, 0, 1) on any other element
     vec4 distance;
+    // A box's corner radii, across and down: top-left, top-right, bottom-right, bottom-left, in size's units, as
+    // sdf_rounded_box takes them. 0 at a square corner and on any other element
+    vec4 radiiX;
+    vec4 radiiY;
 };
+
+// The radius, across, of the corner of a box nearest the pixel: its CSS border-radius, so an edge a material draws
+// can follow the box's own
+float cg_ui_corner_radius(CgUiInput i) {
+    bool right = i.param.x > 0.5, bottom = i.param.y > 0.5;
+    return bottom ? (right ? i.radiiX.z : i.radiiX.w) : (right ? i.radiiX.y : i.radiiX.x);
+}
 
 // A ui material's outputs; clip, opacity and premultiplying are the engine's.
 struct CgUiSurface {

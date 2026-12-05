@@ -801,6 +801,7 @@ canvas.box(x, y, 120, 16).fill(0xFF40A0FF).material(pill).draw();
 | `local`, `size` | the pixel's place inside the element and the element's size, in the canvas's units |
 | `color` | the element's colour, straight alpha: a box's fill or tint, a curve's along its gradient, a text layer's paint |
 | `custom0`, `custom1` | zero on the canvas's elements; a primitive of your own may fill them |
+| `radiiX`, `radiiY` | a box's corner radii, across and down, top-left, top-right, bottom-right, bottom-left, as `sdf_rounded_box` takes them; `cg_ui_corner_radius(i)` is the one at the pixel's corner. Zero on any other element |
 | `distance` | on a `Text` step (a glyph, a picture's silhouette), the shape's distance field, Unreal's Font Signed Distance: `x` its signed distance (the median, + inside), `y` its true distance (round at corners), both in its units (an em of text, a picture's height), `z` screen pixels per unit, `w` the step's own coverage. `(0, 0, 0, 1)` on any other element (§ 8.4) |
 
 | `CgUiSurface` | Starts as | Is |
@@ -910,6 +911,7 @@ void fragment(in v2f i, out vec4 fragColor) {
     ui.custom0 = vec4(0.0);
     ui.custom1 = vec4(0.0);
     ui.distance = vec4(0.0, 0.0, 0.0, 1.0);         // no shape's field: neutral
+    ui.radiiX = ui.radiiY = vec4(0.0);              // no corners
     CgUiSurface s;
     s.color = ui.color;
     s.coverage = ring_coverage(ui.param);           // what makes it a ring
