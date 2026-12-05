@@ -1,5 +1,8 @@
 package com.crystalgraphics.api.paint.effect;
 
+import java.util.function.UnaryOperator;
+import java.util.function.Consumer;
+import com.crystalgraphics.api.material.CgMaterialValues;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -64,6 +67,15 @@ public final class CgEffectPaint {
     private final String material;
     @Nullable
     private final CgMaterialDefinition definition;
+    /** {@link #drawnAs}'s: what it draws as, what it writes, and what tells two such paints apart. */
+    @Nullable
+    private Object key;
+    @Nullable
+    private UnaryOperator<CgMaterialDefinition> as;
+    @Nullable
+    private Consumer<CgMaterialValues> values;
+    @Nullable
+    private volatile CgMaterialDefinition[] applied;
     /** A material by id with no compiled definition: its ref, declared at the first draw that asks. Not in equals. */
     @Nullable
     private volatile CgAssetRef<CgMaterialDefinition> ref;
@@ -140,7 +152,50 @@ public final class CgEffectPaint {
 
     /** This material paint with its compiled definition: the loader's. */
     CgEffectPaint resolved(CgMaterialDefinition definition) {
-        return new CgEffectPaint(kind, colour, space, angle, stops, colours, material, definition);
+        CgEffectPaint paint = new CgEffectPaint(kind, colour, space, angle, stops, colours, material, definition);
+        paint.key = key;
+        paint.as = as;
+        paint.values = values;
+        return paint;
+    }
+
+    /**
+     * This material paint drawn as {@code child} of its material, once that has loaded, with {@code values} written onto
+     * it before each draw: how a style's arguments reach a text.
+     *
+     * <pre>{@code
+     * CgEffectPaint slow = CgEffectPaint.material("mymod:fire").drawnAs("slow",
+     *         fire -> CgMaterialDefinitions.deriveForUse(fire, Map.of("values", Map.of("_Speed", 1.0))),
+     *         v -> v.set1f("_Speed", 0.25f));
+     * }</pre>
+     *
+     * <ul>
+     *   <li>{@code values}, where given, writes every value any draw of that child writes: they stay on it between
+     *       draws.</li>
+     *   <li>{@code key} is what makes two such paints equal: equal keys must mean the same child and values.</li>
+     *   <li>A style file has no place for it: saving a style holding one throws.</li>
+     * </ul>
+     *
+     * @throws IllegalStateException for a paint that is no material's
+     */
+    public CgEffectPaint drawnAs(Object key, UnaryOperator<CgMaterialDefinition> child,
+                                 @Nullable Consumer<CgMaterialValues> values) {
+        if (kind != Kind.MATERIAL) throw new IllegalStateException("only a material paint is drawn as a child: " + this);
+        CgEffectPaint paint = new CgEffectPaint(kind, colour, space, angle, stops, colours, material, definition);
+        paint.key = Objects.requireNonNull(key, "key");
+        paint.as = Objects.requireNonNull(child, "child");
+        paint.values = values;
+        return paint;
+    }
+
+    /** Writes {@link #drawnAs}'s values; nothing for any other paint. */
+    public void write(CgMaterialValues onto) {
+        if (values != null) values.accept(onto);
+    }
+
+    /** Whether it writes values before it draws. */
+    public boolean writes() {
+        return values != null;
     }
 
     public Kind kind() {
@@ -214,13 +269,13 @@ public final class CgEffectPaint {
      */
     @Nullable
     public CgMaterialDefinition drawnMaterial() {
-        if (definition != null || kind != Kind.MATERIAL) return definition;
+        if (definition != null || kind != Kind.MATERIAL) return childOf(definition);
         CgAssetRef<CgMaterialDefinition> r = ref;
         if (r == null) ref = r = CgVfxAssets.ref(CgLookKinds.MATERIAL, material);
         CgMaterialDefinition d = r.loaded();
         if (d != null) {
             d.requireDomain(CgMaterialDomain.UI, "a text paint");
-            return d;
+            return childOf(d);
         }
         String failure = r.failure();
         if (failure != null) throw new CgAssetException(material + ": " + failure);
@@ -229,6 +284,15 @@ public final class CgEffectPaint {
             CgVfxAssets.instance().prefetch(List.of(r));
         }
         return null;
+    }
+
+    /** {@code loaded}, or the child of it {@link #drawnAs} gave: made once per generation of the material. */
+    @Nullable
+    private CgMaterialDefinition childOf(@Nullable CgMaterialDefinition loaded) {
+        if (as == null || loaded == null) return loaded;
+        CgMaterialDefinition[] made = applied;
+        if (made == null || made[0] != loaded) applied = made = new CgMaterialDefinition[] {loaded, as.apply(loaded)};
+        return made[1];
     }
 
     /**
@@ -268,6 +332,7 @@ public final class CgEffectPaint {
         if (kind == Kind.COLOUR) return (long) colour & 0xFFFFFFFFL;
         Map<String, Object> m = new LinkedHashMap<>();
         if (kind == Kind.MATERIAL) {
+            if (key != null) throw new IllegalStateException("a style file has no place for arguments: " + this);
             m.put("material", material);
             return m;
         }
@@ -285,12 +350,12 @@ public final class CgEffectPaint {
     public boolean equals(Object o) {
         return o instanceof CgEffectPaint p && kind == p.kind && colour == p.colour && space == p.space
                 && angle == p.angle && Arrays.equals(stops, p.stops) && Arrays.equals(colours, p.colours)
-                && Objects.equals(material, p.material);
+                && Objects.equals(material, p.material) && Objects.equals(key, p.key);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(kind, colour, space, angle, Arrays.hashCode(stops), Arrays.hashCode(colours), material);
+        return Objects.hash(kind, colour, space, angle, Arrays.hashCode(stops), Arrays.hashCode(colours), material, key);
     }
 
     @Override
@@ -298,7 +363,7 @@ public final class CgEffectPaint {
         return switch (kind) {
             case COLOUR -> String.format("#%08X", colour);
             case GRADIENT -> "gradient " + space + " " + angle + "° " + stops.length + " stops";
-            case MATERIAL -> "material " + material;
+            case MATERIAL -> "material " + material + (key == null ? "" : " (" + key + ')');
         };
     }
 }

@@ -4490,6 +4490,7 @@ com/crystalgraphics/api/paint/effect/CgEffectPaint
   method public colour ()I
   method public definition ()Lcom/crystalgraphics/api/material/CgMaterialDefinition;
   method public drawable ()Lcom/crystalgraphics/api/material/CgMaterialDefinition;
+  method public drawnAs (Ljava/lang/Object;Ljava/util/function/UnaryOperator;Ljava/util/function/Consumer;)Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;
   method public drawnMaterial ()Lcom/crystalgraphics/api/material/CgMaterialDefinition;
   method public equals (Ljava/lang/Object;)Z
   method public failed ()Z
@@ -4501,6 +4502,8 @@ com/crystalgraphics/api/paint/effect/CgEffectPaint
   method public stopColour (I)I
   method public stops ()I
   method public toString ()Ljava/lang/String;
+  method public write (Lcom/crystalgraphics/api/material/CgMaterialValues;)V
+  method public writes ()Z
   method public,static colour (I)Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;
   method public,static gradient (Lcom/crystalgraphics/api/paint/effect/CgEffectPaint$Space;F[F[I)Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;
   method public,static gradient (Lcom/crystalgraphics/api/paint/effect/CgEffectPaint$Space;F[Ljava/lang/Number;)Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;
@@ -21334,13 +21337,14 @@ com/crystalgraphics/text/render/CgTextCapture$Look
   extends java/lang/Record
   field public,static,final ADDED Lcom/crystalgraphics/text/render/CgTextCapture$Look;
   field public,static,final OVER Lcom/crystalgraphics/text/render/CgTextCapture$Look;
-  method public <init> (ZLcom/crystalgraphics/api/material/CgMaterialDefinition;)V
+  method public <init> (ZLcom/crystalgraphics/api/material/CgMaterialDefinition;Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;)V
   method public additive ()Z
   method public material ()Lcom/crystalgraphics/api/material/CgMaterialDefinition;
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/text/render/CgTextDraw
+  method public paint ()Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;
   access public,final
   extends java/lang/Object
   method public at (FF)Lcom/crystalgraphics/text/render/CgTextDraw;
@@ -21410,6 +21414,7 @@ com/crystalgraphics/text/render/CgTextRaster
   access public,final
   extends java/lang/Object
   field public,static,final MAX_PX I
+  method public,static write (Lcom/crystalgraphics/api/material/CgMaterialInstance;Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;)V
   field public,static,final MIN_PX I
   field public,static,final MSDF_ENTER I
   field public,static,final MSDF_EXIT I

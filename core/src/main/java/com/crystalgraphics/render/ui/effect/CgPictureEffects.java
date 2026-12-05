@@ -1,5 +1,6 @@
 package com.crystalgraphics.render.ui.effect;
 
+import com.crystalgraphics.api.material.CgMaterialInstance;
 import com.crystalgraphics.text.render.CgTextMaterials;
 import com.crystalgraphics.api.state.CgRenderState;
 import com.crystalgraphics.api.material.CgMaterialInterface;
@@ -92,7 +93,14 @@ public final class CgPictureEffects {
             } else {
                 material = CgEffectQuads.fieldMaterial(screen, gamma, additive[i], linear);
             }
-            target.textQuads(material, state, CgGlyphAtlas.texture(placementOf[i].atlasId()), q, i, 1, node);
+            if (paint.writes()) {
+                synchronized (material) {
+                    CgTextMaterials.write((CgMaterialInstance) material, paint);
+                    target.textQuads(material, state, CgGlyphAtlas.texture(placementOf[i].atlasId()), q, i, 1, node);
+                }
+            } else {
+                target.textQuads(material, state, CgGlyphAtlas.texture(placementOf[i].atlasId()), q, i, 1, node);
+            }
             drew = true;
             drewMaterial |= state != null;
         }

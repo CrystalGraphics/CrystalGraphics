@@ -1,5 +1,7 @@
 package com.crystalgraphics.text.render;
 
+import java.util.WeakHashMap;
+import com.crystalgraphics.api.paint.effect.CgEffectPaint;
 import com.crystalgraphics.api.material.CgMaterialDefinitions;
 import lombok.EqualsAndHashCode;
 import lombok.AllArgsConstructor;
@@ -96,6 +98,8 @@ public final class CgTextMaterials {
     private static final Map<PaintKey, CgMaterialInstance> PAINTS = new HashMap<>();
     private static final Map<PaintKey, CgMaterialInstance> PAINT_LABELS = new HashMap<>();
     private static final Map<StateKey, CgRenderState> PAINT_STATES = new HashMap<>();
+    /** The paint whose values each instance holds, so an equal one writes nothing and joins its draw. */
+    private static final Map<CgMaterialInstance, CgEffectPaint> WRITTEN = new WeakHashMap<>();
 
     private CgTextMaterials() {
     }
@@ -197,6 +201,16 @@ public final class CgTextMaterials {
         }
     }
 
+    /**
+     * Writes {@code paint}'s values onto {@code material}, its paint instance. Hold {@code material}'s monitor from here
+     * to the draw: documents on their own threads share one.
+     */
+    public static synchronized void write(CgMaterialInstance material, CgEffectPaint paint) {
+        if (!paint.writes() || paint.equals(WRITTEN.get(material))) return;
+        WRITTEN.put(material, paint);
+        paint.write(material);
+    }
+
     private static synchronized CgMaterialInstance get(Key key) {
         CgMaterialInstance m = MATERIALS.get(key);
         if (m == null) {
@@ -241,6 +255,7 @@ public final class CgTextMaterials {
         PAINTS.clear();
         PAINT_LABELS.clear();
         PAINT_STATES.clear();
+        WRITTEN.clear();
         CgTextGradients.releaseAll();
     }
 }

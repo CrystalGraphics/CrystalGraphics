@@ -1,5 +1,6 @@
 package com.crystalgraphics.text.render;
 
+import com.crystalgraphics.api.material.CgMaterialInstance;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 import lombok.Getter;
@@ -335,7 +336,7 @@ public final class CgTextBatch {
                 continue;
             }
             into.add(runRank[r], runBatch[r], l == null ? CgTextCapture.Look.OVER
-                    : CgTextCapture.Look.of(l.blend() == CgEffect.Blend.ADDITIVE, paint), records, runFrom[r],
+                    : CgTextCapture.Look.of(l.blend() == CgEffect.Blend.ADDITIVE, paint, l.paint()), records, runFrom[r],
                     runCount[r]);
         }
         runs = 0;
@@ -395,8 +396,12 @@ public final class CgTextBatch {
         }
         CgPipeline pipeline = CgMaterialProxy.of(material).pipeline(CgInstanceKind.OBJECT);
         if (pipeline == null) return;
-        CgMaterialBindings bindings = CgMaterialProxy.of(material).bindings().with(0,
-                CgGlyphAtlas.texture(CgTextSortKey.atlasIdOf(batch)));
+        CgMaterialBindings bindings;
+        synchronized (material) {
+            if (look.paint() != null && !depthPass) CgTextMaterials.write((CgMaterialInstance) material, look.paint());
+            bindings = CgMaterialProxy.of(material).bindings().with(0,
+                    CgGlyphAtlas.texture(CgTextSortKey.atlasIdOf(batch)));
+        }
         pipeline = pipeline.withState(labelState(state != null ? state : pipeline.state(), depthPass));
         chunks.draw(pipeline, bindings, CgMesh.quads(1)).objects(labels, 0, count)
                 .buffer(CgQuadRecord.SLOT, records);
@@ -664,7 +669,14 @@ public final class CgTextBatch {
             } else {
                 material = CgTextMaterials.of(df, !world, draw.gamma, additive, linear);
             }
-            canvas.textQuads(material, state, CgGlyphAtlas.texture(atlasId), src, from, count, draw.spatialNode);
+            if (paint != null && l.paint().writes()) {
+                synchronized (material) {
+                    CgTextMaterials.write((CgMaterialInstance) material, l.paint());
+                    canvas.textQuads(material, state, CgGlyphAtlas.texture(atlasId), src, from, count, draw.spatialNode);
+                }
+            } else {
+                canvas.textQuads(material, state, CgGlyphAtlas.texture(atlasId), src, from, count, draw.spatialNode);
+            }
             if (paint != null) {
                 materialDraws++;
                 CgTrace.add(CgChannels.GL, CgUiRecorder.LIVE, 1);
