@@ -810,6 +810,36 @@ canvas.box(x, y, 120, 16).fill(0xFF40A0FF).material(pill).draw();
 | `coverage` | the element's antialiased edge | how much of the pixel it covers, 0..1 |
 | `premultiplied` | `true` on a box (`Element`), `false` on a curve or text | whether `color` is premultiplied: set it `false` when you write straight alpha |
 
+#### Arguments from a stylesheet
+
+Under CrystalGUI, CSS names a material asset (`assets/<namespace>/materials/<name>.yaml`) and may give it values,
+as `<name> <value>` pairs after the id:
+
+```css
+.badge { background-image: material(mymod:neon, _First #ff4aa8, _Speed 2, GLOW on, SHAPE hard); }
+.title { fill-image: material(mymod:neon, _First var(--accent)); }
+.card  { background-image: material(mymod:frost, _Noise url(textures/noise.png)); }
+```
+
+They draw a **child of the material**, as a material file with `parent:` and those `values:`, `textures:` and
+`keywords:` would.
+
+| The name is | The value is |
+|---|---|
+| a `float` or `int` property | a number; `px` is dropped, `%` is a hundredth |
+| a `vec2` or `vec4` property | 2 or 4 numbers with spaces; a `vec4` also takes a colour |
+| a `color` property | any CSS colour |
+| a `sampler2D` property | `url()` of a resource, relative to the stylesheet. Never a file, a web or a `data:` address |
+| a `switched` keyword | `on` or `off` |
+| a one-of (`SHAPE = SOFT \| HARD`) | one of its values, any case |
+
+- A name the material does not take, or a value of the wrong kind, is left out with one warning; the rest apply. A
+  keyword that is neither `switched` nor a one-of is a material file's choice.
+- A name given twice, or a comma with no pair, refuses the declaration.
+- A `transition` mixes numbers, vectors and colours between two sets of one material with the same keywords and
+  textures. Changing a `var()` alone starts it.
+- Each distinct set of values is its own draw: 100 cards in 100 colours are 100 draws.
+
 ### 8.2 Primitives: which element it colours
 
 A **primitive** is the kind of canvas element a ui material is drawn on: the ui domain's vertex factory. It is more
