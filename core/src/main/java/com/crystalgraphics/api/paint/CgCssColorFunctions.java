@@ -8,13 +8,15 @@ import java.util.Map;
 
 /**
  * CSS Color 4 and 5's colour functions that {@link CgColor#css} reads beyond hex, {@code rgb()}, {@code hsl()},
- * {@code oklab()} and {@code oklch()}: {@code hwb()}, {@code lab()}, {@code lch()}, {@code color-mix()}, and relative
- * colours ({@code oklch(from gold l c 200)}) with {@code calc()} in their channels.
+ * {@code oklab()} and {@code oklch()}: {@code hwb()}, {@code lab()}, {@code lch()}, {@code color()},
+ * {@code color-mix()}, and relative colours ({@code oklch(from gold l c 200)}) with {@code calc()} in their channels.
  *
  * <pre>{@code
  * CgCssColorFunctions.parse("hwb(40 20% 10%)");                         // a gold
  * CgCssColorFunctions.parse("color-mix(in oklch, gold 40%, blue)");     // 40% gold, 60% blue, mixed in OKLCH
  * CgCssColorFunctions.parse("oklch(from gold calc(l - 0.1) c h)");      // gold, a little darker
+ * CgCssColorFunctions.parse("color(display-p3 1 0.5 0 / 80%)");         // an orange past sRGB's gamut
+ * CgCssColorFunctions.parse("color(from gold srgb-linear r g b)");      // x y z in the xyz spaces
  * CgCssColorFunctions.parse("rgb(1 2 3)");                              // null: CgColor's own forms
  * }</pre>
  *
@@ -22,6 +24,8 @@ import java.util.Map;
  *   <li>Answers a linear colour, unclamped: a colour outside sRGB is kept until it is packed.</li>
  *   <li>A channel may be {@code none}, which counts as 0, except that {@code color-mix()} takes the other colour's.</li>
  *   <li>{@code calc()} works only in a relative colour's channels, with numbers, percentages and its channel names.</li>
+ *   <li>{@code color()}'s spaces: {@code srgb}, {@code srgb-linear}, {@code display-p3}, {@code a98-rgb},
+ *       {@code prophoto-rgb}, {@code rec2020}, {@code xyz}, {@code xyz-d50}, {@code xyz-d65}; no commas.</li>
  * </ul>
  *
  * <p>The colour-space conversions are ported from the CSS Color 4 specification's sample code
@@ -37,7 +41,8 @@ final class CgCssColorFunctions {
         RGB(false, -1, 255, 255, 255), HSL(true, 0, 0, 100, 100), HWB(true, 0, 0, 100, 100),
         LAB(false, -1, 100, 125, 125), LCH(true, 2, 100, 150, 0), OKLAB(false, -1, 1, 0.4, 0.4),
         OKLCH(true, 2, 1, 0.4, 0), SRGB(false, -1, 1, 1, 1), SRGB_LINEAR(false, -1, 1, 1, 1),
-        XYZ_D65(false, -1, 1, 1, 1), XYZ_D50(false, -1, 1, 1, 1);
+        DISPLAY_P3(false, -1, 1, 1, 1), A98_RGB(false, -1, 1, 1, 1), PROPHOTO_RGB(false, -1, 1, 1, 1),
+        REC2020(false, -1, 1, 1, 1), XYZ_D65(false, -1, 1, 1, 1), XYZ_D50(false, -1, 1, 1, 1);
 
         final boolean polar;
         final int hue;
@@ -53,7 +58,7 @@ final class CgCssColorFunctions {
         /** The names a relative colour's channels are read by. */
         String[] channels() {
             return switch (this) {
-                case RGB -> new String[]{"r", "g", "b"};
+                case RGB, SRGB, SRGB_LINEAR, DISPLAY_P3, A98_RGB, PROPHOTO_RGB, REC2020 -> new String[]{"r", "g", "b"};
                 case HSL -> new String[]{"h", "s", "l"};
                 case HWB -> new String[]{"h", "w", "b"};
                 case LAB, OKLAB -> new String[]{"l", "a", "b"};
@@ -71,13 +76,45 @@ final class CgCssColorFunctions {
         String name = v.substring(0, open).trim();
         String inside = v.substring(open + 1, v.length() - 1).trim();
         if (name.equals("color-mix")) return mix(inside);
+        if (name.equals("color")) return color(inside);
         Space space = functionSpace(name);
         if (space == null) return null;
         boolean relative = inside.startsWith("from ");
         boolean own = space == Space.HWB || space == Space.LAB || space == Space.LCH;
         // CgColor reads the other functions itself, but not with a missing channel
         if (!relative && !own && !split(inside).contains("none")) return null;
-        return relative ? relative(space, inside.substring(5)) : absolute(space, inside);
+        if (!relative) return absolute(space, split(inside));
+        List<String> parts = split(inside.substring(5));
+        if (parts.isEmpty()) throw new IllegalArgumentException("not a CSS colour: " + value);
+        return relative(space, parts.get(0), parts.subList(1, parts.size()));
+    }
+
+    /** {@code color([from <colour>] <space> c c c [/ alpha])}. */
+    private static CgColor color(String inside) {
+        // split() reads a comma as a gap, and color() has none
+        if (topLevelCommas(inside).size() > 1) throw new IllegalArgumentException("color() takes no commas: " + inside);
+        List<String> parts = split(inside);
+        boolean relative = !parts.isEmpty() && parts.get(0).equals("from");
+        int at = relative ? 2 : 0;
+        Space space = parts.size() > at ? predefined(parts.get(at)) : null;
+        if (space == null) throw new IllegalArgumentException("color() needs a colour space: " + inside);
+        List<String> channels = parts.subList(at + 1, parts.size());
+        return relative ? relative(space, parts.get(1), channels) : absolute(space, channels);
+    }
+
+    /** The space {@code color()} names, or null. */
+    private static Space predefined(String name) {
+        return switch (name) {
+            case "srgb" -> Space.SRGB;
+            case "srgb-linear" -> Space.SRGB_LINEAR;
+            case "display-p3" -> Space.DISPLAY_P3;
+            case "a98-rgb" -> Space.A98_RGB;
+            case "prophoto-rgb" -> Space.PROPHOTO_RGB;
+            case "rec2020" -> Space.REC2020;
+            case "xyz", "xyz-d65" -> Space.XYZ_D65;
+            case "xyz-d50" -> Space.XYZ_D50;
+            default -> null;
+        };
     }
 
     private static Space functionSpace(String name) {
@@ -95,19 +132,18 @@ final class CgCssColorFunctions {
 
     // ── Reading ─────────────────────────────────────────────────────────────
 
-    /** {@code hwb(h w b / alpha)}, {@code lab(...)} or {@code lch(...)}, written out. */
-    private static CgColor absolute(Space space, String inside) {
-        double[] c = channels(space, inside);
+    /** {@code hwb(h w b / alpha)}, {@code lab(...)}, {@code lch(...)} or a {@code color()}'s channels, written out. */
+    private static CgColor absolute(Space space, List<String> parts) {
+        double[] c = channels(space, parts);
         return toColor(space, c, c[3]);
     }
 
     /** {@code absolute}'s channels and alpha, a missing one {@code NaN}. */
-    private static double[] channels(Space space, String inside) {
-        List<String> parts = split(inside);
+    private static double[] channels(Space space, List<String> parts) {
         int slash = parts.indexOf("/");
         List<String> channels = slash < 0 ? parts : parts.subList(0, slash);
         if (channels.size() != 3 || slash >= 0 && parts.size() != slash + 2) {
-            throw new IllegalArgumentException("not a CSS colour: " + inside);
+            throw new IllegalArgumentException("not a CSS colour's channels: " + parts);
         }
         double[] c = new double[4];
         for (int i = 0; i < 3; i++) c[i] = channel(space, i, channels.get(i), null);
@@ -116,21 +152,18 @@ final class CgCssColorFunctions {
     }
 
     /** {@code oklch(from <colour> l c h / alpha)}: the colour's own channels, named, changed by what is written. */
-    private static CgColor relative(Space space, String rest) {
-        List<String> parts = split(rest);
-        if (parts.isEmpty()) throw new IllegalArgumentException("not a CSS colour: from " + rest);
-        CgColor origin = CgColor.css(parts.get(0));
+    private static CgColor relative(Space space, String from, List<String> after) {
+        CgColor origin = CgColor.css(from);
         double[] own = fromLinear(space, origin);
         String[] names = space.channels();
         Map<String, Double> named = new HashMap<>();
         for (int i = 0; i < 3; i++) named.put(names[i], Double.isNaN(own[i]) ? 0 : own[i]);
         named.put("alpha", (double) origin.a());
 
-        List<String> after = parts.subList(1, parts.size());
         int slash = after.indexOf("/");
         List<String> channels = slash < 0 ? after : after.subList(0, slash);
         if (channels.size() != 3 || slash >= 0 && after.size() != slash + 2) {
-            throw new IllegalArgumentException("not a CSS colour: from " + rest);
+            throw new IllegalArgumentException("not a CSS colour: from " + from + " " + after);
         }
         double[] c = new double[3];
         for (int i = 0; i < 3; i++) c[i] = channel(space, i, channels.get(i), named);
@@ -244,17 +277,15 @@ final class CgCssColorFunctions {
     }
 
     private static Space mixSpace(String name) {
+        Space predefined = predefined(name);
+        if (predefined != null) return predefined;
         return switch (name) {
-            case "srgb" -> Space.SRGB;
-            case "srgb-linear" -> Space.SRGB_LINEAR;
             case "hsl" -> Space.HSL;
             case "hwb" -> Space.HWB;
             case "lab" -> Space.LAB;
             case "lch" -> Space.LCH;
             case "oklab" -> Space.OKLAB;
             case "oklch" -> Space.OKLCH;
-            case "xyz", "xyz-d65" -> Space.XYZ_D65;
-            case "xyz-d50" -> Space.XYZ_D50;
             default -> throw new IllegalArgumentException("color-mix() can't mix in '" + name + "'");
         };
     }
@@ -277,9 +308,17 @@ final class CgCssColorFunctions {
     private static double[] inSpace(Space space, String css, CgColor colour) {
         String v = css.trim();
         int open = v.indexOf('(');
-        if (open > 0 && v.endsWith(")") && functionSpace(v.substring(0, open)) == space) {
-            String inside = v.substring(open + 1, v.length() - 1).trim();
-            if (!inside.startsWith("from ")) return channels(space, inside);
+        if (open > 0 && v.endsWith(")")) {
+            String name = v.substring(0, open);
+            List<String> parts = split(v.substring(open + 1, v.length() - 1).trim());
+            if (!parts.isEmpty() && !parts.get(0).equals("from")) {
+                if (name.equals("color") && predefined(parts.get(0)) == space) {
+                    return channels(space, parts.subList(1, parts.size()));
+                }
+                // The comma syntax writes its alpha with no slash
+                if (parts.size() == 4 && !parts.contains("/")) parts = parts.subList(0, 3);
+                if (functionSpace(name) == space) return channels(space, parts);
+            }
         }
         return fromLinear(space, colour);
     }
@@ -330,6 +369,10 @@ final class CgCssColorFunctions {
             case RGB -> linear(new double[]{c[0] / 255, c[1] / 255, c[2] / 255});
             case SRGB -> linear(c);
             case SRGB_LINEAR -> c;
+            case DISPLAY_P3 -> xyzD65ToLinear(times(P3_TO_XYZ, linear(c)));
+            case A98_RGB -> xyzD65ToLinear(times(A98_TO_XYZ, power(c, 563.0 / 256)));
+            case PROPHOTO_RGB -> xyzD65ToLinear(d50ToD65(times(PROPHOTO_TO_XYZ_D50, prophotoLinear(c))));
+            case REC2020 -> xyzD65ToLinear(times(REC2020_TO_XYZ, power(c, 2.4)));
             case HSL -> linear(hslToRgb(c[0], c[1] / 100, c[2] / 100));
             case HWB -> linear(hwbToRgb(c[0], c[1] / 100, c[2] / 100));
             case LAB -> xyzD65ToLinear(d50ToD65(labToXyzD50(c)));
@@ -348,6 +391,10 @@ final class CgCssColorFunctions {
             case RGB -> { double[] s = gamma(lin); yield new double[]{s[0] * 255, s[1] * 255, s[2] * 255}; }
             case SRGB -> gamma(lin);
             case SRGB_LINEAR -> lin;
+            case DISPLAY_P3 -> gamma(times(XYZ_TO_P3, linearToXyzD65(lin)));
+            case A98_RGB -> power(times(XYZ_TO_A98, linearToXyzD65(lin)), 256.0 / 563);
+            case PROPHOTO_RGB -> prophotoGamma(times(XYZ_D50_TO_PROPHOTO, d65ToD50(linearToXyzD65(lin))));
+            case REC2020 -> power(times(XYZ_TO_REC2020, linearToXyzD65(lin)), 1 / 2.4);
             case HSL -> rgbToHsl(gamma(lin));
             case HWB -> rgbToHwb(gamma(lin));
             case LAB -> xyzD50ToLab(d65ToD50(linearToXyzD65(lin)));
@@ -485,6 +532,66 @@ final class CgCssColorFunctions {
         for (int i = 0; i < 3; i++) xyz[i] *= D50[i];
         return xyz;
     }
+
+    // The wider spaces color() names, from conversions.js
+
+    /** A power curve, mirrored for negative values. */
+    private static double[] power(double[] rgb, double exponent) {
+        double[] out = new double[3];
+        for (int i = 0; i < 3; i++) out[i] = Math.signum(rgb[i]) * Math.pow(Math.abs(rgb[i]), exponent);
+        return out;
+    }
+
+    private static double[] prophotoLinear(double[] rgb) {
+        double[] out = new double[3];
+        for (int i = 0; i < 3; i++) {
+            double v = rgb[i], abs = Math.abs(v);
+            out[i] = abs <= 16.0 / 512 ? v / 16 : Math.signum(v) * Math.pow(abs, 1.8);
+        }
+        return out;
+    }
+
+    private static double[] prophotoGamma(double[] lin) {
+        double[] out = new double[3];
+        for (int i = 0; i < 3; i++) {
+            double v = lin[i], abs = Math.abs(v);
+            out[i] = abs >= 1.0 / 512 ? Math.signum(v) * Math.pow(abs, 1 / 1.8) : 16 * v;
+        }
+        return out;
+    }
+
+    private static final double[][] P3_TO_XYZ = {
+            {608311.0 / 1250200, 189793.0 / 714400, 198249.0 / 1000160},
+            {35783.0 / 156275, 247089.0 / 357200, 198249.0 / 2500400},
+            {0, 32229.0 / 714400, 5220557.0 / 5000800}};
+    private static final double[][] XYZ_TO_P3 = {
+            {446124.0 / 178915, -333277.0 / 357830, -72051.0 / 178915},
+            {-14852.0 / 17905, 63121.0 / 35810, 423.0 / 17905},
+            {11844.0 / 330415, -50337.0 / 660830, 316169.0 / 330415}};
+    private static final double[][] A98_TO_XYZ = {
+            {573536.0 / 994567, 263643.0 / 1420810, 187206.0 / 994567},
+            {591459.0 / 1989134, 6239551.0 / 9945670, 374412.0 / 4972835},
+            {53769.0 / 1989134, 351524.0 / 4972835, 4929758.0 / 4972835}};
+    private static final double[][] XYZ_TO_A98 = {
+            {1829569.0 / 896150, -506331.0 / 896150, -308931.0 / 896150},
+            {-851781.0 / 878810, 1648619.0 / 878810, 36519.0 / 878810},
+            {16779.0 / 1248040, -147721.0 / 1248040, 1266979.0 / 1248040}};
+    private static final double[][] PROPHOTO_TO_XYZ_D50 = {
+            {0.79776664490064230, 0.13518129740053308, 0.03134773412839220},
+            {0.28807482881940130, 0.71183523424187300, 0.00008993693872564},
+            {0, 0, 0.82510460251046020}};
+    private static final double[][] XYZ_D50_TO_PROPHOTO = {
+            {1.34578688164715830, -0.25557208737979464, -0.05110186497554526},
+            {-0.54463070512490190, 1.50824774284514680, 0.02052744743642139},
+            {0, 0, 1.21196754563894520}};
+    private static final double[][] REC2020_TO_XYZ = {
+            {63426534.0 / 99577255, 20160776.0 / 139408157, 47086771.0 / 278816314},
+            {26158966.0 / 99577255, 472592308.0 / 697040785, 8267143.0 / 139408157},
+            {0, 19567812.0 / 697040785, 295819943.0 / 278816314}};
+    private static final double[][] XYZ_TO_REC2020 = {
+            {30757411.0 / 17917100, -6372589.0 / 17917100, -4539589.0 / 17917100},
+            {-19765991.0 / 29648200, 47925759.0 / 29648200, 467509.0 / 29648200},
+            {792561.0 / 44930125, -1921689.0 / 44930125, 42328811.0 / 44930125}};
 
     // OKLab through linear sRGB, with the same coefficients as CgColor.oklab and toOklab, so the two agree
 

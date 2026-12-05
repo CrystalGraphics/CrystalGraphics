@@ -2,6 +2,7 @@ package com.crystalgraphics.api.paint;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
@@ -179,5 +180,80 @@ public class CgColorTest {
         near("oklch(from gold l c h)", 0xFFFFD700);
         near("rgb(from red b g r)", 0xFF0000FF);
         assertThrows(IllegalArgumentException.class, () -> CgColor.css("lab(calc(1) 0 0)"));
+    }
+
+    private static void linear(String css, double r, double g, double b) {
+        CgColor c = CgColor.css(css);
+        assertEquals(css + " r", r, c.r(), 5e-4);
+        assertEquals(css + " g", g, c.g(), 5e-4);
+        assertEquals(css + " b", b, c.b(), 5e-4);
+    }
+
+    @Test
+    public void colorFunctionReadsEveryPredefinedSpace() {
+        near("color(srgb 0.64 0.28 0.82)", 0xFFA347D1);
+        near("COLOR(sRGB 100% 0% 50% / 25%)", 0x40FF0080);
+        near("color(srgb none 1 0)", 0xFF00FF00);
+        linear("color(srgb-linear 0.5 2 -0.25)", 0.5, 2, -0.25);             // past the gamut, kept
+        // Each space's red, in linear sRGB
+        linear("color(display-p3 1 0 0)", 1.2249, -0.0421, -0.0196);
+        linear("color(a98-rgb 1 0 0)", 1.3984, 0, 0);
+        linear("color(rec2020 1 0 0)", 1.6605, -0.1246, -0.0182);
+        linear("color(prophoto-rgb 1 0 0)", 2.0342, -0.2288, -0.0086);
+        // Each transfer curve, on a grey
+        linear("color(a98-rgb 0.5 0.5 0.5)", 0.2178, 0.2178, 0.2178);
+        linear("color(rec2020 0.5 0.5 0.5)", 0.1895, 0.1895, 0.1895);
+        linear("color(prophoto-rgb 0.5 0.5 0.5)", 0.2872, 0.2872, 0.2872);
+        linear("color(display-p3 0.5 0.5 0.5)", 0.2140, 0.2140, 0.2140);
+        linear("color(xyz 0.95046 1 1.08906)", 1, 1, 1);
+        linear("color(xyz-d65 0.95046 1 1.08906)", 1, 1, 1);
+        linear("color(xyz-d50 0.96430 1 0.82510)", 1, 1, 1);
+    }
+
+    @Test
+    public void relativeColorConvertsItsOriginIntoTheSpace() {
+        for (String space : new String[] {"srgb", "srgb-linear", "display-p3", "a98-rgb", "prophoto-rgb", "rec2020"}) {
+            near("color(from gold " + space + " r g b)", 0xFFFFD700);
+        }
+        for (String space : new String[] {"xyz", "xyz-d50", "xyz-d65"}) near("color(from gold " + space + " x y z)", 0xFFFFD700);
+        near("color(from red srgb b g r / 50%)", 0x800000FF);
+        near("color(from rgb(255 0 0) srgb calc(r * 0.5) g calc(b + 100%))", 0xFF8000FF);
+    }
+
+    @Test
+    public void colorMixInTheWideSpaces() {
+        for (String space : new String[] {"display-p3", "a98-rgb", "prophoto-rgb", "rec2020"}) {
+            near("color-mix(in " + space + ", gold, gold)", 0xFFFFD700);
+        }
+        linear("color-mix(in rec2020, white, black)", 0.1895, 0.1895, 0.1895);
+        near("color-mix(in hsl, hsla(0, 100%, 50%, 0.5), hsla(0, 100%, 50%, 0.5))", 0x80FF0000);   // comma syntax
+        linear("color-mix(in display-p3, color(display-p3 none 0 0), color(display-p3 1 0 0))", 1.2249, -0.0421, -0.0196);
+    }
+
+    @Test
+    public void colorRefusesWhatCssDoes() {
+        for (String bad : new String[] {"color()", "color(srgb 1 0)", "color(srgb, 1, 0, 0)", "color(nope 1 0 0)",
+                "color(1 0 0)", "color(srgb 1 0 0 0.5)", "color(from red)", "color(from red srgb x y z)"}) {
+            assertThrows(bad, IllegalArgumentException.class, () -> CgColor.css(bad));
+            assertNull(bad, CgCssColors.parse(bad));
+        }
+    }
+
+    @Test
+    public void toCssReadsBackAsTheSameColour() {
+        for (CgColor c : new CgColor[] {new CgColor(4f, 1.5f, 0.2f, 1f), new CgColor(1.0e-6f, -0.5f, 12345.678f, 0.33f),
+                CgColor.argb(0x80336699)}) {
+            assertEquals(c.toCss(), c, CgColor.css(c.toCss()));
+        }
+    }
+
+    @Test
+    public void theArgbReaderTakesEveryColourFunction() {
+        for (String css : new String[] {"color(srgb 1 0 0)", "hwb(0 0% 0%)", "color-mix(in srgb, red, red)",
+                "rgb(from red r g b)", "rgb(255 none 0)", "rgb(255 0 0)"}) {
+            assertEquals(css, Integer.valueOf(0xFFFF0000), CgCssColors.parse(css));
+        }
+        assertNull(CgCssColors.parse("rgb(nonex 1 2)"));
+        assertNull(CgCssColors.parse("url(a.png)"));
     }
 }

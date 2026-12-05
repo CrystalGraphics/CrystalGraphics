@@ -116,7 +116,8 @@ public record CgColor(float r, float g, float b, float a) {
 
     /**
      * Any CSS {@code <color>}: hex, {@code rgb()}, {@code hsl()}, {@code hwb()}, {@code lab()}, {@code lch()},
-     * {@code oklab()}, {@code oklch()} (with their {@code a} forms and either syntax), {@code color-mix()}, a relative
+     * {@code oklab()}, {@code oklch()} (with their {@code a} forms and either syntax), {@code color()},
+     * {@code color-mix()}, a relative
      * colour such as {@code oklch(from gold calc(l - 0.1) c h)}, a named colour or {@code transparent}. {@code oklab} and {@code oklch} are
      * read at full precision, an HDR result kept.
      *

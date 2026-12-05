@@ -4179,6 +4179,7 @@ com/crystalgraphics/api/paint/CgColor
 com/crystalgraphics/api/paint/CgCssColors
   access public,final
   extends java/lang/Object
+  method public,static isFunction (Ljava/lang/String;)Z
   method public,static parse (Ljava/lang/String;)Ljava/lang/Integer;
 com/crystalgraphics/api/paint/CgPaint
   access public,abstract,interface

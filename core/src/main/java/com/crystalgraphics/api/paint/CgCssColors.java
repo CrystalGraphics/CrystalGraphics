@@ -3,11 +3,11 @@ package com.crystalgraphics.api.paint;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
- * CSS's {@code <color>} as straight ARGB: hex in all four lengths, {@code rgb()}, {@code hsl()}, {@code oklab()} and
- * {@code oklch()} (with their {@code a} forms) in either syntax, the 148 named colours of CSS Color 4 and
- * {@code transparent}. What an SVG file's paint and a style sheet's colour are read with; {@code CgColor.css} reads
+ * CSS's {@code <color>} as straight ARGB: hex in all four lengths, every colour function {@code CgColor.css} reads
+ * (an HDR or wide-gamut result clamped to sRGB), the 148 named colours of CSS Color 4 and {@code transparent}. What an SVG file's paint and a style sheet's colour are read with; {@code CgColor.css} reads
  * the same at full precision.
  *
  * <pre>{@code
@@ -191,10 +191,12 @@ public final class CgCssColors {
         if (value.equals("transparent")) return 0x00000000;
 
         if (value.charAt(0) == '#') return hex(value.substring(1));
-        if (value.startsWith("rgb(") || value.startsWith("rgba(")) return functional(value);
-        if (value.startsWith("hsl") || value.startsWith("oklab(") || value.startsWith("oklch(")) {
+        if (isFunction(value)) {
             try {
-                return CgColor.cssArgb(value);
+                CgColor read = CgCssColorFunctions.parse(value);
+                if (read != null) return read.toArgb();
+                // Not cssArgb for rgb(): that comes back here
+                return value.startsWith("rgb") ? functional(value) : Integer.valueOf(CgColor.cssArgb(value));
             } catch (IllegalArgumentException e) {
                 return null;
             }
@@ -202,6 +204,24 @@ public final class CgCssColors {
 
         return NAMED.get(value);
     }
+
+    /**
+     * Whether {@code value} is written as a colour function, whatever is in it: for choosing a reader, not for
+     * validating.
+     *
+     * <pre>{@code
+     * CgCssColors.isFunction("color(display-p3 1 0 0)");   // true
+     * CgCssColors.isFunction("url(a.png)");                // false
+     * }</pre>
+     */
+    public static boolean isFunction(String value) {
+        String v = value.trim();
+        int open = v.indexOf('(');
+        return open > 0 && v.endsWith(")") && FUNCTIONS.contains(v.substring(0, open).toLowerCase(Locale.ROOT));
+    }
+
+    private static final Set<String> FUNCTIONS = Set.of(
+            "rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch", "color", "color-mix");
 
     /**
      * {@code #rgb}, {@code #rgba}, {@code #rrggbb}, {@code #rrggbbaa}.

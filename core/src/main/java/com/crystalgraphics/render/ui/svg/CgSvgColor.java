@@ -13,8 +13,8 @@ import com.crystalgraphics.api.paint.CgCssColors;
  * by the caller, which is why this returns a small record rather than an int — an {@code int} would have
  * to encode "absent" as a colour, and every such encoding is a colour somebody eventually wants.</p>
  *
- * <p>The colour itself is CSS's {@code <color>}, read by {@link CgCssColors#parse}: hex, {@code rgb()}
- * and {@code rgba()}, and every named colour.</p>
+ * <p>The colour itself is CSS's {@code <color>}, read by {@link CgCssColors#parse}: hex, any colour
+ * function and every named colour.</p>
  */
 public final class CgSvgColor {
 
