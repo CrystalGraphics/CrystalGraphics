@@ -6,9 +6,11 @@ import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.ToDoubleFunction;
 
 /**
  * Emoji by the names Discord gives them: {@code sob} is 😭, {@code +1} and {@code thumbsup} are 👍. Every emoji
@@ -84,7 +86,7 @@ public final class CgEmojiShortcodes {
      * spaces ignored ({@code :so} finds {@code glass_of_milk}). Its main name, the first, then ranks it: 1, plus 4 when
      * it is exactly what was typed, plus 2 when that is a whole word of it, a plural {@code s} allowed ({@code sos}),
      * plus 1 when it starts with it. Higher first, then alphabetical by main name. Discord also weighs how often each
-     * player used an emoji, which nothing here records.</p>
+     * player used an emoji: {@link #sort} takes that.</p>
      *
      * <p>{@link Match#name} is the main name, as Discord shows: {@code :so} lists {@code older_adult}, found by its
      * other name {@code older_person}.</p>
@@ -113,20 +115,52 @@ public final class CgEmojiShortcodes {
         return out;
     }
 
-    private static int score(String name, String query) {
-        return 1 + (name.equals(query) ? 4 : 0) + (isWord(name, query) ? 2 : 0) + (name.startsWith(query) ? 1 : 0);
+    /**
+     * Puts {@code matches} in the order {@link #matching} lists, each one's rank for {@code typed} multiplied by
+     * {@code weight}: for a list with a player's own emoji in it, or one that favours what they use.
+     *
+     * <pre>{@code
+     * List<CgEmojiShortcodes.Match> found = new ArrayList<>(CgEmojiShortcodes.matching("so", 0));
+     * found.addAll(myEmoji("so"));
+     * CgEmojiShortcodes.sort(found, "so", match -> timesUsed(match) > 1 ? timesUsed(match) : 1);
+     * }</pre>
+     *
+     * <p>Equal ranks go alphabetically by {@link Match#name}, and equal names stay in the order given.</p>
+     */
+    public static void sort(List<Match> matches, String typed, ToDoubleFunction<Match> weight) {
+        String query = typed.toLowerCase(Locale.ROOT);
+        Map<Match, Double> ranks = new IdentityHashMap<>();
+        for (Match match : matches) ranks.put(match, score(match.name(), query) * weight.applyAsDouble(match));
+        matches.sort((a, b) -> {
+            int byRank = Double.compare(ranks.get(b), ranks.get(a));
+            return byRank != 0 ? byRank : a.name().compareTo(b.name());
+        });
     }
 
-    /** Whether {@code query} is a whole {@code _}-separated word of {@code name}, or that word with an {@code s} after it. */
+    private static int score(String name, String query) {
+        String lower = name.toLowerCase(Locale.ROOT);
+        // A word of the name as written too, where capitals part them: pogChamp has pog
+        return 1 + (lower.equals(query) ? 4 : 0) + (isWord(lower, query) || isWord(name, query) ? 2 : 0)
+                + (lower.startsWith(query) ? 1 : 0);
+    }
+
+    /**
+     * Whether {@code query} is a whole word of {@code name}, or that word with an {@code s} after it. A word is parted
+     * by {@code _} or a capital.
+     */
     private static boolean isWord(String name, String query) {
         if (query.isEmpty()) return false;
         for (int at = name.indexOf(query); at >= 0; at = name.indexOf(query, at + 1)) {
-            if (at > 0 && name.charAt(at - 1) != '_') continue;
+            if (at > 0 && !parts(name.charAt(at - 1))) continue;
             int end = at + query.length();
-            if (end == name.length() || name.charAt(end) == '_') return true;
-            if (name.charAt(end) == 's' && (end + 1 == name.length() || name.charAt(end + 1) == '_')) return true;
+            if (end == name.length() || parts(name.charAt(end))) return true;
+            if (name.charAt(end) == 's' && (end + 1 == name.length() || parts(name.charAt(end + 1)))) return true;
         }
         return false;
+    }
+
+    private static boolean parts(char c) {
+        return c == '_' || Character.isUpperCase(c);
     }
 
     private record Entry(String emoji, String[] names, String[] bareNames) {
