@@ -108,6 +108,8 @@ final class SpecBuilder {
     CgShaderSpec.DepthMode depthMode = CgShaderSpec.DepthMode.NONE;
     @Nullable String sceneColorMarginText;
     @Nullable String maskClip, postLocation;
+    /** A ui material's {@code Reach}, as written. */
+    @Nullable String reach;
     @Nullable CgShaderSpec.Tube tube;
     /** A solid or OutputVelocity surface's vertex stage as of last frame (PreviousFrame), for its Velocity pass. */
     @Nullable String previousVertex;

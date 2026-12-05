@@ -4,8 +4,13 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 import javax.annotation.Nullable;
+
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 import com.crystalgraphics.api.material.CgBlendMode;
 import com.crystalgraphics.api.material.CgMaterial;
@@ -15,6 +20,7 @@ import com.crystalgraphics.api.paint.CgPaint;
 import com.crystalgraphics.api.paint.effect.CgFilter;
 import com.crystalgraphics.camera.CgCamera;
 import com.crystalgraphics.compute.ops.CgGpuOps;
+import com.crystalgraphics.material.CgMaterialProxy;
 import com.crystalgraphics.gpu.resource.CgTextureDesc;
 import com.crystalgraphics.platform.rhi.format.CgFormat;
 import com.crystalgraphics.render.draw.CgInstanceKind;
@@ -35,6 +41,8 @@ import com.crystalgraphics.render.ui.property.CgSpatialTree;
  * capture: what a pane inside them sees.
  */
 final class CgCanvasLayers {
+
+    private static final Logger LOG = LogManager.getLogger(CgCanvasLayers.class);
 
     /** The most device pixels a side a filter's reach makes a picture: past it, what is furthest from showing is left out. */
     private static final int MAX_SIDE = 8192;
@@ -62,6 +70,8 @@ final class CgCanvasLayers {
     /** Material filters' instances this turn, reused turn to turn: one a layer, since each holds its picture. */
     private final List<CgMaterialInstance> filterInstances = new ArrayList<>();
     private int filterInstancesUsed;
+    /** Material filters left out, warned of once each. */
+    private final Map<CgMaterial, Boolean> leftOut = new WeakHashMap<>();
 
     CgCanvasLayers(CgCanvas canvas) {
         this.canvas = canvas;
@@ -149,6 +159,8 @@ final class CgCanvasLayers {
         l.fd = cv.d;
         float[] reach = l.reach;
         filter.reach(l.fa, l.fb, l.fc, l.fd, reach);
+        List<CgFilter.Op> ops = filter.ops();
+        for (int i = 0; i < ops.size(); i++) if (ops.get(i).kind() == CgFilter.Kind.MATERIAL) cv.live();
         cv.cullX0 = l.cullX0 - reach[2];
         cv.cullY0 = l.cullY0 - reach[3];
         cv.cullX1 = l.cullX1 + reach[0];
@@ -158,6 +170,30 @@ final class CgCanvasLayers {
         cv.clipX1 = l.clipX1 + reach[0];
         cv.clipY1 = l.clipY1 + reach[1];
         if (!Float.isNaN(l.boundX0)) cv.cull(l.boundX0, l.boundY0, l.boundX1, l.boundY1);
+    }
+
+    /** {@code l} given a transition: all of its rect is drawn, since the material may read any of it. */
+    void changing(CgCanvasLayer l) {
+        CgCanvas cv = canvas;
+        cv.live();
+        cv.cullX0 = cv.clipX0 = l.boundX0;
+        cv.cullY0 = cv.clipY0 = l.boundY0;
+        cv.cullX1 = cv.clipX1 = l.boundX1;
+        cv.cullY1 = cv.clipY1 = l.boundY1;
+    }
+
+    /** The first picture of {@code l}'s transition ends; the second begins. */
+    void next(CgCanvasLayer l) {
+        if (!l.live || l.change == null || l.switched) {
+            throw new IllegalStateException("next() is a transition layer's, once");
+        }
+        if (top() != l) throw new IllegalStateException("a layer inside it is still open");
+        readable(l);
+        canvas.recorder.end();
+        l.from = l.texture;
+        l.texture = layerTexture(l.w, l.h);
+        l.load = CgLoad.CLEAR;
+        l.switched = true;
     }
 
     /** Where the outer base sits in the root as recorded: a layer's picture is placed there. */
@@ -218,6 +254,18 @@ final class CgCanvasLayers {
      */
     void place(CgCanvasLayer l) {
         if (l.cell != null) {
+            l.texture = layerTexture(l.w, l.h);
+            l.lens.screenLens(l.w, l.h).time(canvas.camera.time());
+            l.load = CgLoad.CLEAR;
+            l.opened = true;
+            return;
+        }
+        if (l.change != null) {
+            // The whole rect, shown or not: the material's uv runs over it
+            l.x0 = (int) Math.floor(l.boundX0);
+            l.y0 = (int) Math.floor(l.boundY0);
+            l.w = Math.max(1, Math.min(MAX_SIDE, (int) Math.ceil(l.boundX1) - l.x0));
+            l.h = Math.max(1, Math.min(MAX_SIDE, (int) Math.ceil(l.boundY1) - l.y0));
             l.texture = layerTexture(l.w, l.h);
             l.lens.screenLens(l.w, l.h).time(canvas.camera.time());
             l.load = CgLoad.CLEAR;
@@ -303,6 +351,13 @@ final class CgCanvasLayers {
             readable(l);
         }
         if (l.opened && (l.maskPath != null || l.maskPaint != null)) mask(l);
+        if (l.change != null) {
+            if (!l.switched) throw new IllegalStateException("a transition layer closed before next()");
+            // Nothing drawn in the second: it still has to be cleared
+            if (l.load == CgLoad.CLEAR) {
+                cv.recording.raster("canvas.layer.clear").color(l.texture, CgLoad.CLEAR).camera(l.lens).end();
+            }
+        }
         cv.recorder.end();
         count--;
         l.live = false;
@@ -327,7 +382,7 @@ final class CgCanvasLayers {
             return;
         }
         if (!l.opened || l.opacity <= 0f || cv.opacity <= 0f) return;
-        composite(l, filtered(l));
+        composite(l, l.change != null ? changed(l) : filtered(l));
     }
 
     /** The mask drawn into the layer, keeping what it covers: a path's coverage, or a paint over the picture. */
@@ -360,6 +415,31 @@ final class CgCanvasLayers {
         }
     }
 
+    /** A transition's two pictures as one: through its material, or cross-faded where that cannot draw. */
+    private CgGraphTexture changed(CgCanvasLayer l) {
+        CgGraphTexture out = layerTexture(l.w, l.h);
+        filters.begin(canvas.recording, out, CgLoad.CLEAR, filterLens.screenLens(l.w, l.h).time(canvas.camera.time()));
+        CgMaterialInterface material = drawable(l.change, "a transition", l.change);
+        if (material != null) {
+            CgMaterialInstance instance = filterInstance(material);
+            instance.sampler("_To", 0, l.texture);
+            instance.set1f("_Progress", l.progress);
+            filterElement(CgUiElements.FILL_TEXTURE, 0xFFFFFFFF, true, 0f, 0f, l.w, l.h);
+            CgUiElements.unit(filterRecord, 0, (float) Math.sqrt(Math.abs(l.ta * l.td - l.tb * l.tc)));
+            filters.draw(CgInstanceKind.ELEMENT, instance, null, l.from, null, 0, filterRecord, 0, 1, 0f, 0f, l.w, l.h);
+        } else {
+            float p = Math.max(0f, Math.min(1f, l.progress));
+            filterElement(CgUiElements.FILL_TEXTURE, Math.round(255f * (1f - p)) << 24 | 0xFFFFFF, true, 0f, 0f, l.w, l.h);
+            filters.draw(CgInstanceKind.ELEMENT, CgUiMaterials.element(), null, l.from, null, 0, filterRecord, 0, 1,
+                    0f, 0f, l.w, l.h);
+            filterElement(CgUiElements.FILL_TEXTURE, Math.round(255f * p) << 24 | 0xFFFFFF, true, 0f, 0f, l.w, l.h);
+            filters.draw(CgInstanceKind.ELEMENT, CgUiMaterials.element(CgBlendMode.PLUS), null, l.texture, null, 0,
+                    filterRecord, 0, 1, 0f, 0f, l.w, l.h);
+        }
+        filters.end();
+        return out;
+    }
+
     /** The picture through the layer's filter chain, each step on the last one's result. */
     private CgGraphTexture filtered(CgCanvasLayer l) {
         CgGraphTexture picture = l.texture;
@@ -380,9 +460,16 @@ final class CgCanvasLayers {
                 case DROP_SHADOW -> {
                     CgGraphTexture shadow = blurred(l, picture, v[2], v[3], kx, ky);
                     picture = composed(picture, shadow, (l.fa * v[0] + l.fc * v[1]) * kx, (l.fb * v[0] + l.fd * v[1]) * ky,
-                            Float.floatToRawIntBits(v[4]), null);
+                            Float.floatToRawIntBits(v[4]), null, null, 1f);
                 }
-                case MATERIAL -> picture = composed(picture, null, 0f, 0f, 0, op);
+                case MATERIAL -> {
+                    CgMaterialInterface through = drawing(op);
+                    // Its units per texel: the transform's scale, in the picture's texels
+                    if (through != null) {
+                        float unit = (float) Math.sqrt(Math.abs(l.fa * l.fd - l.fb * l.fc)) * kx;
+                        picture = composed(picture, null, 0f, 0f, 0, through, op.textureParameter(), unit);
+                    }
+                }
                 case LUMINOSITY -> throw new IllegalArgumentException(
                         "luminosity is a backdrop filter's step; a layer's filter cannot take it");
             }
@@ -445,10 +532,11 @@ final class CgCanvasLayers {
 
     /**
      * A new picture the size of {@code picture}: a shadow's alpha under it, offset and tinted; or the picture through a
-     * material filter.
+     * material filter, {@code unit} texels to a canvas unit.
      */
     private CgGraphTexture composed(CgGraphTexture picture, @Nullable CgGraphTexture shadow, float dx, float dy,
-                                    int shadowArgb, @Nullable CgFilter.Op through) {
+                                    int shadowArgb, @Nullable CgMaterialInterface through,
+                                    @Nullable String textureParameter, float unit) {
         int pw = picture.getWidth(), ph = picture.getHeight();
         CgGraphTexture out = layerTexture(pw, ph);
         filters.begin(canvas.recording, out, CgLoad.CLEAR, filterLens.screenLens(pw, ph).time(canvas.camera.time()));
@@ -460,9 +548,10 @@ final class CgCanvasLayers {
         filterElement(CgUiElements.FILL_TEXTURE, 0xFFFFFFFF, true, 0f, 0f, pw, ph);
         CgMaterialInterface material = CgUiMaterials.element();
         if (through != null) {
-            CgMaterialInstance instance = filterInstance(through.material());
-            instance.sampler(through.textureParameter(), 0, picture);
+            CgMaterialInstance instance = filterInstance(through);
+            if (!textureParameter.equals("_MainTex")) instance.sampler(textureParameter, 0, picture);
             material = instance;
+            CgUiElements.unit(filterRecord, 0, unit);
         }
         filters.draw(CgInstanceKind.ELEMENT, material, null, picture, null, 0, filterRecord, 0, 1, 0f, 0f, pw, ph);
         filters.end();
@@ -519,6 +608,46 @@ final class CgCanvasLayers {
         CgUiElements.opacity(filterRecord, 0, 1f, 1f);
     }
 
+    /** What a material step draws through now, its moving values written; null to leave it out. */
+    @Nullable
+    CgMaterialInterface drawing(CgFilter.Op op) {
+        CgMaterialInterface material = drawable(op);
+        if (material == null || op.source() == null || !op.source().moves()) return material;
+        CgMaterialInstance instance = filterInstance(material);
+        op.source().write(instance);
+        return instance;
+    }
+
+    /** What a material step draws through now; null to leave it out, its element then showing as without it. */
+    @Nullable
+    private CgMaterialInterface drawable(CgFilter.Op op) {
+        CgMaterialInterface material = op.drawn();
+        if (material == null) {
+            if (op.source() != null && op.source().pending()) canvas.loading();
+            return null;
+        }
+        return drawable(material, "a filter", op.source() != null ? op.source().definition().id() : material);
+    }
+
+    /** {@code material} where it can draw now as {@code what}'s, else null. */
+    @Nullable
+    private CgMaterialInterface drawable(CgMaterialInterface material, String what, Object name) {
+        CgMaterialProxy proxy = CgMaterialProxy.of(material);
+        CgInstanceKind kind = proxy.canvasKind();
+        String why = kind == null || proxy.lastCompileError() != null ? "it does not compile"
+                : kind != CgInstanceKind.ELEMENT ? "it has to be Primitive Element" : null;
+        if (why == null) {
+            // Compiling: left out until it can be drawn without waiting
+            if (proxy.pipeline(kind).precache()) return material;
+            canvas.loading();
+            return null;
+        }
+        if (leftOut.put(material.material(), Boolean.TRUE) == null) {
+            LOG.warn("{}'s material is left out, {}: {}", what, why, name);
+        }
+        return null;
+    }
+
     /** A material filter's instance for this turn: the caller's own, or one of the canvas's over a material. */
     private CgMaterialInstance filterInstance(CgMaterialInterface material) {
         if (material instanceof CgMaterialInstance own) return own;
@@ -533,6 +662,17 @@ final class CgCanvasLayers {
         filterInstances.add(filterInstancesUsed, made);
         filterInstancesUsed++;
         return made;
+    }
+
+    /** {@code element} drawn by {@code material} alone into a picture of its own, {@code w} by {@code h}. */
+    CgGraphTexture drawnAlone(CgMaterialInterface material, int w, int h) {
+        CgGraphTexture out = layerTexture(w, h);
+        filters.begin(canvas.recording, out, CgLoad.CLEAR, filterLens.screenLens(w, h).time(canvas.camera.time()));
+        // Grown past the picture, so no edge of the element's coverage is in it
+        filterElement(CgUiElements.FILL_COLOR, 0xFFFFFFFF, false, -2f, -2f, w + 4, h + 4);
+        filters.draw(CgInstanceKind.ELEMENT, material, null, null, null, 0, filterRecord, 0, 1, -2f, -2f, w + 2f, h + 2f);
+        filters.end();
+        return out;
     }
 
     private static CgGraphTexture layerTexture(int w, int h) {

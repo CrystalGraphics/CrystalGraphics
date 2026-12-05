@@ -29,6 +29,14 @@
 #define CG_ELEMENT_HARD_BOTTOM 4096
 // An image or mask from _MainArray's layer, the record's paint
 #define CG_ELEMENT_ARRAY 8192
+// uv by the target's pixel, uvRect its offset and scale (CgUiElements.FLAG_SCREEN_UV)
+#define CG_ELEMENT_SCREEN_UV 16384
+
+// The record's units per canvas unit, in its upper flag bits (CgUiElements.unit).
+float cg_element_unit(uint flags) {
+    float unit = unpackHalf2x16(flags >> 16u).x;
+    return unit > 0.0 ? unit : 1.0;
+}
 
 // Per side, left, top, right, bottom: 1 where the side is hard.
 vec4 cg_element_hard(uint flags) {

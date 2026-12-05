@@ -125,6 +125,7 @@ public final class CgShaderSpec {
     /** The blend its material state set, which decides how its fragment writes; null for the shader's own. */
     @Nullable final CgBlendMode blendMode;
     @Nullable final String maskClip, postLocation;
+    @Nullable private final String reach;
     @Nullable final Tube tube;
     @Nullable final String previousVertex;
     final boolean vertexAnimates;
@@ -169,6 +170,7 @@ public final class CgShaderSpec {
         this.outputVelocity = b.outputVelocity;
         this.maskClip = b.maskClip;
         this.postLocation = b.postLocation;
+        this.reach = b.reach;
         this.tube = b.tube;
         this.previousVertex = b.previousVertex;
         this.vertexAnimates = b.vertexAnimates;
@@ -211,6 +213,7 @@ public final class CgShaderSpec {
         this.outputVelocity = of.outputVelocity;
         this.maskClip = of.maskClip;
         this.postLocation = of.postLocation;
+        this.reach = of.reach;
         this.tube = of.tube;
         this.previousVertex = of.previousVertex;
         this.vertexAnimates = of.vertexAnimates;
@@ -297,6 +300,12 @@ public final class CgShaderSpec {
 
     public Lighting lighting() {
         return lighting;
+    }
+
+    /** A ui material's {@code Reach} as written, a length or a float property's name; null without one. */
+    @Nullable
+    public String reach() {
+        return reach;
     }
 
     public ColorSpace colorSpace() {

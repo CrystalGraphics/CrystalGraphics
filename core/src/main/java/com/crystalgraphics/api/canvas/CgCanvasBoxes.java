@@ -68,10 +68,10 @@ final class CgCanvasBoxes {
         if (own != null) cv.live();   // its picture may change every frame: never kept
         CgMaterialInterface material = own != null ? own
                 : CgUiMaterials.element(box.blend != null ? box.blend : CgBlendMode.PREMULTIPLIED);
-        shadows(box, material, false);
+        shadows(box, false);
         // A box given shadows and nothing to paint is its shadows alone
         if (!box.filled && own == null && (box.shadow != null || box.shadows != null) && !bordered(box)) {
-            shadows(box, material, true);
+            shadows(box, true);
             return;
         }
         if (paint instanceof CgBrush brush && brush.isSvg()) {
@@ -83,7 +83,7 @@ final class CgCanvasBoxes {
         } else {
             fill(box, material, box.x, box.y, w, h);
         }
-        shadows(box, material, true);
+        shadows(box, true);
     }
 
     /** Whether any side of {@code box}'s border would show. */
@@ -94,14 +94,14 @@ final class CgCanvasBoxes {
     }
 
     /** {@code box}'s shadows of one side, the last listed first, so the first is on top. */
-    private void shadows(CgCanvasBox box, CgMaterialInterface material, boolean inside) {
+    private void shadows(CgCanvasBox box, boolean inside) {
         CgShadow[] list = box.shadows;
         if (list == null) {
-            if (box.shadow != null && box.shadow.inside() == inside) shadow(box, material, box.shadow);
+            if (box.shadow != null && box.shadow.inside() == inside) shadow(box, box.shadow);
             return;
         }
         for (int i = list.length - 1; i >= 0; i--) {
-            if (list[i].inside() == inside) shadow(box, material, list[i]);
+            if (list[i].inside() == inside) shadow(box, list[i]);
         }
     }
 
@@ -353,9 +353,13 @@ final class CgCanvasBoxes {
      * an inset one is the box's own rect, lit by a hole (the padding box shrunk by the spread and moved), drawn inside
      * the padding box. Both are laid out from the box as {@link #fill} snaps it, so their clips meet its edge.
      */
-    private void shadow(CgCanvasBox box, CgMaterialInterface material, CgShadow s) {
+    private void shadow(CgCanvasBox box, CgShadow s) {
         if (s.argb() >>> 24 == 0) return;
         CgCanvas cv = canvas;
+        // Its own material, never the box's
+        CgMaterialInterface material = s.material();
+        if (material != null) cv.live();
+        else material = CgUiMaterials.element(box.blend != null ? box.blend : CgBlendMode.PREMULTIPLIED);
         int at = cv.spatial();
         boolean inside = s.inside();
         float kx = cv.kx(at), ky = cv.ky(at);

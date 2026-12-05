@@ -19,8 +19,8 @@ RenderState {
 }
 
 // local: the pixel from the rect's top-left corner, in its node's units; index: the record, carried as a float since
-// a pulled draw's instance id is its draw's.
-struct v2f { vec2 _cg_in_local; float _cg_in_index; };
+// a pulled draw's instance id is its draw's; scale: screen pixels per node unit.
+struct v2f { vec2 _cg_in_local; float _cg_in_index; float _cg_in_scale; };
 
 void vertex(out v2f o) {
     int n = CG_ELEMENT_INDEX;
@@ -35,6 +35,7 @@ void vertex(out v2f o) {
     vec2 p = mix(r.xy - pad * (1.0 - hard.xy), r.zw + pad * (1.0 - hard.zw), cg_element_corner());
     o._cg_in_local = p - r.xy;
     o._cg_in_index = float(n);
+    o._cg_in_scale = cg_spatial_scale(node);
     gl_Position = cg_ProjMatrix * cg_ViewMatrix * vec4(cg_spatial_point(node, vec3(p, 0.0)), 1.0);
 }
 
@@ -51,10 +52,12 @@ void fragment(in v2f i, out vec4 fragColor) {
     float clip = cg_clip_coverage(float(CG_ELEMENT(n).clip));
     vec2 param = i._cg_in_local / size;
     vec4 uvRect = CG_ELEMENT(n).uv;
-    vec2 uv = mix(uvRect.xy, uvRect.zw, clamp(param, 0.0, 1.0));
+    bool onScreen = (flags & uint(CG_ELEMENT_SCREEN_UV)) != 0u;
+    vec2 uv = onScreen ? (gl_FragCoord.xy + uvRect.xy) * uvRect.zw : mix(uvRect.xy, uvRect.zw, clamp(param, 0.0, 1.0));
     // A SAMPLED REGION IS HELD HALF A TEXEL INSIDE ITSELF, Chromium's tex_clamp_rect: a filtered tap at its edge reads
     // none of what lies past it, an atlas page's gutter or a neighbour. At 1:1 the taps sit on texel centres and nothing moves.
-    if (kind == uint(CG_ELEMENT_TEXTURE) || kind == uint(CG_ELEMENT_MASK) || (flags & uint(CG_ELEMENT_COVERAGE)) != 0u) {
+    if (!onScreen && (kind == uint(CG_ELEMENT_TEXTURE) || kind == uint(CG_ELEMENT_MASK)
+            || (flags & uint(CG_ELEMENT_COVERAGE)) != 0u)) {
         vec2 halfTexel = 0.5 / vec2((flags & uint(CG_ELEMENT_ARRAY)) != 0u ? textureSize(_MainArray, 0).xy : textureSize(_MainTex, 0));
         vec2 lo = min(uvRect.xy, uvRect.zw) + halfTexel, hi = max(uvRect.xy, uvRect.zw) - halfTexel;
         uv = clamp(uv, min(lo, hi), max(lo, hi));
@@ -89,6 +92,9 @@ void fragment(in v2f i, out vec4 fragColor) {
     vec4 tint = cg_element_unpack(CG_ELEMENT(n).color);
     vec4 tintP = vec4(tint.rgb * tint.a, tint.a);
     vec4 fill;
+    // A box shadow's softness at the pixel, over what the material answers; and the signed distance to its edge, + where
+    // it is solid. 1 and none for every other element
+    float soft = 1.0, edge = 0.0;
     if (kind == uint(CG_ELEMENT_TEXTURE)) {
         vec4 t = (flags & uint(CG_ELEMENT_PREMULTIPLIED)) != 0u ? texel : vec4(texel.rgb * texel.a, texel.a);
         fill = t * tintP;
@@ -106,7 +112,9 @@ void fragment(in v2f i, out vec4 fragColor) {
                 : cg_grid_lines(cell, uvRect.zw / max(uvRect.xy, vec2(1e-4)), cellDx, cellDy);
         fill = mix(secondP, tintP, on);
     } else if (kind == uint(CG_ELEMENT_SHADOW)) {
-        fill = tintP * cg_element_shadow(p, halfSize, rx, ry, uintBitsToFloat(CG_ELEMENT(n).paint), rounded, ramp);
+        fill = tintP;
+        soft = cg_element_shadow(p, halfSize, rx, ry, uintBitsToFloat(CG_ELEMENT(n).paint), rounded, ramp);
+        edge = -sdf_rounded_box(p, halfSize, rx, ry);
         // Not inside the box casting it, as CSS clips an outer shadow: uv is that box, in this rect's units from its
         // corner, and borderColor its radii
         vec4 bx, by;
@@ -119,7 +127,9 @@ void fragment(in v2f i, out vec4 fragColor) {
         vec2 holeHalf = max((uvRect.zw - uvRect.xy) * 0.5, vec2(0.0));
         vec2 holeCentre = (uvRect.xy + uvRect.zw) * 0.5 - halfSize;
         float lit = cg_element_shadow(p - holeCentre, holeHalf, rx, ry, uintBitsToFloat(CG_ELEMENT(n).paint), rounded, ramp);
-        fill = tintP * (1.0 - lit);
+        fill = tintP;
+        soft = 1.0 - lit;
+        edge = sdf_rounded_box(p - holeCentre, holeHalf, rx, ry);
         // Inside the padding box alone: the widths are the box's border's, borderColor the padding box's radii
         vec2 widthsTR = unpackHalf2x16(CG_ELEMENT(n).widthsTR), widthsBL = unpackHalf2x16(CG_ELEMENT(n).widthsBL);
         vec4 w = vec4(widthsBL.y, widthsTR.x, widthsTR.y, widthsBL.x);   // left, top, right, bottom
@@ -147,17 +157,20 @@ void fragment(in v2f i, out vec4 fragColor) {
         if (sideWidth > 0.0) fill = mix(vec4(edge.rgb * edge.a, edge.a), fill, inner);
     }
 
+    // A material measures in the canvas's units, whatever the record's are
+    float unit = cg_element_unit(flags);
+    bool shadow = kind == uint(CG_ELEMENT_SHADOW) || kind == uint(CG_ELEMENT_INSET_SHADOW);
     CgUiInput _cg_ui;
     _cg_ui.param = param;
     _cg_ui.uv = uv;
-    _cg_ui.size = size;
-    _cg_ui.local = i._cg_in_local;
+    _cg_ui.size = size / unit;
+    _cg_ui.local = i._cg_in_local / unit;
     _cg_ui.color = tint;
     _cg_ui.custom0 = vec4(0.0);
     _cg_ui.custom1 = vec4(0.0);
-    _cg_ui.distance = vec4(0.0, 0.0, 0.0, 1.0);
-    _cg_ui.radiiX = rounded ? rx : vec4(0.0);
-    _cg_ui.radiiY = rounded ? ry : vec4(0.0);
+    _cg_ui.distance = shadow ? vec4(vec2(edge / unit), unit * i._cg_in_scale, soft) : vec4(0.0, 0.0, 0.0, 1.0);
+    _cg_ui.radiiX = rounded ? rx / unit : vec4(0.0);
+    _cg_ui.radiiY = rounded ? ry / unit : vec4(0.0);
     CgUiSurface s;
     s.color = fill;
     s.coverage = coverage;
@@ -166,6 +179,6 @@ void fragment(in v2f i, out vec4 fragColor) {
     vec2 fadeBoost = unpackHalf2x16(CG_ELEMENT(n).fadeBoost);
     float node = CG_ELEMENT(n).node;
     if (s.premultiplied) s.color.rgb *= 1.0 + fadeBoost.y;
-    float _cg_k = s.coverage * clip * (1.0 - fadeBoost.x) * cg_effect_opacity(node);
+    float _cg_k = s.coverage * soft * clip * (1.0 - fadeBoost.x) * cg_effect_opacity(node);
     fragColor = cg_UiWrite(s, _cg_k);
 }

@@ -343,6 +343,19 @@ public class CgShaderSpecTest {
         assertFalse(ui.passes().isEmpty());
     }
 
+    private static String reaching(String reach) {
+        return "#domain ui\nMaterial { Primitive Element Reach " + reach + " }\n"
+                + "Properties { _Radius (\"Radius\", float) = 6  _Tint (\"Tint\", color) = (1, 1, 1, 1) }\n"
+                + "void surface(in CgUiInput i, inout CgUiSurface s) { }\n";
+    }
+
+    @Test
+    public void aUiMaterialSaysHowFarItReaches() {
+        assertEquals("12", CgShaderSpec.read(reaching("12"), "test:u.shader").reach());
+        assertEquals("_Radius", CgShaderSpec.read(reaching("_Radius"), "test:u.shader").reach());
+        for (String wrong : new String[]{"-1", "_Tint", "_Missing", "far"}) refused(reaching(wrong), "Reach");
+    }
+
     // ── under a material state ───────────────────────────────────────────────
 
     @Test

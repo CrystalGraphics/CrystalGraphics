@@ -6,7 +6,13 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
+import javax.annotation.Nullable;
+
+import com.crystalgraphics.api.material.CgMaterial;
+import com.crystalgraphics.api.material.CgMaterialDefinition;
 import com.crystalgraphics.api.material.CgMaterialInterface;
+import com.crystalgraphics.api.material.CgMaterialValues;
+import com.crystalgraphics.material.CgMaterialProxy;
 
 /**
  * What a layer's picture goes through before it is composited: CSS's {@code filter}, a chain of blurs, drop shadows,
@@ -17,7 +23,7 @@ import com.crystalgraphics.api.material.CgMaterialInterface;
  * static final CgFilter MUTED = CgFilter.saturate(0.3f).then(CgFilter.brightness(0.8f));
  * static final CgFilter LIFTED = CgFilter.dropShadow(0, 4, 12, 0x80000000);
  * static final CgFilter SMEAR = CgFilter.blur(0f, 6f);                                  // down only: a motion blur
- * static final CgFilter GLOW = CgFilter.material(silhouette, "_MainTex");                // the picture through a shader
+ * static final CgFilter GLITCH = CgFilter.material(glitch);                              // the picture through a material
  *
  * try (CgCanvasLayer layer = canvas.layer().filter(MUTED.then(SOFT))) {
  *     ...                                                                                // drawn, then filtered
@@ -32,7 +38,8 @@ import com.crystalgraphics.api.material.CgMaterialInterface;
  *       takes a box shadow's blur radius, two sigma.</li>
  *   <li>Every step's colours are held to 0..1, as CSS holds them. Colour adjustments next to each other fold into one
  *       matrix, one pass, wherever that changes nothing.</li>
- *   <li>A blur or shadow reaches past the layer's bounds by three sigma; the layer grows to hold it.</li>
+ *   <li>A blur or shadow reaches past the layer's bounds by three sigma, a material by its shader's
+ *       {@code Material { Reach }}; the layer grows to hold it.</li>
  *   <li>A sigma past {@link #MAX_SIGMA} device pixels blurs by that.</li>
  * </ul>
  */
@@ -56,20 +63,85 @@ public final class CgFilter {
     }
 
     /**
-     * One step: its kind and numbers, and for {@link Kind#MATERIAL} its material and the texture parameter that takes
-     * the picture.
+     * A material step's definition, asked for at each draw: one that may still be loading, or is derived and let go
+     * when unused. Make it a record, so that equal sources make equal filters.
+     *
+     * <pre>{@code
+     * record Loading(CgAssetRef<CgMaterialDefinition> ref) implements CgFilter.Source {
+     *     public CgMaterialDefinition definition() { return ref.loaded(); }
+     *     public boolean pending() { return ref.loaded() == null && ref.failure() == null; }
+     * }
+     * CgFilter filter = CgFilter.material(new Loading(ref));
+     * }</pre>
      */
-    public record Op(Kind kind, float[] values, CgMaterialInterface material, String textureParameter) {
+    public interface Source {
+        /** What to draw with now, or null while it loads or where it cannot: the step is then left out. */
+        @Nullable
+        CgMaterialDefinition definition();
+
+        /** Whether a definition is still to come: the canvas is then drawn again. */
+        default boolean pending() {
+            return false;
+        }
+
+        /**
+         * Whether its values are its own, changing from one draw to the next as a transition's do: it is then drawn on
+         * an instance the canvas keeps, which {@link #write} fills.
+         */
+        default boolean moves() {
+            return false;
+        }
+
+        /** Writes this draw's values. The instance is reused: write every value any draw of this material writes. */
+        default void write(CgMaterialValues onto) {
+        }
+
+        /** How far it reads past the element, in the canvas's units; under 0, what its material says. */
+        default float reach() {
+            return -1f;
+        }
+    }
+
+    private record Loaded(CgMaterialDefinition definition) implements Source {
+    }
+
+    /**
+     * One step: its kind and numbers, and for {@link Kind#MATERIAL} the material, or the source asked for one at each
+     * draw, and the texture parameter that takes the picture.
+     */
+    public record Op(Kind kind, float[] values, CgMaterialInterface material, String textureParameter, Source source) {
+
+        /** A step that draws through no material. */
+        public Op(Kind kind, float[] values) {
+            this(kind, values, null, null, null);
+        }
+
+        /** How far a material step reads past the element, in the canvas's units. */
+        public float reach() {
+            if (source != null && source.reach() >= 0f) return source.reach();
+            CgMaterialInterface drawn = drawn();
+            return drawn == null ? 0f : CgMaterialProxy.of(drawn).filterReach();
+        }
+
+        /** The material the step draws through now; null for another kind, or while its source has none. */
+        @Nullable
+        public CgMaterialInterface drawn() {
+            if (source == null) return material;
+            CgMaterialDefinition definition = source.definition();
+            return definition == null ? null : CgMaterial.of(definition);
+        }
 
         @Override
         public boolean equals(Object o) {
             return o instanceof Op op && kind == op.kind && Arrays.equals(values, op.values)
-                    && material == op.material && Objects.equals(textureParameter, op.textureParameter);
+                    && material == op.material && Objects.equals(textureParameter, op.textureParameter)
+                    && Objects.equals(source, op.source);
         }
 
         @Override
         public int hashCode() {
-            return 31 * (31 * kind.hashCode() + Arrays.hashCode(values)) + System.identityHashCode(material);
+            return 31 * (31 * (31 * kind.hashCode() + Arrays.hashCode(values)) + System.identityHashCode(material))
+                    + Objects.hashCode(source);
         }
     }
 
@@ -121,7 +193,7 @@ public final class CgFilter {
             Op last = folded.isEmpty() ? null : folded.get(folded.size() - 1);
             if (last != null && op.kind == Kind.COLOR_MATRIX && last.kind == Kind.COLOR_MATRIX
                     && staysInRange(last.values)) {
-                folded.set(folded.size() - 1, new Op(Kind.COLOR_MATRIX, compose(op.values, last.values), null, null));
+                folded.set(folded.size() - 1, new Op(Kind.COLOR_MATRIX, compose(op.values, last.values)));
             } else {
                 folded.add(op);
             }
@@ -143,7 +215,7 @@ public final class CgFilter {
     public static CgFilter blur(float sigmaX, float sigmaY) {
         nonNegative(sigmaX, "sigmaX");
         nonNegative(sigmaY, "sigmaY");
-        return of(Fn.BLUR, new float[]{sigmaX, sigmaY}, 0, new Op(Kind.BLUR, new float[]{sigmaX, sigmaY}, null, null));
+        return of(Fn.BLUR, new float[]{sigmaX, sigmaY}, 0, new Op(Kind.BLUR, new float[]{sigmaX, sigmaY}));
     }
 
     /**
@@ -167,7 +239,7 @@ public final class CgFilter {
         nonNegative(sigmaX, "sigmaX");
         nonNegative(sigmaY, "sigmaY");
         return of(Fn.DROP_SHADOW, new float[]{dx, dy, sigmaX, sigmaY}, argb,
-                new Op(Kind.DROP_SHADOW, new float[]{dx, dy, sigmaX, sigmaY, Float.intBitsToFloat(argb)}, null, null));
+                new Op(Kind.DROP_SHADOW, new float[]{dx, dy, sigmaX, sigmaY, Float.intBitsToFloat(argb)}));
     }
 
     /** CSS's {@code opacity(amount)}: 0 clear, 1 unchanged. */
@@ -256,7 +328,7 @@ public final class CgFilter {
      */
     public static CgFilter luminosity(int argb, float amount) {
         return of(Fn.LUMINOSITY, new float[]{clamp01(amount)}, argb, new Op(Kind.LUMINOSITY, new float[]{(argb >>> 16 & 0xFF) / 255f, (argb >>> 8 & 0xFF) / 255f,
-                (argb & 0xFF) / 255f, clamp01(amount)}, null, null));
+                (argb & 0xFF) / 255f, clamp01(amount)}));
     }
 
     /** A 4x5 colour matrix, row-major: each output channel is a weighted sum of R, G, B, A plus an offset, in 0..1. */
@@ -265,12 +337,50 @@ public final class CgFilter {
         for (float v : matrix4x5) {
             if (!Float.isFinite(v)) throw new IllegalArgumentException("a colour matrix's values must be finite");
         }
-        return of(Fn.MATRIX, matrix4x5.clone(), 0, new Op(Kind.COLOR_MATRIX, matrix4x5.clone(), null, null));
+        return of(Fn.MATRIX, matrix4x5.clone(), 0, new Op(Kind.COLOR_MATRIX, matrix4x5.clone()));
     }
 
     /**
-     * The picture drawn through {@code material}, a UI-domain material whose sampler {@code textureParameter} takes
-     * it: a silhouette, a dissolve, a distortion of your own.
+     * The picture drawn through {@code material}, a {@code #domain ui} one of {@code Primitive Element}: a dissolve, a
+     * distortion, a glow of your own.
+     *
+     * <pre>{@code
+     * // mymod:shaders/ui/wobble.shader
+     * #domain ui
+     * Material { Reach 4 }                      // it draws up to 4 units past the element
+     * void surface(in CgUiInput i, inout CgUiSurface s) {
+     *     vec2 across = vec2(sin(i.local.y * 0.2 + CG_TIME * 4.0) * 4.0, 0.0);
+     *     s.color = texture(_MainTex, cg_ui_uv_offset(i, across));    // premultiplied, as s.color came
+     * }
+     *
+     * layer.filter(CgFilter.material(CgMaterial.load("mymod:shaders/ui/wobble.shader")));
+     * }</pre>
+     *
+     * <ul>
+     *   <li>The picture is {@code _MainTex}, premultiplied, already in {@code s.color}; {@code texture(_MainTex, i.uv)}
+     *       is the pixel as it is. {@code i.local} and {@code i.size} are the picture grown by the reach, in the
+     *       canvas's units.</li>
+     *   <li>One that is still compiling, fails, or draws another primitive is skipped: the element shows as without it.</li>
+     *   <li>A layer with one is redrawn every frame.</li>
+     * </ul>
+     */
+    public static CgFilter material(CgMaterialInterface material) {
+        return material(material, "_MainTex");
+    }
+
+    /** {@link #material(CgMaterialInterface)} from a definition, its material asked for at each draw: for a derived one. */
+    public static CgFilter material(CgMaterialDefinition definition) {
+        return material(new Loaded(Objects.requireNonNull(definition, "definition")));
+    }
+
+    /** {@link #material(CgMaterialInterface)} from a {@link Source}: for one that may not have loaded yet. */
+    public static CgFilter material(Source source) {
+        return of(Fn.MATERIAL, new float[0], 0, new Op(Kind.MATERIAL, new float[0], null, "_MainTex",
+                Objects.requireNonNull(source, "source")));
+    }
+
+    /**
+     * {@link #material(CgMaterialInterface)} whose sampler {@code textureParameter} also takes the picture.
      *
      * <ul>
      *   <li>The canvas draws an instance of it per layer, so one filter serves any number of layers in a frame; set its
@@ -279,7 +389,7 @@ public final class CgFilter {
      */
     public static CgFilter material(CgMaterialInterface material, String textureParameter) {
         return of(Fn.MATERIAL, new float[0], 0, new Op(Kind.MATERIAL, new float[0], Objects.requireNonNull(material, "material"),
-                Objects.requireNonNull(textureParameter, "textureParameter")));
+                Objects.requireNonNull(textureParameter, "textureParameter"), null));
     }
 
     /** This chain followed by {@code next}. */
@@ -349,6 +459,13 @@ public final class CgFilter {
                 top = Math.max(top, top + y - dy);
                 right = Math.max(right, right + x + dx);
                 bottom = Math.max(bottom, bottom + y + dy);
+            } else if (op.kind == Kind.MATERIAL) {
+                float r = op.reach();
+                float x = r * (Math.abs(a) + Math.abs(c)), y = r * (Math.abs(b) + Math.abs(d));
+                left += x;
+                top += y;
+                right += x;
+                bottom += y;
             }
         }
         out[0] = left;

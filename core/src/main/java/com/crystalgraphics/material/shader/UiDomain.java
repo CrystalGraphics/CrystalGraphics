@@ -3,6 +3,7 @@ package com.crystalgraphics.material.shader;
 import com.crystalgraphics.api.material.CgMaterialDomain;
 import com.crystalgraphics.api.material.CgRenderPassVariant;
 import com.crystalgraphics.api.material.CgRenderQueue;
+import com.crystalgraphics.material.CgMaterialProperty;
 import com.crystalgraphics.material.shader.syntax.CgKeywordGrammar;
 import com.crystalgraphics.material.shader.syntax.CgSettingsGrammar;
 import com.crystalgraphics.material.shader.syntax.CgShaderSyntax;
@@ -18,7 +19,7 @@ import java.util.Map;
  */
 final class UiDomain {
 
-    private static final List<String> SETTINGS = List.of("Primitive", "ColorSpace");
+    private static final List<String> SETTINGS = List.of("Primitive", "ColorSpace", "Reach");
 
     private UiDomain() {}
 
@@ -73,6 +74,7 @@ final class UiDomain {
         spec.renderType = "Transparent";
         spec.colorSpace = colorSpace.equals("Target") ? CgShaderSpec.ColorSpace.TARGET : CgShaderSpec.ColorSpace.SRGB;
         spec.queue = CgRenderQueue.fromName(primitive.queue());
+        spec.reach = m.containsKey("Reach") ? m.get("Reach").value() : null;
         spec.templateProperties = primitive.properties();
         spec.templateOwner = "Primitive " + kind;
 
@@ -84,6 +86,23 @@ final class UiDomain {
         spec.pass(new CgShaderPass(CgRenderPassVariant.FORWARD, "Pass0", primitive.state(), varyings, passCode.directives,
                 passCode.code, primitive.vertexBody(), primitive.fragmentBody(), primitive.output(), false));
         spec.text.append(SpecReader.text(passCode, primitive.vertexBody(), primitive.fragmentBody()));
-        return spec.build();
+        CgShaderSpec built = spec.build();
+        if (spec.reach != null) checkReach(file, m.get("Reach"), built);
+        return built;
+    }
+
+    /** {@code Reach}: how far a filter draws past its element, a length or a float property holding one. */
+    private static void checkReach(CgShaderSyntax file, CgSettingsGrammar.Setting reach, CgShaderSpec built) {
+        String value = reach.value();
+        for (CgMaterialProperty p : built.properties()) {
+            if (p.getName().equals(value) && (p.getType() == CgMaterialProperty.Type.FLOAT
+                    || p.getType() == CgMaterialProperty.Type.RANGE)) return;
+        }
+        try {
+            float length = Float.parseFloat(value);
+            if (length >= 0f && Float.isFinite(length)) return;
+        } catch (NumberFormatException ignored) {
+        }
+        throw file.tokens().error(reach.valueToken(), "'Reach " + value + "' is a length of 0 or more, or a float property");
     }
 }

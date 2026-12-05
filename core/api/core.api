@@ -2584,7 +2584,9 @@ com/crystalgraphics/api/canvas/CgCanvasLayer
   method public filter (Lcom/crystalgraphics/api/paint/effect/CgFilter;)Lcom/crystalgraphics/api/canvas/CgCanvasLayer;
   method public mask (Lcom/crystalgraphics/api/paint/CgPaint;)Lcom/crystalgraphics/api/canvas/CgCanvasLayer;
   method public mask (Lcom/crystalgraphics/api/vector/CgVectorPath;)Lcom/crystalgraphics/api/canvas/CgCanvasLayer;
+  method public next ()V
   method public opacity (F)Lcom/crystalgraphics/api/canvas/CgCanvasLayer;
+  method public transition (Lcom/crystalgraphics/api/material/CgMaterialInterface;F)Lcom/crystalgraphics/api/canvas/CgCanvasLayer;
 com/crystalgraphics/api/canvas/CgCanvasPresenter
   access public,final
   extends java/lang/Object
@@ -4327,6 +4329,7 @@ com/crystalgraphics/api/paint/effect/CgBackdropFilter
   method public lensReach ()F
   method public luminosity ()F
   method public luminosity (F)Lcom/crystalgraphics/api/paint/effect/CgBackdropFilter;
+  method public material ()Lcom/crystalgraphics/api/paint/effect/CgFilter;
   method public plan ()Lcom/crystalgraphics/api/paint/effect/CgBackdropFilter$Plan;
   method public saturation ()F
   method public saturation (F)Lcom/crystalgraphics/api/paint/effect/CgBackdropFilter;
@@ -4549,7 +4552,10 @@ com/crystalgraphics/api/paint/effect/CgFilter
   method public,static hueRotate (F)Lcom/crystalgraphics/api/paint/effect/CgFilter;
   method public,static invert (F)Lcom/crystalgraphics/api/paint/effect/CgFilter;
   method public,static luminosity (IF)Lcom/crystalgraphics/api/paint/effect/CgFilter;
+  method public,static material (Lcom/crystalgraphics/api/material/CgMaterialDefinition;)Lcom/crystalgraphics/api/paint/effect/CgFilter;
+  method public,static material (Lcom/crystalgraphics/api/material/CgMaterialInterface;)Lcom/crystalgraphics/api/paint/effect/CgFilter;
   method public,static material (Lcom/crystalgraphics/api/material/CgMaterialInterface;Ljava/lang/String;)Lcom/crystalgraphics/api/paint/effect/CgFilter;
+  method public,static material (Lcom/crystalgraphics/api/paint/effect/CgFilter$Source;)Lcom/crystalgraphics/api/paint/effect/CgFilter;
   method public,static matrix ([F)Lcom/crystalgraphics/api/paint/effect/CgFilter;
   method public,static of (Ljava/util/List;)Lcom/crystalgraphics/api/paint/effect/CgFilter;
   method public,static opacity (F)Lcom/crystalgraphics/api/paint/effect/CgFilter;
@@ -4588,14 +4594,26 @@ com/crystalgraphics/api/paint/effect/CgFilter$Kind
 com/crystalgraphics/api/paint/effect/CgFilter$Op
   access public,final,record
   extends java/lang/Record
-  method public <init> (Lcom/crystalgraphics/api/paint/effect/CgFilter$Kind;[FLcom/crystalgraphics/api/material/CgMaterialInterface;Ljava/lang/String;)V
+  method public <init> (Lcom/crystalgraphics/api/paint/effect/CgFilter$Kind;[F)V
+  method public <init> (Lcom/crystalgraphics/api/paint/effect/CgFilter$Kind;[FLcom/crystalgraphics/api/material/CgMaterialInterface;Ljava/lang/String;Lcom/crystalgraphics/api/paint/effect/CgFilter$Source;)V
+  method public drawn ()Lcom/crystalgraphics/api/material/CgMaterialInterface;
   method public equals (Ljava/lang/Object;)Z
   method public hashCode ()I
   method public kind ()Lcom/crystalgraphics/api/paint/effect/CgFilter$Kind;
   method public material ()Lcom/crystalgraphics/api/material/CgMaterialInterface;
+  method public reach ()F
+  method public source ()Lcom/crystalgraphics/api/paint/effect/CgFilter$Source;
   method public textureParameter ()Ljava/lang/String;
   method public values ()[F
   method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/api/paint/effect/CgFilter$Source
+  access public,abstract,interface
+  extends java/lang/Object
+  method public moves ()Z
+  method public pending ()Z
+  method public reach ()F
+  method public write (Lcom/crystalgraphics/api/material/CgMaterialValues;)V
+  method public,abstract definition ()Lcom/crystalgraphics/api/material/CgMaterialDefinition;
 com/crystalgraphics/api/paint/effect/CgFilter$Step
   access public,final,record
   extends java/lang/Record
@@ -4612,12 +4630,15 @@ com/crystalgraphics/api/paint/effect/CgShadow
   access public,final,record
   extends java/lang/Record
   method public <init> (FFFFIZ)V
+  method public <init> (FFFFIZLcom/crystalgraphics/api/material/CgMaterialInterface;)V
   method public argb ()I
   method public blur ()F
   method public dx ()F
   method public dy ()F
   method public inset ()Lcom/crystalgraphics/api/paint/effect/CgShadow;
   method public inside ()Z
+  method public material ()Lcom/crystalgraphics/api/material/CgMaterialInterface;
+  method public material (Lcom/crystalgraphics/api/material/CgMaterialInterface;)Lcom/crystalgraphics/api/paint/effect/CgShadow;
   method public sigma ()F
   method public spread ()F
   method public,final equals (Ljava/lang/Object;)Z
@@ -10058,6 +10079,7 @@ com/crystalgraphics/image/gpu/CgImageTexture
   implements com/crystalgraphics/image/CgImageAttachment
   method public changed ()V
   method public close ()V
+  method public flat ()Lcom/crystalgraphics/gpu/resource/CgTexture2D;
   method public image ()Lcom/crystalgraphics/image/CgImage;
   method public layer ()I
   method public texture ()Lcom/crystalgraphics/gpu/resource/CgTexture2DArray;
@@ -10075,7 +10097,6 @@ com/crystalgraphics/job/CgHostThread
   method public call (Ljava/util/function/Supplier;)Lcom/crystalgraphics/job/reply/CgReply;
   method public isAvailable ()Z
   method public isCurrent ()Z
-  method public flat ()Lcom/crystalgraphics/gpu/resource/CgTexture2D;
   method public run (Ljava/lang/Runnable;)V
   method public,static answerThrough (Ljava/util/function/Supplier;)V
   method public,static drainFrames ()V
@@ -10604,6 +10625,7 @@ com/crystalgraphics/material/CgMaterialProperty
   method public copyNamed (Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/material/CgMaterialProperty;
   method public copyValueFrom (Lcom/crystalgraphics/material/CgMaterialProperty;)V
   method public copyWithDefaults ()Lcom/crystalgraphics/material/CgMaterialProperty;
+  method public floatValue (I)F
   method public getCount ()I
   method public getDisplayName ()Ljava/lang/String;
   method public getFloatValue ()[F
@@ -10683,6 +10705,7 @@ com/crystalgraphics/material/CgMaterialProxy
   method public domain ()Lcom/crystalgraphics/api/material/CgMaterialDomain;
   method public drawn ()Lcom/crystalgraphics/api/material/CgMaterialInterface;
   method public enableKeyword (Ljava/lang/String;)V
+  method public filterReach ()F
   method public forwardBlend ()Lcom/crystalgraphics/api/state/CgBlendState;
   method public getMaterialId ()I
   method public getPassRenderState (Lcom/crystalgraphics/api/material/CgRenderPassVariant;)Lcom/crystalgraphics/api/state/CgRenderState;
@@ -10948,6 +10971,7 @@ com/crystalgraphics/material/shader/CgShaderSpec
   method public postTargets ()Ljava/util/List;
   method public properties ()Ljava/util/List;
   method public queue ()I
+  method public reach ()Ljava/lang/String;
   method public readsObjectRecord ()Z
   method public renderType ()Ljava/lang/String;
   method public responsiveAA ()Z
@@ -16868,6 +16892,7 @@ com/crystalgraphics/render/ui/element/CgUiElements
   field public,static,final FLAG_HARD_TOP I
   field public,static,final FLAG_PREMULTIPLIED I
   field public,static,final FLAG_ROUNDED I
+  field public,static,final FLAG_SCREEN_UV I
   field public,static,final FLOATS I
   field public,static,final IMAGE_SLOT I
   field public,static,final MACRO_NAME Ljava/lang/String;
@@ -16895,6 +16920,7 @@ com/crystalgraphics/render/ui/element/CgUiElements
   method public,static paintFrame ([FIFFFFFFFF)V
   method public,static radii ([FIFFFFFFFF)V
   method public,static rect ([FIFFFF)V
+  method public,static unit ([FIF)V
   method public,static uv ([FIFFFF)V
 com/crystalgraphics/render/ui/paint/CgGradientTable
   access public,final
@@ -21341,11 +21367,11 @@ com/crystalgraphics/text/render/CgTextCapture$Look
   method public <init> (ZLcom/crystalgraphics/api/material/CgMaterialDefinition;Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;)V
   method public additive ()Z
   method public material ()Lcom/crystalgraphics/api/material/CgMaterialDefinition;
+  method public paint ()Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/text/render/CgTextDraw
-  method public paint ()Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;
   access public,final
   extends java/lang/Object
   method public at (FF)Lcom/crystalgraphics/text/render/CgTextDraw;
@@ -21411,11 +21437,11 @@ com/crystalgraphics/text/render/CgTextMaterials
   method public,static release (Lcom/crystalgraphics/api/material/CgMaterialDefinition;)V
   method public,static releaseAll ()V
   method public,static textData ()Lcom/crystalgraphics/gpu/resource/CgUniformBuffer;
+  method public,static write (Lcom/crystalgraphics/api/material/CgMaterialInstance;Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;)V
 com/crystalgraphics/text/render/CgTextRaster
   access public,final
   extends java/lang/Object
   field public,static,final MAX_PX I
-  method public,static write (Lcom/crystalgraphics/api/material/CgMaterialInstance;Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;)V
   field public,static,final MIN_PX I
   field public,static,final MSDF_ENTER I
   field public,static,final MSDF_EXIT I

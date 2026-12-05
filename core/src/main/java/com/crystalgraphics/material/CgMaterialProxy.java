@@ -653,6 +653,25 @@ public final class CgMaterialProxy {
     }
 
     /**
+     * How far past its element a filter of it draws, in the canvas's units: its shader's {@code Material { Reach }}, read
+     * from the property where it names one. 0 without one, and while its source does not parse.
+     */
+    public float filterReach() {
+        checkNotDeleted();
+        CgShaderSpec parsed = cgMaterialShader == null ? null : cgMaterialShader.ensureParsed();
+        String reach = parsed == null ? null : parsed.reach();
+        if (reach == null) return 0f;
+        if (reach.charAt(0) != '_') return Float.parseFloat(reach);
+        syncPropsToParse();
+        List<CgMaterialProperty> all = propStore == null ? Collections.emptyList() : propStore.all();
+        for (int i = 0; i < all.size(); i++) {
+            CgMaterialProperty p = all.get(i);
+            if (p.getName().equals(reach)) return Math.max(0f, p.floatValue(0));
+        }
+        return 0f;
+    }
+
+    /**
      * Whether its vertex code moves its vertices by time, from the parse alone: what draws it draws velocity standing
      * still (Unreal's world-position-offset velocity).
      */

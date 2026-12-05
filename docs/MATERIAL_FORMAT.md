@@ -798,11 +798,11 @@ canvas.box(x, y, 120, 16).fill(0xFF40A0FF).material(pill).draw();
 |---|---|
 | `uv` | the element's texture coordinates: a box's image region; a curve's `(t, 0)` along it |
 | `param` | 0..1 across the element (past either end on its antialiased edge) |
-| `local`, `size` | the pixel's place inside the element and the element's size, in the canvas's units |
+| `local`, `size` | the pixel's place inside the element and the element's size, in the canvas's units: CSS pixels under CrystalGUI, whatever its UI scale (`fwidth(i.local)` is a screen pixel's size in them) |
 | `color` | the element's colour, straight alpha: a box's fill or tint, a curve's along its gradient, a text layer's paint |
 | `custom0`, `custom1` | zero on the canvas's elements; a primitive of your own may fill them |
 | `radiiX`, `radiiY` | a box's corner radii, across and down, top-left, top-right, bottom-right, bottom-left, as `sdf_rounded_box` takes them; `cg_ui_corner_radius(i)` is the one at the pixel's corner. Zero on any other element |
-| `distance` | on a `Text` step (a glyph, a picture's silhouette), the shape's distance field, Unreal's Font Signed Distance: `x` its signed distance (the median, + inside), `y` its true distance (round at corners), both in its units (an em of text, a picture's height), `z` screen pixels per unit, `w` the step's own coverage. `(0, 0, 0, 1)` on any other element (§ 8.4) |
+| `distance` | on a `Text` step (a glyph, a picture's silhouette), the shape's distance field, Unreal's Font Signed Distance: `x` its signed distance (the median, + inside), `y` its true distance (round at corners), both in its units (an em of text, a picture's height), `z` screen pixels per unit, `w` the step's own coverage. On a box shadow, § 8.5. `(0, 0, 0, 1)` on any other element (§ 8.4) |
 
 | `CgUiSurface` | Starts as | Is |
 |---|---|---|
@@ -990,6 +990,174 @@ CgEffect fire = CgEffect.of(
 - `distance.w` is the step's own coverage, so a stencil material can still start from it, or a plain one ignore it.
 - Every kind takes one: a burning fill, a flickering stroke, an inner glow that crawls. `demo/shape_fire.shader` has
   three, and `cgui-picture-effects` draws them on a word and a picture.
+
+### 8.5 A material on a box shadow
+
+A box's shadow takes its own material (`CgShadow.material`), on `Primitive Element`; the box's material never draws
+it. The material colours the shadow's shape and the engine keeps its softness: the blur and the clip multiply what
+`surface()` answers, so it reaches exactly as far as the shadow's blur and spread do.
+
+```glsl
+#domain ui
+
+// An aura: the shadow's colour, banded by the distance from its edge, drifting outwards
+void surface(in CgUiInput i, inout CgUiSurface s) {
+    float bands = 0.75 + 0.25 * sin(i.distance.x * 1.2 + CG_TIME * 4.0);
+    s.color = i.color * bands;
+    s.premultiplied = false;
+}
+```
+
+```java
+canvas.box(x, y, 80, 100).fill(card).shadow(CgShadow.of(0, 0, 14, 4, 0xFFFFD166).material(aura)).draw();
+```
+
+| It is handed | |
+|---|---|
+| `s.color`, `i.color` | the shadow's colour; `s.color` premultiplied |
+| `i.distance` | `x`, `y`: the signed distance to the shadow's edge, + where it is solid, in the canvas's units; `z`: screen pixels per unit; `w`: the softness at the pixel, 0 to 1 |
+| `i.size`, `i.local`, `radiiX/Y` | an outer shadow: its shape, the box moved and grown by the spread. An inset one: the box, with the hole's radii |
+
+In a stylesheet the material stands where the colour does, once: `box-shadow: 0 0 14px 4px material(mymod:aura);`.
+A colour beside it refuses the declaration, and `s.color` starts white. A shadow whose material is still loading or has
+failed is not drawn.
+
+### 8.6 A material as a filter
+
+`CgFilter.material` runs a material over a canvas layer's picture, on `Primitive Element`: the layer is drawn first,
+then the material draws what shows.
+
+```glsl
+#domain ui
+Material { Reach _Radius }             // how far past the element it draws
+
+Properties { _Radius ("Radius", float) = 6 }
+
+// A soft copy of the element behind itself
+void surface(in CgUiInput i, inout CgUiSurface s) {
+    vec4 around = vec4(0.0);
+    for (int n = 0; n < 8; n++) {
+        float turn = float(n) * 0.785398;
+        around += texture(_MainTex, cg_ui_uv_offset(i, vec2(cos(turn), sin(turn)) * _Radius));
+    }
+    s.color += around / 8.0 * (1.0 - s.color.a);      // premultiplied throughout
+}
+```
+
+```java
+try (CgCanvasLayer layer = canvas.layer(x, y, w, h).filter(CgFilter.material(CgMaterial.load("mymod:shaders/ui/halo.shader")))) {
+    canvas.fill(x, y, w, h, 0xFF4DE1FF);
+}
+```
+
+| It is handed | |
+|---|---|
+| `_MainTex` | the element's picture, after the filter's earlier steps, premultiplied |
+| `s.color` | that picture at the pixel |
+| `i.uv` | 0 to 1 over the picture, which is the layer grown by the reach |
+| `i.size`, `i.local` | the same grown picture, in the canvas's units |
+
+- `Material { Reach }` is a length, or the name of a `float` property so a value can change it. Without it nothing draws
+  past the element.
+- `cg_ui_uv_offset(i, vec2(right, down))` is where to read that far from the pixel. Adding to `i.uv` gets the direction
+  wrong: the picture lies bottom up.
+- A material still compiling is left out until it can draw without waiting. One that does not compile, or of another
+  primitive, is left out and logged once. The element then shows as without it.
+- A layer with a material filter is redrawn every frame.
+
+#### As a backdrop filter
+
+A `CgBackdropFilter` may end in one material: it draws the pane, over what is behind it.
+
+```java
+CgFilter rain = CgFilter.material(CgMaterial.load("mymod:shaders/ui/rain.shader"));
+canvas.box(x, y, w, h).radius(12f).backdropFilter(CgBackdropFilter.of(CgFilter.blur(2f).then(rain))).draw();
+```
+
+The same shader reads the same, with these differences:
+
+| It is handed | |
+|---|---|
+| `_MainTex` | what is behind the pane, after the earlier steps |
+| `s.color` | that at the pixel |
+| `i.uv` | where to read `_MainTex` for this pixel: a place on the screen, not 0 to 1 over the box |
+| `i.size`, `i.local`, `radiiX`, `radiiY` | the box, in the canvas's units |
+
+- It is clipped to the box's rounded corners. `Material { Reach }` is how far outside the box it may read.
+- It is last in the chain, and takes no lens: both are refused, naming it.
+- A rotated pane reads what is behind it unrotated.
+- `CgFilter.material(CgFilter.Source)` is for a material still loading: the step is left out until it is there. A source
+  whose values change, such as a transition, answers `moves()` and writes them in `write` before each draw.
+
+#### In a stylesheet
+
+```css
+.card:hover { filter: grayscale(1) material(mymod:halo, _Radius 10); }
+.panel      { backdrop-filter: blur(4px) material(mymod:rain, _Amount 0.5); }
+```
+
+- It takes arguments as every `material()` does, and `var()` works in them.
+- A transition between two `material()` of one id, at the same place in the list, blends their arguments. Other ids, or
+  a material against `none`, change at once: write a fade-in as `_Amount 0` to `_Amount 1`.
+- Lengths in the shader are CSS pixels (`i.local`, `Reach`).
+
+### 8.7 A material that changes one picture into another
+
+A canvas layer can hold two pictures and let a material mix them (`CgCanvasLayer.transition`), on
+`Primitive Element`.
+
+```glsl
+#domain ui
+
+Properties {
+    _To       ("To", sampler2D) = "black"
+    _Progress ("Progress", float) = 0
+}
+
+// A wipe from the left
+void surface(in CgUiInput i, inout CgUiSurface s) {
+    if (i.uv.x < _Progress) s.color = texture(_To, i.uv);
+}
+```
+
+```java
+try (CgCanvasLayer change = canvas.layer(x, y, w, h).transition(wipe, progress)) {
+    drawOld(canvas);
+    change.next();
+    drawNew(canvas);
+}
+```
+
+| It is handed | |
+|---|---|
+| `_MainTex`, `s.color` | the first picture, premultiplied |
+| `_To` | the second, premultiplied |
+| `_Progress` | the layer's `progress`, as given |
+| `i.uv` | 0 to 1 over the layer's rect, whatever of it shows |
+| `i.size`, `i.local` | the rect, in the canvas's units |
+
+- Both `_To` and `_Progress` are declared by the shader.
+- The layer needs its rect, and takes no filter or mask: put those on a layer around it.
+- Nothing is drawn past the rect.
+- While the material compiles, or where it cannot draw, the two pictures cross-fade.
+
+#### In a stylesheet
+
+A `transition` item may end with the material that drives the change:
+
+```css
+.card {
+    background-image: url("front.png");
+    transition: background-image 0.6s ease material(mymod:wipe), opacity 0.2s;
+}
+.card:hover { background-image: url("back.png"); }
+```
+
+- It drives `background-image`, `overlay`, `outline` and `mask`. Any other property ignores it.
+- `_Progress` is the eased value. Each side is drawn into its picture as the element would draw it, so any image works,
+  a `material()` or a list of layers included.
+- A change interrupted midway starts from what is on screen.
+- While the material is loading, or if it fails, the change cross-fades.
 
 ## 9. `global`: the engine's own
 

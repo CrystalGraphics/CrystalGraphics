@@ -1397,6 +1397,7 @@ public final class CgCanvas {
 
     /** The record's nodes and opacity: drawn in node {@code at}, its colour times {@code gain}. */
     void finish(int at, float gain) {
+        CgUiElements.unit(record, 0, at == base ? (float) Math.sqrt(Math.abs(a * d)) : 1f);
         CgUiElements.nodes(record, 0, CgPalette.pack(at, effect), clip);
         CgUiElements.opacity(record, 0, opacity, intensity * gain);
     }

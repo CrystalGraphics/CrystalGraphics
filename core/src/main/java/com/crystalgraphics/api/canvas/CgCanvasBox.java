@@ -287,7 +287,7 @@ public final class CgCanvasBox {
 
     /**
      * Drawn by a {@code #domain ui} material of {@code Primitive Element}: its {@code surface()} runs over the box's
-     * paint, which it may keep or replace.
+     * paint, which it may keep or replace. Not over the box's shadows: those take their own ({@code CgShadow.material}).
      */
     public CgCanvasBox material(CgMaterialInterface material) {
         this.material = material;

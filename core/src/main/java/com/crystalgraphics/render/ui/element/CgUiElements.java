@@ -53,6 +53,13 @@ public final class CgUiElements {
     public static final int FLAG_HARD_LEFT = 512, FLAG_HARD_TOP = 1024, FLAG_HARD_RIGHT = 2048, FLAG_HARD_BOTTOM = 4096;
     /** An image or mask from a layer of a 2D array, {@code _MainArray} at {@link #ARRAY_SLOT}; the layer in {@code PAINT}. */
     public static final int FLAG_ARRAY = 8192;
+    /**
+     * {@code uv} follows the target's pixels, not the element's corners: {@code (gl_FragCoord.xy + (u0, v0)) * (u1, v1)}.
+     * For a texture that lies on the screen, as a pane's backdrop does, under any pose.
+     */
+    public static final int FLAG_SCREEN_UV = 16384;
+    /** The upper 16 flag bits: the record's units per canvas unit, a half float ({@link #unit}). 0 reads as 1. */
+    private static final int UNIT_SHIFT = 16;
     /** The primitive's texture slots: an image's, and a 2D array's. */
     public static final int IMAGE_SLOT = 0, ARRAY_SLOT = 1;
 
@@ -107,6 +114,15 @@ public final class CgUiElements {
     public static void layer(float[] r, int at, int layer) {
         flag(r, at, FLAG_ARRAY, true);
         r[at + PAINT] = Float.intBitsToFloat(layer);
+    }
+
+    /**
+     * How many of the record's units make one of the canvas's, so a material is handed {@code local}, {@code size} and
+     * its radii in the canvas's units whatever scale was baked into the record.
+     */
+    public static void unit(float[] r, int at, float unit) {
+        int flags = Float.floatToRawIntBits(r[at + FLAGS]) & ((1 << UNIT_SHIFT) - 1);
+        r[at + FLAGS] = Float.intBitsToFloat(unit == 1f ? flags : flags | half2(unit, 0f) << UNIT_SHIFT);
     }
 
     /** The fill kind of the record at {@code at}: one of {@code FILL_*}. */

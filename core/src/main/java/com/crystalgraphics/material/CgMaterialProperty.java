@@ -354,6 +354,11 @@ public final class CgMaterialProperty {
 
     // ── Value accessors ───────────────────────────────────────────────────────
 
+    /** Float {@code i} of its value, without a copy. */
+    public float floatValue(int i) {
+        return floatValue[i];
+    }
+
     /** Returns a defensive copy of the float value array. */
     public float[] getFloatValue() {return floatValue.clone();}
 

@@ -6,6 +6,7 @@ import java.util.Objects;
 import javax.annotation.Nullable;
 
 import com.crystalgraphics.api.material.CgBlendMode;
+import com.crystalgraphics.api.material.CgMaterialInterface;
 import com.crystalgraphics.api.paint.CgPaint;
 import com.crystalgraphics.api.paint.effect.CgFilter;
 import com.crystalgraphics.api.vector.CgStroke;
@@ -35,6 +36,11 @@ import com.crystalgraphics.render.ui.path.CgPathCache;
  *     try (CgCanvasLayer alpha = canvas.layer(0, 0, 200, 120).blend(CgBlendMode.MASK)) {
  *         canvas.image(stencil, 0, 0, 200, 120);                       // the card is kept where this is opaque
  *     }
+ * }
+ * try (CgCanvasLayer change = canvas.layer(0, 0, 200, 120).transition(burn, progress)) {
+ *     drawFront(canvas);                                             // a material mixes two pictures
+ *     change.next();
+ *     drawBack(canvas);
  * }
  * }</pre>
  *
@@ -95,6 +101,12 @@ public final class CgCanvasLayer implements AutoCloseable {
     /** The recording's pass count at its opening: its passes are those after. */
     int passMark;
 
+    /** The material of its {@link #transition}, null for none; how far it is; and the first picture, once switched. */
+    @Nullable CgMaterialInterface change;
+    float progress;
+    @Nullable CgGraphTexture from;
+    boolean switched;
+
     CgCanvasLayer(CgCanvas canvas) {
         this.canvas = canvas;
     }
@@ -115,6 +127,9 @@ public final class CgCanvasLayer implements AutoCloseable {
         load = CgLoad.CLEAR;
         kept = null;
         cell = null;
+        change = null;
+        from = null;
+        switched = false;
     }
 
     /** Fades the picture as a whole by {@code f}, 0..1: what CSS's {@code opacity} on a group is. */
@@ -141,6 +156,7 @@ public final class CgCanvasLayer implements AutoCloseable {
      */
     public CgCanvasLayer filter(CgFilter filter) {
         settable();
+        alone(change == null);
         this.filter = Objects.requireNonNull(filter, "filter");
         canvas.layers.filtered(this, filter);
         return this;
@@ -152,6 +168,7 @@ public final class CgCanvasLayer implements AutoCloseable {
      */
     public CgCanvasLayer mask(CgVectorPath path) {
         settable();
+        alone(change == null);
         maskPath = Objects.requireNonNull(path, "path");
         maskPaint = null;
         return this;
@@ -164,6 +181,7 @@ public final class CgCanvasLayer implements AutoCloseable {
      */
     public CgCanvasLayer mask(CgPaint paint) {
         settable();
+        alone(change == null);
         maskPaint = Objects.requireNonNull(paint, "paint");
         maskPath = null;
         return this;
@@ -194,6 +212,48 @@ public final class CgCanvasLayer implements AutoCloseable {
         }
         this.blend = blend;
         return this;
+    }
+
+    /**
+     * Makes the layer two pictures that {@code material} mixes: draw the first, call {@link #next}, draw the second.
+     * The material is a {@code #domain ui} one of {@code Primitive Element}, run once over the layer's rect:
+     *
+     * <pre>{@code
+     * #domain ui
+     * Properties { _To ("To", sampler2D) = "black"  _Progress ("Progress", float) = 0 }
+     *
+     * void surface(in CgUiInput i, inout CgUiSurface s) {
+     *     // s.color is the first picture here, premultiplied like the second
+     *     s.color = mix(s.color, texture(_To, i.uv), _Progress);
+     * }
+     * }</pre>
+     *
+     * <ul>
+     *   <li>{@code _MainTex} is the first picture, {@code _To} the second, {@code _Progress} {@code progress} as given;
+     *       {@code i.uv} runs 0 to 1 over the rect, {@code i.size} and {@code i.local} are in the canvas's units.</li>
+     *   <li>It needs the rect {@code canvas.layer(x, y, w, h)} was opened with, and takes no filter or mask of its
+     *       own: put those on a layer around it. Under a rotation the rect is the upright one around it.</li>
+     *   <li>While the material compiles, or where it cannot draw, the two cross-fade instead.</li>
+     *   <li>Give a {@code CgMaterial}: an instance is written to, so it can serve only one layer a frame.</li>
+     * </ul>
+     */
+    public CgCanvasLayer transition(CgMaterialInterface material, float progress) {
+        settable();
+        if (Float.isNaN(rectX)) throw new IllegalStateException("a transition needs the layer's rect");
+        alone(filter.isNone() && maskPath == null && maskPaint == null);
+        change = Objects.requireNonNull(material, "material");
+        this.progress = progress;
+        canvas.layers.changing(this);
+        return this;
+    }
+
+    /** Ends the first picture of a {@link #transition}: what is drawn from here on is the second. */
+    public void next() {
+        canvas.layers.next(this);
+    }
+
+    private static void alone(boolean alone) {
+        if (!alone) throw new IllegalStateException("a layer with a transition takes no filter or mask");
     }
 
     /** Filters, masks and composites what was drawn in it, and restores the state its opening saved. */

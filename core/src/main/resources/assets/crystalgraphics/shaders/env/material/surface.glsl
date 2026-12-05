@@ -80,6 +80,15 @@ float cg_ui_corner_radius(CgUiInput i) {
     return bottom ? (right ? i.radiiX.z : i.radiiX.w) : (right ? i.radiiX.y : i.radiiX.x);
 }
 
+#if !defined(CG_VERTEX_STAGE) && !defined(CG_COMPUTE_STAGE)
+// i.uv moved by offset, in i.local's units, x right and y down: where to read _MainTex that far away. Right whichever
+// way the texture lies, as a filter's picture of the element lies bottom up
+vec2 cg_ui_uv_offset(CgUiInput i, vec2 offset) {
+    mat2 local = mat2(dFdx(i.local), dFdy(i.local));
+    return i.uv + mat2(dFdx(i.uv), dFdy(i.uv)) * (inverse(local) * offset);
+}
+#endif
+
 // A ui material's outputs; clip, opacity and premultiplying are the engine's.
 struct CgUiSurface {
     vec4 color;              // the element's colour, straight alpha
