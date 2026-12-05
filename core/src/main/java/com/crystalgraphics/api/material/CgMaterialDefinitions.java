@@ -1,5 +1,8 @@
 package com.crystalgraphics.api.material;
 
+import com.crystalgraphics.render.CgFrameClock;
+import java.util.Iterator;
+import java.util.IdentityHashMap;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -264,10 +267,105 @@ public final class CgMaterialDefinitions {
      * @throws CgAssetException naming what the declaration or the archetype refuses
      */
     public static CgMaterialDefinition derive(CgMaterialDefinition parent, Map<String, ?> overrides) {
+        return interned(DERIVED, parent, canonical(overrides), overrides);
+    }
+
+    /** How long a child made for a use is kept once nothing asks for its material. */
+    static final int IDLE_FRAMES = 600;
+
+    private static final Map<CgMaterialDefinition, Map<Object, CgMaterialDefinition>> FOR_USE = new WeakHashMap<>();
+    /** Every child made for a use, dropped ones too, so one drawn again is dropped again. Under {@link #HELD}. */
+    private static final Map<CgMaterialDefinition, Boolean> MADE_FOR_USE = new WeakHashMap<>();
+    /** The children made for a use that are held now. */
+    private static final Map<CgMaterialDefinition, Held> HELD = new IdentityHashMap<>();
+
+    private static final class Held {
+        @Nullable Map<Object, CgMaterialDefinition> siblings;
+        @Nullable Object key;
+        long asked;
+    }
+
+    /**
+     * {@link #derive}, for values that come and go (a style's arguments): the child is dropped, its materials with it,
+     * once nothing has asked for its material for {@value #IDLE_FRAMES} frames. Equal overrides answer the same child
+     * while it is held.
+     *
+     * <pre>{@code
+     * CgMaterialDefinition filled = CgMaterialDefinitions.deriveForUse(bar, Map.of("values", Map.of("_Fill", fill)));
+     * canvas.box(x, y, w, h).fill(CgBrush.material(filled)).draw();   // asks for its material as it draws
+     * }</pre>
+     *
+     * <ul>
+     *   <li>Never keep a {@link CgMaterial} or instance of the child: ask {@link CgMaterial#of} each time it is drawn,
+     *       as a brush and a text paint do. A renderer that keeps one wants {@link #derive}.</li>
+     *   <li>The definition itself stays good to hold: drawn again after being dropped, its material is made again.</li>
+     * </ul>
+     *
+     * @throws CgAssetException naming what the declaration or the archetype refuses
+     */
+    public static CgMaterialDefinition deriveForUse(CgMaterialDefinition parent, Map<String, ?> overrides) {
         Object key = canonical(overrides);
+        CgMaterialDefinition child = interned(FOR_USE, parent, key, overrides);
+        synchronized (HELD) {
+            MADE_FOR_USE.put(child, Boolean.TRUE);
+            Held held = HELD.computeIfAbsent(child, c -> new Held());
+            synchronized (DERIVED) {
+                held.siblings = FOR_USE.get(parent);
+            }
+            held.key = key;
+            held.asked = CgFrameClock.frameIndex();
+        }
+        return child;
+    }
+
+    /** Its material is being asked for: a child made for a use stays while it is. */
+    public static void used(CgMaterialDefinition definition) {
+        synchronized (HELD) {
+            Held held = HELD.get(definition);
+            if (held != null) held.asked = CgFrameClock.frameIndex();
+        }
+    }
+
+    /** A material is being made for {@code definition}: a dropped child drawn again is held again. */
+    static void madeMaterial(CgMaterialDefinition definition) {
+        synchronized (HELD) {
+            if (!HELD.containsKey(definition) && MADE_FOR_USE.containsKey(definition)) {
+                Held held = new Held();
+                held.asked = CgFrameClock.frameIndex();
+                HELD.put(definition, held);
+            }
+        }
+    }
+
+    /**
+     * The children made for a use that nothing has asked for since {@value #IDLE_FRAMES} frames before {@code frame},
+     * forgotten here: the engine's, which releases their materials each frame tick.
+     */
+    public static List<CgMaterialDefinition> dropIdle(long frame) {
+        List<CgMaterialDefinition> dropped = Collections.emptyList();
+        synchronized (HELD) {
+            for (Iterator<Map.Entry<CgMaterialDefinition, Held>> it = HELD.entrySet().iterator(); it.hasNext(); ) {
+                Map.Entry<CgMaterialDefinition, Held> e = it.next();
+                Held held = e.getValue();
+                if (frame - held.asked <= IDLE_FRAMES) continue;
+                if (held.siblings != null) {
+                    synchronized (DERIVED) {
+                        held.siblings.remove(held.key, e.getKey());
+                    }
+                }
+                if (dropped.isEmpty()) dropped = new ArrayList<>();
+                dropped.add(e.getKey());
+                it.remove();
+            }
+        }
+        return dropped;
+    }
+
+    private static CgMaterialDefinition interned(Map<CgMaterialDefinition, Map<Object, CgMaterialDefinition>> cache,
+                                                 CgMaterialDefinition parent, Object key, Map<String, ?> overrides) {
         Map<Object, CgMaterialDefinition> children;
         synchronized (DERIVED) {
-            children = DERIVED.computeIfAbsent(parent, p -> new HashMap<>());
+            children = cache.computeIfAbsent(parent, p -> new HashMap<>());
             CgMaterialDefinition had = children.get(key);
             if (had != null) return had;
         }

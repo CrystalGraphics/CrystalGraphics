@@ -109,10 +109,12 @@ public final class CgMaterialRegistry {
      */
     public CgMaterial getOrCreate(CgMaterialDefinition definition, @Nullable String drawKeyword) {
         checkNotDeleted();
+        CgMaterialDefinitions.used(definition);
         Map<String, CgMaterial> byKeyword = defined.computeIfAbsent(definition, d -> new HashMap<>());
         String key = drawKeyword == null ? "" : drawKeyword;
         CgMaterial had = byKeyword.get(key);
         if (had != null) return had;
+        CgMaterialDefinitions.madeMaterial(definition);
         CgMaterial made = make(definition, drawKeyword);
         byKeyword.put(key, made);
         return made;

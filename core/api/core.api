@@ -3419,7 +3419,10 @@ com/crystalgraphics/api/material/CgMaterialDefinitions
   method public,static compile (Lcom/crystalgraphics/asset/tree/CgAssetData;)Lcom/crystalgraphics/api/material/CgMaterialDefinition;
   method public,static compile (Lcom/crystalgraphics/asset/tree/CgAssetData;Lcom/crystalgraphics/api/material/CgMaterialArchetypes;)Lcom/crystalgraphics/api/material/CgMaterialDefinition;
   method public,static derive (Lcom/crystalgraphics/api/material/CgMaterialDefinition;Ljava/util/Map;)Lcom/crystalgraphics/api/material/CgMaterialDefinition;
+  method public,static deriveForUse (Lcom/crystalgraphics/api/material/CgMaterialDefinition;Ljava/util/Map;)Lcom/crystalgraphics/api/material/CgMaterialDefinition;
+  method public,static dropIdle (J)Ljava/util/List;
   method public,static register ()V
+  method public,static used (Lcom/crystalgraphics/api/material/CgMaterialDefinition;)V
 com/crystalgraphics/api/material/CgMaterialDomain
   access public,final,enum
   extends java/lang/Enum
@@ -21400,6 +21403,7 @@ com/crystalgraphics/text/render/CgTextMaterials
   method public,static paint (Lcom/crystalgraphics/api/material/CgMaterialDefinition;Z)Lcom/crystalgraphics/api/material/CgMaterialInstance;
   method public,static paintState (Lcom/crystalgraphics/api/material/CgMaterialInterface;ZZ)Lcom/crystalgraphics/api/state/CgRenderState;
   method public,static precache (Lcom/crystalgraphics/render/precache/CgPipelineList;)V
+  method public,static release (Lcom/crystalgraphics/api/material/CgMaterialDefinition;)V
   method public,static releaseAll ()V
   method public,static textData ()Lcom/crystalgraphics/gpu/resource/CgUniformBuffer;
 com/crystalgraphics/text/render/CgTextRaster

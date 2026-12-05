@@ -1,5 +1,6 @@
 package com.crystalgraphics.text.render;
 
+import com.crystalgraphics.api.material.CgMaterialDefinitions;
 import lombok.EqualsAndHashCode;
 import lombok.AllArgsConstructor;
 import com.crystalgraphics.material.CgMaterialProxy;
@@ -135,6 +136,7 @@ public final class CgTextMaterials {
      * drawn under {@link #paintState}.
      */
     public static synchronized CgMaterialInstance paint(CgMaterialDefinition definition, boolean msdf) {
+        CgMaterialDefinitions.used(definition);
         return PAINTS.computeIfAbsent(new PaintKey(definition, msdf), k -> {
             CgMaterialInstance m = CgMaterial.of(definition).keyword("MSDF_MODE", msdf).instance();
             CgMaterialProxy.of(m).overrideBlock(TEXT_DATA_UBO, block(CgTextGamma.initial(), 0f));
@@ -167,6 +169,7 @@ public final class CgTextMaterials {
 
     /** A Text-domain material's instance for a world label's layer: {@link #paint}'s, {@code WORLD_LABEL} on. */
     static synchronized CgMaterialInstance paintLabel(CgMaterialDefinition definition, boolean msdf) {
+        CgMaterialDefinitions.used(definition);
         return PAINT_LABELS.computeIfAbsent(new PaintKey(definition, msdf), k -> {
             CgMaterialInstance m = CgMaterial.of(definition).keyword("MSDF_MODE", msdf).keyword("WORLD_LABEL", true)
                     .instance();
@@ -181,6 +184,17 @@ public final class CgTextMaterials {
         if (pipeline == null) return null;
         return PAINT_STATES.computeIfAbsent(new StateKey(pipeline.state(), false, additive),
                 k -> k.state().withBlend((additive ? CgBlendMode.ADDITIVE : CgBlendMode.PREMULTIPLIED).state()));
+    }
+
+    /** Deletes {@code definition}'s paint instances: it is being dropped. */
+    public static synchronized void release(CgMaterialDefinition definition) {
+        for (boolean msdf : new boolean[] {false, true}) {
+            PaintKey key = new PaintKey(definition, msdf);
+            CgMaterialInstance paint = PAINTS.remove(key);
+            if (paint != null) paint.delete();
+            CgMaterialInstance label = PAINT_LABELS.remove(key);
+            if (label != null) label.delete();
+        }
     }
 
     private static synchronized CgMaterialInstance get(Key key) {

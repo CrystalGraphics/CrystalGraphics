@@ -1,5 +1,7 @@
 package com.crystalgraphics.lifecycle;
 
+import com.crystalgraphics.api.material.CgMaterialDefinitions;
+import com.crystalgraphics.api.material.CgMaterialDefinition;
 import com.crystalgraphics.storage.web.CgWeb;
 import com.crystalgraphics.image.CgImages;
 import com.crystalgraphics.image.gpu.CgImageTexture;
@@ -457,6 +459,15 @@ public final class CgGraphicsLifecycle {
         } else if (targetsRemade || w != currentWidth || h != currentHeight) onResize(w, h);
     }
 
+    /** Materials of children made for a use ({@link CgMaterialDefinitions#deriveForUse}) that nothing asks for. */
+    private static void releaseIdleMaterials() {
+        if (CgFrameClock.frameIndex() % 32 != 0) return;
+        for (CgMaterialDefinition idle : CgMaterialDefinitions.dropIdle(CgFrameClock.frameIndex())) {
+            CgTextMaterials.release(idle);
+            CgMaterialRegistry.get().release(idle);
+        }
+    }
+
     /**
      * Canonical per-real-frame tick point for engine-owned singletons that need
      * per-frame bookkeeping — currently just {@link CgFontRegistry#tickFrame(long)}.
@@ -511,6 +522,7 @@ public final class CgGraphicsLifecycle {
                     CgHotReload.tick();   // before the dispatches and binds that take what it refreshed
                 }
                 CgFrameBoundary.run();        // after hot reload queued its saves; swaps land between frames
+                releaseIdleMaterials();
                 CgCompute.finishPrecached();   // ahead of the dispatches that take them
                 CgMaterialShader.advanceSubmits();
             }
