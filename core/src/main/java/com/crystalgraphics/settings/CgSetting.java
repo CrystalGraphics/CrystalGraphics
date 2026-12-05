@@ -21,7 +21,8 @@ import java.util.Objects;
  * DENSITY.set(0.5f);                // clamped to the range, saved within a second
  * }</pre>
  *
- * <p>Each is a {@link CgVar} too, {@code <file>.<section>.<key>} ({@link #var()}): the file is its
+ * <p>Each is a {@link CgVar} too, {@code <file>.<section>.<key>} (no section at the top of a file; a {@code /} in the
+ * file's name is a dot) ({@link #var()}): the file is its
  * {@link CgVar.Source#FILE} value, so {@code -Dmymod.vfx.density=0.2}, the console or a tool outrank it for the run
  * without being saved over the player's choice.</p>
  *
@@ -46,7 +47,7 @@ public abstract class CgSetting {
         this.description = Objects.requireNonNull(description, "description");
     }
 
-    /** The {@code [section]} it is written under. */
+    /** The {@code [section]} it is written under; {@code ""} for the top of the file. */
     public final String section() {
         return section;
     }
@@ -56,9 +57,9 @@ public abstract class CgSetting {
         return key;
     }
 
-    /** {@code section.key}. */
+    /** {@code section.key}, or the key alone at the top of the file. */
     public final String id() {
-        return section + "." + key;
+        return section.isEmpty() ? key : section + "." + key;
     }
 
     /** A short name for a screen to show. */
@@ -117,7 +118,7 @@ public abstract class CgSetting {
     }
 
     static String varId(CgSettings file, String section, String key) {
-        return file.name() + "." + section + "." + key;
+        return file.name().replace('/', '.') + (section.isEmpty() ? "." : "." + section + ".") + key;
     }
 
     /** Sets the file's value to {@code value} and marks the file to save, if that changed it. */

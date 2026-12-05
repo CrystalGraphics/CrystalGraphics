@@ -422,7 +422,7 @@ CgWeb.preload(plan, "mymod:web", List.of("https://example.com/a.png", "https://e
 
 ### The player's settings
 
-In `config/crystalgraphics.toml`, under `web`:
+In `config/crystalgraphics/web.toml`:
 
 | Key | Default | What it does |
 |---|---|---|

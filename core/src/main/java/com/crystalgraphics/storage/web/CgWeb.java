@@ -41,7 +41,7 @@ import java.util.function.Supplier;
  *   <li>A cached file past its freshness is handed over at once and checked behind, so listen with
  *       {@code onChange} where a newer one matters.</li>
  *   <li>A URL that failed answers failed, without asking, until its backoff passes.</li>
- *   <li>The player can turn web files off, or plain {@code http} on: {@code CgGraphicsSettings}' web section.</li>
+ *   <li>The player can turn web files off, or plain {@code http} on: {@code CgGraphicsSettings.WEB_FILE}.</li>
  * </ul>
  */
 public final class CgWeb {

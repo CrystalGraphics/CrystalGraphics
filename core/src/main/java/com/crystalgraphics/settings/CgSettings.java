@@ -26,7 +26,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * A file of {@link CgSetting}s a player can change: {@code config/<name>.toml} under the game directory, each setting
- * under its {@code [section]} with its description above it, read when a setting is first asked for and again whenever
+ * under its {@code [section]} (or at the top, for the section {@code ""}) with its description above it, read when a setting is first asked for and again whenever
  * the file changes on disk.
  *
  * <pre>{@code
@@ -76,7 +76,13 @@ public final class CgSettings {
                 + " game runs.\nA value that cannot be read keeps its default and is rewritten.");
     }
 
-    /** The settings file {@code config/<name>.toml}. One per name; ask once and keep it. */
+    /**
+     * The settings file {@code config/<name>.toml}. One per name; ask once and keep it.
+     *
+     * <pre>{@code
+     * static final CgSettings WEB = CgSettings.file("mymod/web");   // config/mymod/web.toml
+     * }</pre>
+     */
     public static synchronized CgSettings file(String name) {
         for (CgSettings file : FILES) {
             if (file.name.equals(name)) throw new IllegalStateException("settings file " + name + " already exists");

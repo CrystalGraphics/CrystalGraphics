@@ -71,6 +71,23 @@ public class CgSettingsTest {
     }
 
     @Test
+    public void aFileInAFolderKeepsTopLevelKeys() throws Exception {
+        int n = NAMES.incrementAndGet();
+        CgSettings nested = CgSettings.file("test" + n + "/web");
+        path = folder.getRoot().toPath().resolve("config").resolve("web.toml");
+        nested.at(path);
+        CgSetting.Toggle enabled = nested.toggle("", "enabled", "Enabled", "Fetches.", true);
+        assertEquals("test" + n + ".web.enabled", enabled.var().id());
+        assertTrue(enabled.get());
+        nested.poll(clock += 2 * SECOND);
+        assertTrue(written(), written().contains("\nenabled = true"));
+        assertFalse(written(), written().contains("["));
+        edit("enabled = false\n");
+        nested.poll(clock += 2 * SECOND);
+        assertFalse(enabled.get());
+    }
+
+    @Test
     public void aSetValueIsSavedAndReadBack() throws Exception {
         declare();
         density.set(0.25f);

@@ -19264,6 +19264,7 @@ com/crystalgraphics/settings/CgGraphicsSettings
   field public,static,final WEB_CACHE_MB Lcom/crystalgraphics/settings/CgSetting$Number;
   field public,static,final WEB_FROM_SERVERS Lcom/crystalgraphics/settings/CgSetting$Toggle;
   field public,static,final WEB_HTTP Lcom/crystalgraphics/settings/CgSetting$Toggle;
+  field public,static,final WEB_FILE Lcom/crystalgraphics/settings/CgSettings;
   field public,static,final WEB_ROUTE Lcom/crystalgraphics/settings/CgSetting$Toggle;
 com/crystalgraphics/settings/CgQuality
   access public,final,enum

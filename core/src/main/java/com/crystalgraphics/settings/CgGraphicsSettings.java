@@ -1,13 +1,14 @@
 package com.crystalgraphics.settings;
 
 /**
- * CrystalGraphics' own settings, in {@code config/crystalgraphics.toml}: what a player changes about effects and the
- * camera. The engine applies them; an effect never reads one.
+ * CrystalGraphics' own settings: what a player changes about effects and the camera, in
+ * {@code config/crystalgraphics.toml}, and what may be fetched from the web, in {@code config/crystalgraphics/web.toml}
+ * ({@link #WEB_FILE}). The engine applies them; an effect never reads one.
  *
  * <pre>{@code
  * float share = CgGraphicsSettings.DENSITY.get();
  * if (CgGraphicsSettings.QUALITY.get().atLeast(CgQuality.MEDIUM)) ...
- * for (CgSetting s : CgGraphicsSettings.FILE.settings()) ...   // a settings screen
+ * for (CgSetting s : CgGraphicsSettings.FILE.settings()) ...   // a settings screen; WEB_FILE's are apart
  * }</pre>
  *
  * <p>Performance settings are ours, never Minecraft's: its Particles and Graphics options price its own renderer, and
@@ -109,19 +110,22 @@ public final class CgGraphicsSettings {
     public static final CgSetting.Toggle ANIMATE_PICTURES = FILE.toggle("pictures", "animate", "Animated pictures",
             "Plays animated pictures and emoji; off, each shows its first frame.", true);
 
-    public static final CgSetting.Toggle WEB = FILE.toggle("web", "enabled", "Web pictures and files",
+    /** Web files, in {@code config/crystalgraphics/web.toml}: what a player allows to be fetched. */
+    public static final CgSettings WEB_FILE = CgSettings.file("crystalgraphics/web");
+
+    public static final CgSetting.Toggle WEB = WEB_FILE.toggle("", "enabled", "Web pictures and files",
             "Fetches pictures, style sheets and fonts that UIs and mods link to on the web.", true);
 
-    public static final CgSetting.Toggle WEB_FROM_SERVERS = FILE.toggle("web", "servers", "Web files from servers",
+    public static final CgSetting.Toggle WEB_FROM_SERVERS = WEB_FILE.toggle("", "servers", "Web files from servers",
             "Loads what a server's UI links to, through that server.", true);
 
-    public static final CgSetting.Toggle WEB_ROUTE = FILE.toggle("web", "route", "Serve web files to players",
+    public static final CgSetting.Toggle WEB_ROUTE = WEB_FILE.toggle("", "route", "Serve web files to players",
             "On a server: fetches what its UIs link to and sends it to the players shown them.", true);
 
-    public static final CgSetting.Toggle WEB_HTTP = FILE.toggle("web", "http", "Plain http",
+    public static final CgSetting.Toggle WEB_HTTP = WEB_FILE.toggle("", "http", "Plain http",
             "Fetches http:// links, which anyone between you and the site can read or change.", false);
 
-    public static final CgSetting.Number WEB_CACHE_MB = FILE.number("web", "cache_mb", "Web cache size (MB)",
+    public static final CgSetting.Number WEB_CACHE_MB = WEB_FILE.number("", "cache_mb", "Web cache size (MB)",
             "The most disk web files are kept in; 0 for a share of the free space.", 0f, 0f, 4096f, 64f);
 
     private CgGraphicsSettings() {
