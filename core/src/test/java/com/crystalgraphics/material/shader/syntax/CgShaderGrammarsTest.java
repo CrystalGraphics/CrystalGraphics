@@ -99,6 +99,45 @@ public class CgShaderGrammarsTest {
         assertEquals("white", p.get(3).getRawDefault());
         assertTrue(p.get(4).isArray());
         assertEquals(3, p.get(4).getCount());
+        assertEquals(0.5f, p.get(4).getFloatValue()[7], 0f);
+    }
+
+    @Test
+    public void aColourIsADefaultAndAColour4Values() {
+        List<CgMaterialProperty> p = CgPropertyGrammar.read("""
+                _Hex ("Hex", color) = #ff000080
+                _Named ("Named", color) = gold
+                _Function ("Function", vec4) = rgb(0 128 255 / 50%)
+                _Bare ("Bare", vec4) = 2, 0, 0, 1
+                _List ("List", color[4]) = #fff, rgb(255, 0, 0), (0, 0, 2, 1)   // the last repeats
+                """, "test:p", false);
+        assertArrayEquals(new float[] {1f, 0f, 0f, 128 / 255f}, p.get(0).getFloatValue(), 1e-6f);
+        assertArrayEquals(new float[] {1f, 215 / 255f, 0f, 1f}, p.get(1).getFloatValue(), 1e-6f);
+        assertArrayEquals(new float[] {0f, 128 / 255f, 1f, 128 / 255f}, p.get(2).getFloatValue(), 1e-2f);
+        assertArrayEquals(new float[] {2f, 0f, 0f, 1f}, p.get(3).getFloatValue(), 0f);
+        assertArrayEquals(new float[] {1f, 1f, 1f, 1f, 1f, 0f, 0f, 1f, 0f, 0f, 2f, 1f, 0f, 0f, 2f, 1f},
+                p.get(4).getFloatValue(), 1e-6f);
+    }
+
+    @Test
+    public void anArrayDefaultMayWrapOntoALineStartingWithHash() {
+        // The lexer reads a line starting with # as a preprocessor line
+        List<CgMaterialProperty> p = CgPropertyGrammar.read("""
+                _List ("List", color[3]) = #f00,
+                    #0f0,
+                    #00f
+                """, "test:p", false);
+        assertEquals(1f, p.get(0).getFloatValue()[10], 0f);
+    }
+
+    @Test
+    public void aDefaultItsTypeCannotHoldFailsNamingTheLine() {
+        for (String bad : List.of("color) = #ff389", "color) = golden", "color) = currentcolor", "color) = (1, 0, 0)",
+                "vec4) = (1, 0, 0, 0, 0)", "vec2) = gold", "float) = fast", "int) = 1.5", "boolean) = yes",
+                "color[2]) = red, red, red")) {
+            String source = "_A (\"A\", " + bad;
+            refused(() -> CgPropertyGrammar.read(source, "test:p", false), "_A");
+        }
     }
 
     @Test

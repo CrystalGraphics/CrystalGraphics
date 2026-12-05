@@ -345,6 +345,15 @@ public record CgMaterialDefinition(String id, @Nullable String parent, CgMateria
             return this;
         }
 
+        /**
+         * A colour or vec4 property's value as CSS writes it, as a file's {@code values:} may: {@code "gold"},
+         * {@code "#ff880080"}, {@code "oklch(0.8 0.2 330)"}. Its numbers as written, converted to no colour space.
+         */
+        public Builder value(String property, String colour) {
+            values.put(property, colour);
+            return this;
+        }
+
         /** A colour property's value, {@code 0xAARRGGBB}. */
         public Builder color(String property, int argb) {
             return color(property, argb, 1f);

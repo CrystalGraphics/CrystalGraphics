@@ -59,6 +59,16 @@ public class CgMaterialOfDefinitionTest {
     }
 
     @Test
+    public void aColourValueMayBeWrittenAsCssWritesIt() {
+        CgMaterialDefinition d = CgMaterialDefinition.of("test:materials/pink", SPRITE).usage(CgMaterialUsage.SPRITES)
+                .value("_Color", "#ff000080").build();
+        assertArrayEquals(new float[] {1f, 0f, 0f, 128 / 255f}, value(CgMaterial.of(d), "_Color"), 1e-6f);
+        CgAssetException e = assertThrows(CgAssetException.class, () -> CgMaterialDefinitions.derive(d,
+                Map.of("values", Map.of("_Color", "pinkish"))));
+        assertTrue(e.getMessage(), e.getMessage().contains("pinkish"));
+    }
+
+    @Test
     public void aTextureOnAnUndeclaredSamplerFailsAtLoadNamingIt() {
         CgAssetException e = assertThrows(CgAssetException.class, () -> CgMaterialDefinitions.derive(sparks(),
                 Map.of("textures", Map.of("_Nope", Map.of("texture", "crystalgraphics:textures/vfx/smoke.png")))));

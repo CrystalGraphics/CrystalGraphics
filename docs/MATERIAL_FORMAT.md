@@ -281,6 +281,53 @@ Properties {
 Types: `float`, `int`, `vec2`, `vec4`, `color`, `sampler2D`, `sampler2DArray`, `sampler3D`, `samplerCube` (no `vec3`:
 use `vec4`). A material instance sets them by name (`instance.set1f("_Rough", 0.2f)`).
 
+#### Colours: write them as CSS does
+
+A `color` or `vec4` takes any CSS colour wherever you would write its four numbers.
+
+```glsl
+Properties {
+    _Hex    ("Hex", color) = #ff3898                      // also #f39, #f39c, #ff3898cc
+    _Name   ("Name", color) = gold                        // any CSS name, and transparent
+    _Func   ("Function", color) = oklch(0.8 0.2 330 / 50%)
+    _Tuple  ("Numbers", color) = (1, 0.22, 0.6, 1)        // still works
+    _Glow   ("Glow", color, hdr) = (4, 2, 1, 1)           // past 1: only numbers can say it
+    _Bands  ("Bands", color[3]) = #fff, rgb(255 0 0), gold   // one an element, the last repeated
+    _Wind   ("Wind", vec4) = rebeccapurple                // a vec4 too
+}
+```
+
+A material file's `values:` take the same. **Quote them**: unquoted, `#` starts a YAML comment.
+
+```yaml
+_v: 1
+shader: mymod:shaders/neon.shader
+values:
+  _Hex: "#ff3898"
+  _Name: gold
+  _Func: "oklch(0.8 0.2 330 / 50%)"
+  _Glow: [4, 2, 1, 1]
+  _Bands: ["#fff", "rgb(255 0 0)", [0, 0, 0, 1]]        # a list of colours and tuples; any left out are zero
+```
+
+And a material made in code:
+
+```java
+CgMaterialDefinition pink = CgMaterialDefinition.of("mymod:materials/pink", "mymod:shaders/neon.shader")
+        .value("_Hex", "#ff3898")                        // or .color("_Hex", 0xFFFF3898), alpha first
+        .build();
+```
+
+- **Alpha is last**, as CSS writes it: `#ff000080` is half-clear red. (A Java `int` colour is `0xAARRGGBB`.)
+- **Nothing is converted.** A colour is shorthand for its numbers, 0 to 1 (`gold` is `(1, 0.843, 0, 1)`), whatever
+  the material's `ColorSpace`: no sRGB-to-linear step. A shader working in linear light converts them itself, as it
+  would the numbers.
+- A colour is read to 8 bits a channel, held to 0 to 1. For anything finer or brighter, write numbers.
+- It is CSS's `<color>`: hex, names, `rgb()`, `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, `color()`,
+  `color-mix()`. Not `currentColor` or `var()`.
+- **What cannot be read fails at load, naming the line or the file.** `= golden`, `= #ff389` and `= (1, 0, 0)` on a
+  colour are refused, as is `_Hex: pinkish` in a file. A tuple has exactly as many numbers as its type.
+
 **Animated pictures.** A `sampler2DArray` property takes a picture (GIF, APNG, WebP, or a still), one layer per frame.
 Name the property to ask which layer to sample:
 
@@ -1278,6 +1325,7 @@ CgDecalComponent crack = CgScene.client().decal(crackMaterial)
 | You wrote | It says | Because |
 |---|---|---|
 | `#pragma ...` | `Keywords { }`, `PerDrawValues On`, or a name | every pragma has a named home |
+| a default that is no number, tuple or colour (`= golden`, `= (1, 0, 0)` on a `color`) | `'golden' is no default of _Tint, which takes 4 numbers or a CSS colour` | it would draw as clear black |
 | `gl_Position` in a surface | move `v.world` | every pass projects the same `v.world` |
 | `s.opacity` under `Opaque` | a translucent blend mode | an opaque material hides everything behind it |
 | `s.opacityMask` without `Masked`, `ClipDepth` or `DepthPrepass` | one of those | nothing would cut |

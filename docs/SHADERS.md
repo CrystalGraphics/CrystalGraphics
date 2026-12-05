@@ -808,6 +808,28 @@ CgMaterialInstance mappedMine = mapped.instance();                   // values o
 
 A material asset (a `.yaml` under `materials/`) names its shader and sets the same: [`vfx/materials.md`](vfx/materials.md).
 
+### Colours in defaults and values
+
+Wherever a `color` or `vec4` takes four numbers, it takes a CSS colour instead:
+
+| Written in | Example |
+|---|---|
+| a `.shader` or `.compute` default | `_Tint ("Tint", color) = #ff3898`, `= gold`, `= oklch(0.8 0.2 330 / 50%)`, `= (1, 0.22, 0.6, 1)` |
+| an array's default | `_Bands ("Bands", color[3]) = #fff, rgb(1, 2, 3), gold`: one an element, the last repeated |
+| a material file's `values:` | `_Tint: "#ff3898"` (quoted: `#` starts a YAML comment), `_Tint: gold`, `_Bands: ["#fff", gold]` |
+| Java | `definitionBuilder.value("_Tint", "gold")`, `CgMaterialDefinitions.derive(base, Map.of("values", Map.of("_Tint", "gold")))` |
+
+```java
+float[] rgba = CgMaterialProperty.colour("#ff880080");     // 1, 0.533, 0, 0.502; null where it is no colour
+instance.vec4("_Tint", rgba[0], rgba[1], rgba[2], rgba[3]);
+```
+
+- Alpha is last, as CSS writes it.
+- **No colour-space conversion**: the numbers reach the shader as written, whatever the material's `ColorSpace`.
+- Read to 8 bits a channel within 0 to 1; write numbers for HDR (`(4, 2, 1, 1)`) or finer values.
+- A default or value that is none of these fails at load, naming it. Details: [`MATERIAL_FORMAT.md`](MATERIAL_FORMAT.md)
+  § 4.7.
+
 ### A material's state: drawing one shader several ways
 
 A material may draw its shader under another blend, cull, depth write or clip than the shader's own: Unreal's material

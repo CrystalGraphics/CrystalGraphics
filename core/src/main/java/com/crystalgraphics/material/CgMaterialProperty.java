@@ -1,5 +1,10 @@
 package com.crystalgraphics.material;
 
+import javax.annotation.Nullable;
+import java.util.List;
+import java.util.Collections;
+import java.util.ArrayList;
+import com.crystalgraphics.api.paint.CgCssColors;
 import com.crystalgraphics.api.texture.CgTexture;
 import com.crystalgraphics.api.buffer.CgBufferLayout;
 import com.crystalgraphics.api.texture.CgSampler;
@@ -186,7 +191,9 @@ public final class CgMaterialProperty {
      * @param name        the property name (e.g. {@code "_Alpha"})
      * @param displayName the human-readable display name (e.g. {@code "Opacity"}), or {@code null} to fall back to name
      * @param typeName    the property type as written in the {@code .shader} Properties block
-     * @param rawDefault  the default value string, or {@code null}
+     * @param rawDefault  the default value as written, or {@code null}: a number, a tuple, or for a {@code color} or
+     *                    {@code vec4} any CSS colour ({@link #colour})
+     * @throws IllegalArgumentException for an unknown type, or a default its type cannot hold
      */
     public static CgMaterialProperty fromDecl(String name, String displayName, String typeName, String rawDefault) {
         return fromDecl(name, displayName, typeName, rawDefault, 0);
@@ -194,10 +201,11 @@ public final class CgMaterialProperty {
 
     /**
      * {@link #fromDecl(String, String, String, String)} for an array of {@code arrayLength} elements, or a plain property
-     * for 0. Only {@code color} and {@code vec4} make arrays; the default is one tuple per element, the last repeated.
+     * for 0. Only {@code color} and {@code vec4} make arrays; the default is one tuple or colour per element, the last
+     * repeated.
      *
      * <pre>{@code
-     * _Bands ("Band colours", color[3]) = (1, 1, 1, 1), (0, 1, 1, 1), (0, 0.5, 0.9, 1)
+     * _Bands ("Band colours", color[3]) = (1, 1, 1, 1), gold, oklch(0.8 0.2 330)
      * }</pre>
      */
     public static CgMaterialProperty fromDecl(String name, String displayName, String typeName, String rawDefault,
@@ -527,43 +535,89 @@ public final class CgMaterialProperty {
     // ── Private helpers ───────────────────────────────────────────────────────
 
     private void setFromRaw(String raw) {
-        try {
-            if (type == Type.INT) {
-                intValue = Integer.parseInt(raw.trim());
-            } else if (type == Type.BOOLEAN) {
-                String v = raw.trim().toLowerCase(Locale.ROOT);
-                intValue = (v.equals("true") || v.equals("1")) ? 1 : 0;
-            } else if (type.getComponents() == 1) {
-                floatValue[0] = Float.parseFloat(raw.trim());
-            } else if (array) {
-                // (r, g, b, a), (r, g, b, a), ...: the last tuple fills the elements it does not reach.
-                String[] tuples = raw.trim().split("\\)\\s*,\\s*\\(");
-                for (int i = 0; i < count; i++) {
-                    float[] parsed = parseVecDefault(tuples[Math.min(i, tuples.length - 1)], 4);
-                    System.arraycopy(parsed, 0, floatValue, i * 4, 4);
-                }
-            } else {
-                float[] parsed = parseVecDefault(raw, type.getComponents());
-                System.arraycopy(parsed, 0, floatValue, 0, parsed.length);
+        String s = raw.trim();
+        if (type == Type.INT) {
+            try {
+                intValue = Integer.parseInt(s);
+            } catch (NumberFormatException e) {
+                throw bad(s, "a whole number");
             }
-        } catch (NumberFormatException ignored) {
-            // Malformed default — leave as zero; driver zero-initialises too
+        } else if (type == Type.BOOLEAN) {
+            String v = s.toLowerCase(Locale.ROOT);
+            if (!v.equals("true") && !v.equals("false") && !v.equals("1") && !v.equals("0")) throw bad(s, "true or false");
+            intValue = v.equals("true") || v.equals("1") ? 1 : 0;
+        } else if (type.getComponents() == 1) {
+            floatValue[0] = number(s, s, "a number");
+        } else if (array) {
+            // One value per element, the last filling those it does not reach; a bare list of numbers is one value
+            if (s.startsWith("{") && s.endsWith("}")) s = s.substring(1, s.length() - 1).trim();
+            List<String> items = topLevel(s);
+            if (items.stream().allMatch(item -> item.matches("[-+.0-9eEfF]+"))) items = Collections.singletonList(s);
+            if (items.size() > count) throw bad(s, "at most " + count + " values");
+            for (int i = 0; i < count; i++) {
+                System.arraycopy(vector(items.get(Math.min(i, items.size() - 1)), 4), 0, floatValue, i * 4, 4);
+            }
+        } else {
+            System.arraycopy(vector(s, type.getComponents()), 0, floatValue, 0, type.getComponents());
         }
     }
 
-    /**
-     * Parses a parenthesised vector default string like {@code "(1.0, 0.0, 0.0, 1.0)"}
-     * into a float array. Parentheses are optional.
-     */
-    static float[] parseVecDefault(String raw, int components) {
-        String s = raw.trim();
-        if (s.startsWith("(")) s = s.substring(1);
-        if (s.endsWith(")"))   s = s.substring(0, s.length() - 1);
-        String[] parts = s.split(",");
-        float[] result = new float[components];
-        for (int i = 0; i < components && i < parts.length; i++) {
-            result[i] = Float.parseFloat(parts[i].trim());
+    /** A tuple of {@code components} numbers, its parentheses optional, or for four any CSS colour. */
+    private float[] vector(String s, int components) {
+        float[] colour = components == 4 ? colour(s) : null;
+        if (colour != null) return colour;
+        String want = components + " numbers" + (components == 4 ? " or a CSS colour" : "");
+        boolean open = s.startsWith("("), close = s.endsWith(")");
+        if (open != close) throw bad(s, want);
+        String[] parts = (open ? s.substring(1, s.length() - 1) : s).split(",", -1);
+        if (parts.length != components) throw bad(s, want);
+        float[] out = new float[components];
+        for (int i = 0; i < components; i++) out[i] = number(parts[i].trim(), s, want);
+        return out;
+    }
+
+    private float number(String written, String whole, String want) {
+        try {
+            return Float.parseFloat(written);
+        } catch (NumberFormatException e) {
+            throw bad(whole, want);
         }
-        return result;
+    }
+
+    private IllegalArgumentException bad(String written, String want) {
+        return new IllegalArgumentException("'" + written + "' is no default of " + name + ", which takes " + want);
+    }
+
+    /** {@code s} split at the commas outside parentheses. */
+    private static List<String> topLevel(String s) {
+        List<String> out = new ArrayList<>();
+        int depth = 0, from = 0;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '(') depth++;
+            else if (c == ')') depth--;
+            else if (c == ',' && depth == 0) {
+                out.add(s.substring(from, i).trim());
+                from = i + 1;
+            }
+        }
+        out.add(s.substring(from).trim());
+        return out;
+    }
+
+    /**
+     * A CSS colour as a material takes it: its straight red, green, blue and alpha, 0 to 1, with no conversion for the
+     * material's colour space. Null where {@code css} is no colour.
+     *
+     * <pre>{@code
+     * float[] rgba = CgMaterialProperty.colour("#ff880080");    // 1, 0.533, 0, 0.502: alpha last, as CSS writes it
+     * }</pre>
+     */
+    @Nullable
+    public static float[] colour(String css) {
+        Integer argb = CgCssColors.parse(css);
+        if (argb == null) return null;
+        int v = argb;
+        return new float[] {(v >> 16 & 0xFF) / 255f, (v >> 8 & 0xFF) / 255f, (v & 0xFF) / 255f, (v >>> 24) / 255f};
     }
 }

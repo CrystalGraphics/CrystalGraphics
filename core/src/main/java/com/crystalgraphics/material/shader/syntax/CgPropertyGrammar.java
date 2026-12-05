@@ -13,6 +13,7 @@ import java.util.Set;
  * <pre>{@code
  * Properties {
  *     _Tint   ("Tint", color, hdr) = (1, 1, 1, 1)       // hdr: an editor lets it past 1
+ *     _Edge   ("Edge", color) = #ff880080                // any CSS colour; a vec4 takes one too
  *     _Rough  ("Roughness", float, range(0, 1)) = 0.5   // range: an editor's slider
  *     _Albedo ("Albedo", sampler2D) = "white"
  *     _Bands  ("Bands", vec4[8]) = (0, 0, 0, 0)          // read _Bands(i)
@@ -29,7 +30,7 @@ import java.util.Set;
  *       samplerCube}; {@code vec3} fails (std140 pads it), use {@code vec4}. An array is {@code color[n]} or
  *       {@code vec4[n]}, {@code n} from 1 to {@link #MAX_ARRAY}.</li>
  *   <li>A sampler's default is quoted ({@code "white"}); every other default is kept as written, which
- *       {@link CgMaterialProperty} reads.</li>
+ *       {@link CgMaterialProperty} reads. One it cannot read fails here, naming the line.</li>
  *   <li>An authored name may not take an engine prefix ({@code cg_ CG_ _v2f_ _cg_}) or hold {@code __}; an engine
  *       buffer's ({@code engine}) must take {@code _cg_}.</li>
  *   <li>Each call returns new properties: they are mutable, a material's own.</li>
@@ -103,7 +104,7 @@ public final class CgPropertyGrammar {
             if (t.is(i, '=') && i < to) {
                 int first = ++i;
                 while (i < to && !entryStart(t, i)) i = t.close(i) >= 0 && !t.is(i, ')') ? t.close(i) + 1 : i + 1;
-                if (i > first) raw = t.slice(first, i - 1);
+                if (i > first) raw = t.plain(first, i - 1);
             } else if (i < to && !entryStart(t, i)) {
                 throw t.error(i, "'" + line(t, entry) + "': a property is followed by '= default' or the next property");
             }
@@ -169,8 +170,13 @@ public final class CgPropertyGrammar {
             }
             raw = raw.substring(1, raw.length() - 1);
         }
-        CgMaterialProperty p = length > 0 ? CgMaterialProperty.fromDecl(name, display, base, raw, length)
-                : CgMaterialProperty.fromDecl(name, display, base, raw);
+        CgMaterialProperty p;
+        try {
+            p = length > 0 ? CgMaterialProperty.fromDecl(name, display, base, raw, length)
+                    : CgMaterialProperty.fromDecl(name, display, base, raw);
+        } catch (IllegalArgumentException e) {
+            throw t.error(entry, e.getMessage() + ". In: '" + where + "'");
+        }
         String[] bounds = base.equals("Range") ? range(type) : null;
         if (bounds != null) {
             p.setRange(Float.parseFloat(bounds[0]), Float.parseFloat(bounds[1]));

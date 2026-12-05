@@ -3390,6 +3390,7 @@ com/crystalgraphics/api/material/CgMaterialDefinition$Builder
   method public tree ()Ljava/util/Map;
   method public twoSided ()Lcom/crystalgraphics/api/material/CgMaterialDefinition$Builder;
   method public usage ([Lcom/crystalgraphics/api/material/CgMaterialUsage;)Lcom/crystalgraphics/api/material/CgMaterialDefinition$Builder;
+  method public value (Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/api/material/CgMaterialDefinition$Builder;
   method public value (Ljava/lang/String;[F)Lcom/crystalgraphics/api/material/CgMaterialDefinition$Builder;
 com/crystalgraphics/api/material/CgMaterialDefinition$Draw
   access public,final,record
@@ -10673,6 +10674,7 @@ com/crystalgraphics/material/CgMaterialProperty
   method public setTexture (ILcom/crystalgraphics/api/texture/CgTexture;)V
   method public setTexture (ILcom/crystalgraphics/api/texture/CgTexture;Lcom/crystalgraphics/api/texture/CgSampler;)V
   method public writeToUbo (Lcom/crystalgraphics/gpu/staging/CgBufferWriter;)V
+  method public,static colour (Ljava/lang/String;)[F
   method public,static fromDecl (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/material/CgMaterialProperty;
   method public,static fromDecl (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)Lcom/crystalgraphics/material/CgMaterialProperty;
   method public,static rowSlot (Ljava/lang/String;)Lcom/crystalgraphics/material/CgMaterialProperty;

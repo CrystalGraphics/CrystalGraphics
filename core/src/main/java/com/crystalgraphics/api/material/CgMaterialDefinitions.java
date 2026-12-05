@@ -422,10 +422,15 @@ public final class CgMaterialDefinitions {
         return p;
     }
 
-    /** A constant's floats, padded to its property's. */
+    /** A constant's floats, padded to its property's; a vec4 or colour, or each element of an array, may be a CSS colour. */
     private static float[] floats(String id, String name, CgMaterialProperty p, Object value) {
         int want = Math.max(1, p.getType().getComponents()) * p.getCount();
         float[] out = new float[want];
+        boolean takesColour = p.getType().getComponents() == 4;
+        if (value instanceof String && takesColour) {
+            System.arraycopy(colour(id, name, (String) value), 0, out, 0, 4);
+            return out;
+        }
         if (value instanceof Number) {
             out[0] = ((Number) value).floatValue();
             if (p.getType().getComponents() == 4 && !p.isArray()) {
@@ -445,7 +450,11 @@ public final class CgMaterialDefinitions {
         List<Object> flat = new ArrayList<>();
         for (Object o : list) {
             if (o instanceof List) flat.addAll((List<?>) o);
-            else flat.add(o);
+            else if (o instanceof String && takesColour) {
+                for (float c : colour(id, name, (String) o)) flat.add(c);
+            } else {
+                flat.add(o);
+            }
         }
         if (flat.size() > want) {
             throw new CgAssetException(id + " sets " + name + " to " + flat.size() + " floats; its "
@@ -458,6 +467,12 @@ public final class CgMaterialDefinitions {
             out[i] = ((Number) flat.get(i)).floatValue();
         }
         return out;
+    }
+
+    private static float[] colour(String id, String name, String written) {
+        float[] rgba = CgMaterialProperty.colour(written);
+        if (rgba == null) throw new CgAssetException(id + " sets " + name + " to " + written + ", which is no CSS colour");
+        return rgba;
     }
 
     @SuppressWarnings("unchecked")
