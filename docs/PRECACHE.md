@@ -16,6 +16,7 @@ Read this before drawing with a shader of your own, adding a shader to the engin
 | A VFX look in `CgVfxRegistry` | precached at the graphics start, and rehearsed | nothing (`.precache(false)` opts out one played rarely) |
 | A VFX look played with no cue (a hit spark, a trail, a projectile) | precached if you name it once | `VFX.precache(LOOK)` at your mod's init, any thread |
 | A VFX system asset, from a kit or a mounted pack | precached and rehearsed before it is READY | nothing |
+| A UI material asset (`materials/…` on a `#domain ui` shader) | built before it is READY, every combination of its `switched` and one-of keywords, on its `Primitive` | nothing |
 | A skinned mesh's material (`CgSkeletalMeshComponent.material`) | requested as it is set | nothing |
 | A post volume (`scene.postVolume(settings).spawn()`) | its look's composite passes registered as it spawns, built over the next frames | nothing; a look switched on later by changing its settings: `CgPostRenderer.lookPasses(settings, p)` in a request |
 | A `CgPostMaterial` | built when first active, drawn once built (a few frames late) | nothing; add it at load if it must show on its first frame |
@@ -32,7 +33,7 @@ Read this before drawing with a shader of your own, adding a shader to the engin
 | A material on a skinned mesh you draw yourself | `pipelines.add(material, half, true)` |
 | A shader whose keywords your renderer switches at runtime | mark them `switched` in the shader's `Keywords { }` ([`SHADERS.md`](SHADERS.md) § *Keywords: a program per combination*), then `pipelines.add(shader)`: every combination, none typed by hand |
 | A full-screen pass of your own renderer | `pipelines.addPass(shader)`, its permutation domain included |
-| A ui material drawn on the canvas (a box's `material(m)`, a spline's or text's own) | `pipelines.addPass(shader, CgInstanceKind.QUAD)` or `CURVE`, its permutation domain included |
+| A ui material made from a shader in code, no asset (a box's `material(m)`, a spline's own) | `pipelines.addCanvas(material)`: its permutation domain on its `Primitive` |
 | A `.compute` kernel | `pipelines.add(kernel)`, or `pipelines.kernels(MyOps::precache)` for a set |
 | A VFX look known only at runtime (a summoned move, a pack loaded later) | `VFX.precache(LOOK)` on the render thread, then poll `VFX.ready()` |
 

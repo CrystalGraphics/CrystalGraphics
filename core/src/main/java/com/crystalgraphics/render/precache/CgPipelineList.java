@@ -162,6 +162,42 @@ public final class CgPipelineList {
         forEachVariant(passProbes, shader, keywords, m -> addPass(m, kind));
     }
 
+    /**
+     * Keeps {@code material}, a {@code #domain ui} one, built in every way a canvas can draw it: each combination of its
+     * permutation domain (its own keywords outside it kept), on its primitive's instances. A loaded UI material asset is
+     * added by itself; this is for one made from a shader in code.
+     *
+     * <pre>{@code
+     * pipelines.addCanvas(CgMaterial.load("mymod:shaders/ui/ring.shader"));
+     * }</pre>
+     *
+     * <ul>
+     *   <li>A material no canvas draws, or one that does not parse, adds nothing.</li>
+     * </ul>
+     */
+    public void addCanvas(CgMaterial material) {
+        CgInstanceKind kind = CgMaterialProxy.of(material).canvasKind();
+        if (kind == null) return;
+        CgShaderPermutations domain = material.permutations();
+        CgMaterial plain = material;
+        List<String> fixed = new ArrayList<>();
+        for (String keyword : material.declaredKeywords()) {
+            if (!material.isKeywordEnabled(keyword)) continue;
+            if (domain.contains(keyword)) plain = plain.keyword(keyword, false);
+            else fixed.add(keyword);
+        }
+        if (domain.dimensions().isEmpty()) {
+            addPass(plain, kind);
+            return;
+        }
+        CgMaterial none = plain;
+        domain.forEach(fixed, set -> {
+            CgMaterial m = none;
+            for (String keyword : set) m = m.keyword(keyword, true);
+            addPass(m, kind);
+        });
+    }
+
     /** A probe material per keyword set of {@code shader}'s domain with {@code keywords} added, made once each. */
     private static void forEachVariant(Map<String, CgMaterial> probes, String shader, String[] keywords,
                                        Consumer<CgMaterial> sink) {

@@ -10667,6 +10667,7 @@ com/crystalgraphics/material/CgMaterialProxy
   method public animatesVertices ()Z
   method public bindings ()Lcom/crystalgraphics/render/draw/CgMaterialBindings;
   method public buffer (Ljava/lang/String;Lcom/crystalgraphics/render/draw/CgBufferHandle;)Lcom/crystalgraphics/material/CgMaterialProxy;
+  method public canvasKind ()Lcom/crystalgraphics/render/draw/CgInstanceKind;
   method public changes ()I
   method public declaredKeywords ()Ljava/util/List;
   method public declaresBuffer (Ljava/lang/String;)Z
@@ -15065,6 +15066,7 @@ com/crystalgraphics/render/precache/CgPipelineList
   method public add (Lcom/crystalgraphics/api/material/CgMaterialManifest;)V
   method public add (Lcom/crystalgraphics/compute/CgKernel;)V
   method public add (Ljava/lang/String;[Ljava/lang/String;)V
+  method public addCanvas (Lcom/crystalgraphics/api/material/CgMaterial;)V
   method public addPass (Lcom/crystalgraphics/api/material/CgMaterialInterface;)V
   method public addPass (Lcom/crystalgraphics/api/material/CgMaterialInterface;Lcom/crystalgraphics/render/draw/CgInstanceKind;)V
   method public addPass (Ljava/lang/String;Lcom/crystalgraphics/render/draw/CgInstanceKind;[Ljava/lang/String;)V

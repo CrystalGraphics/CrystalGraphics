@@ -639,6 +639,20 @@ public final class CgMaterialProxy {
     }
 
     /**
+     * The instances a canvas draws it on, by the records its ui primitive reads; null for a material no canvas draws,
+     * or one that does not parse.
+     */
+    @Nullable
+    public CgInstanceKind canvasKind() {
+        checkNotDeleted();
+        CgShaderSpec parsed = cgMaterialShader == null ? null : cgMaterialShader.ensureParsed();
+        if (parsed == null) return null;
+        List<String> buffers = parsed.engineBuffers();
+        return buffers.contains("element") ? CgInstanceKind.ELEMENT : buffers.contains("curve") ? CgInstanceKind.CURVE
+                : buffers.contains("quad") ? CgInstanceKind.QUAD : null;
+    }
+
+    /**
      * Whether its vertex code moves its vertices by time, from the parse alone: what draws it draws velocity standing
      * still (Unreal's world-position-offset velocity).
      */
