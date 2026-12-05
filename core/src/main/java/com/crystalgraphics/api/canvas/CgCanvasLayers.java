@@ -98,6 +98,16 @@ final class CgCanvasLayers {
         CgCanvasLayer l = stack[count];
         if (l == null) stack[count] = l = new CgCanvasLayer(cv);
         l.reset();
+        l.rectX = x;
+        l.rectY = y;
+        l.rectW = w;
+        l.rectH = h;
+        l.ta = cv.a;
+        l.tb = cv.b;
+        l.tc = cv.c;
+        l.td = cv.d;
+        l.tx = cv.tx;
+        l.ty = cv.ty;
         if (!Float.isNaN(x)) {
             float[] bounds = cv.affineBounds(x, y, x + w, y + h, cv.a, cv.b, cv.c, cv.d, cv.tx, cv.ty);
             l.boundX0 = bounds[0];
@@ -288,6 +298,8 @@ final class CgCanvasLayers {
         }
         CgCanvas cv = canvas;
         while (cv.depth > l.saveDepth) cv.restore();
+        // An empty mask still keeps nothing under it, so it needs its picture
+        if (l.blend == CgBlendMode.MASK) readable(l);
         if (l.opened && (l.maskPath != null || l.maskPaint != null)) mask(l);
         cv.recorder.end();
         count--;
@@ -331,8 +343,13 @@ final class CgCanvasLayers {
             maskX1 = bounds[2] + 1f;
             maskY1 = bounds[3] + 1f;
         } else {
-            cv.save().setTransform(1f, 0f, 0f, 1f, 0f, 0f);
-            cv.box(l.x0, l.y0, l.w, l.h).fill(l.maskPaint).material(masking).draw();
+            // On the rect asked for, not the picture's region: a partly clipped one would squash the paint into it
+            boolean whole = Float.isNaN(l.rectX);
+            cv.save();
+            if (whole) cv.setTransform(1f, 0f, 0f, 1f, 0f, 0f);
+            else cv.setTransform(l.ta, l.tb, l.tc, l.td, l.tx, l.ty);
+            (whole ? cv.box(l.x0, l.y0, l.w, l.h) : cv.box(l.rectX, l.rectY, l.rectW, l.rectH)).fill(l.maskPaint)
+                    .material(masking).draw();
             cv.restore();
             maskX0 = -Float.MAX_VALUE;
             maskY0 = -Float.MAX_VALUE;

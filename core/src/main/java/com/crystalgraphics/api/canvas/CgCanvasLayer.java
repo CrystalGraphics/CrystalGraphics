@@ -30,6 +30,12 @@ import com.crystalgraphics.render.ui.path.CgPathCache;
  * try (CgCanvasLayer layer = canvas.layer().mask(CgVectorPath.circle(32, 32, 32))) {
  *     canvas.image(avatar, 0, 0, 64, 64);                              // cut to the circle, antialiased
  * }
+ * try (CgCanvasLayer card = canvas.layer(0, 0, 200, 120)) {            // masked by anything drawn: text, an SVG
+ *     drawCard(canvas);
+ *     try (CgCanvasLayer alpha = canvas.layer(0, 0, 200, 120).blend(CgBlendMode.MASK)) {
+ *         canvas.image(stencil, 0, 0, 200, 120);                       // the card is kept where this is opaque
+ *     }
+ * }
  * }</pre>
  *
  * <ul>
@@ -38,7 +44,7 @@ import com.crystalgraphics.render.ui.path.CgPathCache;
  *   <li>Close layers in the reverse of their opening; a {@code try} does. What the layer saved and transformed inside
  *       is restored at its close.</li>
  *   <li>Its picture is premultiplied RGBA16F and lives for the frame: nothing is kept (kept layers are another thing).</li>
- *   <li>Drawn nothing, it composites nothing.</li>
+ *   <li>Drawn nothing, it composites nothing; a {@code MASK} one then clears all it covers.</li>
  * </ul>
  */
 public final class CgCanvasLayer implements AutoCloseable {
@@ -55,6 +61,9 @@ public final class CgCanvasLayer implements AutoCloseable {
     /** Opened by {@code clip(path)}: the {@code restore()} of the level it was made at closes it. */
     boolean clips;
 
+    /** The rect it was opened with, in the units and under the transform then: where a mask paint lies. NaN with none. */
+    float rectX, rectY, rectW, rectH;
+    float ta, tb, tc, td, tx, ty;
     /** The bounds asked for, device pixels in the outer base's space; NaN when none: the clip's. */
     float boundX0, boundY0, boundX1, boundY1;
     /** The clip outside it, device pixels in the same space: what bounds a layer with none, and culls. */
@@ -148,8 +157,9 @@ public final class CgCanvasLayer implements AutoCloseable {
     }
 
     /**
-     * Keeps the picture by {@code paint}'s alpha over the layer's bounds: a gradient fading it out, an image's
-     * silhouette. CSS's {@code mask-image}.
+     * Keeps the picture by {@code paint}'s alpha over the rect the layer was opened with (all of the picture for one
+     * opened with none): a gradient fading it out, an image's silhouette. CSS's {@code mask-image}. The paint stays on
+     * its rect where only part of that shows.
      */
     public CgCanvasLayer mask(CgPaint paint) {
         settable();
@@ -161,12 +171,13 @@ public final class CgCanvasLayer implements AutoCloseable {
     /**
      * How the picture lands on what is under it: {@link CgBlendMode#PREMULTIPLIED} (over) by default, {@code ADDITIVE}
      * for a glow, its light added and nothing covered, {@code PLUS} for its colour and coverage both added, as two
-     * pictures cross-fading are.
+     * pictures cross-fading are, {@code MASK} to keep what is under only by this picture's alpha.
      */
     public CgCanvasLayer blend(CgBlendMode blend) {
         settable();
-        if (blend != CgBlendMode.PREMULTIPLIED && blend != CgBlendMode.ADDITIVE && blend != CgBlendMode.PLUS) {
-            throw new IllegalArgumentException("a layer composites PREMULTIPLIED, ADDITIVE or PLUS, not " + blend);
+        if (blend != CgBlendMode.PREMULTIPLIED && blend != CgBlendMode.ADDITIVE && blend != CgBlendMode.PLUS
+                && blend != CgBlendMode.MASK) {
+            throw new IllegalArgumentException("a layer composites PREMULTIPLIED, ADDITIVE, PLUS or MASK, not " + blend);
         }
         this.blend = blend;
         return this;
