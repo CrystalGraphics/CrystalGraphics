@@ -58,6 +58,8 @@ public final class CgUiElements {
      * For a texture that lies on the screen, as a pane's backdrop does, under any pose.
      */
     public static final int FLAG_SCREEN_UV = 16384;
+    /** The rect is drawn whole, no edge of its own: the box a material measures in is {@link #open}'s. */
+    public static final int FLAG_OPEN = 32768;
     /** The upper 16 flag bits: the record's units per canvas unit, a half float ({@link #unit}). 0 reads as 1. */
     private static final int UNIT_SHIFT = 16;
     /** The primitive's texture slots: an image's, and a 2D array's. */
@@ -123,6 +125,19 @@ public final class CgUiElements {
     public static void unit(float[] r, int at, float unit) {
         int flags = Float.floatToRawIntBits(r[at + FLAGS]) & ((1 << UNIT_SHIFT) - 1);
         r[at + FLAGS] = Float.intBitsToFloat(unit == 1f ? flags : flags | half2(unit, 0f) << UNIT_SHIFT);
+    }
+
+    /**
+     * Draws the whole rect, past the box {@code (x, y, width, height)} that lies at {@code (x, y)} from the rect's
+     * corner: a material's {@code local}, {@code size} and radii are that box's, and its coverage is 1 everywhere. For a
+     * material over a region around an element, as a backdrop chain's is. Takes the border colour's place.
+     */
+    public static void open(float[] r, int at, float x, float y, float width, float height) {
+        flag(r, at, FLAG_OPEN, true);
+        r[at + BORDER_COLOR] = x;
+        r[at + BORDER_COLOR + 1] = y;
+        r[at + BORDER_COLOR + 2] = width;
+        r[at + BORDER_COLOR + 3] = height;
     }
 
     /** The fill kind of the record at {@code at}: one of {@code FILL_*}. */

@@ -4329,11 +4329,12 @@ com/crystalgraphics/api/paint/effect/CgBackdropFilter
   method public lensReach ()F
   method public luminosity ()F
   method public luminosity (F)Lcom/crystalgraphics/api/paint/effect/CgBackdropFilter;
-  method public material ()Lcom/crystalgraphics/api/paint/effect/CgFilter;
+  method public pane ()Lcom/crystalgraphics/api/paint/effect/CgBackdropFilter;
   method public plan ()Lcom/crystalgraphics/api/paint/effect/CgBackdropFilter$Plan;
   method public saturation ()F
   method public saturation (F)Lcom/crystalgraphics/api/paint/effect/CgBackdropFilter;
   method public scaled (F)Lcom/crystalgraphics/api/paint/effect/CgBackdropFilter;
+  method public stages ()Ljava/util/List;
   method public tint ()I
   method public tint (I)Lcom/crystalgraphics/api/paint/effect/CgBackdropFilter;
   method public toString ()Ljava/lang/String;
@@ -4382,6 +4383,15 @@ com/crystalgraphics/api/paint/effect/CgBackdropFilter$Plan
   method public equals (Ljava/lang/Object;)Z
   method public hashCode ()I
   method public luminosity ()[F
+  method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/api/paint/effect/CgBackdropFilter$Stage
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Lcom/crystalgraphics/api/paint/effect/CgBackdropFilter;Lcom/crystalgraphics/api/paint/effect/CgFilter$Op;)V
+  method public look ()Lcom/crystalgraphics/api/paint/effect/CgBackdropFilter;
+  method public material ()Lcom/crystalgraphics/api/paint/effect/CgFilter$Op;
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/api/paint/effect/CgEffect
   access public,final
@@ -4557,6 +4567,7 @@ com/crystalgraphics/api/paint/effect/CgFilter
   method public,static material (Lcom/crystalgraphics/api/material/CgMaterialInterface;Ljava/lang/String;)Lcom/crystalgraphics/api/paint/effect/CgFilter;
   method public,static material (Lcom/crystalgraphics/api/paint/effect/CgFilter$Source;)Lcom/crystalgraphics/api/paint/effect/CgFilter;
   method public,static matrix ([F)Lcom/crystalgraphics/api/paint/effect/CgFilter;
+  method public,static mix (Lcom/crystalgraphics/api/paint/effect/CgFilter;Lcom/crystalgraphics/api/paint/effect/CgFilter;F)Lcom/crystalgraphics/api/paint/effect/CgFilter;
   method public,static of (Ljava/util/List;)Lcom/crystalgraphics/api/paint/effect/CgFilter;
   method public,static opacity (F)Lcom/crystalgraphics/api/paint/effect/CgFilter;
   method public,static saturate (F)Lcom/crystalgraphics/api/paint/effect/CgFilter;
@@ -4575,6 +4586,7 @@ com/crystalgraphics/api/paint/effect/CgFilter$Fn
   field public,static,final LUMINOSITY Lcom/crystalgraphics/api/paint/effect/CgFilter$Fn;
   field public,static,final MATERIAL Lcom/crystalgraphics/api/paint/effect/CgFilter$Fn;
   field public,static,final MATRIX Lcom/crystalgraphics/api/paint/effect/CgFilter$Fn;
+  field public,static,final MIX Lcom/crystalgraphics/api/paint/effect/CgFilter$Fn;
   field public,static,final OPACITY Lcom/crystalgraphics/api/paint/effect/CgFilter$Fn;
   field public,static,final SATURATE Lcom/crystalgraphics/api/paint/effect/CgFilter$Fn;
   field public,static,final SEPIA Lcom/crystalgraphics/api/paint/effect/CgFilter$Fn;
@@ -4589,21 +4601,24 @@ com/crystalgraphics/api/paint/effect/CgFilter$Kind
   field public,static,final DROP_SHADOW Lcom/crystalgraphics/api/paint/effect/CgFilter$Kind;
   field public,static,final LUMINOSITY Lcom/crystalgraphics/api/paint/effect/CgFilter$Kind;
   field public,static,final MATERIAL Lcom/crystalgraphics/api/paint/effect/CgFilter$Kind;
+  field public,static,final MIX Lcom/crystalgraphics/api/paint/effect/CgFilter$Kind;
   method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/api/paint/effect/CgFilter$Kind;
   method public,static values ()[Lcom/crystalgraphics/api/paint/effect/CgFilter$Kind;
 com/crystalgraphics/api/paint/effect/CgFilter$Op
   access public,final,record
   extends java/lang/Record
   method public <init> (Lcom/crystalgraphics/api/paint/effect/CgFilter$Kind;[F)V
-  method public <init> (Lcom/crystalgraphics/api/paint/effect/CgFilter$Kind;[FLcom/crystalgraphics/api/material/CgMaterialInterface;Ljava/lang/String;Lcom/crystalgraphics/api/paint/effect/CgFilter$Source;)V
+  method public <init> (Lcom/crystalgraphics/api/paint/effect/CgFilter$Kind;[FLcom/crystalgraphics/api/material/CgMaterialInterface;Ljava/lang/String;Lcom/crystalgraphics/api/paint/effect/CgFilter$Source;Lcom/crystalgraphics/api/paint/effect/CgFilter;Lcom/crystalgraphics/api/paint/effect/CgFilter;)V
   method public drawn ()Lcom/crystalgraphics/api/material/CgMaterialInterface;
   method public equals (Ljava/lang/Object;)Z
+  method public from ()Lcom/crystalgraphics/api/paint/effect/CgFilter;
   method public hashCode ()I
   method public kind ()Lcom/crystalgraphics/api/paint/effect/CgFilter$Kind;
   method public material ()Lcom/crystalgraphics/api/material/CgMaterialInterface;
   method public reach ()F
   method public source ()Lcom/crystalgraphics/api/paint/effect/CgFilter$Source;
   method public textureParameter ()Ljava/lang/String;
+  method public to ()Lcom/crystalgraphics/api/paint/effect/CgFilter;
   method public values ()[F
   method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/api/paint/effect/CgFilter$Source
@@ -16890,6 +16905,7 @@ com/crystalgraphics/render/ui/element/CgUiElements
   field public,static,final FLAG_HARD_LEFT I
   field public,static,final FLAG_HARD_RIGHT I
   field public,static,final FLAG_HARD_TOP I
+  field public,static,final FLAG_OPEN I
   field public,static,final FLAG_PREMULTIPLIED I
   field public,static,final FLAG_ROUNDED I
   field public,static,final FLAG_SCREEN_UV I
@@ -16917,6 +16933,7 @@ com/crystalgraphics/render/ui/element/CgUiElements
   method public,static layer ([FII)V
   method public,static nodes ([FIFI)V
   method public,static opacity ([FIFF)V
+  method public,static open ([FIFFFF)V
   method public,static paintFrame ([FIFFFFFFFF)V
   method public,static radii ([FIFFFFFFFF)V
   method public,static rect ([FIFFFF)V

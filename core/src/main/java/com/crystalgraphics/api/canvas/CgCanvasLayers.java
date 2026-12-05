@@ -1,5 +1,6 @@
 package com.crystalgraphics.api.canvas;
 
+import com.crystalgraphics.api.vector.CgCornerRadii;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -160,7 +161,10 @@ final class CgCanvasLayers {
         float[] reach = l.reach;
         filter.reach(l.fa, l.fb, l.fc, l.fd, reach);
         List<CgFilter.Op> ops = filter.ops();
-        for (int i = 0; i < ops.size(); i++) if (ops.get(i).kind() == CgFilter.Kind.MATERIAL) cv.live();
+        for (int i = 0; i < ops.size(); i++) {
+            CgFilter.Kind kind = ops.get(i).kind();
+            if (kind == CgFilter.Kind.MATERIAL || kind == CgFilter.Kind.MIX) cv.live();
+        }
         cv.cullX0 = l.cullX0 - reach[2];
         cv.cullY0 = l.cullY0 - reach[3];
         cv.cullX1 = l.cullX1 + reach[0];
@@ -318,6 +322,9 @@ final class CgCanvasLayers {
         List<CgFilter.Op> ops = filter.ops();
         for (int i = 0; i < ops.size(); i++) {
             CgFilter.Op op = ops.get(i);
+            if (op.kind() == CgFilter.Kind.MIX) {
+                most = Math.max(most, Math.max(block(op.from(), a, b, c, d), block(op.to(), a, b, c, d)));
+            }
             if (op.kind() != CgFilter.Kind.BLUR && op.kind() != CgFilter.Kind.DROP_SHADOW) continue;
             int at = op.kind() == CgFilter.Kind.BLUR ? 0 : 2;
             float sx = op.values()[at], sy = op.values()[at + 1];
@@ -417,33 +424,41 @@ final class CgCanvasLayers {
 
     /** A transition's two pictures as one: through its material, or cross-faded where that cannot draw. */
     private CgGraphTexture changed(CgCanvasLayer l) {
+        CgMaterialInterface material = drawable(l.change, "a transition", l.change);
+        if (material == null) return faded(l.from, l.texture, Math.max(0f, Math.min(1f, l.progress)));
         CgGraphTexture out = layerTexture(l.w, l.h);
         filters.begin(canvas.recording, out, CgLoad.CLEAR, filterLens.screenLens(l.w, l.h).time(canvas.camera.time()));
-        CgMaterialInterface material = drawable(l.change, "a transition", l.change);
-        if (material != null) {
-            CgMaterialInstance instance = filterInstance(material);
-            instance.sampler("_To", 0, l.texture);
-            instance.set1f("_Progress", l.progress);
-            filterElement(CgUiElements.FILL_TEXTURE, 0xFFFFFFFF, true, 0f, 0f, l.w, l.h);
-            CgUiElements.unit(filterRecord, 0, (float) Math.sqrt(Math.abs(l.ta * l.td - l.tb * l.tc)));
-            filters.draw(CgInstanceKind.ELEMENT, instance, null, l.from, null, 0, filterRecord, 0, 1, 0f, 0f, l.w, l.h);
-        } else {
-            float p = Math.max(0f, Math.min(1f, l.progress));
-            filterElement(CgUiElements.FILL_TEXTURE, Math.round(255f * (1f - p)) << 24 | 0xFFFFFF, true, 0f, 0f, l.w, l.h);
-            filters.draw(CgInstanceKind.ELEMENT, CgUiMaterials.element(), null, l.from, null, 0, filterRecord, 0, 1,
-                    0f, 0f, l.w, l.h);
-            filterElement(CgUiElements.FILL_TEXTURE, Math.round(255f * p) << 24 | 0xFFFFFF, true, 0f, 0f, l.w, l.h);
-            filters.draw(CgInstanceKind.ELEMENT, CgUiMaterials.element(CgBlendMode.PLUS), null, l.texture, null, 0,
-                    filterRecord, 0, 1, 0f, 0f, l.w, l.h);
-        }
+        CgMaterialInstance instance = filterInstance(material);
+        instance.sampler("_To", 0, l.texture);
+        instance.set1f("_Progress", l.progress);
+        filterElement(CgUiElements.FILL_TEXTURE, 0xFFFFFFFF, true, 0f, 0f, l.w, l.h);
+        CgUiElements.unit(filterRecord, 0, (float) Math.sqrt(Math.abs(l.ta * l.td - l.tb * l.tc)));
+        filters.draw(CgInstanceKind.ELEMENT, instance, null, l.from, null, 0, filterRecord, 0, 1, 0f, 0f, l.w, l.h);
+        filters.end();
+        return out;
+    }
+
+    /** {@code a} at {@code 1 - p} and {@code b} at {@code p} added, the size of the larger: one reduced by a blur is drawn up. */
+    CgGraphTexture faded(CgGraphTexture a, CgGraphTexture b, float p) {
+        int w = Math.max(a.getWidth(), b.getWidth()), h = Math.max(a.getHeight(), b.getHeight());
+        CgGraphTexture out = layerTexture(w, h);
+        filters.begin(canvas.recording, out, CgLoad.CLEAR, filterLens.screenLens(w, h).time(canvas.camera.time()));
+        filterElement(CgUiElements.FILL_TEXTURE, Math.round(255f * (1f - p)) << 24 | 0xFFFFFF, true, 0f, 0f, w, h);
+        filters.draw(CgInstanceKind.ELEMENT, CgUiMaterials.element(), null, a, null, 0, filterRecord, 0, 1, 0f, 0f, w, h);
+        filterElement(CgUiElements.FILL_TEXTURE, Math.round(255f * p) << 24 | 0xFFFFFF, true, 0f, 0f, w, h);
+        filters.draw(CgInstanceKind.ELEMENT, CgUiMaterials.element(CgBlendMode.PLUS), null, b, null, 0, filterRecord, 0, 1,
+                0f, 0f, w, h);
         filters.end();
         return out;
     }
 
     /** The picture through the layer's filter chain, each step on the last one's result. */
     private CgGraphTexture filtered(CgCanvasLayer l) {
-        CgGraphTexture picture = l.texture;
-        for (CgFilter.Op op : l.filter.ops()) {
+        return filtered(l, l.filter, l.texture);
+    }
+
+    private CgGraphTexture filtered(CgCanvasLayer l, CgFilter filter, CgGraphTexture picture) {
+        for (CgFilter.Op op : filter.ops()) {
             // Lengths are the canvas's units: device pixels by the transform, then the picture's texels
             float kx = picture.getWidth() / (float) l.w, ky = picture.getHeight() / (float) l.h;
             float[] v = op.values();
@@ -472,6 +487,7 @@ final class CgCanvasLayers {
                 }
                 case LUMINOSITY -> throw new IllegalArgumentException(
                         "luminosity is a backdrop filter's step; a layer's filter cannot take it");
+                case MIX -> picture = faded(filtered(l, op.from(), picture), filtered(l, op.to(), picture), v[0]);
             }
         }
         return picture;
@@ -664,6 +680,36 @@ final class CgCanvasLayers {
         return made;
     }
 
+    /**
+     * {@code picture}, a region around a pane, through {@code material} into one the same size: the whole region is
+     * drawn, and the material measures from the pane's box inside it. {@code node} carries the box's units to the
+     * region's pixels; {@code quad} is the region's corners in them, {@code box} the pane's x, y, width, height and
+     * {@code radii} its corners.
+     */
+    CgGraphTexture drawnOver(CgMaterialInterface material, CgGraphTexture picture, int node, float[] quad, float[] box,
+                             @Nullable CgCornerRadii radii) {
+        int w = picture.getWidth(), h = picture.getHeight();
+        CgGraphTexture out = layerTexture(w, h);
+        filters.begin(canvas.recording, out, CgLoad.CLEAR, filterLens.screenLens(w, h).time(canvas.camera.time()));
+        Arrays.fill(filterRecord, 0f);
+        CgUiElements.fill(filterRecord, 0, CgUiElements.FILL_TEXTURE, 0xFFFFFFFF, 0f);
+        CgUiElements.flag(filterRecord, 0, CgUiElements.FLAG_PREMULTIPLIED, true);
+        CgUiElements.flag(filterRecord, 0, CgUiElements.FLAG_SCREEN_UV, true);
+        CgUiElements.uv(filterRecord, 0, 0f, 0f, 1f / w, 1f / h);
+        CgUiElements.rect(filterRecord, 0, quad[0], quad[1], quad[2], quad[3]);
+        if (radii != null && !radii.isNone()) {
+            CgCornerRadii fit = radii.fitted(box[2], box[3]);
+            CgUiElements.radii(filterRecord, 0, fit.topLeftX(), fit.topLeftY(), fit.topRightX(), fit.topRightY(),
+                    fit.bottomRightX(), fit.bottomRightY(), fit.bottomLeftX(), fit.bottomLeftY());
+        }
+        CgUiElements.open(filterRecord, 0, box[0] - quad[0], box[1] - quad[1], box[2], box[3]);
+        CgUiElements.nodes(filterRecord, 0, CgPalette.pack(node, 0), 0);
+        CgUiElements.opacity(filterRecord, 0, 1f, 1f);
+        filters.draw(CgInstanceKind.ELEMENT, material, null, picture, null, 0, filterRecord, 0, 1, 0f, 0f, w, h);
+        filters.end();
+        return out;
+    }
+
     /** {@code element} drawn by {@code material} alone into a picture of its own, {@code w} by {@code h}. */
     CgGraphTexture drawnAlone(CgMaterialInterface material, int w, int h) {
         CgGraphTexture out = layerTexture(w, h);
@@ -675,7 +721,7 @@ final class CgCanvasLayers {
         return out;
     }
 
-    private static CgGraphTexture layerTexture(int w, int h) {
+    static CgGraphTexture layerTexture(int w, int h) {
         return CgGraphTexture.transientTexture("canvas_layer", CgTextureDesc.of(w, h, CgFormat.RGBA16_FLOAT));
     }
 

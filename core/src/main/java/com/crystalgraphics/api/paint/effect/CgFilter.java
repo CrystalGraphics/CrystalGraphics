@@ -24,6 +24,7 @@ import com.crystalgraphics.material.CgMaterialProxy;
  * static final CgFilter LIFTED = CgFilter.dropShadow(0, 4, 12, 0x80000000);
  * static final CgFilter SMEAR = CgFilter.blur(0f, 6f);                                  // down only: a motion blur
  * static final CgFilter GLITCH = CgFilter.material(glitch);                              // the picture through a material
+ * CgFilter changing = CgFilter.mix(GLITCH, CgFilter.NONE, 0.25f);                        // a quarter of the way out of it
  *
  * try (CgCanvasLayer layer = canvas.layer().filter(MUTED.then(SOFT))) {
  *     ...                                                                                // drawn, then filtered
@@ -59,7 +60,9 @@ public final class CgFilter {
          * Fluent's luminosity: toward the picture with a colour's brightness and its own hue, by an amount. r, g, b of
          * the colour (0..1, as written), then the amount. A backdrop's step: not linear, so no layer takes it.
          */
-        LUMINOSITY
+        LUMINOSITY,
+        /** The picture through {@link Op#from()} and through {@link Op#to()}, cross-faded {@link Op#values()} of the way. */
+        MIX
     }
 
     /**
@@ -106,18 +109,20 @@ public final class CgFilter {
     }
 
     /**
-     * One step: its kind and numbers, and for {@link Kind#MATERIAL} the material, or the source asked for one at each
-     * draw, and the texture parameter that takes the picture.
+     * One step: its kind and numbers; for {@link Kind#MATERIAL} the material, or the source asked for one at each
+     * draw, and the texture parameter that takes the picture; for {@link Kind#MIX} the two chains it mixes.
      */
-    public record Op(Kind kind, float[] values, CgMaterialInterface material, String textureParameter, Source source) {
+    public record Op(Kind kind, float[] values, CgMaterialInterface material, String textureParameter, Source source,
+                     CgFilter from, CgFilter to) {
 
-        /** A step that draws through no material. */
+        /** A step of numbers alone. */
         public Op(Kind kind, float[] values) {
-            this(kind, values, null, null, null);
+            this(kind, values, null, null, null, null, null);
         }
 
-        /** How far a material step reads past the element, in the canvas's units. */
+        /** How far a material or mix step reads past the element, in the canvas's units. */
         public float reach() {
+            if (kind == Kind.MIX) return Math.max(from.reach(), to.reach());
             if (source != null && source.reach() >= 0f) return source.reach();
             CgMaterialInterface drawn = drawn();
             return drawn == null ? 0f : CgMaterialProxy.of(drawn).filterReach();
@@ -135,26 +140,26 @@ public final class CgFilter {
         public boolean equals(Object o) {
             return o instanceof Op op && kind == op.kind && Arrays.equals(values, op.values)
                     && material == op.material && Objects.equals(textureParameter, op.textureParameter)
-                    && Objects.equals(source, op.source);
+                    && Objects.equals(source, op.source) && Objects.equals(from, op.from) && Objects.equals(to, op.to);
         }
 
         @Override
         public int hashCode() {
             return 31 * (31 * (31 * kind.hashCode() + Arrays.hashCode(values)) + System.identityHashCode(material))
-                    + Objects.hashCode(source);
+                    + 31 * Objects.hashCode(source) + 7 * Objects.hashCode(from) + Objects.hashCode(to);
         }
     }
 
-    /** The function a step was written as: CSS's, and past CSS a tint, a luminosity, a matrix and a material. */
+    /** The function a step was written as: CSS's, and past CSS a tint, a luminosity, a matrix, a material and a mix. */
     public enum Fn {
         BLUR, DROP_SHADOW, OPACITY, BRIGHTNESS, CONTRAST, SATURATE, GRAYSCALE, SEPIA, INVERT, HUE_ROTATE, TINT,
-        LUMINOSITY, MATRIX, MATERIAL
+        LUMINOSITY, MATRIX, MATERIAL, MIX
     }
 
     /**
      * One step as written: its function, its arguments as given (a blur's two sigmas, a colour function's amount, a
      * hue's degrees, a drop shadow's offsets and sigmas, a matrix's twenty values), its colour where it has one (a tint,
-     * a luminosity, a shadow), and the {@link Op} it runs as.
+     * a luminosity, a shadow), and the {@link Op} it runs as. A mix's argument is how far it is.
      */
     public record Step(Fn function, float[] args, int color, Op op) {
 
@@ -376,7 +381,7 @@ public final class CgFilter {
     /** {@link #material(CgMaterialInterface)} from a {@link Source}: for one that may not have loaded yet. */
     public static CgFilter material(Source source) {
         return of(Fn.MATERIAL, new float[0], 0, new Op(Kind.MATERIAL, new float[0], null, "_MainTex",
-                Objects.requireNonNull(source, "source")));
+                Objects.requireNonNull(source, "source"), null, null));
     }
 
     /**
@@ -389,7 +394,30 @@ public final class CgFilter {
      */
     public static CgFilter material(CgMaterialInterface material, String textureParameter) {
         return of(Fn.MATERIAL, new float[0], 0, new Op(Kind.MATERIAL, new float[0], Objects.requireNonNull(material, "material"),
-                Objects.requireNonNull(textureParameter, "textureParameter"), null));
+                Objects.requireNonNull(textureParameter, "textureParameter"), null, null, null));
+    }
+
+    /**
+     * The picture through {@code from} and through {@code to}, cross-faded: {@code from} at {@code 1 - t} and {@code to}
+     * at {@code t}, colour and coverage both, so a transition can go between two chains that cannot blend.
+     *
+     * <pre>{@code
+     * CgFilter.mix(CgFilter.material(ripple), CgFilter.material(frost), t);   // one material becoming another
+     * CgFilter.mix(CgFilter.NONE, CgFilter.material(ripple), t);              // an effect fading in
+     * }</pre>
+     *
+     * <ul>
+     *   <li>Both chains run while {@code t} is between 0 and 1; at either end it is that chain alone.</li>
+     *   <li>Its reach is the further of the two.</li>
+     *   <li>In a backdrop filter each side is materials and mixes only, or {@link #NONE}.</li>
+     * </ul>
+     */
+    public static CgFilter mix(CgFilter from, CgFilter to, float t) {
+        Objects.requireNonNull(from, "from");
+        Objects.requireNonNull(to, "to");
+        if (t <= 0f || from.equals(to)) return from;
+        if (t >= 1f) return to;
+        return of(Fn.MIX, new float[]{t}, 0, new Op(Kind.MIX, new float[]{t}, null, null, null, from, to));
     }
 
     /** This chain followed by {@code next}. */
@@ -430,7 +458,7 @@ public final class CgFilter {
     /**
      * How far past the picture's bounds it draws on each side, under the transform {@code x' = ax + cy},
      * {@code y' = bx + dy} into device pixels: {@code left, top, right, bottom} into {@code out}, none below 0. Each step
-     * reaches from the last one's result. Allocates nothing.
+     * reaches from the last one's result. Allocates nothing but for a mix.
      *
      * <pre>{@code
      * float[] sides = new float[4];
@@ -466,6 +494,14 @@ public final class CgFilter {
                 top += y;
                 right += x;
                 bottom += y;
+            } else if (op.kind == Kind.MIX) {
+                float[] first = new float[4], second = new float[4];
+                op.from.reach(a, b, c, d, first);
+                op.to.reach(a, b, c, d, second);
+                left += Math.max(first[0], second[0]);
+                top += Math.max(first[1], second[1]);
+                right += Math.max(first[2], second[2]);
+                bottom += Math.max(first[3], second[3]);
             }
         }
         out[0] = left;

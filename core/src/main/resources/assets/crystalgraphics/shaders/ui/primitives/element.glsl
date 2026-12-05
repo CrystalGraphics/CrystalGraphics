@@ -31,6 +31,8 @@
 #define CG_ELEMENT_ARRAY 8192
 // uv by the target's pixel, uvRect its offset and scale (CgUiElements.FLAG_SCREEN_UV)
 #define CG_ELEMENT_SCREEN_UV 16384
+// The rect drawn whole, past the box the surface measures in: borderColor is that box (CgUiElements.open)
+#define CG_ELEMENT_OPEN 32768
 
 // The record's units per canvas unit, in its upper flag bits (CgUiElements.unit).
 float cg_element_unit(uint flags) {

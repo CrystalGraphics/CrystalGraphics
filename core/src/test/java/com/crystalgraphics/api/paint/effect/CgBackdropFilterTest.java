@@ -108,6 +108,26 @@ public class CgBackdropFilterTest {
     }
 
     @Test
+    public void materialsCutTheChainIntoRunsEachWithItsOwnRules() {
+        CgFilter material = CgFilter.material((CgFilter.Source) () -> null);
+        CgFilter lit = CgFilter.luminosity(0xFF000000, 0.5f);
+        CgBackdropFilter f = CgBackdropFilter.of(lit.then(material).then(CgFilter.blur(4f)).then(material)
+                .then(lit)).lens(CgBackdropFilter.Lens.LIQUID);
+        assertEquals(2, f.stages().size());
+        assertEquals(0f, f.blur(), 0f);
+        assertEquals(4f, f.stages().get(1).look().blur(), 0f);
+        assertEquals(CgBackdropFilter.Lens.NONE, f.stages().get(1).look().lens());
+        assertEquals(CgBackdropFilter.Lens.LIQUID, f.pane().lens());
+        // An edit changes the first run, and keeps what follows
+        assertEquals(6f, f.blur(6f).blur(), 0f);
+        assertEquals(4f, f.blur(6f).stages().get(1).look().blur(), 0f);
+        CgBackdropFilter.of(CgFilter.mix(material, CgFilter.NONE, 0.5f));
+        assertThrows(IllegalArgumentException.class,
+                () -> CgBackdropFilter.of(CgFilter.mix(material, CgFilter.blur(2f), 0.5f)));
+        assertEquals(material, CgFilter.mix(material, CgFilter.NONE, 0f));
+    }
+
+    @Test
     public void scaledScalesTheLensAlone() {
         CgBackdropFilter world = CgBackdropFilter.LIQUID.scaled(1 / 32f);
         assertEquals(CgBackdropFilter.LIQUID.blur(), world.blur(), 0f);

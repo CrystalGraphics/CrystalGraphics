@@ -1,5 +1,6 @@
 package com.crystalgraphics.api.paint.effect;
 
+import java.util.Collections;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -9,7 +10,7 @@ import com.crystalgraphics.api.material.CgMaterialValues;
 
 /**
  * What a pane does to what is behind it: CSS's {@code backdrop-filter}, a {@link CgFilter} chain over the captured
- * backdrop, then, past CSS, a {@link Lens} at the pane's edge. A box on the canvas or a quad in the world takes
+ * backdrop, materials of your own among its steps, then, past CSS, a {@link Lens} at the pane's edge. A box on the canvas or a quad in the world takes
  * one, and sees anything already drawn behind it, other panes included.
  *
  * <pre>{@code
@@ -23,8 +24,11 @@ import com.crystalgraphics.api.material.CgMaterialValues;
  * }</pre>
  *
  * <pre>{@code
- * // a UI material draws the pane: the backdrop after the earlier steps is its _MainTex, i.uv where to read it
- * CgBackdropFilter rain = CgBackdropFilter.of(CgFilter.blur(2f).then(CgFilter.material(CgMaterial.load("mymod:shaders/ui/rain.shader"))));
+ * // a UI material in the chain: the backdrop after the earlier steps is its _MainTex, i.uv where to read it
+ * CgFilter rain = CgFilter.material(CgMaterial.load("mymod:shaders/ui/rain.shader"));
+ * CgBackdropFilter.of(CgFilter.blur(2f).then(rain));                        // it draws the pane
+ * CgBackdropFilter.of(rain.then(CgFilter.blur(4f)));                        // its output blurred
+ * CgBackdropFilter.of(rain.then(ripple)).lens(Lens.LIQUID);                 // two of them, behind glass
  * }</pre>
  *
  * <pre>{@code
@@ -38,19 +42,24 @@ import com.crystalgraphics.api.material.CgMaterialValues;
  * }</pre>
  *
  * <ul>
- *   <li>The chain takes blurs, colour adjustments ({@code saturate}, {@code contrast}, {@code tint}, any matrix) and
- *       one {@code luminosity}; blurs before the luminosity. A drop shadow is a layer's: refused here, named.</li>
- *   <li>It may end in one material, {@code Primitive Element}, drawn over the box and clipped to its corners; its
- *       {@code Material { Reach }} is how far past the box it may read. A material anywhere else, or with a lens, is
- *       refused. One still loading or failed is left out.</li>
+ *   <li>The chain takes blurs, colour adjustments ({@code saturate}, {@code contrast}, {@code tint}, any matrix),
+ *       {@code luminosity} and materials, applied in the order written. Between materials, blurs come before one
+ *       luminosity. A drop shadow is a layer's: refused here, named.</li>
+ *   <li>A material is {@code Primitive Element}; its {@code _MainTex} is what the steps before it made, and
+ *       {@code i.local} and {@code i.size} are the box's. The pane is clipped to the box's corners; the material's
+ *       {@code Material { Reach }} is how far past the box it may read. One still loading or failed is left out.</li>
+ *   <li>The lens, light and grain go over what the whole chain made.</li>
+ *   <li>A {@link CgFilter#mix} takes a material's place, its sides materials or {@link CgFilter#NONE}.</li>
  *   <li>A blur is a Gaussian's sigma in the target's pixels, as {@code CgFilter.blur} and CSS's {@code blur()}, in the
  *       world as on the screen; the lens's lengths are the pane's units, so {@link #scaled} scales the lens alone.</li>
- *   <li>It costs what a pane did: one capture, its blur ladder, one pass, the colour steps folded into that pass.</li>
+ *   <li>It costs what a pane did: one capture, its blur ladder, one pass, the colour steps folded into that pass.
+ *       One material ending the chain adds a pass; a material anywhere else, a second one or one with a lens adds a
+ *       picture for each material and each run of steps between.</li>
  *   <li>Each pane captures what is behind it when its turn comes; panes that do not overlap share one capture.</li>
  *   <li>{@link #blur}, {@link #saturation}, {@link #luminosity} and {@link #tint} read the chain's step of that function
  *       (its identity where there is none); their withers change that step where it is, or add it where acrylic puts it:
  *       blur first, saturation after the blur, luminosity before the tint, the tint last. The luminosity is toward the
- *       tint's brightness, so a new tint moves it too.</li>
+ *       tint's brightness, so a new tint moves it too. With materials, all four are of the steps before the first.</li>
  *   <li>{@link #fallback} is what a pane in a kept layer paints where the layer holds nothing behind it
  *       ({@code CgKeptLayer}).</li>
  * </ul>
@@ -61,7 +70,7 @@ public final class CgBackdropFilter {
     private static final int FALLBACK = 0xFF2B2D30;
 
     /** No filter, CSS's {@code backdrop-filter: none}: a box given it captures nothing and draws no pane. */
-    public static final CgBackdropFilter NONE = new CgBackdropFilter(CgFilter.NONE, Lens.NONE, 0, CgFilter.NONE);
+    public static final CgBackdropFilter NONE = new CgBackdropFilter(CgFilter.NONE, Lens.NONE, 0);
     /** A pane over a blur, a lens at its edge, lit and grained: what a pane is when nothing says otherwise. */
     public static final CgBackdropFilter DEFAULT = acrylic(4f, 1.35f, 0f, 0x662B2D30).lens(Lens.DEFAULT);
     /** Plain glass: no blur, a gentle lens, a faint highlight. */
@@ -83,34 +92,63 @@ public final class CgBackdropFilter {
     private final Lens lens;
     private final int fallback;
     private final Plan plan;
-    /** The material that ends it, or {@link CgFilter#NONE}. */
-    private final CgFilter material;
+    private final List<Stage> stages;
+    /** The pane after the last material: this, where there is none. */
+    private final CgBackdropFilter pane;
 
-    private CgBackdropFilter(CgFilter filter, Lens lens, int fallback, CgFilter material) {
+    /** The steps up to a material, as a pane of their own, and the material or mix step they run into. */
+    public record Stage(CgBackdropFilter look, CgFilter.Op material) {
+    }
+
+    private CgBackdropFilter(CgFilter filter, Lens lens, int fallback) {
         this.filter = Objects.requireNonNull(filter, "filter");
         this.lens = Objects.requireNonNull(lens, "lens");
         this.fallback = fallback;
-        this.plan = Plan.of(filter);
-        this.material = material;
-        if (!material.isNone() && !lens.equals(Lens.NONE)) {
-            throw new IllegalArgumentException("a backdrop filter with a material takes no lens");
+        List<CgFilter.Step> steps = filter.steps();
+        List<Stage> cut = new ArrayList<>();
+        int from = 0;
+        for (int i = 0; i < steps.size(); i++) {
+            if (!isMaterial(steps.get(i))) continue;
+            mixesMaterials(steps.get(i));
+            cut.add(new Stage(new CgBackdropFilter(CgFilter.of(steps.subList(from, i)), Lens.NONE, fallback),
+                    steps.get(i).op()));
+            from = i + 1;
+        }
+        this.stages = Collections.unmodifiableList(cut);
+        if (cut.isEmpty()) {
+            this.pane = this;
+            this.plan = Plan.of(filter);
+        } else {
+            this.pane = new CgBackdropFilter(CgFilter.of(steps.subList(from, steps.size())), lens, fallback);
+            this.plan = cut.get(0).look.plan;
+        }
+    }
+
+    private static boolean isMaterial(CgFilter.Step step) {
+        return step.function() == CgFilter.Fn.MATERIAL || step.function() == CgFilter.Fn.MIX;
+    }
+
+    private static void mixesMaterials(CgFilter.Step step) {
+        if (step.function() != CgFilter.Fn.MIX) return;
+        for (CgFilter side : new CgFilter[]{step.op().from(), step.op().to()}) {
+            for (CgFilter.Step s : side.steps()) {
+                if (!isMaterial(s)) {
+                    throw new IllegalArgumentException("a backdrop filter mixes materials, not " + s.function());
+                }
+                mixesMaterials(s);
+            }
         }
     }
 
     /**
      * {@code filter} over the backdrop, no lens.
      *
-     * @throws IllegalArgumentException naming the step, for a drop shadow, a material that is not last, a blur after
-     *                                  the luminosity, a second luminosity or a blur not the same across and down
+     * @throws IllegalArgumentException naming the step, for a drop shadow, a mix of anything but materials, and
+     *                                  between two materials a blur after the luminosity, a second luminosity or a
+     *                                  blur not the same across and down
      */
     public static CgBackdropFilter of(CgFilter filter) {
-        List<CgFilter.Step> steps = filter.steps();
-        int last = steps.size() - 1;
-        if (last < 0 || steps.get(last).function() != CgFilter.Fn.MATERIAL) {
-            return new CgBackdropFilter(filter, Lens.NONE, FALLBACK, CgFilter.NONE);
-        }
-        return new CgBackdropFilter(CgFilter.of(steps.subList(0, last)), Lens.NONE, FALLBACK,
-                CgFilter.of(steps.subList(last, last + 1)));
+        return new CgBackdropFilter(filter, Lens.NONE, FALLBACK);
     }
 
     /**
@@ -128,27 +166,32 @@ public final class CgBackdropFilter {
 
     /** This filter with {@code lens} at the pane's edge; {@link Lens#NONE} for none. */
     public CgBackdropFilter lens(Lens lens) {
-        return new CgBackdropFilter(filter, lens, fallback, material);
+        return new CgBackdropFilter(filter, lens, fallback);
     }
 
     /** This filter painting {@code argb} where there is nothing to filter: a kept layer's empty parts. */
     public CgBackdropFilter fallback(int argb) {
-        return new CgBackdropFilter(filter, lens, argb, material);
+        return new CgBackdropFilter(filter, lens, argb);
     }
 
     /** Its lens's lengths times {@code unitsPerPixel}, for a pane measured in other units; the blur stays the target's. */
     public CgBackdropFilter scaled(float unitsPerPixel) {
-        return new CgBackdropFilter(filter, lens.scaled(unitsPerPixel), fallback, material);
+        return new CgBackdropFilter(filter, lens.scaled(unitsPerPixel), fallback);
     }
 
-    /** The chain over the backdrop, its material apart. */
+    /** The chain over the backdrop, as written. */
     public CgFilter filter() {
         return filter;
     }
 
-    /** The material that ends it, a filter of that one step, or {@link CgFilter#NONE}. */
-    public CgFilter material() {
-        return material;
+    /** Its chain cut at each material, in order; empty with none. Engine. */
+    public List<Stage> stages() {
+        return stages;
+    }
+
+    /** What draws the pane after the last stage: the steps left and the lens; this filter, with no material. Engine. */
+    public CgBackdropFilter pane() {
+        return pane;
     }
 
     /** The lens after it; {@link Lens#NONE} for none. */
@@ -161,7 +204,7 @@ public final class CgBackdropFilter {
         return fallback;
     }
 
-    /** The backdrop's Gaussian sigma, target pixels: its chain's blurs together; 0 for none. */
+    /** The backdrop's Gaussian sigma, target pixels: its blurs together, up to the first material; 0 for none. */
     public float blur() {
         return plan.blur;
     }
@@ -186,7 +229,7 @@ public final class CgBackdropFilter {
 
     /** This filter blurring by {@code sigma}: its blurs become one, or a blur comes first. */
     public CgBackdropFilter blur(float sigma) {
-        List<CgFilter.Step> steps = new ArrayList<>(filter.steps());
+        List<CgFilter.Step> steps = head();
         int at = indexOf(steps, CgFilter.Fn.BLUR);
         steps.removeIf(t -> t.function() == CgFilter.Fn.BLUR);
         steps.add(Math.max(0, at), CgFilter.blur(sigma).steps().get(0));
@@ -195,14 +238,14 @@ public final class CgBackdropFilter {
 
     /** This filter saturating by {@code amount}: its {@code saturate} step, or one after the blur. */
     public CgBackdropFilter saturation(float amount) {
-        List<CgFilter.Step> steps = new ArrayList<>(filter.steps());
+        List<CgFilter.Step> steps = head();
         put(steps, CgFilter.saturate(amount).steps().get(0), lastIndexOf(steps, CgFilter.Fn.BLUR) + 1);
         return with(steps);
     }
 
     /** This filter taking {@code amount} of the tint's brightness: its {@code luminosity} step, or one before the tint. */
     public CgBackdropFilter luminosity(float amount) {
-        List<CgFilter.Step> steps = new ArrayList<>(filter.steps());
+        List<CgFilter.Step> steps = head();
         int tintAt = indexOf(steps, CgFilter.Fn.TINT);
         put(steps, CgFilter.luminosity(tint(), amount).steps().get(0), tintAt < 0 ? steps.size() : tintAt);
         return with(steps);
@@ -210,19 +253,29 @@ public final class CgBackdropFilter {
 
     /** This filter laying {@code argb} over the backdrop: its {@code tint} step, or one last; its luminosity follows. */
     public CgBackdropFilter tint(int argb) {
-        List<CgFilter.Step> steps = new ArrayList<>(filter.steps());
+        List<CgFilter.Step> steps = head();
         put(steps, CgFilter.tint(argb).steps().get(0), steps.size());
         int lum = indexOf(steps, CgFilter.Fn.LUMINOSITY);
         if (lum >= 0) steps.set(lum, CgFilter.luminosity(argb, steps.get(lum).value()).steps().get(0));
         return with(steps);
     }
 
-    private CgBackdropFilter with(List<CgFilter.Step> steps) {
-        return new CgBackdropFilter(CgFilter.of(steps), lens, fallback, material);
+    /** A copy of the steps before the first material. */
+    private List<CgFilter.Step> head() {
+        List<CgFilter.Step> steps = filter.steps();
+        int end = 0;
+        while (end < steps.size() && !isMaterial(steps.get(end))) end++;
+        return new ArrayList<>(steps.subList(0, end));
+    }
+
+    private CgBackdropFilter with(List<CgFilter.Step> head) {
+        List<CgFilter.Step> steps = filter.steps();
+        head.addAll(steps.subList(head().size(), steps.size()));
+        return new CgBackdropFilter(CgFilter.of(head), lens, fallback);
     }
 
     private CgFilter.Step step(CgFilter.Fn fn) {
-        for (CgFilter.Step s : filter.steps()) if (s.function() == fn) return s;
+        for (CgFilter.Step s : head()) if (s.function() == fn) return s;
         return null;
     }
 
@@ -440,8 +493,8 @@ public final class CgBackdropFilter {
                         luminosity = v.clone();
                         lit = true;
                     }
-                    case DROP_SHADOW, MATERIAL -> throw new IllegalArgumentException(
-                            "a backdrop filter takes blurs, colour adjustments and a luminosity, and a material last; " + op.kind()
+                    case DROP_SHADOW, MATERIAL, MIX -> throw new IllegalArgumentException(
+                            "a backdrop filter takes blurs, colour adjustments, a luminosity and materials; " + op.kind()
                                     + " is a layer's");
                 }
             }
@@ -491,13 +544,12 @@ public final class CgBackdropFilter {
 
     @Override
     public boolean equals(Object o) {
-        return o instanceof CgBackdropFilter f && fallback == f.fallback && filter.equals(f.filter) && lens.equals(f.lens)
-                && material.equals(f.material);
+        return o instanceof CgBackdropFilter f && fallback == f.fallback && filter.equals(f.filter) && lens.equals(f.lens);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(filter, lens, fallback, material);
+        return Objects.hash(filter, lens, fallback);
     }
 
     @Override

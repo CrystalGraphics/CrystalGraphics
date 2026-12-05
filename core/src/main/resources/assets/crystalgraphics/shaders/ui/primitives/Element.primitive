@@ -42,15 +42,19 @@ void vertex(out v2f o) {
 void fragment(in v2f i, out vec4 fragColor) {
     int n = int(i._cg_in_index + 0.5);
     vec4 r = CG_ELEMENT(n).rect;
-    vec2 size = max(r.zw - r.xy, vec2(1e-6));
-    vec2 halfSize = size * 0.5;
-    vec2 p = i._cg_in_local - halfSize;
     uint flags = CG_ELEMENT(n).flags;
+    // An open record's box lies inside its rect: the surface measures from it
+    bool open = (flags & uint(CG_ELEMENT_OPEN)) != 0u;
+    vec4 box = open ? uintBitsToFloat(CG_ELEMENT(n).borderColor) : vec4(vec2(0.0), r.zw - r.xy);
+    vec2 local = i._cg_in_local - box.xy;
+    vec2 size = max(box.zw, vec2(1e-6));
+    vec2 halfSize = size * 0.5;
+    vec2 p = local - halfSize;
     uint kind = flags & 15u;
     // Before any branch: these take derivatives
     float ramp = max(length(fwidth(i._cg_in_local)) * 0.70710678, 1e-4);
     float clip = cg_clip_coverage(float(CG_ELEMENT(n).clip));
-    vec2 param = i._cg_in_local / size;
+    vec2 param = local / size;
     vec4 uvRect = CG_ELEMENT(n).uv;
     bool onScreen = (flags & uint(CG_ELEMENT_SCREEN_UV)) != 0u;
     vec2 uv = onScreen ? (gl_FragCoord.xy + uvRect.xy) * uvRect.zw : mix(uvRect.xy, uvRect.zw, clamp(param, 0.0, 1.0));
@@ -86,7 +90,7 @@ void fragment(in v2f i, out vec4 fragColor) {
     // Hard sides are pushed out past the ramp, so only the outer edges fade
     vec4 hard = cg_element_hard(flags) * 4.0 * ramp;
     vec2 hardShift = (hard.zw - hard.xy) * 0.5;
-    float coverage = covered ? 1.0
+    float coverage = covered || open ? 1.0
             : sdf_coverage(sdf_rounded_box(p - hardShift, halfSize + (hard.xy + hard.zw) * 0.5, rx, ry), ramp);
 
     vec4 tint = cg_element_unpack(CG_ELEMENT(n).color);
@@ -164,7 +168,7 @@ void fragment(in v2f i, out vec4 fragColor) {
     _cg_ui.param = param;
     _cg_ui.uv = uv;
     _cg_ui.size = size / unit;
-    _cg_ui.local = i._cg_in_local / unit;
+    _cg_ui.local = local / unit;
     _cg_ui.color = tint;
     _cg_ui.custom0 = vec4(0.0);
     _cg_ui.custom1 = vec4(0.0);

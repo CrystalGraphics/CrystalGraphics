@@ -1,5 +1,6 @@
 package com.crystalgraphics.api.canvas;
 
+import com.crystalgraphics.api.paint.effect.CgFilter;
 import com.crystalgraphics.api.material.CgMaterialInterface;
 import java.util.ArrayList;
 import java.util.List;
@@ -22,6 +23,10 @@ import com.crystalgraphics.render.ui.property.CgSpatialTree;
  * A canvas's glass panes: what is drawn under a pane captured (the target, then each open layer over it), blurred,
  * and drawn through the glass material as one element, its corners the box's. One capture serves every pane after it
  * while nothing is painted over what a pane samples and no layer opened, so a settled UI captures once a turn.
+ *
+ * <p>A pane whose filter holds materials is filtered to a picture first. One material with nothing after it then draws
+ * the pane from that picture; any other chain runs picture to picture, each material over the whole captured region,
+ * and the glass draws what came out.</p>
  *
  * <p>In a kept layer, or one with a filter, a pane filters that layer's picture instead, CSS's backdrop root, captured
  * for it alone: only what it reads, so a kept layer's walk that changed nothing it reads skips its capture and blur
@@ -74,23 +79,20 @@ final class CgCanvasBackdrop {
     void pane(CgCanvasBox box) {
         CgCanvas cv = canvas;
         CgBackdropFilter f = box.backdrop;
+        List<CgBackdropFilter.Stage> stages = f.stages();
+        CgBackdropFilter first = stages.isEmpty() ? f : stages.get(0).look();
+        // One material with nothing after it draws straight onto the target; any other chain goes by pictures
+        boolean chained = !stages.isEmpty();
         CgMaterialInterface material = null;
-        if (!f.material().isNone()) {
-            // Its picture may move with time
-            cv.live();
-            material = cv.layers.drawing(f.material().ops().get(0));
+        // A material's picture may move with time
+        if (chained) cv.live();
+        if (stages.size() == 1 && stages.get(0).material().kind() == CgFilter.Kind.MATERIAL && isBare(f.pane())) {
+            chained = false;
+            material = cv.layers.drawing(stages.get(0).material());
             // Left out, a filter of nothing else shows what is there already
-            if (material == null && f.filter().isNone()) return;
+            if (material == null && first.filter().isNone()) return;
         }
-        CgCanvasGlass glass = glass();
-        CgCornerRadii fit = box.radii == null ? null : box.radii.fitted(box.w, box.h);
-        glass.look(f).size(box.w, box.h);
-        if (fit == null) {
-            glass.radii(0f);
-        } else {
-            glass.radii(fit.topLeftX(), fit.topLeftY(), fit.topRightX(), fit.topRightY(), fit.bottomRightX(),
-                    fit.bottomRightY(), fit.bottomLeftX(), fit.bottomLeftY());
-        }
+        CgCanvasGlass glass = glass(box, first);
         // The quad in the root's device pixels, bottom-left as the capture counts them
         float a = cv.a, b = cv.b, c = cv.c, d = cv.d;
         float ox = a * box.x + c * box.y + cv.tx, oy = b * box.x + d * box.y + cv.ty;
@@ -106,12 +108,16 @@ final class CgCanvasBackdrop {
         float py0 = oy + Math.min(0f, ry) + Math.min(0f, uy) + shiftY, py1 = oy + Math.max(0f, ry) + Math.max(0f, uy) + shiftY;
         float local = Math.max(1e-6f, Math.max(box.w, box.h));
         float pixels = Math.max(px1 - px0, py1 - py0);
-        // Three sigma of blur reach in, and the lens's or the material's reach out; a material's is in the box's units
-        float reads = material == null ? 0f : f.material().ops().get(0).reach();
-        float pad = 3f * f.blur() + (glass.reach() + reads) * pixels / local + 4f;
+        // Three sigma of each blur reach in, and the lens's and the materials' reach out, theirs in the box's units
+        float blurs = f.pane().blur(), reads = f.pane().lensReach();
+        for (int i = 0; i < stages.size(); i++) {
+            blurs += stages.get(i).look().blur();
+            reads += stages.get(i).material().reach();
+        }
+        float pad = 3f * blurs + reads * pixels / local + 4f;
         int root = cv.layers.backdropRoot();
         if (root >= 0) {
-            rootedPane(box, glass, material, root, px0 - pad, py0 - pad, px1 + pad, py1 + pad);
+            rootedPane(box, glass, material, chained, root, shiftX, shiftY, px0 - pad, py0 - pad, px1 + pad, py1 + pad);
             return;
         }
         int w = Math.max(1, Math.round(cv.camera.width())), h = Math.max(1, Math.round(cv.camera.height()));
@@ -156,17 +162,99 @@ final class CgCanvasBackdrop {
             offsetX = top.ownerX + top.x0;
             offsetY = h - (top.ownerY + top.y0 + top.h);
         }
-        if (material == null) {
+        if (material == null && !chained) {
             glass.backdrop(backdrop.blurred(), backdrop.sharp(), backdrop.gridWidth(), backdrop.gridHeight(), offsetX,
                     offsetY, backdrop.x0(), backdrop.y0(), backdrop.x1(), backdrop.y1()).apply();
             cv.pass();
             draw(box, glass.instance(), false);
             return;
         }
-        CgGraphTexture picture = filtered(box, cx0, cy0, cx1 - cx0, cy1 - cy0, backdrop.blurred(), backdrop.sharp(), backdrop.gridWidth(), backdrop.gridHeight(), backdrop.x0(),
-                backdrop.y0(), backdrop.x1(), backdrop.y1(), null);
+        // A chain's blurs work in blocks of 4 from the picture's corner
+        int pw = chained ? cx1 - cx0 + 3 & ~3 : cx1 - cx0, ph = chained ? cy1 - cy0 + 3 & ~3 : cy1 - cy0;
+        CgGraphTexture picture = filtered(box, first, cx0, cy0, pw, ph, backdrop.blurred(), backdrop.sharp(),
+                backdrop.gridWidth(), backdrop.gridHeight(), backdrop.x0(), backdrop.y0(), backdrop.x1(), backdrop.y1(),
+                null);
+        if (!chained) {
+            cv.pass();
+            through(box, material, picture, offsetX - cx0, offsetY - cy0);
+            return;
+        }
+        picture = chain(box, stages, picture, cv.tx + shiftX - cx0, cv.ty + shiftY - (h - cy0 - ph));
+        CgBackdropFilter last = f.pane();
+        CgCanvasGlass over = isBare(last) ? null : over(box, last, picture, offsetX - cx0, offsetY - cy0);
         cv.pass();
-        through(box, material, picture, offsetX - cx0, offsetY - cy0);
+        if (over == null) through(box, CgUiMaterials.element(), picture, offsetX - cx0, offsetY - cy0);
+        else draw(box, over.apply().instance(), false);
+    }
+
+    /** Whether a pane after a chain's materials would change nothing. */
+    private static boolean isBare(CgBackdropFilter pane) {
+        return pane.filter().isNone() && pane.lens().equals(CgBackdropFilter.Lens.NONE);
+    }
+
+    /** A pane's glass for this turn, its look {@code look} over {@code box}'s shape. */
+    private CgCanvasGlass glass(CgCanvasBox box, CgBackdropFilter look) {
+        CgCanvasGlass glass = glass();
+        glass.look(look).size(box.w, box.h);
+        CgCornerRadii fit = box.radii == null ? null : box.radii.fitted(box.w, box.h);
+        if (fit == null) return glass.radii(0f);
+        return glass.radii(fit.topLeftX(), fit.topLeftY(), fit.topRightX(), fit.topRightY(), fit.bottomRightX(),
+                fit.bottomRightY(), fit.bottomLeftX(), fit.bottomLeftY());
+    }
+
+    /**
+     * {@code picture}, the filtered backdrop around the pane, through each stage's material and the steps between;
+     * {@code (tx, ty)} is the canvas's origin in the picture's pixels, y down.
+     */
+    private CgGraphTexture chain(CgCanvasBox box, List<CgBackdropFilter.Stage> stages, CgGraphTexture picture, float tx,
+                                 float ty) {
+        CgCanvas cv = canvas;
+        float a = cv.a, b = cv.b, c = cv.c, d = cv.d, det = a * d - b * c;
+        if (Math.abs(det) < 1e-9f) return picture;
+        int node = CgCanvasTables.of(cv.recording).spatial().add(0, a, b, c, d, tx, ty, false);
+        // The picture's corners in the box's units: the quad that covers it
+        float x0 = Float.MAX_VALUE, y0 = Float.MAX_VALUE, x1 = -Float.MAX_VALUE, y1 = -Float.MAX_VALUE;
+        for (int corner = 0; corner < 4; corner++) {
+            float px = ((corner & 1) == 0 ? 0f : picture.getWidth()) - tx;
+            float py = ((corner & 2) == 0 ? 0f : picture.getHeight()) - ty;
+            float u = (d * px - c * py) / det, v = (a * py - b * px) / det;
+            x0 = Math.min(x0, u);
+            y0 = Math.min(y0, v);
+            x1 = Math.max(x1, u);
+            y1 = Math.max(y1, v);
+        }
+        float[] quad = {x0, y0, x1, y1};
+        for (int i = 0; i < stages.size(); i++) {
+            picture = material(box, stages.get(i).material(), picture, node, quad);
+            if (i + 1 == stages.size()) break;
+            CgBackdropFilter between = stages.get(i + 1).look();
+            if (between.filter().isNone()) continue;
+            int w = picture.getWidth(), h = picture.getHeight();
+            CgGraphTexture blurred = CgBackdrop.blurred(cv.recording, picture, 0, 0, w, h, between.blur());
+            picture = filtered(box, between, 0, 0, w, h, blurred, picture, w, h, 0, 0, w, h, null);
+        }
+        return picture;
+    }
+
+    /** {@code picture} through a stage's material, or a mix of two sides' materials. */
+    private CgGraphTexture material(CgCanvasBox box, CgFilter.Op op, CgGraphTexture picture, int node, float[] quad) {
+        if (op.kind() == CgFilter.Kind.MIX) {
+            CgGraphTexture from = picture, to = picture;
+            for (CgFilter.Op step : op.from().ops()) from = material(box, step, from, node, quad);
+            for (CgFilter.Op step : op.to().ops()) to = material(box, step, to, node, quad);
+            return canvas.layers.faded(from, to, op.values()[0]);
+        }
+        CgMaterialInterface material = canvas.layers.drawing(op);
+        if (material == null) return picture;
+        return canvas.layers.drawnOver(material, picture, node, quad, new float[]{box.x, box.y, box.w, box.h},
+                box.radii);
+    }
+
+    /** The glass of the pane after a chain, reading {@code picture} at the target's pixel plus {@code (dx, dy)}. */
+    private CgCanvasGlass over(CgCanvasBox box, CgBackdropFilter last, CgGraphTexture picture, float dx, float dy) {
+        int w = picture.getWidth(), h = picture.getHeight();
+        CgGraphTexture blurred = CgBackdrop.blurred(canvas.recording, picture, 0, 0, w, h, last.blur());
+        return glass(box, last).backdrop(blurred, picture, w, h, dx, dy, 0, 0, w, h);
     }
 
     /**
@@ -174,8 +262,9 @@ final class CgCanvasBackdrop {
      * layer not see-through shows the look's fallback, and any other only what the look adds. It reads
      * {@code (x0, y0)-(x1, y1)}, the root's device pixels, top-down.
      */
-    private void rootedPane(CgCanvasBox box, CgCanvasGlass glass, @Nullable CgMaterialInterface material, int root,
-                            float x0, float y0, float x1, float y1) {
+    private void rootedPane(CgCanvasBox box, CgCanvasGlass glass, @Nullable CgMaterialInterface material,
+                            boolean chained, int root, float shiftX, float shiftY, float x0, float y0, float x1,
+                            float y1) {
         CgCanvas cv = canvas;
         CgCanvasLayers layers = cv.layers;
         CgCanvasLayer l = layers.at(root);
@@ -211,22 +300,32 @@ final class CgCanvasBackdrop {
         glass.backdrop(blurred, sharp, sharp.getWidth(), sharp.getHeight(), offsetX, offsetY, cx, cy, cx + w, cy + h);
         boolean seeThrough = layer == null || layer.seeThrough;
         boolean opaque = !seeThrough && (box.backdrop.fallback() >>> 24) == 0xFF;
-        CgGraphTexture picture = material == null ? null : filtered(box, cx, cy, w, h, blurred, sharp,
-                sharp.getWidth(), sharp.getHeight(), cx, cy, cx + w, cy + h, seeThrough);
+        CgBackdropFilter first = box.backdrop.stages().isEmpty() ? box.backdrop : box.backdrop.stages().get(0).look();
+        int pw = chained ? w + 3 & ~3 : w, ph = chained ? h + 3 & ~3 : h;
+        CgGraphTexture picture = material == null && !chained ? null : filtered(box, first, cx, cy, pw, ph, blurred,
+                sharp, sharp.getWidth(), sharp.getHeight(), cx, cy, cx + w, cy + h, seeThrough);
+        CgCanvasGlass over = null;
+        if (chained) {
+            picture = chain(box, box.backdrop.stages(), picture, cv.tx + shiftX - left - tx0,
+                    cv.ty + shiftY - (top + ty1 - ph));
+            CgBackdropFilter last = box.backdrop.pane();
+            if (!isBare(last)) glass = over = over(box, last, picture, offsetX - cx, offsetY - cy);
+        }
         cv.pass();
         if (!opaque) draw(box, glass.erase(seeThrough, cv.opacity), true);
-        if (picture == null) draw(box, glass.overPicture(seeThrough), false);
-        else through(box, material, picture, offsetX - cx, offsetY - cy);
+        if (picture == null || over != null) draw(box, glass.overPicture(seeThrough), false);
+        else through(box, chained ? CgUiMaterials.element() : material, picture, offsetX - cx, offsetY - cy);
     }
 
     /**
      * The pane with no corners and no material, {@code (x, y, w, h)} of the backdrop's texels, bottom-left, drawn into
      * a picture of its own: what a material pane reads. {@code seeThrough} is null for a pane over the target.
      */
-    private CgGraphTexture filtered(CgCanvasBox box, int x, int y, int w, int h, CgGraphTexture blurred, CgGraphTexture sharp, int gridWidth, int gridHeight,
+    private CgGraphTexture filtered(CgCanvasBox box, CgBackdropFilter look, int x, int y, int w, int h,
+                                    CgGraphTexture blurred, CgGraphTexture sharp, int gridWidth, int gridHeight,
                                     int x0, int y0, int x1, int y1, @Nullable Boolean seeThrough) {
         CgCanvasGlass flat = glass();
-        flat.look(box.backdrop).size(w + 4f, h + 4f).radii(0f)
+        flat.look(look).size(w + 4f, h + 4f).radii(0f)
                 .backdrop(blurred, sharp, gridWidth, gridHeight, x, y, x0, y0, x1, y1);
         CgMaterialInstance drawnBy = seeThrough == null ? flat.apply().instance() : flat.overPicture(seeThrough);
         return canvas.layers.drawnAlone(drawnBy, w, h);

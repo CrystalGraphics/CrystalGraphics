@@ -1064,10 +1064,13 @@ try (CgCanvasLayer layer = canvas.layer(x, y, w, h).filter(CgFilter.material(CgM
 - A material still compiling is left out until it can draw without waiting. One that does not compile, or of another
   primitive, is left out and logged once. The element then shows as without it.
 - A layer with a material filter is redrawn every frame.
+- `CgFilter.mix(from, to, t)` runs the picture through both chains and cross-fades them: one material becoming
+  another, or `CgFilter.NONE` to fade one in.
 
 #### As a backdrop filter
 
-A `CgBackdropFilter` may end in one material: it draws the pane, over what is behind it.
+A `CgBackdropFilter` takes materials among its steps, any number, anywhere: each draws over what the steps before it
+made of what is behind the pane.
 
 ```java
 CgFilter rain = CgFilter.material(CgMaterial.load("mymod:shaders/ui/rain.shader"));
@@ -1083,8 +1086,16 @@ The same shader reads the same, with these differences:
 | `i.uv` | where to read `_MainTex` for this pixel: a place on the screen, not 0 to 1 over the box |
 | `i.size`, `i.local`, `radiiX`, `radiiY` | the box, in the canvas's units |
 
-- It is clipped to the box's rounded corners. `Material { Reach }` is how far outside the box it may read.
-- It is last in the chain, and takes no lens: both are refused, naming it.
+- The pane is clipped to the box's rounded corners. `Material { Reach }` is how far outside the box it may read.
+- Steps after it work on its output: `ripple` then `blur` blurs the rippled view, and a second material takes the
+  first's as its `_MainTex`. Between materials, blurs come before one luminosity, and a blur only merges with others
+  in the same run.
+- A lens, with its light and grain, goes over what the whole chain made.
+- A material with another step after it, or a lens, draws the whole region around the pane, so those can read past
+  the box; its `i.local` and `i.size` are still the box's.
+- `CgFilter.mix` takes a material's place, its sides materials or `CgFilter.NONE`.
+- Cost: a plain pane, and one ending in a single material, are one and two passes. Anything more adds a picture the
+  size of the region for each material and each run of steps between.
 - A rotated pane reads what is behind it unrotated.
 - `CgFilter.material(CgFilter.Source)` is for a material still loading: the step is left out until it is there. A source
   whose values change, such as a transition, answers `moves()` and writes them in `write` before each draw.
@@ -1097,8 +1108,10 @@ The same shader reads the same, with these differences:
 ```
 
 - It takes arguments as every `material()` does, and `var()` works in them.
-- A transition between two `material()` of one id, at the same place in the list, blends their arguments. Other ids, or
-  a material against `none`, switch halfway through: write a fade-in as `_Amount 0` to `_Amount 1`.
+- A transition between two `material()` of one id, at the same place in the list, blends their arguments, in one
+  draw. Where they pick other keywords or pictures, name two materials, or one side has nothing at that place
+  (`none`, or a shorter list), each is drawn and the two cross-fade. A material against another function at the same
+  place switches halfway through.
 - Lengths in the shader are CSS pixels (`i.local`, `Reach`).
 
 ### 8.7 A material that changes one picture into another
