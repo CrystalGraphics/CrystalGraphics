@@ -99,6 +99,9 @@ void fragment(in v2f i, out vec4 fragColor) {
     // A box shadow's softness at the pixel, over what the material answers; and the signed distance to its edge, + where
     // it is solid. 1 and none for every other element
     float soft = 1.0, edge = 0.0;
+    // A shadow's own alpha, applied after its material: the surface sees the colour opaque, so a material that builds its
+    // own colour still fades with it (a cross-fade of two), and one that multiplies by it is not faded twice
+    float shadowOpacity = 1.0;
     if (kind == uint(CG_ELEMENT_TEXTURE)) {
         vec4 t = (flags & uint(CG_ELEMENT_PREMULTIPLIED)) != 0u ? texel : vec4(texel.rgb * texel.a, texel.a);
         fill = t * tintP;
@@ -116,7 +119,8 @@ void fragment(in v2f i, out vec4 fragColor) {
                 : cg_grid_lines(cell, uvRect.zw / max(uvRect.xy, vec2(1e-4)), cellDx, cellDy);
         fill = mix(secondP, tintP, on);
     } else if (kind == uint(CG_ELEMENT_SHADOW)) {
-        fill = tintP;
+        fill = vec4(tint.rgb, 1.0);
+        shadowOpacity = tint.a;
         soft = cg_element_shadow(p, halfSize, rx, ry, uintBitsToFloat(CG_ELEMENT(n).paint), rounded, ramp);
         edge = -sdf_rounded_box(p, halfSize, rx, ry);
         // Not inside the box casting it, as CSS clips an outer shadow: uv is that box, in this rect's units from its
@@ -131,7 +135,8 @@ void fragment(in v2f i, out vec4 fragColor) {
         vec2 holeHalf = max((uvRect.zw - uvRect.xy) * 0.5, vec2(0.0));
         vec2 holeCentre = (uvRect.xy + uvRect.zw) * 0.5 - halfSize;
         float lit = cg_element_shadow(p - holeCentre, holeHalf, rx, ry, uintBitsToFloat(CG_ELEMENT(n).paint), rounded, ramp);
-        fill = tintP;
+        fill = vec4(tint.rgb, 1.0);
+        shadowOpacity = tint.a;
         soft = 1.0 - lit;
         edge = sdf_rounded_box(p - holeCentre, holeHalf, rx, ry);
         // Inside the padding box alone: the widths are the box's border's, borderColor the padding box's radii
@@ -169,7 +174,7 @@ void fragment(in v2f i, out vec4 fragColor) {
     _cg_ui.uv = uv;
     _cg_ui.size = size / unit;
     _cg_ui.local = local / unit;
-    _cg_ui.color = tint;
+    _cg_ui.color = shadow ? vec4(tint.rgb, 1.0) : tint;
     _cg_ui.custom0 = vec4(0.0);
     _cg_ui.custom1 = vec4(0.0);
     _cg_ui.distance = shadow ? vec4(vec2(edge / unit), unit * i._cg_in_scale, soft) : vec4(0.0, 0.0, 0.0, 1.0);
@@ -183,6 +188,6 @@ void fragment(in v2f i, out vec4 fragColor) {
     vec2 fadeBoost = unpackHalf2x16(CG_ELEMENT(n).fadeBoost);
     float node = CG_ELEMENT(n).node;
     if (s.premultiplied) s.color.rgb *= 1.0 + fadeBoost.y;
-    float _cg_k = s.coverage * soft * clip * (1.0 - fadeBoost.x) * cg_effect_opacity(node);
+    float _cg_k = s.coverage * soft * clip * shadowOpacity * (1.0 - fadeBoost.x) * cg_effect_opacity(node);
     fragColor = cg_UiWrite(s, _cg_k);
 }
