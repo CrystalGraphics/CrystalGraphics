@@ -248,6 +248,7 @@ The 1.7.10 hotswap plugin and integration test run before CrystalGraphics' class
 | Variable | Takes | Default | |
 |---|---|---|---|
 | `crystalgraphics.pictures.check` | text | empty | A draw point inside a device section, and Minecraft state a batch leaves changed: throw, log, or off; a dev run throws Read at launch. |
+| `crystalgraphics.pictures.entityAge` | true, false | `false` | An entity picture sets its entity's age from the picture's clock while it draws, so its idle animation (a player's arms) follows that clock and not the game's ticks: a docs picture taken as a loop needs it. Read at launch. |
 | `crystalgraphics.pictures.firstDrawMs` | 0.0 to 1000.0 | `2.0` | Time a frame spends drawing pictures for the first time, in ms; the rest land the next frame |
 | `crystalgraphics.pictures.tickHz` | 0.0 to 1000.0 | `20.0` | How often a picture refreshed each tick is drawn again, a second; 0 every frame |
 

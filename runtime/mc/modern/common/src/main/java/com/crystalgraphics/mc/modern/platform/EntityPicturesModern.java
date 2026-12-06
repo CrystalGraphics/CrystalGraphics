@@ -96,7 +96,7 @@ public final class EntityPicturesModern implements CgEntityPictures.Host {
         Quaternionf rotation = new Quaternionf().rotateZ((float) Math.PI);
         Quaternionf tilt = new Quaternionf().rotateX(pose.tilt() * DEG);
         rotation.mul(tilt);
-        poses.apply(e, 180 + pose.bodyYaw(), 180 + pose.headYaw(), pose.pitch(), pose, ageTicks, false);
+        poses.apply(e, 180 + pose.bodyYaw(), 180 + pose.headYaw(), pose.pitch(), pose, ageTicks, CgEntityPictures.AGED.get());
         try {
             rotated(ctx, e, scale, cx, cy, x0, y0, x1, y1, rotation, tilt);
         } finally {
@@ -157,7 +157,7 @@ public final class EntityPicturesModern implements CgEntityPictures.Host {
         Quaternion tilt = Vector3f.XP.rotationDegrees(pose.tilt());
         rotation.mul(tilt);
         p.mulPose(rotation);
-        poses.apply(e, 180 + pose.bodyYaw(), 180 + pose.headYaw(), pose.pitch(), pose, ageTicks, false);
+        poses.apply(e, 180 + pose.bodyYaw(), 180 + pose.headYaw(), pose.pitch(), pose, ageTicks, CgEntityPictures.AGED.get());
         EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
         tilt.conj();
         dispatcher.overrideCameraOrientation(tilt);
@@ -190,7 +190,7 @@ public final class EntityPicturesModern implements CgEntityPictures.Host {
         Quaternion tilt = Vector3f.XP.rotationDegrees(pose.tilt());
         rotation.mul(tilt);
         p.mulPose(rotation);
-        poses.apply(e, 180 + pose.bodyYaw(), 180 + pose.headYaw(), pose.pitch(), pose, ageTicks, false);
+        poses.apply(e, 180 + pose.bodyYaw(), 180 + pose.headYaw(), pose.pitch(), pose, ageTicks, CgEntityPictures.AGED.get());
         EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
         tilt.conj();
         dispatcher.overrideCameraOrientation(tilt);
@@ -225,7 +225,7 @@ public final class EntityPicturesModern implements CgEntityPictures.Host {
         Quaternion tilt = Vector3f.XP.rotationDegrees(pose.tilt());
         rotation.mul(tilt);
         p.mulPose(rotation);
-        poses.apply(e, 180 + pose.bodyYaw(), 180 + pose.headYaw(), pose.pitch(), pose, ageTicks, false);
+        poses.apply(e, 180 + pose.bodyYaw(), 180 + pose.headYaw(), pose.pitch(), pose, ageTicks, CgEntityPictures.AGED.get());
         Lighting.setupForEntityInInventory();
         EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
         tilt.conj();
@@ -263,7 +263,7 @@ public final class EntityPicturesModern implements CgEntityPictures.Host {
         Quaternionf tilt = new Quaternionf().rotateX(pose.tilt() * DEG);
         rotation.mul(tilt);
         p.mulPose(rotation);
-        poses.apply(e, 180 + pose.bodyYaw(), 180 + pose.headYaw(), pose.pitch(), pose, ageTicks, false);
+        poses.apply(e, 180 + pose.bodyYaw(), 180 + pose.headYaw(), pose.pitch(), pose, ageTicks, CgEntityPictures.AGED.get());
         Lighting.setupForEntityInInventory();
         EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
         tilt.conjugate();
