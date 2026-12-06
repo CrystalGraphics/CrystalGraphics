@@ -179,25 +179,31 @@ public final class CgGauntlet {
     }
 
     /**
-     * Asks the game for a world, the run's named save, else the first, else one the host makes: asked again each tick
-     * on the title screen until the host takes it, since a host may not take it yet. True once one is on its way or
-     * loaded. Render thread.
+     * Asks the game for a world, the run's named save, else the first, else one the host makes. The request is made at
+     * the next client tick, between frames: a host draws frames inside it (1.21's openWorld shows its loading screen at
+     * once, 1.20's clearLevel renders the screen), and asked from a frame's tick they would run inside the engine's
+     * device section, where a stage that draws a picture of the game's refuses. Asked again each tick on the title
+     * screen until the host takes it, since a host may not take it yet. True once one is on its way or loaded. Render
+     * thread.
      */
     public static boolean enterWorld() {
         if (CgGameSession.inWorld()) return true;
         worldWanted = true;
-        // A host may draw frames inside its own request (1.21's openWorld shows its loading screen at once), and each
-        // frame ticks the run: one asked from within that request would nest another inside it
-        if (!worldAsked && !worldAsking) {
-            String save = WORLD.get();
-            worldAsking = true;
-            try {
-                worldAsked = CgGameSession.enterWorld(save.isEmpty() ? null : save);
-            } finally {
-                worldAsking = false;
-            }
-        }
         return worldAsked;
+    }
+
+    // The client tick's half of enterWorld
+    private static void askForWorld() {
+        if (!worldWanted || worldAsked || worldAsking || CgGameSession.inWorld()) return;
+        String save = WORLD.get();
+        // A host may draw frames inside its own request, and each frame ticks the run: one asked from within that
+        // request would nest another inside it
+        worldAsking = true;
+        try {
+            worldAsked = CgGameSession.enterWorld(save.isEmpty() ? null : save);
+        } finally {
+            worldAsking = false;
+        }
     }
 
     /** Where the run writes its report and captures. */
@@ -221,6 +227,7 @@ public final class CgGauntlet {
         names.addAll(names());
         phase = Phase.RUNNING;
         CgEngineLifecycle.addListener(LISTENER);
+        CgEngineLifecycle.onClientTick(CgGauntlet::askForWorld);
         CgEngineLifecycle.onServerTick(() -> {
             if (CgServers.dedicated()) tick();
         });
