@@ -50,7 +50,10 @@ void fragment(in v2f i, out vec4 fragColor) {
     _cg_ui.uv = i._cg_in_uv;
     _cg_ui.size = vec2(length(QUAD_DATA(CG_INSTANCE_ID).right), length(QUAD_DATA(CG_INSTANCE_ID).up));
     _cg_ui.local = _cg_ui.param * _cg_ui.size;
-    _cg_ui.color = i._cg_in_color;
+    // The step's opacity is applied after the surface, so a material that ignores its colour's alpha still fades; the
+    // surface sees the colour opaque, so one that multiplies by it is not faded twice
+    float stepOpacity = i._cg_in_color.a;
+    _cg_ui.color = vec4(i._cg_in_color.rgb, 1.0);
     _cg_ui.custom0 = CG_QUAD_CUSTOM0;
     _cg_ui.custom1 = CG_QUAD_CUSTOM1;
     _cg_ui.radiiX = _cg_ui.radiiY = vec4(0.0);
@@ -70,6 +73,7 @@ void fragment(in v2f i, out vec4 fragColor) {
     s.coverage = 1.0;
     s.premultiplied = false;
     CG_SURFACE(_cg_ui, s);
+    if (!cg_text_stencil()) s.color.a *= stepOpacity;
     // A stencil step's material decides its shape: its alpha alone, as Slate's bMaterialIsStencil
     fragColor = cg_text_write(s.color, (cg_text_stencil() ? 1.0 : coverage) * s.coverage, boxClip);
 }
