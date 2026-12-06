@@ -60,6 +60,9 @@ public final class CgGradient implements CgPaint {
     private final boolean dither;
     private final float[] positions;
     private final int[] colours;
+    /** {@link #scaled}'s last answer, so a box drawn each frame makes one gradient. */
+    private CgGradient turned;
+    private float turnedRatio;
 
     private CgGradient(Shape shape, float a, float b, float c, float d, CgSpread spread, boolean dither,
                        float[] positions, int[] colours) {
@@ -184,6 +187,24 @@ public final class CgGradient implements CgPaint {
             case 3 -> d;
             default -> throw new IndexOutOfBoundsException("geometry " + i + " of 4");
         };
+    }
+
+    /**
+     * This gradient for a box whose rect was already scaled by {@code kx} and {@code ky}: a linear one's angle is turned
+     * so its line lands where scaling the unscaled box's drawing would put it, as a CSS transform does. Itself for equal
+     * scales and for the other shapes. The canvas calls it.
+     */
+    public CgGradient scaled(float kx, float ky) {
+        if (shape != Shape.LINEAR || Math.abs(kx - ky) <= 1e-4f * Math.abs(kx)) return this;
+        float ratio = ky / kx;
+        CgGradient turned = this.turned;
+        if (turned != null && turnedRatio == ratio) return turned;
+        double r = Math.toRadians(a);
+        float degrees = (float) Math.toDegrees(Math.atan2(Math.sin(r) / kx, Math.cos(r) / ky));
+        turned = new CgGradient(shape, degrees, b, c, d, spread, dither, positions, colours);
+        this.turnedRatio = ratio;
+        this.turned = turned;
+        return turned;
     }
 
     /** Whether it can draw: two stops or more. */

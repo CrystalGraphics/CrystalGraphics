@@ -1,5 +1,6 @@
 package com.crystalgraphics.render.ui.paint;
 
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertThrows;
@@ -58,6 +59,18 @@ public class CgGradientTableTest {
         copy.copyFrom(t);
         assertEquals(a, copy.add(SKY));
         assertEquals(t.words(), copy.words());
+    }
+
+    @Test
+    public void aLinearAngleIsTurnedForABoxScaledUnevenly() {
+        CgGradient g = CgGradient.linear(45f).stop(0f, 0xFF000000).stop(1f, 0xFFFFFFFF);
+        // A 100 x 100 box scaled 1 x 16: the line's direction over the scaled box must be (sin, cos) of the unscaled
+        double r = Math.toRadians(g.scaled(1f, 16f).geometry(0));
+        double x = 100 * Math.sin(r), y = 1600 * Math.cos(r);
+        assertEquals(1.0, x / y, 1e-4);
+        assertSame(g, g.scaled(2f, 2f));
+        assertSame(g.scaled(1f, 16f), g.scaled(1f, 16f));
+        assertSame(SKY, SKY.scaled(1f, 16f));
     }
 
     @Test

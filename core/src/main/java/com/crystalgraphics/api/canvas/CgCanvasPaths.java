@@ -118,7 +118,8 @@ final class CgCanvasPaths {
             gain = solid.intensity();
         } else {
             CgUiElements.fill(record, 0, CgUiElements.FILL_GRADIENT, tint,
-                    CgCanvasTables.of(cv.recording).gradients().add((CgGradient) paint));
+                    CgCanvasTables.of(cv.recording).gradients()
+                            .add(((CgGradient) paint).scaled(cv.kx(cv.base), cv.ky(cv.base))));
         }
         CgUiElements.uv(record, 0, u0, v0, u1, v1);
         paintFrame(record, path, ex0, ey0, cached);

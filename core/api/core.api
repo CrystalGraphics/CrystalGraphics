@@ -4677,6 +4677,7 @@ com/crystalgraphics/api/paint/gradient/CgGradient
   method public position (I)F
   method public reflect ()Lcom/crystalgraphics/api/paint/gradient/CgGradient;
   method public repeat ()Lcom/crystalgraphics/api/paint/gradient/CgGradient;
+  method public scaled (FF)Lcom/crystalgraphics/api/paint/gradient/CgGradient;
   method public shape ()Lcom/crystalgraphics/api/paint/gradient/CgGradient$Shape;
   method public spread ()Lcom/crystalgraphics/api/paint/gradient/CgSpread;
   method public spread (Lcom/crystalgraphics/api/paint/gradient/CgSpread;)Lcom/crystalgraphics/api/paint/gradient/CgGradient;

@@ -118,8 +118,9 @@ final class CgCanvasBoxes {
             return;
         }
         if (paint instanceof CgGradient gradient) {
+            int at = canvas.spatial();
             CgUiElements.fill(record, 0, CgUiElements.FILL_GRADIENT, argb,
-                    CgCanvasTables.of(canvas.recording).gradients().add(gradient));
+                    CgCanvasTables.of(canvas.recording).gradients().add(gradient.scaled(canvas.kx(at), canvas.ky(at))));
         } else if (paint instanceof CgGrid grid) {
             CgUiElements.fill(record, 0, CgUiElements.FILL_GRID, grid.lineColor(), Float.intBitsToFloat(grid.secondColor()));
             // The record's units: device pixels where the transform is baked
