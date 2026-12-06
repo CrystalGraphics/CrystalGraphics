@@ -493,7 +493,7 @@ public final class CgBackdropFilter {
                         luminosity = v.clone();
                         lit = true;
                     }
-                    case DROP_SHADOW, MATERIAL, MIX -> throw new IllegalArgumentException(
+                    case DROP_SHADOW, MATERIAL, MIX, BEND -> throw new IllegalArgumentException(
                             "a backdrop filter takes blurs, colour adjustments, a luminosity and materials; " + op.kind()
                                     + " is a layer's");
                 }

@@ -45,12 +45,17 @@ public final class CgUiMaterials {
     /** {@code _MainTex}, straight alpha, over the element times its colour. */
     public static final String IMAGE = "crystalgraphics:shaders/ui/image.shader";
 
+    /** {@code CgFilter.bend}'s. */
+    private static final String BEND = "crystalgraphics:shaders/ui/bend.shader";
+
     private static final CgBlendMode[] BLENDS = {CgBlendMode.PREMULTIPLIED, CgBlendMode.ADDITIVE, CgBlendMode.PLUS,
             CgBlendMode.MODULATE, CgBlendMode.SUBTRACT, CgBlendMode.MASK, CgBlendMode.ERASE,
             CgBlendMode.SOURCE_IN, CgBlendMode.SOURCE_OUT, CgBlendMode.XOR};
 
     private static final Map<CgBlendMode, CgMaterial> ELEMENTS = new EnumMap<>(CgBlendMode.class);
     private static final Map<CgBlendMode, CgMaterial> IMAGES = new EnumMap<>(CgBlendMode.class);
+
+    private static CgMaterial bend;
 
     private CgUiMaterials() {
     }
@@ -80,16 +85,24 @@ public final class CgUiMaterials {
         return image(blend).instance().sampler("_MainTex", 0, Objects.requireNonNull(texture, "texture"));
     }
 
-    /** Every blend of the element, and the image over: what a canvas draws ahead of its first frame. */
+    /** The material {@code CgFilter.bend} draws a layer through. */
+    static synchronized CgMaterial bend() {
+        if (bend == null) bend = load(BEND, CgBlendMode.PREMULTIPLIED);
+        return bend;
+    }
+
+    /** Every blend of the element, the bend and the image over: what a canvas draws ahead of its first frame. */
     static void precache(CgPipelineList list) {
         for (CgBlendMode b : BLENDS) list.addPass(element(b), CgInstanceKind.ELEMENT);
         list.addPass(image(CgBlendMode.PREMULTIPLIED), CgInstanceKind.ELEMENT);
+        list.addPass(bend(), CgInstanceKind.ELEMENT);
     }
 
     /** Forgets them at a context's teardown: the material registry frees them. */
     static synchronized void releaseAll() {
         ELEMENTS.clear();
         IMAGES.clear();
+        bend = null;
     }
 
     /** {@code blend}, refused where a premultiplied writer has no form. */

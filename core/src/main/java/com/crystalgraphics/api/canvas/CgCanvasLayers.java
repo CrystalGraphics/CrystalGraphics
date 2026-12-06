@@ -488,9 +488,35 @@ final class CgCanvasLayers {
                 case LUMINOSITY -> throw new IllegalArgumentException(
                         "luminosity is a backdrop filter's step; a layer's filter cannot take it");
                 case MIX -> picture = faded(filtered(l, op.from(), picture), filtered(l, op.to(), picture), v[0]);
+                case BEND -> picture = bent(l, picture, v);
             }
         }
         return picture;
+    }
+
+    /** {@code picture} with the frame of {@code l}'s rect bent round its corners: {@link CgFilter#bend}'s values. */
+    private CgGraphTexture bent(CgCanvasLayer l, CgGraphTexture picture, float[] v) {
+        if (Float.isNaN(l.rectX)) throw new IllegalStateException("CgFilter.bend needs a layer given a rect");
+        float det = l.ta * l.td - l.tb * l.tc;
+        // Flattened to nothing: there is nothing to bend
+        if (Math.abs(det) < 1e-9f) return picture;
+        float ia = l.td / det, ib = -l.tb / det, ic = -l.tc / det, id = l.ta / det;
+        int pw = picture.getWidth(), ph = picture.getHeight();
+        // A texel's step in the rect's units, and the picture's top-left among them
+        float sx = l.w / (float) pw, sy = l.h / (float) ph;
+        float dx = l.x0 - l.tx, dy = l.y0 - l.ty;
+        CgGraphTexture out = layerTexture(pw, ph);
+        filters.begin(canvas.recording, out, CgLoad.CLEAR, filterLens.screenLens(pw, ph).time(canvas.camera.time()));
+        CgMaterialInstance instance = filterInstance(CgUiMaterials.bend());
+        instance.vec4("_Units", ia * sx, ib * sx, ic * sy, id * sy);
+        instance.vec4("_Origin", ia * dx + ic * dy - l.rectX, ib * dx + id * dy - l.rectY, l.rectW, l.rectH);
+        instance.vec4("_TopRadii", v[0], v[1], v[2], v[3]);
+        instance.vec4("_BottomRadii", v[4], v[5], v[6], v[7]);
+        instance.vec4("_Widths", v[8], v[9], v[10], v[11]);
+        filterElement(CgUiElements.FILL_TEXTURE, 0xFFFFFFFF, true, 0f, 0f, pw, ph);
+        filters.draw(CgInstanceKind.ELEMENT, instance, null, picture, null, 0, filterRecord, 0, 1, 0f, 0f, pw, ph);
+        filters.end();
+        return out;
     }
 
     /**

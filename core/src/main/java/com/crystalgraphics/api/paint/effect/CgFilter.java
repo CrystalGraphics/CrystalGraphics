@@ -1,5 +1,6 @@
 package com.crystalgraphics.api.paint.effect;
 
+import com.crystalgraphics.api.vector.CgCornerRadii;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -62,7 +63,12 @@ public final class CgFilter {
          */
         LUMINOSITY,
         /** The picture through {@link Op#from()} and through {@link Op#to()}, cross-faded {@link Op#values()} of the way. */
-        MIX
+        MIX,
+        /**
+         * The picture's frame bent round the layer's rect's rounded corners: the radii, x then y, top-left, top-right,
+         * bottom-right, bottom-left, then the frame's widths, top, right, bottom, left. A layer's step.
+         */
+        BEND
     }
 
     /**
@@ -153,7 +159,7 @@ public final class CgFilter {
     /** The function a step was written as: CSS's, and past CSS a tint, a luminosity, a matrix, a material and a mix. */
     public enum Fn {
         BLUR, DROP_SHADOW, OPACITY, BRIGHTNESS, CONTRAST, SATURATE, GRAYSCALE, SEPIA, INVERT, HUE_ROTATE, TINT,
-        LUMINOSITY, MATRIX, MATERIAL, MIX
+        LUMINOSITY, MATRIX, MATERIAL, MIX, BEND
     }
 
     /**
@@ -420,6 +426,35 @@ public final class CgFilter {
         return of(Fn.MIX, new float[]{t}, 0, new Op(Kind.MIX, new float[]{t}, null, null, null, from, to));
     }
 
+    /**
+     * Bends a rectangular frame drawn in the layer round rounded corners, cut at the curve: a picture frame or a border
+     * following {@code border-radius}. The frame is the layer's own rect, {@code top} to {@code left} wide a side. The
+     * straight sides stay as drawn; at each rounded corner the frame is mapped onto the ring between the corner's curve
+     * and the curve inside it (the radius less the width), and what lies inside the frame fills what lies inside that.
+     *
+     * <pre>{@code
+     * try (CgCanvasLayer l = canvas.layer(x, y, w, h).filter(CgFilter.bend(CgCornerRadii.all(24f), 8f, 8f, 8f, 8f))) {
+     *     canvas.pieces(art, x, y, w, h, pieces);          // laid square: it comes out round
+     * }
+     * }</pre>
+     *
+     * <ul>
+     *   <li>The radii are fitted to the rect by the caller ({@link CgCornerRadii#fitted}); a corner of 0 stays square.</li>
+     *   <li>The layer must be given a rect, and the step comes first in its chain.</li>
+     *   <li>Not a backdrop filter's step.</li>
+     * </ul>
+     */
+    public static CgFilter bend(CgCornerRadii radii, float top, float right, float bottom, float left) {
+        Objects.requireNonNull(radii, "radii");
+        nonNegative(top, "top");
+        nonNegative(right, "right");
+        nonNegative(bottom, "bottom");
+        nonNegative(left, "left");
+        float[] v = {radii.topLeftX(), radii.topLeftY(), radii.topRightX(), radii.topRightY(), radii.bottomRightX(),
+                radii.bottomRightY(), radii.bottomLeftX(), radii.bottomLeftY(), top, right, bottom, left};
+        return of(Fn.BEND, v, 0, new Op(Kind.BEND, v));
+    }
+
     /** This chain followed by {@code next}. */
     public CgFilter then(CgFilter next) {
         if (next.steps.isEmpty()) return this;
@@ -490,6 +525,15 @@ public final class CgFilter {
             } else if (op.kind == Kind.MATERIAL) {
                 float r = op.reach();
                 float x = r * (Math.abs(a) + Math.abs(c)), y = r * (Math.abs(b) + Math.abs(d));
+                left += x;
+                top += y;
+                right += x;
+                bottom += y;
+            } else if (op.kind == Kind.BEND) {
+                // A corner reads from as far off as its radius or its sides' widths
+                float most = 0f;
+                for (float length : v) most = Math.max(most, length);
+                float x = most * (Math.abs(a) + Math.abs(c)), y = most * (Math.abs(b) + Math.abs(d));
                 left += x;
                 top += y;
                 right += x;
