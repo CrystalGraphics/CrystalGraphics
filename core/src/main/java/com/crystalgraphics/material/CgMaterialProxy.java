@@ -292,6 +292,12 @@ public final class CgMaterialProxy {
         return instance != null ? instance : material;
     }
 
+    /** Whether its shader declares keyword {@code name}; parses the shader if nothing has. */
+    public boolean declares(String name) {
+        if (cgMaterialShader != null) cgMaterialShader.ensureParsed();
+        return getDeclaredFeatureNames().contains(name);
+    }
+
     /**
      * The material of its family with keyword {@code name} on or off: made at the first ask with this one's values,
      * then the same. Allocates nothing once made.

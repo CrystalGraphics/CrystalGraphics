@@ -9,10 +9,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
 
 import javax.annotation.Nullable;
 
+import com.crystalgraphics.api.material.CgMaterial;
 import com.crystalgraphics.api.material.CgMaterialDefinition;
 import com.crystalgraphics.api.material.CgMaterialDomain;
 import com.crystalgraphics.api.paint.CgColor;
@@ -20,6 +23,7 @@ import com.crystalgraphics.asset.kind.CgLookKinds;
 import com.crystalgraphics.asset.load.CgAssetRef;
 import com.crystalgraphics.asset.load.CgVfxAssets;
 import com.crystalgraphics.asset.tree.CgAssetException;
+import com.crystalgraphics.material.CgMaterialProxy;
 
 /**
  * What a {@link CgEffect.Step} is painted with: a colour, a gradient, or a UI material (Unreal's font material). The
@@ -299,8 +303,8 @@ public final class CgEffectPaint {
     }
 
     /**
-     * {@link #drawnMaterial()} for a draw: the material, or null while it loads and, for one that failed, null for
-     * good, the failure logged once naming why. A draw skips the step and counts only a loading one as incomplete
+     * {@link #drawnMaterial()} for a draw: the material, or null while it loads and, for one that failed or is not on
+     * {@code Primitive Text}, null for good, the failure logged once naming why. A draw skips the step and counts only a loading one as incomplete
      * ({@link #failed()} tells them apart), so a bad id in a style draws the rest of it rather than failing the frame.
      *
      * <pre>{@code
@@ -312,13 +316,28 @@ public final class CgEffectPaint {
     public CgMaterialDefinition drawable() {
         if (failure != null) return null;
         try {
-            return drawnMaterial();
+            CgMaterialDefinition d = drawnMaterial();
+            if (d != null && d != onText) {
+                // CgTextMaterials draws it by the Text primitive's keyword, which would throw mid-frame
+                if (!CgMaterialProxy.of(CgMaterial.of(d)).declares("MSDF_MODE")) {
+                    throw new CgAssetException(material + " cannot paint text or a picture's strokes and shadows: it needs"
+                            + " Material { Primitive Text } (" + d.permutation().shader() + ")");
+                }
+                onText = d;
+            }
+            return d;
         } catch (CgAssetException e) {
             failure = e.getMessage();
-            LOGGER.warning("a material step draws nothing: " + failure);
+            // Once a message: CSS makes a new paint whenever a style is read again
+            if (WARNED.size() < 64 && WARNED.add(failure)) LOGGER.warning("a material step draws nothing: " + failure);
             return null;
         }
     }
+
+    private static final Set<String> WARNED = ConcurrentHashMap.newKeySet();
+    /** The last definition {@link #drawable()} found to be on the Text primitive. */
+    @Nullable
+    private volatile CgMaterialDefinition onText;
 
     /** Whether {@link #drawable()} found its material failed to load: it never draws. */
     public boolean failed() {
