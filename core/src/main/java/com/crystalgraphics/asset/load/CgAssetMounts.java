@@ -20,6 +20,7 @@ import java.util.regex.Pattern;
 
 import javax.annotation.Nullable;
 
+import com.crystalgraphics.variable.CgVar;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -70,6 +71,11 @@ public final class CgAssetMounts {
     private static final Set<String> ROOT_FILES = new HashSet<>(Arrays.asList("units.yaml", "content.yaml", PRELOAD));
     /** Kind folders Minecraft's own namespaces use too: holding one says nothing. */
     private static final Set<String> SHARED = new HashSet<>(Arrays.asList("textures", "models"));
+
+    private static final Set<String> SKIPPED = new HashSet<>(Arrays.asList(CgVar.text("crystalgraphics.assets.skip", "",
+            CgVar.DEV | CgVar.RESTART, "Namespaces left unmounted, comma separated: a run that plays none of a library's "
+                    + "content (the docs' picture studio and the engine's own kit, kk) does not wait on its load.")
+            .get().split(",")));
 
     private static boolean mounted, loaded;
     private static List<String> namespaces = List.of();
@@ -334,7 +340,7 @@ public final class CgAssetMounts {
                 // Resolved again: Java 8's zip file system lists a folder with its trailing slash, which every path the
                 // scan relativizes against it then starts "../"
                 Path ns = assets.resolve(name);
-                if (seen.contains(name) || !holdsContent(ns, kindFolders)) continue;
+                if (seen.contains(name) || SKIPPED.contains(name) || !holdsContent(ns, kindFolders)) continue;
                 seen.add(name);
                 registry.scan(name, ns, source);
                 mounted.add(name);

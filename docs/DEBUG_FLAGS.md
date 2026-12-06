@@ -163,6 +163,7 @@ The 1.7.10 hotswap plugin and integration test run before CrystalGraphics' class
 |---|---|---|---|
 | `crystalgraphics.hotReload` | true, false | `true` | Watch each resource override root's assets/ and reload what an edited file reaches at the next frame. Read at launch. |
 | `crystalgraphics.hotReload.unwatched` | text | empty | Override roots read but not watched, separated by the platform's path separator: a tree of thousands of folders takes seconds to watch. Ctrl+R or F3+T still reloads them. Read at launch. |
+| `crystalgraphics.assets.skip` | text | empty | Namespaces left unmounted, comma separated: a run that plays none of a library's content (the docs' picture studio skips the engine's own kit, `kk`) does not wait on its load. Read at launch. |
 
 ## `crystalgraphics.icons`
 
