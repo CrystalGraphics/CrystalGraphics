@@ -15,6 +15,7 @@ import com.crystalgraphics.sdl.SdlDisplayScale;
 import com.crystalgraphics.lwjgl3.ClipboardGlfw;
 import com.crystalgraphics.lwjgl3.GlfwCursorService;
 import com.crystalgraphics.lwjgl3.GlfwDisplayScale;
+import com.crystalgraphics.lwjgl3.GlfwHostWindow;
 import com.crystalgraphics.lwjgl3.InputGlfw;
 //?}
 import com.crystalgraphics.lwjgl3.Lwjgl3AudioOutput;
@@ -25,6 +26,7 @@ import com.crystalgraphics.mc.modern.platform.service.HostResourcesModern;
 import com.crystalgraphics.platform.input.CgClipboard;
 import com.crystalgraphics.platform.input.CgInput;
 import com.crystalgraphics.platform.service.CgHostResources;
+import com.crystalgraphics.platform.service.CgHostWindow;
 import com.crystalgraphics.mc.modern.platform.world.ClientModern;
 import com.crystalgraphics.mc.modern.platform.world.HostCameraModern;
 import com.crystalgraphics.mc.modern.platform.world.HostDebugModern;
@@ -211,6 +213,7 @@ public final class PlatformServiceModern implements CgPlatformService {
         CgPlatform.provide(CgDisplayScale.SERVICE, new GlfwDisplayScale(PlatformServiceModern::windowHandle));
         CgPlatform.provide(CgInput.HOST, new InputModern(new InputGlfw(PlatformServiceModern::windowHandle)));
         CgPlatform.provide(CgClipboard.HOST, new ClipboardGlfw(PlatformServiceModern::windowHandle));
+        CgPlatform.provide(CgHostWindow.HOST, new GlfwHostWindow(PlatformServiceModern::windowHandle));
         //?}
         CgPlatform.provide(CgHostResources.HOST, HostResourcesModern.INSTANCE);
         //? if >=1.14.4 {
