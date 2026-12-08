@@ -300,7 +300,10 @@ a reader made it: the distortion apply writes the depth it read from, and a read
 readers' screen bounds, each grown by its shader's `SceneColorMargin` tag (a share of the target's height: how far
 it samples past its geometry, required of every shader reading `cg_SceneColor`, which otherwise fails to parse), and
 refreshed in place in one texture per pass; a reader whose rect the last copy holds and no draw since wrote into
-takes none. Depth is copied whole. A world draw's bounds are its box projected to the screen, cut at the near plane,
+takes none. **A blend mode's draw** (`CgPipeline.blendsBehind`) is a reader that sees every write, its own kind's
+included: it copies again wherever anything landed in its rect since the last copy, the batcher joins no two that
+overlap, and the UI recorder gives each element a draw of its own. A draw under a spatial node is cut to where that
+node stood at the build, the whole target if values moved since. Depth is copied whole. A world draw's bounds are its box projected to the screen, cut at the near plane,
 so only an eye inside the box covers the whole screen; a draw with none copies the whole target. The compile turns those placements into per-batch operations (`CgFrameCompiler.sceneCopies`) and the encoder
 replays them: it blits before the batch, scissor off, and binds the copy as the view set's scene colour or depth
 (`graph.target-copies`, `graph.target-copy-pixels`); a blit is ordered among draws by the backend, as any copy is. A

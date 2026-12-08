@@ -149,7 +149,9 @@ public final class CgMaterialState {
     /** What a shader asset compiled under it is told apart by: its blend, clip and depth test; empty for the shader's. */
     public String programKey() {
         if (!changesProgram()) return "";
-        return (blend == null ? "" : "blend=" + blend.name()) + (clip ? ";clip" : "") + (depthTested ? "" : ";nodepth");
+        // Every mode that reads what is behind is one program, told which by a value (CgMaterialProxy)
+        return (blend == null ? "" : "blend=" + (blend.readsBehind() ? "behind" : blend.name()))
+                + (clip ? ";clip" : "") + (depthTested ? "" : ";nodepth");
     }
 
     /**

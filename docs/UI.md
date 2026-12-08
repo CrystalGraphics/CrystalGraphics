@@ -198,6 +198,8 @@ A box lays itself over what is behind it (`PREMULTIPLIED`, normal "over") unless
 | `ERASE` | removes what is behind where the box is opaque | holes in a layer |
 | `SOURCE_IN` | replaces what is behind with the box, where something was there | intersecting two shapes |
 | `SOURCE_OUT` | replaces what is behind with the box, where nothing was there | one shape less another |
+| `SCREEN` | lightens, exactly, with no copy | light leaks, soft glows |
+| `MULTIPLY`, `OVERLAY`, `COLOR_DODGE`, `COLOR`, ... | CSS's and Photoshop's modes ([`SHADERS.md`](SHADERS.md) § *Blend modes*) | tinting, recolouring, hot glows |
 | `XOR` | keeps the box and what is behind where only one of them is | cutting a hole, inverting a stencil |
 
 The blend belongs to that one box: it costs no extra pass. A box with its own `material(...)` blends as that
@@ -212,7 +214,7 @@ the picture, the picture, and what goes over it.
 
 ```java
 static final CgEffect GLOWING = CgEffect.of(
-        CgEffect.outerGlow("glow").blur(5f).spread(2f).paint(0xFF30C0FF).blend(CgEffect.Blend.ADDITIVE),
+        CgEffect.outerGlow("glow").blur(5f).spread(2f).paint(0xFF30C0FF).blend(CgBlendMode.ADDITIVE),
         CgEffect.stroke("edge").width(3f).paint(0xFF2A1060),
         CgEffect.fill("picture"),                                              // the picture itself goes here
         CgEffect.innerShadow("inner").offset(3f, 3f).blur(2f).paint(0xC0000000));
@@ -460,6 +462,7 @@ try (CgCanvasLayer l = canvas.layer().opacity(0.5f)) {            // the two squ
 | `.mask(roundedPath)` | the group cut to a shape |
 | `.mask(CgGradient.linear(90).stop(0, 0xFFFFFFFF).stop(1, 0))` | the group faded out along a gradient |
 | `canvas.layer(x, y, w, h).blend(CgBlendMode.ADDITIVE)` | the group added as light, its picture bounded to a rect |
+| `canvas.layer(x, y, w, h).blend(CgBlendMode.MULTIPLY)` | the group blended as one picture with what is under it: CSS's `mix-blend-mode` |
 | `canvas.layer(x, y, w, h).opacity(t).blend(CgBlendMode.PLUS)` | the group added, coverage too: over a layer holding another at `1 - t`, a cross-fade |
 
 A clip to any shape is a layer too, closed by the `restore()` that pops it:

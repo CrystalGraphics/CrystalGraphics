@@ -1,5 +1,6 @@
 package com.crystalgraphics.render.draw;
 
+import java.util.function.IntPredicate;
 import java.util.Arrays;
 
 /**
@@ -27,6 +28,17 @@ import java.util.Arrays;
  * </ul>
  */
 public final class CgBatcher {
+
+    /** Which pipeline ids' draws may not overlap within a batch: a blend mode's, whose batch shares one copy. */
+    private final IntPredicate apart;
+
+    public CgBatcher() {
+        this(pipeline -> false);
+    }
+
+    public CgBatcher(IntPredicate apart) {
+        this.apart = apart;
+    }
 
     /** Batches a draw looks back over before opening its own. */
     public static final int LOOKBACK = 32;
@@ -207,14 +219,14 @@ public final class CgBatcher {
 
     private void lookback(int d) {
         int last = batchCount - 1;
-        if (last >= 0 && sameKey(last, d)) {
+        if (last >= 0 && sameKey(last, d) && !mustNotShare(last, d)) {
             if (batchDomain[last] != domains[d]) batchDomain[last] = MIXED;
             join(last, d);
             return;
         }
         int stop = Math.max(0, batchCount - LOOKBACK);
         for (int b = batchCount - 1; b >= stop; b--) {
-            if (sameKey(b, d) && batchDomain[b] == domains[d]) {
+            if (sameKey(b, d) && batchDomain[b] == domains[d] && !mustNotShare(b, d)) {
                 join(b, d);
                 return;
             }
@@ -245,9 +257,14 @@ public final class CgBatcher {
         }
         for (int i = 0; i < draws; i++) {
             int d = from[i];
-            if (batchCount > 0 && sameKey(batchCount - 1, d)) join(batchCount - 1, d);
+            if (batchCount > 0 && sameKey(batchCount - 1, d) && !mustNotShare(batchCount - 1, d)) join(batchCount - 1, d);
             else open(d);
         }
+    }
+
+    /** An {@code apart} pipeline's draw joins no batch it overlaps. */
+    private boolean mustNotShare(int b, int d) {
+        return apart.test(pipelines[d]) && (batchDomain[b] != domains[d] || overlaps(b, d));
     }
 
     private boolean sameKey(int b, int d) {

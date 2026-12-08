@@ -188,14 +188,15 @@ public final class CgShaderSpec {
         this.path = of.path;
         this.domain = of.domain;
         this.vertexType = of.vertexType;
-        this.properties = of.properties;
+        boolean behind = blendMode != null && blendMode.readsBehind();
+        this.properties = behind ? withBlendMode(of.properties) : of.properties;
         this.features = of.features;
         this.implicitFeatures = of.implicitFeatures;
         this.permutations = of.permutations;
         this.engineBuffers = of.engineBuffers;
         this.queue = of.queue;
         this.renderType = of.renderType;
-        this.sceneColorMargin = of.sceneColorMargin;
+        this.sceneColorMargin = behind && Float.isNaN(of.sceneColorMargin) ? 0.001f : of.sceneColorMargin;
         this.lighting = of.lighting;
         this.colorSpace = of.colorSpace;
         this.fog = of.fog;
@@ -205,7 +206,7 @@ public final class CgShaderSpec {
         this.handedScene = of.handedScene;
         this.handedImages = of.handedImages;
         this.imageTimes = of.imageTimes;
-        this.templateReadsSceneColor = of.templateReadsSceneColor;
+        this.templateReadsSceneColor = behind || of.templateReadsSceneColor;
         this.writesCustomData = of.writesCustomData;
         this.translucencyPass = of.translucencyPass;
         this.ditherOpacityMask = of.ditherOpacityMask;
@@ -226,6 +227,20 @@ public final class CgShaderSpec {
         this.passes = Collections.unmodifiableList(new ArrayList<>(passes));
         this.emissionMerge = merge();
         this.sceneFolds = emissionMerge != EmissionMerge.NONE && folds();
+    }
+
+    /** The value that tells a program reading what is behind which mode it blends by. */
+    public static final String BLEND_MODE_PROPERTY = "_cg_BlendMode";
+
+    private static List<CgMaterialProperty> withBlendMode(List<CgMaterialProperty> properties) {
+        List<CgMaterialProperty> out = new ArrayList<>(properties);
+        out.add(CgMaterialProperty.fromDecl(BLEND_MODE_PROPERTY, "Blend mode", "float", "0"));
+        return Collections.unmodifiableList(out);
+    }
+
+    /** Whether its Forward pass blends against a copy of what is behind ({@link CgBlendMode#readsBehind}). */
+    public boolean blendsBehind() {
+        return blendMode != null && blendMode.readsBehind();
     }
 
     /** Reads {@code source}, a {@code .shader}; {@code path} names it in errors. */
@@ -616,6 +631,11 @@ public final class CgShaderSpec {
             throw CgShaderError.of(resourcePath, "PLUS adds a premultiplied picture's colour and coverage: a ui material's"
                     + " blend only, not a " + domain + " material's");
         }
+        if (state.blend() != null && state.blend().readsBehind() && domain != CgMaterialDomain.UI
+                && domain != CgMaterialDomain.SURFACE) {
+            throw CgShaderError.of(resourcePath, state.blend() + " reads what is behind: a ui or surface material's blend"
+                    + " only, not a " + domain + " material's");
+        }
         if (!state.changesProgram()) return this;
         CgShaderPass firstForward = pass(CgRenderPassVariant.FORWARD);
         CgRenderState authored = firstForward == null ? null : firstForward.state();
@@ -633,7 +653,9 @@ public final class CgShaderSpec {
                 // A codeless pass copied the Forward pass's state where it authored none: what it copied follows
                 CgRenderState forward = forwardUnder(authored, state, unclip);
                 if (mode != null && Objects.equals(rs.getBlend(), authored.getBlend())) {
-                    rs = rs.withBlend((mode == CgBlendMode.SUBTRACT ? CgBlendMode.ADDITIVE : mode).state());
+                    // Light is only ever added to the glow: never subtracted, screened or blended
+                    boolean adds = mode == CgBlendMode.SUBTRACT || mode == CgBlendMode.SCREEN || mode.readsBehind();
+                    rs = rs.withBlend((adds ? CgBlendMode.ADDITIVE : mode).state());
                 }
                 if (Objects.equals(rs.getDepth(), authored.getDepth())) rs = rs.withDepth(forward.getDepth());
             }

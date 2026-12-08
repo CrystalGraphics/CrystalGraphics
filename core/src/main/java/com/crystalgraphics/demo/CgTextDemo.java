@@ -12,7 +12,7 @@ import com.crystalgraphics.asset.load.CgVfxAssets;
 import com.crystalgraphics.camera.CgCamera;
 import com.crystalgraphics.text.render.CgTextDraw;
 import com.crystalgraphics.api.paint.effect.CgEffect;
-import com.crystalgraphics.api.paint.effect.CgEffect.Blend;
+import com.crystalgraphics.api.material.CgBlendMode;
 import com.crystalgraphics.api.paint.effect.CgEffectPaint;
 import com.crystalgraphics.api.paint.effect.CgEffectPaint.Space;
 import com.crystalgraphics.api.paint.gradient.CgGradient;
@@ -69,19 +69,19 @@ public final class CgTextDemo {
             .build();
 
     private static final CgTextStyle NEON = style("neon")
-            .effect(CgEffect.outerGlow("haze").spread(3f).blur(12f).blend(Blend.ADDITIVE).paint(0xC0FF2AA0))
-            .effect(CgEffect.outerGlow("tube").spread(1f).blur(3f).blend(Blend.ADDITIVE).paint(0xFFFF60C0))
+            .effect(CgEffect.outerGlow("haze").spread(3f).blur(12f).blend(CgBlendMode.ADDITIVE).paint(0xC0FF2AA0))
+            .effect(CgEffect.outerGlow("tube").spread(1f).blur(3f).blend(CgBlendMode.ADDITIVE).paint(0xFFFF60C0))
             .effect(CgEffect.fill("core").paint(0xFFFFE6F6))
             .build();
 
     /** The same tube unlit, as it shows for a beat of a stutter: dim pink glass, its glow all but gone. */
     private static final CgTextStyle NEON_OFF = style("neon_off")
-            .effect(CgEffect.outerGlow("haze").spread(3f).blur(12f).blend(Blend.ADDITIVE).paint(0x14FF2AA0))
+            .effect(CgEffect.outerGlow("haze").spread(3f).blur(12f).blend(CgBlendMode.ADDITIVE).paint(0x14FF2AA0))
             .effect(CgEffect.fill("glass").paint(0xFF7A5868))
             .build();
 
     private static final CgTextStyle HOLLOW = style("hollow")
-            .effect(CgEffect.outerGlow("glow").blur(6f).blend(Blend.ADDITIVE).paint(0x6040E0FF))
+            .effect(CgEffect.outerGlow("glow").blur(6f).blend(CgBlendMode.ADDITIVE).paint(0x6040E0FF))
             .effect(CgEffect.stroke("ring").width(3f).align(CgEffect.Align.CENTRE).paint(0xFF60E8FF))
             .build();
 
@@ -107,7 +107,7 @@ public final class CgTextDemo {
             .build();
 
     private static final CgTextStyle UPPER = style("level_up").transform(CgTextStyle.Transform.UPPER).letterSpacing(300)
-            .effect(CgEffect.outerGlow("aura").spread(2f).blur(9f).blend(Blend.ADDITIVE).paint(0x90FFC030))
+            .effect(CgEffect.outerGlow("aura").spread(2f).blur(9f).blend(CgBlendMode.ADDITIVE).paint(0x90FFC030))
             .effect(CgEffect.stroke("gild").width(2f).paint(0xFF6A4000))
             .effect(CgEffect.fill("gold").paint(CgEffectPaint.gradient(Space.LINE, CgGradient.linear(180f)
                     .stop(0f, 0xFFFFF8D0).stop(0.5f, 0xFFFFC840).stop(0.52f, 0xFFD08A10).stop(1f, 0xFFFFE070))))
@@ -183,12 +183,12 @@ public final class CgTextDemo {
         CgEffectPaint plasma = fx("plasma"), hologram = fx("hologram"), rainbow = fx("rainbow"), fire = fx("fire"),
                 electric = fx("electric"), glitch = fx("glitch"), galaxy = fx("galaxy");
         CgTextStyle galaxyStyle = style("galaxy").letterSpacing(60)
-                .effect(CgEffect.outerGlow("halo").spread(3f).blur(12f).blend(Blend.ADDITIVE).paint(0x907040FF))
+                .effect(CgEffect.outerGlow("halo").spread(3f).blur(12f).blend(CgBlendMode.ADDITIVE).paint(0x907040FF))
                 .effect(CgEffect.stroke("rim").width(2.5f).paint(0xFFE8D8FF))
                 .effect(CgEffect.fill("space").paint(galaxy))
                 .build();
         CgTextStyle infernoStyle = style("inferno")
-                .effect(CgEffect.dropShadow("heat").offset(0f, -8f).spread(2f).blur(10f).blend(Blend.ADDITIVE)
+                .effect(CgEffect.dropShadow("heat").offset(0f, -8f).spread(2f).blur(10f).blend(CgBlendMode.ADDITIVE)
                         .paint(0xC0FF4A00))
                 .effect(CgEffect.stroke("char").width(2.5f).paint(0xFF2A0600))
                 .effect(CgEffect.fill("flames").paint(fire))
@@ -199,7 +199,7 @@ public final class CgTextDemo {
                 .effect(CgEffect.fill("spectrum").paint(rainbow))
                 .build();
         CgTextStyle electricStyle = style("electric").skew(0.08f)
-                .effect(CgEffect.outerGlow("charge").spread(3f).blur(10f).blend(Blend.ADDITIVE).paint(0xA040A0FF))
+                .effect(CgEffect.outerGlow("charge").spread(3f).blur(10f).blend(CgBlendMode.ADDITIVE).paint(0xA040A0FF))
                 .effect(CgEffect.stroke("insulation").width(2f).paint(0xFF020818))
                 .effect(CgEffect.fill("bolts").paint(electric))
                 .build();
@@ -209,12 +209,12 @@ public final class CgTextDemo {
                 .effect(CgEffect.fill("plasma").paint(plasma))
                 .build();
         CgTextStyle hologramStyle = style("hologram").letterSpacing(80)
-                .effect(CgEffect.outerGlow("bloom").spread(2f).blur(10f).blend(Blend.ADDITIVE).paint(0x6020C0FF))
-                .effect(CgEffect.fill("projection").blend(Blend.ADDITIVE).paint(hologram))
+                .effect(CgEffect.outerGlow("bloom").spread(2f).blur(10f).blend(CgBlendMode.ADDITIVE).paint(0x6020C0FF))
+                .effect(CgEffect.fill("projection").blend(CgBlendMode.ADDITIVE).paint(hologram))
                 .build();
         CgTextStyle glitchStyle = style("glitch").letterSpacing(40)
-                .effect(CgEffect.dropShadow("red").offset(-5f, 0f).blend(Blend.ADDITIVE).paint(0xC0FF2040))
-                .effect(CgEffect.dropShadow("blue").offset(5f, 1f).blend(Blend.ADDITIVE).paint(0xC02080FF))
+                .effect(CgEffect.dropShadow("red").offset(-5f, 0f).blend(CgBlendMode.ADDITIVE).paint(0xC0FF2040))
+                .effect(CgEffect.dropShadow("blue").offset(5f, 1f).blend(CgBlendMode.ADDITIVE).paint(0xC02080FF))
                 .effect(CgEffect.fill("signal").paint(glitch))
                 .build();
         return Arrays.asList(DAMAGE, NEON, HOLLOW, galaxyStyle, infernoStyle, rainbowStyle, electricStyle, EMBOSSED,

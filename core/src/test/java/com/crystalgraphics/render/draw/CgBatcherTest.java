@@ -23,6 +23,19 @@ public class CgBatcherTest {
         return out.toString();
     }
 
+    /** A blend mode's batch reads one copy of what is behind, so draws of it that overlap are batches of their own. */
+    @Test
+    public void anApartPipelinesOverlappingDrawsNeverShare() {
+        CgBatcher apart = new CgBatcher(pipeline -> pipeline == 1);
+        apart.reset(CgOrder.LOOKBACK);
+        apart.add(1, 0, CgInstanceKind.QUAD, null, 0, 0, 0, 0, 10, 10, 0, 0);
+        apart.add(1, 0, CgInstanceKind.QUAD, null, 0, 0, 20, 0, 30, 10, 0, 1);
+        apart.add(1, 0, CgInstanceKind.QUAD, null, 0, 0, 5, 0, 15, 10, 0, 2);
+        apart.finish();
+        assertEquals(2, apart.batches());
+        assertEquals(2, apart.batchEnd(0) - apart.batchStart(0));
+    }
+
     @Test
     public void joinsAcrossADrawItDoesNotOverlap() {
         batcher.reset(CgOrder.LOOKBACK);

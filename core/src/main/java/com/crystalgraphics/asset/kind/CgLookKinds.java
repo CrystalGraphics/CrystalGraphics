@@ -35,7 +35,12 @@ public final class CgLookKinds {
     /** A material asset's {@code state}: the {@code Material { }} properties it sets over its shader's, by their names. */
     static final CgType STATE = CgTypes.struct("crystalgraphics:material.state")
             .property("BlendMode", CgValueType.enumOf("Opaque", "Masked", "Translucent", "AlphaComposite", "Additive",
-                    "Modulate", "Subtract")).flags(CgPropertyFlag.STRUCTURAL)
+                    "Modulate", "Subtract",
+                    "Screen", "Multiply", "Overlay", "Darken", "Lighten", "ColorDodge",
+                    "ColorBurn", "HardLight", "SoftLight", "Difference", "Exclusion", "Hue",
+                    "Saturation", "Color", "Luminosity", "LinearBurn", "LinearDodge", "VividLight",
+                    "LinearLight", "PinLight", "HardMix", "SubtractColour", "Divide", "DarkerColor",
+                    "LighterColor")).flags(CgPropertyFlag.STRUCTURAL)
             .property("ShadingModel", CgValueType.oneOf(CgValueType.enumOf("WorldLit", "Unlit", "Subsurface"), STRING))
                     .flags(CgPropertyFlag.STRUCTURAL)
             .property("Faces", CgValueType.enumOf("Front", "Back", "Both")).flags(CgPropertyFlag.STRUCTURAL)
@@ -208,7 +213,11 @@ public final class CgLookKinds {
             .property("paint", CgValueType.oneOf(CgValueType.ARGB, CgValueType.struct(EFFECT_GRADIENT_PAINT),
                     CgValueType.struct(EFFECT_IMAGE_PAINT), CgValueType.struct(EFFECT_MATERIAL_PAINT)))
             .property("opacity", FLOAT).forms(CgValueForm.CONSTANT).range(0, 1)
-            .property("blend", CgValueType.enumOf("alpha", "additive"))
+            .property("blend", CgValueType.enumOf("alpha", "additive", "screen", "multiply", "overlay", "darken",
+                    "lighten", "color_dodge", "color_burn", "hard_light", "soft_light", "difference",
+                    "exclusion", "hue", "saturation", "color", "luminosity", "linear_burn",
+                    "linear_dodge", "vivid_light", "linear_light", "pin_light", "hard_mix", "subtract_colour",
+                    "divide", "darker_color", "lighter_color"))
             .property("width", FLOAT).forms(CgValueForm.CONSTANT).range(0, null)
             .property("join", CgValueType.enumOf("round", "mitre"))
             .property("align", CgValueType.enumOf("outside", "centre", "inside"))

@@ -105,6 +105,8 @@ public record CgBlendState(boolean enabled, int srcRgb, int dstRgb, int srcAlpha
         if (blendEquationRgb != GLC.GL_FUNC_ADD) return null;
         if (dstRgb == GLC.GL_ONE_MINUS_SRC_ALPHA) return of(true, srcRgb, dstRgb, GLC.GL_ONE, GLC.GL_ONE_MINUS_SRC_ALPHA);
         if (dstRgb == GLC.GL_ONE) return of(true, srcRgb, GLC.GL_ONE, GLC.GL_ZERO, GLC.GL_ONE);
+        // Screen keeps a layer's coverage already
+        if (dstRgb == GLC.GL_ONE_MINUS_SRC_COLOR && dstAlpha == GLC.GL_ONE_MINUS_SRC_ALPHA) return this;
         return null;
     }
 

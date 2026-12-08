@@ -1,5 +1,7 @@
 package com.crystalgraphics.render.graph;
 
+import com.crystalgraphics.api.material.CgBlendMode;
+import com.crystalgraphics.api.material.CgMaterialState;
 import com.crystalgraphics.material.CgMaterialProxy;
 import com.crystalgraphics.api.material.CgMaterial;
 import com.crystalgraphics.api.texture.CgTexture;
@@ -99,6 +101,35 @@ public class CgFrameBuilderTest {
         c.instance();
         c.bounds(x0, y0, x1, y1);
         return c.end();
+    }
+
+    /**
+     * A blend mode composites with what is there, so a copy comes before each of its draws that overlaps anything drawn
+     * since the last one, its own kind included; those that overlap nothing new share it.
+     */
+    @Test
+    public void aBlendModesDrawSeesTheOnesBeforeIt() {
+        CgMaterial multiply = CgMaterial.fromSource("""
+                #domain ui
+                Material { Primitive Element }
+                void surface(in CgUiInput i, inout CgUiSurface s) {
+                }
+                """, CgMaterialState.builder().blend(CgBlendMode.MULTIPLY).twoSided().disableDepthTest().build());
+        CgPipeline blends = CgMaterialProxy.of(multiply).pipeline(CgInstanceKind.ELEMENT);
+        CgRecording rec = new CgRecording();
+        CgGraphTexture t = CgGraphTexture.requested("t", DESC);
+        CgRasterPass pass = rec.raster("raster t").color(t, CgLoad.load()).constants(constants).readsColor(t);
+        pass.add(keyed(rec, multiply, blends, 1, 0, 0, 10, 10));
+        pass.add(keyed(rec, multiply, blends, 2, 30, 0, 40, 10));   // over nothing new: the first copy serves it
+        pass.add(keyed(rec, multiply, blends, 3, 5, 0, 15, 10));    // over the first: a copy of its own
+        pass.end();
+        CgFrame frame = builder.build(new CgFrameGraph().add(rec.seal()));
+        CgFrame.Raster packed = frame.rasters[0];
+
+        int copies = 0;
+        for (int b = 0; b < packed.count; b++) if ((packed.copyBefore[b] & CgSceneCopies.COLOR) != 0) copies++;
+        assertEquals(2, copies);
+        builder.recycle(frame);
     }
 
     /**

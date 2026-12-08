@@ -134,6 +134,11 @@ final class CgCanvasText {
         }
 
         @Override
+        public void separate() {
+            canvas.recorder.separate();
+        }
+
+        @Override
         public void textQuads(CgMaterialInterface material, @Nullable CgRenderState state, @Nullable CgTexture texture,
                               float[] records, int from, int count, int spatial) {
             if (count <= 0) return;

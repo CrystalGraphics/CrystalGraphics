@@ -1,5 +1,6 @@
 package com.crystalgraphics.text.render;
 
+import com.crystalgraphics.api.material.CgBlendMode;
 import com.crystalgraphics.api.material.CgMaterialInstance;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
@@ -121,6 +122,13 @@ public final class CgTextBatch {
         /** Takes {@code count} glyph quads from record {@code from} of {@code records}, in paint order. */
         void textQuads(CgMaterialInterface material, @Nullable CgRenderState state, @Nullable CgTexture texture,
                        float[] records, int from, int count, int spatial);
+
+        /**
+         * Ends the draw quads are joining, so what follows blends with what has been drawn so far: before each step of a
+         * mode that {@link CgBlendMode#readsBehind reads what is behind}.
+         */
+        default void separate() {
+        }
     }
 
     @Nullable
@@ -340,7 +348,7 @@ public final class CgTextBatch {
                 continue;
             }
             into.add(runRank[r], runBatch[r], l == null ? CgTextCapture.Look.OVER
-                    : CgTextCapture.Look.of(l.blend() == CgEffect.Blend.ADDITIVE, paint, l.paint()), records, runFrom[r],
+                    : CgTextCapture.Look.of(l.blend(), paint, l.paint()), records, runFrom[r],
                     runCount[r]);
         }
         runs = 0;
@@ -390,12 +398,12 @@ public final class CgTextBatch {
         CgMaterialInterface material;
         CgRenderState state;
         if (look.material() != null && !depthPass) {
-            material = CgTextMaterials.paintLabel(look.material(), df);
-            state = CgTextMaterials.labelPaintState(material, look.additive());
+            material = CgTextMaterials.paintLabel(look.material(), df, look.blend());
+            state = CgTextMaterials.labelPaintState(material, look.blend());
             if (state == null) return;   // its program is still building: held, as a canvas draw is
         } else {
             material = CgTextMaterials.label(df, depthPass, CgTextGamma.initial(), linearTarget,
-                    look.additive() && !depthPass);
+                    depthPass ? CgBlendMode.ALPHA : look.blend());
             state = null;
         }
         CgPipeline pipeline = CgMaterialProxy.of(material).pipeline(CgInstanceKind.OBJECT);
@@ -651,6 +659,7 @@ public final class CgTextBatch {
         List<CgEffect.Step> layers = draw.style.effect().steps();
         boolean linear = canvas != null && blendsLinearly(canvas.target());
         CgTrace.add(CgChannels.TEXT, "draw.runs", n);
+        int landed = Integer.MIN_VALUE;
         for (int r = 0; r < n; r++) {
             boolean df = replay != null ? replay.distanceField[r] : runDistanceField[r];
             int atlasId = replay != null ? replay.atlas[r] : runAtlas[r];
@@ -658,7 +667,9 @@ public final class CgTextBatch {
             int count = replay != null ? replay.count[r] : runCount[r];
             int layer = replay != null ? replay.layer[r] : runLayer[r];
             CgEffect.Step l = layer >= 0 ? layers.get(layer) : null;
-            boolean additive = l != null && l.blend() == CgEffect.Blend.ADDITIVE;
+            CgBlendMode blend = l != null ? l.blend() : CgBlendMode.ALPHA;
+            if (blend.readsBehind() && layer != landed) canvas.separate();
+            landed = layer;
             CgMaterialInterface material;
             CgRenderState state = null;
             CgMaterialDefinition paint = l != null ? paintMaterial(l) : null;
@@ -667,15 +678,15 @@ public final class CgTextBatch {
                 continue;
             }
             if (paint != null) {
-                material = CgTextMaterials.paint(paint, df);
-                state = CgTextMaterials.paintState(material, !world, additive);
+                material = CgTextMaterials.paint(paint, df, blend);
+                state = CgTextMaterials.paintState(material, !world, blend);
                 if (state == null) continue;   // its program is still building: held, as any draw is
             } else {
                 CgImage image = l != null && l.paint().kind() == CgEffectPaint.Kind.IMAGE
                         ? CgTextMaterials.image(l.paint().image()) : null;
                 material = image != null && image.ready()
-                        ? CgTextMaterials.pattern(image, df, !world, draw.gamma, additive, linear)
-                        : CgTextMaterials.of(df, !world, draw.gamma, additive, linear);
+                        ? CgTextMaterials.pattern(image, df, !world, draw.gamma, blend, linear)
+                        : CgTextMaterials.of(df, !world, draw.gamma, blend, linear);
             }
             if (paint != null && l.paint().writes()) {
                 synchronized (material) {
@@ -870,7 +881,7 @@ public final class CgTextBatch {
      */
     private static boolean grownPastField(CgEffect.Step l, boolean ring, float unit, float fieldReach) {
         return l.kind() == CgEffect.Kind.STROKE && !ring && l.join() == CgEffect.Join.ROUND
-                && l.align() == CgEffect.Align.OUTSIDE && l.blend() == CgEffect.Blend.ALPHA
+                && l.align() == CgEffect.Align.OUTSIDE && l.blend() == CgBlendMode.ALPHA
                 && l.paint().kind() == CgEffectPaint.Kind.COLOUR && l.width() * unit > fieldReach;
     }
 

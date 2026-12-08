@@ -1,5 +1,6 @@
 package com.crystalgraphics.render.ui.effect;
 
+import com.crystalgraphics.api.material.CgBlendMode;
 import com.crystalgraphics.image.CgImage;
 
 import com.crystalgraphics.api.material.CgMaterialInstance;
@@ -49,7 +50,7 @@ public final class CgPictureEffects {
     private static final int RECORD = CgQuadRecord.FLOATS;
     /** The last {@link #write}'s quads, one a step, bottom to top, and whether each adds light. */
     private float[] q = new float[RECORD * 8];
-    private boolean[] additive = new boolean[8];
+    private CgBlendMode[] blends = new CgBlendMode[8];
     private CgEffect.Step[] stepOf = new CgEffect.Step[8];
     /** Whether each quad draws a shadow cell rather than the field, and the cell's placement. */
     private boolean[] cell = new boolean[8];
@@ -84,18 +85,19 @@ public final class CgPictureEffects {
                     if (!paint.failed()) loading = true;   // painted again once it has loaded; a failed one never draws
                     continue;
                 }
-                material = CgTextMaterials.paint(definition, true);
-                state = CgTextMaterials.paintState(material, screen, additive[i]);
+                material = CgTextMaterials.paint(definition, true, blends[i]);
+                state = CgTextMaterials.paintState(material, screen, blends[i]);
                 if (state == null) continue;   // its program is still building: held, as any draw is
             } else if (paint.kind() == CgEffectPaint.Kind.IMAGE) {
                 CgImage image = CgTextMaterials.image(paint.image());
-                material = CgTextMaterials.pattern(image, !cell[i], screen, gamma, additive[i], linear);
+                material = CgTextMaterials.pattern(image, !cell[i], screen, gamma, blends[i], linear);
                 drewMaterial |= CgTextMaterials.plays(image);   // an animation is never kept
             } else if (cell[i]) {
-                material = CgEffectQuads.cellMaterial(screen, gamma, additive[i], linear);
+                material = CgEffectQuads.cellMaterial(screen, gamma, blends[i], linear);
             } else {
-                material = CgEffectQuads.fieldMaterial(screen, gamma, additive[i], linear);
+                material = CgEffectQuads.fieldMaterial(screen, gamma, blends[i], linear);
             }
+            if (blends[i].readsBehind()) target.separate();
             if (paint.writes()) {
                 synchronized (material) {
                     CgTextMaterials.write((CgMaterialInstance) material, paint);
@@ -206,12 +208,12 @@ public final class CgPictureEffects {
             if ((argb >>> 24) == 0) continue;
             if ((count + 1) * RECORD > q.length) {
                 q = Arrays.copyOf(q, q.length * 2);
-                additive = Arrays.copyOf(additive, additive.length * 2);
+                blends = Arrays.copyOf(blends, blends.length * 2);
                 stepOf = Arrays.copyOf(stepOf, stepOf.length * 2);
                 cell = Arrays.copyOf(cell, cell.length * 2);
                 placementOf = Arrays.copyOf(placementOf, placementOf.length * 2);
             }
-            additive[count] = l.blend() == CgEffect.Blend.ADDITIVE;
+            blends[count] = l.blend();
             stepOf[count] = l;
             cell[count] = blurred != null;
             if (blurred != null) {

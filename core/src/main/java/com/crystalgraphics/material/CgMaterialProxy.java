@@ -265,6 +265,9 @@ public final class CgMaterialProxy {
     public CgMaterialProxy(CgMaterialShader asset, CgMaterialState state) {
         this.cgMaterialShader = asset;
         this.state = state;
+        if (state.blend() != null && state.blend().readsBehind()) {
+            writer().set1f(CgShaderSpec.BLEND_MODE_PROPERTY, state.blend().behindCode());
+        }
     }
 
     // ── Factory ───────────────────────────────────────────────────────────────

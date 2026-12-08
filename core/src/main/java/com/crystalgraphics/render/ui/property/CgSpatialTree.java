@@ -1,5 +1,6 @@
 package com.crystalgraphics.render.ui.property;
 
+import javax.annotation.Nullable;
 import com.crystalgraphics.render.ui.CgCanvasTables;
 import com.crystalgraphics.render.graph.CgPropertyValues;
 
@@ -116,26 +117,40 @@ public final class CgSpatialTree {
         out[1] = y0;
         out[2] = x1;
         out[3] = y1;
-        while (node != 0 && !movable[node]) {
-            int o = node * 6;
-            float a = locals[o], b = locals[o + 1], c = locals[o + 2], d = locals[o + 3], tx = locals[o + 4], ty = locals[o + 5];
-            float minX = Float.POSITIVE_INFINITY, minY = Float.POSITIVE_INFINITY;
-            float maxX = Float.NEGATIVE_INFINITY, maxY = Float.NEGATIVE_INFINITY;
-            for (int corner = 0; corner < 4; corner++) {
-                float x = (corner & 1) == 0 ? out[0] : out[2];
-                float y = (corner & 2) == 0 ? out[1] : out[3];
-                float px = a * x + c * y + tx, py = b * x + d * y + ty;
-                minX = Math.min(minX, px);
-                minY = Math.min(minY, py);
-                maxX = Math.max(maxX, px);
-                maxY = Math.max(maxY, py);
-            }
-            out[0] = minX;
-            out[1] = minY;
-            out[2] = maxX;
-            out[3] = maxY;
-            node = parents[node];
+        for (; node != 0 && !movable[node]; node = parents[node]) map(locals, node * 6, out);
+    }
+
+    /**
+     * {@code bounds} ({@code x0 y0 x1 y1}) in {@code node}'s space, replaced by the box around them in the root's,
+     * through each node's affine as {@code values} change it (null: as recorded).
+     */
+    public void boundsInRoot(int node, float[] bounds, @Nullable CgPropertyValues values) {
+        float[] affine = new float[6];
+        for (; node != 0; node = parents[node]) {
+            if (values != null) values.apply(node, locals, node * 6, affine, 0);
+            else System.arraycopy(locals, node * 6, affine, 0, 6);
+            map(affine, 0, bounds);
         }
+    }
+
+    private static void map(float[] affines, int o, float[] box) {
+        float a = affines[o], b = affines[o + 1], c = affines[o + 2], d = affines[o + 3];
+        float tx = affines[o + 4], ty = affines[o + 5];
+        float minX = Float.POSITIVE_INFINITY, minY = Float.POSITIVE_INFINITY;
+        float maxX = Float.NEGATIVE_INFINITY, maxY = Float.NEGATIVE_INFINITY;
+        for (int corner = 0; corner < 4; corner++) {
+            float x = (corner & 1) == 0 ? box[0] : box[2];
+            float y = (corner & 2) == 0 ? box[1] : box[3];
+            float px = a * x + c * y + tx, py = b * x + d * y + ty;
+            minX = Math.min(minX, px);
+            minY = Math.min(minY, py);
+            maxX = Math.max(maxX, px);
+            maxY = Math.max(maxY, py);
+        }
+        box[0] = minX;
+        box[1] = minY;
+        box[2] = maxX;
+        box[3] = maxY;
     }
 
     /** Makes this a copy of {@code other}: what a built frame keeps, so its recording can be reset at once. */

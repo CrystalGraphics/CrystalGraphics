@@ -64,7 +64,7 @@ public final class CgFrameBuilder {
     /** A heap key is a pass's class shifted above its index. */
     private static final int CLASS_SHIFT = 28, INDEX = (1 << CLASS_SHIFT) - 1;
 
-    private final CgBatcher batcher = new CgBatcher();
+    private final CgBatcher batcher = new CgBatcher(pipeline -> CgPipeline.byId(pipeline).blendsBehind());
     /** Frames given back, any thread; a stack under its own lock, since a queue's node is an allocation a frame. */
     private CgFrame[] recycled = new CgFrame[4];
     private int recycledCount;
@@ -741,13 +741,15 @@ public final class CgFrameBuilder {
      * shader's {@code SceneColorMargin}, the last copy does not hold or a draw since wrote into; the readers after it,
      * up to the next draw that writes colour without reading it, share the copy, which covers all their rects. A
      * reader's own colour writes leave what it reads clean, so readers in a row never see each other's colour (Unreal's
-     * distortion), except a backdrop reader's ({@code CG_SCENE_COLOR_BLURRED}): it sees everything drawn before it, as
+     * distortion), except a blend mode's ({@code CgPipeline.blendsBehind}), which sees every write in its rect, and a
+     * backdrop reader's ({@code CG_SCENE_COLOR_BLURRED}): it sees everything drawn before it, as
      * CSS's backdrop-filter, so glass over glass shows the first pane, and a copy before it is built with its mip
      * chain. Any depth write, a reader's too, is seen by the next depth reader. A depth copy no draw of the pass wrote before is
      * {@link CgSceneCopies#CLEAN}: the target's depth as the pass found it, which the executor may share between passes.
      */
     private void placeCopies(CgRasterPass pass, CgFrame.Raster packed) {
         int sampled = (pass.readsOwnColor() ? CgSceneCopies.COLOR : 0) | (pass.readsOwnDepth() ? CgSceneCopies.DEPTH : 0);
+        packed.copyValues = null;
         if (sampled == 0) return;
         float width = CgPassConstants.width(pass.constants), height = CgPassConstants.height(pass.constants);
         // A pass into part of a layer is not in its target's pixels: its copies are whole.
@@ -769,16 +771,18 @@ public final class CgFrameBuilder {
                 // NaN before its shader parses: the whole target. One texel more for the linear filter.
                 float share = pipeline.shader().sceneColorMargin();
                 boolean blur = pipeline.readsSceneColorBlur();
-                screenRect(b, regions && !Float.isNaN(share), width, height, share * height + 1f, rect);
-                // What a backdrop reader sees, its rect: a write since the copy there is one it must see
-                boolean sees = blur && intersects(dirty, rect);
+                // A backdrop and a blend mode see everything drawn before them, other readers included
+                boolean exact = blur || pipeline.blendsBehind();
+                screenRect(pass, packed, b, regions && !Float.isNaN(share), width, height, share * height + 1f, rect);
+                // What such a reader sees, its rect: a write since the copy there is one it must see
+                boolean sees = exact && intersects(dirty, rect);
                 // Its blur reads the chain, whose levels gather the whole target: the copy is whole
                 if (blur) wholeRect(rect);
                 if (!isEmpty(rect)) {
                     if (run >= 0 && !sees) {
                         union(packed.copyRect, run * 4, rect);
                         if (blur) packed.copyBefore[run] |= CgSceneCopies.PYRAMID;
-                    } else if (run >= 0 || !copied || !contains(lastCopy, rect) || (blur ? sees : intersects(dirty, rect))
+                    } else if (run >= 0 || !copied || !contains(lastCopy, rect) || (exact ? sees : intersects(dirty, rect))
                             || blur && !lastPyramid) {
                         run = b;
                         copied = true;
@@ -789,7 +793,7 @@ public final class CgFrameBuilder {
                 }
             }
             if ((writes & CgSceneCopies.COLOR) != 0) {
-                screenRect(b, regions, width, height, 0f, rect);
+                screenRect(pass, packed, b, regions, width, height, 0f, rect);
                 union(dirty, 0, rect);
                 if ((reads & CgSceneCopies.COLOR) == 0 && run >= 0) {
                     System.arraycopy(packed.copyRect, run * 4, lastCopy, 0, 4);
@@ -816,15 +820,25 @@ public final class CgFrameBuilder {
      * Batch {@code b}'s bounds grown by {@code margin}, into {@code out} in GL pixels from the bottom left, cut to the
      * target; the whole target ({@link #isWhole}) where they are infinite or not in the target's pixels.
      */
-    private void screenRect(int b, boolean regions, float width, float height, float margin, int[] out) {
+    private void screenRect(CgRasterPass pass, CgFrame.Raster packed, int b, boolean regions, float width, float height, float margin, int[] out) {
         if (commandsPacked) {
             out[0] = out[1] = 0;
             out[2] = out[3] = -1;
             return;
         }
         int domain = batcher.batchBounds(b, batchBounds);
+        if (regions && domain > 0) {
+            // Under a node a compositor moves: where it stands as built, remembered in case it has moved by then
+            CgDrawData places = pass.recording.drawData();
+            CgPropertyValues values = valuesOf.get(pass.recording);
+            places.boundsInRoot(domain, batchBounds, values);
+            if (values != null) {
+                packed.copyValues = values;
+                packed.copyRevision = values.revision();
+            }
+        }
         float x0 = batchBounds[0], y0 = batchBounds[1], x1 = batchBounds[2], y1 = batchBounds[3];
-        if (!regions || domain != 0 || x0 == Float.NEGATIVE_INFINITY || y0 == Float.NEGATIVE_INFINITY
+        if (!regions || domain < 0 || x0 == Float.NEGATIVE_INFINITY || y0 == Float.NEGATIVE_INFINITY
                 || x1 == Float.POSITIVE_INFINITY || y1 == Float.POSITIVE_INFINITY) {
             out[0] = out[1] = 0;
             out[2] = out[3] = -1;

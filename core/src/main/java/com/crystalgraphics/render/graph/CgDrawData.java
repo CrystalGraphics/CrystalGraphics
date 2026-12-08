@@ -59,6 +59,13 @@ public interface CgDrawData {
         out[3] = y1;
     }
 
+    /**
+     * {@code bounds} ({@code x0 y0 x1 y1}) in {@code domain}'s space, carried in place into the recording's root space
+     * through the nodes as {@code values} place them: where a draw lands, for the copy of the target it reads.
+     */
+    default void boundsInRoot(int domain, float[] bounds, @Nullable CgPropertyValues values) {
+    }
+
     /** A built frame's copy: bound on each raster pass of its recording that reads it. Render thread. */
     interface Frozen {
 

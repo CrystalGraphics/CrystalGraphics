@@ -1,5 +1,6 @@
 package com.crystalgraphics.api.paint.effect;
 
+import com.crystalgraphics.api.material.CgBlendMode;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -21,7 +22,7 @@ import java.util.Objects;
  *         CgEffect.fill("fill").paint(0xFFFFFFFF));
  *
  * static final CgEffect GLOWING = CgEffect.of(
- *         CgEffect.outerGlow("glow").blur(5f).spread(2f).paint(0xFF30C0FF).blend(CgEffect.Blend.ADDITIVE),
+ *         CgEffect.outerGlow("glow").blur(5f).spread(2f).paint(0xFF30C0FF).blend(CgBlendMode.ADDITIVE),
  *         CgEffect.fill("picture"),                                        // the shape itself
  *         CgEffect.innerShadow("inner").offset(3f, 3f).blur(2f).paint(0xC0000000));
  *
@@ -80,14 +81,6 @@ public final class CgEffect {
         public String id() {
             return name().toLowerCase(Locale.ROOT);
         }
-    }
-
-    /** How a step lands on what is beneath it. */
-    public enum Blend {
-        /** Over it, by the paint's alpha. */
-        ALPHA,
-        /** Added to it, weighted by the paint's alpha: a glow, a flash. */
-        ADDITIVE
     }
 
     /** How a stroke turns a corner: {@code bMiteredCorners}. */
@@ -230,7 +223,7 @@ public final class CgEffect {
         private final Kind kind;
         private final CgEffectPaint paint;
         private final float opacity;
-        private final Blend blend;
+        private final CgBlendMode blend;
         private final float width;
         private final Join join;
         private final Align align;
@@ -284,7 +277,7 @@ public final class CgEffect {
             return opacity;
         }
 
-        public Blend blend() {
+        public CgBlendMode blend() {
             return blend;
         }
 
@@ -341,7 +334,7 @@ public final class CgEffect {
             m.put("kind", kind.id());
             if (!paint.equals(CgEffectPaint.WHITE)) m.put("paint", paint.toTree());
             if (opacity != 1f) m.put("opacity", (double) opacity);
-            if (blend != Blend.ALPHA) m.put("blend", blend.name().toLowerCase(Locale.ROOT));
+            if (blend != CgBlendMode.ALPHA) m.put("blend", blend.name().toLowerCase(Locale.ROOT));
             if (kind == Kind.STROKE) {
                 m.put("width", (double) width);
                 if (join != Join.ROUND) m.put("join", join.name().toLowerCase(Locale.ROOT));
@@ -382,7 +375,7 @@ public final class CgEffect {
             private final Kind kind;
             private CgEffectPaint paint = CgEffectPaint.WHITE;
             private float opacity = 1f;
-            private Blend blend = Blend.ALPHA;
+            private CgBlendMode blend = CgBlendMode.ALPHA;
             private float width;
             private Join join = Join.ROUND;
             private Align align = Align.OUTSIDE;
@@ -412,8 +405,24 @@ public final class CgEffect {
                 return this;
             }
 
-            public Builder blend(Blend blend) {
-                this.blend = Objects.requireNonNull(blend, "blend");
+            /**
+             * How the step lands on what is beneath it, the steps under it included: {@link CgBlendMode#ALPHA} over (the
+             * default), {@code ADDITIVE} added, {@code SCREEN}, or any mode that {@link CgBlendMode#readsBehind reads
+             * what is behind}.
+             *
+             * <pre>{@code
+             * CgEffect.stroke("tint").width(3f).paint(0xFFB04080).blend(CgBlendMode.MULTIPLY)
+             * }</pre>
+             *
+             * @throws IllegalArgumentException for a mode that is no way to paint a step, such as a mask
+             */
+            public Builder blend(CgBlendMode blend) {
+                Objects.requireNonNull(blend, "blend");
+                if (blend != CgBlendMode.ALPHA && blend != CgBlendMode.ADDITIVE && blend != CgBlendMode.SCREEN
+                        && !blend.readsBehind()) {
+                    throw new IllegalArgumentException("a step does not blend " + blend);
+                }
+                this.blend = blend;
                 return this;
             }
 

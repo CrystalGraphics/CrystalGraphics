@@ -95,6 +95,11 @@ public final class CgCanvasTables implements CgDrawData {
     }
 
     @Override
+    public void boundsInRoot(int domain, float[] bounds, @Nullable CgPropertyValues values) {
+        spatial.boundsInRoot(domain, bounds, values);
+    }
+
+    @Override
     public CgDrawData.Frozen freeze(@Nullable CgPropertyValues values) {
         Frozen f;
         synchronized (pool) {

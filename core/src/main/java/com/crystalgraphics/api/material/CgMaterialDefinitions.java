@@ -510,9 +510,41 @@ public final class CgMaterialDefinitions {
         BLEND_MODES.put(CgBlendMode.SOURCE_IN, "SourceIn");
         BLEND_MODES.put(CgBlendMode.SOURCE_OUT, "SourceOut");
         BLEND_MODES.put(CgBlendMode.XOR, "Xor");
+        BLEND_MODES.put(CgBlendMode.SCREEN, "Screen");
+        BLEND_MODES.put(CgBlendMode.MULTIPLY, "Multiply");
+        BLEND_MODES.put(CgBlendMode.OVERLAY, "Overlay");
+        BLEND_MODES.put(CgBlendMode.DARKEN, "Darken");
+        BLEND_MODES.put(CgBlendMode.LIGHTEN, "Lighten");
+        BLEND_MODES.put(CgBlendMode.COLOR_DODGE, "ColorDodge");
+        BLEND_MODES.put(CgBlendMode.COLOR_BURN, "ColorBurn");
+        BLEND_MODES.put(CgBlendMode.HARD_LIGHT, "HardLight");
+        BLEND_MODES.put(CgBlendMode.SOFT_LIGHT, "SoftLight");
+        BLEND_MODES.put(CgBlendMode.DIFFERENCE, "Difference");
+        BLEND_MODES.put(CgBlendMode.EXCLUSION, "Exclusion");
+        BLEND_MODES.put(CgBlendMode.HUE, "Hue");
+        BLEND_MODES.put(CgBlendMode.SATURATION, "Saturation");
+        BLEND_MODES.put(CgBlendMode.COLOR, "Color");
+        BLEND_MODES.put(CgBlendMode.LUMINOSITY, "Luminosity");
+        BLEND_MODES.put(CgBlendMode.LINEAR_BURN, "LinearBurn");
+        BLEND_MODES.put(CgBlendMode.LINEAR_DODGE, "LinearDodge");
+        BLEND_MODES.put(CgBlendMode.VIVID_LIGHT, "VividLight");
+        BLEND_MODES.put(CgBlendMode.LINEAR_LIGHT, "LinearLight");
+        BLEND_MODES.put(CgBlendMode.PIN_LIGHT, "PinLight");
+        BLEND_MODES.put(CgBlendMode.HARD_MIX, "HardMix");
+        BLEND_MODES.put(CgBlendMode.SUBTRACT_COLOUR, "SubtractColour");
+        BLEND_MODES.put(CgBlendMode.DIVIDE, "Divide");
+        BLEND_MODES.put(CgBlendMode.DARKER_COLOR, "DarkerColor");
+        BLEND_MODES.put(CgBlendMode.LIGHTER_COLOR, "LighterColor");
         SHADING.put(CgShadingModels.UNLIT, "Unlit");
         SHADING.put(CgShadingModels.LIT, "WorldLit");
         SHADING.put(CgShadingModels.SUBSURFACE, "Subsurface");
+    }
+
+    /** {@code mode} as an asset's {@code BlendMode} names it: {@code ColorDodge}. */
+    public static String blendName(CgBlendMode mode) {
+        String name = BLEND_MODES.get(mode);
+        if (name == null) throw new IllegalArgumentException(mode + " is no asset's BlendMode");
+        return name;
     }
 
     /** {@code model} as an asset's {@code ShadingModel} names it. */

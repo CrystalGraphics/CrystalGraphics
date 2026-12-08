@@ -260,6 +260,7 @@ public final class CgGlslWriter {
         propertyAccessors(sb, spec.properties(), spec.engineBuffers().contains(CgShaderSpec.ROWS));
         materialBuffers(sb, spec);
         handed(sb, spec);
+        if (blendsBehind(spec, pass)) sb.append("#include \"crystalgraphics:shaders/lib/blend.glsl\"\n");
         v2fStruct(sb, pass);
         boolean volume = forward(pass, keywords, CgEngineKeywords.VOLUME_TARGET);
         boolean normals = forward(pass, keywords, CgEngineKeywords.NORMAL_TARGET) && !volume;
@@ -376,7 +377,7 @@ public final class CgGlslWriter {
         if ((forward || emissive) && spec.fogged()) sb.append("  _cg_fragColor = cg_Fog(_cg_fragColor);\n");
         if (cover) sb.append("  _cg_fragColor = vec4(0.0, 0.0, 0.0, _cg_fragColor.a);\n");
         if (forward && !spec.linearColor() && !cover) {
-            sceneDecode(sb, pass);
+            sceneDecode(sb, spec, pass);
         }
         if (forward && !cover && spec.domain() == CgMaterialDomain.SURFACE) addedLight(sb, pass);
         if (forward && !spec.linearColor() && !cover) {
@@ -391,14 +392,40 @@ public final class CgGlslWriter {
         } else if (fold) {
             sb.append("  _cg_fragColor.rgb += _cg_glow.rgb;\n");
         }
-        if ((forward || emissive) && spec.mediated() && !pass.namesVolumeDepth()) mediaDim(sb, pass, emissive);
+        if ((forward || emissive) && spec.mediated() && !pass.namesVolumeDepth()) mediaDim(sb, spec, pass, emissive);
         // The draw's exposure scales linear light: a Linear colour, an Emissive pass, a merged glow. Never a modulate
         // factor, which is no light (BasePassPixelShader.usf skips PreExposure under MATERIALBLENDING_MODULATE)
         if (!cover && spec.engineBuffers().contains(CgShaderSpec.ROWS)
                 && (emissive || forward && spec.linearLight() && fogMode(spec, pass) != 3)) {
             sb.append("  _cg_fragColor.rgb *= _cg_Exposure;\n");
         }
-        if (forward && spec.linearLight() && !cover) targetEncode(sb, pass);
+        if (forward && spec.linearLight() && !cover) targetEncode(sb, spec, pass);
+        if (blendsBehind(spec, pass) && !cover) blendBehind(sb, spec);
+    }
+
+    private static boolean blendsBehind(CgShaderSpec spec, CgShaderPass pass) {
+        return spec.blendsBehind() && pass.variant() == CgRenderPassVariant.FORWARD;
+    }
+
+    /**
+     * The blend a pass's colour is written for: its pipeline's, but for a mode that reads what is behind, a ui
+     * material's premultiplied and any other's straight, as {@code BlendMode Translucent}'s.
+     */
+    @Nullable
+    private static CgBlendState written(CgShaderSpec spec, CgShaderPass pass) {
+        if (!blendsBehind(spec, pass)) return pass.state().getBlend();
+        return (spec.domain() == CgMaterialDomain.UI ? CgBlendMode.PREMULTIPLIED : CgBlendMode.ALPHA).state();
+    }
+
+    /** Last: the colour as it would have been blended over, remade against the copy of what is behind. */
+    private static void blendBehind(StringBuilder sb, CgShaderSpec spec) {
+        sb.append("  vec4 _cg_behind = texelFetch(cg_SceneColor, ivec2(gl_FragCoord.xy), 0);\n");
+        if (spec.domain() == CgMaterialDomain.SURFACE) {
+            // A world target's alpha is not coverage: what is behind a surface is opaque
+            sb.append("  _cg_behind.a = 1.0;\n  _cg_fragColor.rgb *= _cg_fragColor.a;\n");
+        }
+        sb.append("  _cg_fragColor = cg_blend_behind(_cg_fragColor, _cg_behind, int(")
+          .append(CgShaderSpec.BLEND_MODE_PROPERTY).append("));\n");
     }
 
     // ── Shared sections ───────────────────────────────────────────────────────────
@@ -457,7 +484,7 @@ public final class CgGlslWriter {
     private static int fogMode(CgShaderSpec spec, CgShaderPass pass) {
         if (pass.variant() == CgRenderPassVariant.EMISSIVE) return 2;   // added onto the scene by bloom
         if (spec.blendMode == CgBlendMode.PLUS) return 1;               // its coverage added with its colour
-        CgBlendState blend = pass.state().getBlend();
+        CgBlendState blend = written(spec, pass);
         if (blend == null || !blend.enabled()) return 0;
         if (blend.dstRgb() == GLC.GL_ONE) return 2;
         if (blend.srcRgb() == GLC.GL_DST_COLOR && blend.dstRgb() == GLC.GL_ZERO) return 3;
@@ -651,8 +678,8 @@ public final class CgGlslWriter {
      * Decodes a Forward colour, authored as sRGB, where the pass draws into the linear scene. A blend over what is
      * behind also has its coverage remapped ({@code cg_SceneCoverage}); a premultiplied colour is decoded unpremultiplied.
      */
-    private static void sceneDecode(StringBuilder sb, CgShaderPass pass) {
-        CgBlendState blend = pass.state().getBlend();
+    private static void sceneDecode(StringBuilder sb, CgShaderSpec spec, CgShaderPass pass) {
+        CgBlendState blend = written(spec, pass);
         boolean over = blend != null && blend.enabled() && blend.dstRgb() == GLC.GL_ONE_MINUS_SRC_ALPHA;
         if (over && blend.srcRgb() == GLC.GL_ONE) {
             sb.append("  if (CG_LINEAR_SCENE) {\n")
@@ -684,8 +711,8 @@ public final class CgGlslWriter {
      * Encodes a linear-light Forward colour where the pass draws onto the host's own sRGB-encoded target
      * ({@code CG_ENCODED_TARGET}), alpha untouched; a premultiplied colour is encoded unpremultiplied.
      */
-    private static void targetEncode(StringBuilder sb, CgShaderPass pass) {
-        CgBlendState blend = pass.state().getBlend();
+    private static void targetEncode(StringBuilder sb, CgShaderSpec spec, CgShaderPass pass) {
+        CgBlendState blend = written(spec, pass);
         boolean premultiplied = blend != null && blend.enabled() && blend.srcRgb() == GLC.GL_ONE
                 && blend.dstRgb() == GLC.GL_ONE_MINUS_SRC_ALPHA;
         if (premultiplied) {
@@ -701,8 +728,8 @@ public final class CgGlslWriter {
      * Dims the pass's output by what gets through the world's media between the eye and the fragment, as its blend
      * takes it: light added or premultiplied whole, a colour blended by its alpha through that alpha.
      */
-    private static void mediaDim(StringBuilder sb, CgShaderPass pass, boolean emissive) {
-        CgBlendState blend = pass.state().getBlend();
+    private static void mediaDim(StringBuilder sb, CgShaderSpec spec, CgShaderPass pass, boolean emissive) {
+        CgBlendState blend = written(spec, pass);
         boolean whole = emissive || blend != null && blend.enabled() && blend.srcRgb() == GLC.GL_ONE;
         boolean alpha = !emissive && blend != null && blend.enabled() && blend.srcRgb() == GLC.GL_SRC_ALPHA;
         if (!whole && !alpha) return;

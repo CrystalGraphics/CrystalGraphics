@@ -34,8 +34,8 @@ import java.util.Objects;
  *   <li>{@link #image(CgTexture)} answers a new instance each call: make it once, and {@code delete()} it when done.</li>
  *   <li>The shared materials ({@link #element}, {@link #image(CgBlendMode)}) are the engine's: take an
  *       {@code instance()} to set values, never set them on the material.</li>
- *   <li>Premultiplied, additive, plus, modulate, subtract, mask and erase: a ui element writes premultiplied, so
- *       {@code ALPHA} and {@code OPAQUE} are refused.</li>
+ *   <li>A ui element writes premultiplied, so {@code ALPHA} and {@code OPAQUE} are refused; {@code SCREEN} and every
+ *       mode that {@link CgBlendMode#readsBehind reads what is behind} are taken.</li>
  * </ul>
  */
 public final class CgUiMaterials {
@@ -50,7 +50,7 @@ public final class CgUiMaterials {
 
     private static final CgBlendMode[] BLENDS = {CgBlendMode.PREMULTIPLIED, CgBlendMode.ADDITIVE, CgBlendMode.PLUS,
             CgBlendMode.MODULATE, CgBlendMode.SUBTRACT, CgBlendMode.MASK, CgBlendMode.ERASE,
-            CgBlendMode.SOURCE_IN, CgBlendMode.SOURCE_OUT, CgBlendMode.XOR};
+            CgBlendMode.SOURCE_IN, CgBlendMode.SOURCE_OUT, CgBlendMode.XOR, CgBlendMode.SCREEN};
 
     private static final Map<CgBlendMode, CgMaterial> ELEMENTS = new EnumMap<>(CgBlendMode.class);
     private static final Map<CgBlendMode, CgMaterial> IMAGES = new EnumMap<>(CgBlendMode.class);
@@ -94,6 +94,8 @@ public final class CgUiMaterials {
     /** Every blend of the element, the bend and the image over: what a canvas draws ahead of its first frame. */
     static void precache(CgPipelineList list) {
         for (CgBlendMode b : BLENDS) list.addPass(element(b), CgInstanceKind.ELEMENT);
+        // One program serves every mode that reads what is behind
+        list.addPass(element(CgBlendMode.MULTIPLY), CgInstanceKind.ELEMENT);
         list.addPass(image(CgBlendMode.PREMULTIPLIED), CgInstanceKind.ELEMENT);
         list.addPass(bend(), CgInstanceKind.ELEMENT);
     }
@@ -108,9 +110,10 @@ public final class CgUiMaterials {
     /** {@code blend}, refused where a premultiplied writer has no form. */
     static CgBlendMode require(@Nullable CgBlendMode blend) {
         Objects.requireNonNull(blend, "blend");
+        if (blend.readsBehind()) return blend;
         for (CgBlendMode b : BLENDS) if (b == blend) return blend;
-        throw new IllegalArgumentException("a ui element blends premultiplied, additive, plus, modulate, subtract, mask or "
-                + "erase, not " + blend);
+        throw new IllegalArgumentException("a ui element blends premultiplied, additive, plus, modulate, subtract, mask,"
+                + " erase, screen or a mode reading what is behind, not " + blend);
     }
 
     private static CgMaterial load(String shader, CgBlendMode blend) {

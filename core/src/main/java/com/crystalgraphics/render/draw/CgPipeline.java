@@ -1,5 +1,6 @@
 package com.crystalgraphics.render.draw;
 
+import com.crystalgraphics.api.material.CgBlendMode;
 import com.crystalgraphics.gpu.resource.CgEngineBufferRegistry;
 import com.crystalgraphics.render.precache.CgPipelineList;
 import com.crystalgraphics.api.material.CgRenderPassVariant;
@@ -327,6 +328,15 @@ public final class CgPipeline {
     }
 
     /** Whether its draws sample the scene colour blurred: the copy before them builds its mip chain. */
+    /**
+     * Whether its draws blend against a copy of what is behind ({@code CgBlendMode.readsBehind}): each is given a copy
+     * holding everything drawn before it, other such draws included.
+     */
+    public boolean blendsBehind() {
+        CgBlendMode blend = shader.getState().blend();
+        return blend != null && blend.readsBehind();
+    }
+
     public boolean readsSceneColorBlur() {
         return shader.readsSceneColorBlur();
     }

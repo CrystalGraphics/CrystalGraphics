@@ -1,5 +1,6 @@
 package com.crystalgraphics.text.style;
 
+import com.crystalgraphics.api.material.CgBlendMode;
 import com.crystalgraphics.api.paint.gradient.CgGradient;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
@@ -36,7 +37,7 @@ public class CgTextStyleTest {
                 .effect(CgEffect.stroke("outline").width(3f).paint(0xFF3A1E08))
                 .effect(CgEffect.fill("fill").paint(CgEffectPaint.gradient(CgEffectPaint.Space.GLYPH, CgGradient.linear(180f)
                         .stop(0f, 0xFFFFF6B0).stop(0.55f, 0xFFFFC21A).stop(1f, 0xFFE07800))))
-                .effect(CgEffect.outerGlow("glow").spread(2f).blur(4f).paint(0x80FFD040).blend(CgEffect.Blend.ADDITIVE))
+                .effect(CgEffect.outerGlow("glow").spread(2f).blur(4f).paint(0x80FFD040).blend(CgBlendMode.ADDITIVE))
                 .build();
     }
 

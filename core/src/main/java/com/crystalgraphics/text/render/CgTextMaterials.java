@@ -1,5 +1,9 @@
 package com.crystalgraphics.text.render;
 
+import com.crystalgraphics.api.state.CgBlendState;
+import javax.annotation.Nullable;
+import java.util.Iterator;
+import java.util.EnumMap;
 import com.crystalgraphics.image.CgImage;
 import com.crystalgraphics.image.CgImages;
 import com.crystalgraphics.image.gpu.CgImageTexture;
@@ -71,34 +75,35 @@ public final class CgTextMaterials {
     private static final class Key {
         boolean msdf, screen, label, depthPass;
         CgTextGamma gamma;
-        boolean additive, linear;
+        CgBlendMode blend;
+        boolean linear;
 
-        Key set(boolean msdf, boolean screen, boolean label, boolean depthPass, CgTextGamma gamma, boolean additive,
+        Key set(boolean msdf, boolean screen, boolean label, boolean depthPass, CgTextGamma gamma, CgBlendMode blend,
                 boolean linear) {
             this.msdf = msdf;
             this.screen = screen;
             this.label = label;
             this.depthPass = depthPass;
             this.gamma = gamma;
-            this.additive = additive;
+            this.blend = blend;
             this.linear = linear;
             return this;
         }
     }
 
     /** What every draw looks a material up with, under the class's monitor: none is made per draw. */
-    private static final Key LOOKUP = new Key(false, false, false, false, null, false, false);
+    private static final Key LOOKUP = new Key(false, false, false, false, null, null, false);
 
-    private record PaintKey(CgMaterialDefinition definition, boolean msdf) {
+    private record PaintKey(CgMaterialDefinition definition, boolean msdf, CgBlendMode behind) {
     }
 
-    private record StateKey(CgRenderState state, boolean screen, boolean additive) {
+    private record StateKey(CgRenderState state, boolean screen, CgBlendMode blend) {
     }
 
     private static final CgMaterialState SCREEN = CgMaterialState.builder().disableDepthTest().build();
-    private static final CgMaterialState ADDITIVE = CgMaterialState.builder().blend(CgBlendMode.ADDITIVE).build();
-    private static final CgMaterialState SCREEN_ADDITIVE = CgMaterialState.builder().disableDepthTest()
-            .blend(CgBlendMode.ADDITIVE).build();
+    /** Each mode's state, on a screen and in the world. */
+    private static final Map<CgBlendMode, CgMaterialState> SCREEN_STATES = new EnumMap<>(CgBlendMode.class);
+    private static final Map<CgBlendMode, CgMaterialState> WORLD_STATES = new EnumMap<>(CgBlendMode.class);
 
     private static final Map<Key, CgMaterialInstance> MATERIALS = new HashMap<>();
     private static final Map<PaintKey, CgMaterialInstance> PAINTS = new HashMap<>();
@@ -125,8 +130,10 @@ public final class CgTextMaterials {
         list.addPass(TEXT_SHADER, CgInstanceKind.QUAD);
         for (boolean msdf : new boolean[]{false, true}) {
             for (boolean screen : new boolean[]{false, true}) {
-                for (boolean additive : new boolean[]{false, true}) {
-                    list.addPass(of(msdf, screen, CgTextGamma.initial(), additive, false), CgInstanceKind.QUAD);
+                // One program serves every mode that reads what is behind, so one of them names them all
+                for (CgBlendMode blend : new CgBlendMode[]{CgBlendMode.ALPHA, CgBlendMode.ADDITIVE, CgBlendMode.SCREEN,
+                        CgBlendMode.MULTIPLY}) {
+                    list.addPass(of(msdf, screen, CgTextGamma.initial(), blend, false), CgInstanceKind.QUAD);
                 }
             }
         }
@@ -136,15 +143,15 @@ public final class CgTextMaterials {
      * A canvas glyph's material: {@code msdf} for distance-field atlases, {@code screen} under a screen camera,
      * {@code linear} into a float target, whose fills take the linear-blend correction in place of {@code gamma}.
      */
-    public static synchronized CgMaterialInstance of(boolean msdf, boolean screen, CgTextGamma gamma, boolean additive,
+    public static synchronized CgMaterialInstance of(boolean msdf, boolean screen, CgTextGamma gamma, CgBlendMode blend,
                                                      boolean linear) {
-        return get(LOOKUP.set(msdf, screen, false, false, linear ? CgTextGamma.NONE : gamma, additive, linear));
+        return get(LOOKUP.set(msdf, screen, false, false, linear ? CgTextGamma.NONE : gamma, blend, linear));
     }
 
     private static final Map<PatternKey, CgMaterialInstance> PATTERNS = new HashMap<>();
     private static final Map<String, CgImage> IMAGES = new HashMap<>();
 
-    private record PatternKey(CgImage image, boolean msdf, boolean screen, CgTextGamma gamma, boolean additive,
+    private record PatternKey(CgImage image, boolean msdf, boolean screen, CgTextGamma gamma, CgBlendMode blend,
                               boolean linear) {
     }
 
@@ -163,11 +170,11 @@ public final class CgTextMaterials {
      * in the frame that draws, and only once {@code image} is ready.
      */
     public static synchronized CgMaterialInstance pattern(CgImage image, boolean msdf, boolean screen,
-                                                          CgTextGamma gamma, boolean additive, boolean linear) {
-        PatternKey key = new PatternKey(image, msdf, screen, linear ? CgTextGamma.NONE : gamma, additive, linear);
+                                                          CgTextGamma gamma, CgBlendMode blend, boolean linear) {
+        PatternKey key = new PatternKey(image, msdf, screen, linear ? CgTextGamma.NONE : gamma, blend, linear);
         CgMaterialInstance m = PATTERNS.get(key);
         if (m == null) {
-            m = create(msdf, screen, false, false, key.gamma(), additive, linear);
+            m = create(msdf, screen, false, false, key.gamma(), blend, linear);
             PATTERNS.put(key, m);
         }
         CgImageTexture frames = CgImageTexture.of(image);
@@ -179,12 +186,12 @@ public final class CgTextMaterials {
 
     /**
      * A UI material's instance for a step it paints on the Text primitive, on {@code msdf} fields (glyphs, pictures);
-     * drawn under {@link #paintState}.
+     * drawn under {@link #paintState} of the same {@code blend}.
      */
-    public static synchronized CgMaterialInstance paint(CgMaterialDefinition definition, boolean msdf) {
+    public static synchronized CgMaterialInstance paint(CgMaterialDefinition definition, boolean msdf, CgBlendMode blend) {
         CgMaterialDefinitions.used(definition);
-        return PAINTS.computeIfAbsent(new PaintKey(definition, msdf), k -> {
-            CgMaterialInstance m = CgMaterial.of(definition).keyword("MSDF_MODE", msdf).instance();
+        return PAINTS.computeIfAbsent(new PaintKey(definition, msdf, behind(blend)), k -> {
+            CgMaterialInstance m = CgMaterial.of(blended(definition, k.behind())).keyword("MSDF_MODE", msdf).instance();
             CgMaterialProxy.of(m).overrideBlock(TEXT_DATA_UBO, block(CgTextGamma.initial(), 0f));
             return m;
         });
@@ -194,30 +201,31 @@ public final class CgTextMaterials {
      * The state a material's layer draws under: its pipeline's, premultiplied over or added, and untested on a screen,
      * as the built-in instances are. Null when its pipeline is not built yet.
      */
-    public static synchronized CgRenderState paintState(CgMaterialInterface material, boolean screen, boolean additive) {
+    public static synchronized CgRenderState paintState(CgMaterialInterface material, boolean screen, CgBlendMode blend) {
         CgPipeline pipeline = CgMaterialProxy.of(material).pipeline(CgInstanceKind.QUAD);
         if (pipeline == null) return null;
-        return PAINT_STATES.computeIfAbsent(new StateKey(pipeline.state(), screen, additive), k -> {
-            CgRenderState s = k.state().withBlend((additive ? CgBlendMode.ADDITIVE : CgBlendMode.PREMULTIPLIED).state());
+        return PAINT_STATES.computeIfAbsent(new StateKey(pipeline.state(), screen, blend), k -> {
+            CgRenderState s = k.state().withBlend(overState(k.blend()));
             return screen ? s.withDepth(CgDepthState.NONE) : s;
         });
     }
 
     /**
      * A retained world label's material; {@code depthPass} discards below half coverage, {@code linear} as {@link #of},
-     * {@code additive} for a glow layer.
+     * under its layer's {@code blend}.
      */
     static synchronized CgMaterialInstance label(boolean msdf, boolean depthPass, CgTextGamma gamma, boolean linear,
-                                                 boolean additive) {
+                                                 CgBlendMode blend) {
         boolean corrected = linear && !depthPass;
-        return get(LOOKUP.set(msdf, false, true, depthPass, corrected ? CgTextGamma.NONE : gamma, additive, corrected));
+        return get(LOOKUP.set(msdf, false, true, depthPass, corrected ? CgTextGamma.NONE : gamma, blend, corrected));
     }
 
     /** A Text-domain material's instance for a world label's layer: {@link #paint}'s, {@code WORLD_LABEL} on. */
-    static synchronized CgMaterialInstance paintLabel(CgMaterialDefinition definition, boolean msdf) {
+    static synchronized CgMaterialInstance paintLabel(CgMaterialDefinition definition, boolean msdf, CgBlendMode blend) {
         CgMaterialDefinitions.used(definition);
-        return PAINT_LABELS.computeIfAbsent(new PaintKey(definition, msdf), k -> {
-            CgMaterialInstance m = CgMaterial.of(definition).keyword("MSDF_MODE", msdf).keyword("WORLD_LABEL", true)
+        return PAINT_LABELS.computeIfAbsent(new PaintKey(definition, msdf, behind(blend)), k -> {
+            CgMaterialInstance m = CgMaterial.of(blended(definition, k.behind())).keyword("MSDF_MODE", msdf)
+                    .keyword("WORLD_LABEL", true)
                     .instance();
             CgMaterialProxy.of(m).overrideBlock(TEXT_DATA_UBO, block(CgTextGamma.initial(), 0f));
             return m;
@@ -225,21 +233,42 @@ public final class CgTextMaterials {
     }
 
     /** The state a world label's material layer draws under, as {@link #paintState} in the world. Null while building. */
-    static synchronized CgRenderState labelPaintState(CgMaterialInterface material, boolean additive) {
+    static synchronized CgRenderState labelPaintState(CgMaterialInterface material, CgBlendMode blend) {
         CgPipeline pipeline = CgMaterialProxy.of(material).pipeline(CgInstanceKind.OBJECT);
         if (pipeline == null) return null;
-        return PAINT_STATES.computeIfAbsent(new StateKey(pipeline.state(), false, additive),
-                k -> k.state().withBlend((additive ? CgBlendMode.ADDITIVE : CgBlendMode.PREMULTIPLIED).state()));
+        return PAINT_STATES.computeIfAbsent(new StateKey(pipeline.state(), false, blend),
+                k -> k.state().withBlend(overState(k.blend())));
+    }
+
+    /** A step's colour comes out premultiplied, so "over" is that; a mode that reads what is behind is over too. */
+    private static CgBlendState overState(CgBlendMode blend) {
+        return blend == CgBlendMode.ALPHA || blend.readsBehind() ? CgBlendMode.PREMULTIPLIED.state() : blend.state();
+    }
+
+    /** What of {@code blend} a paint material's program depends on: null where the render state alone does it. */
+    @Nullable
+    private static CgBlendMode behind(CgBlendMode blend) {
+        return blend.readsBehind() ? blend : null;
+    }
+
+    private static CgMaterialDefinition blended(CgMaterialDefinition definition, @Nullable CgBlendMode blend) {
+        if (blend == null) return definition;
+        return CgMaterialDefinitions.derive(definition,
+                Map.of("state", Map.of("BlendMode", CgMaterialDefinitions.blendName(blend))));
     }
 
     /** Deletes {@code definition}'s paint instances: it is being dropped. */
     public static synchronized void release(CgMaterialDefinition definition) {
-        for (boolean msdf : new boolean[] {false, true}) {
-            PaintKey key = new PaintKey(definition, msdf);
-            CgMaterialInstance paint = PAINTS.remove(key);
-            if (paint != null) paint.delete();
-            CgMaterialInstance label = PAINT_LABELS.remove(key);
-            if (label != null) label.delete();
+        drop(PAINTS, definition);
+        drop(PAINT_LABELS, definition);
+    }
+
+    private static void drop(Map<PaintKey, CgMaterialInstance> paints, CgMaterialDefinition definition) {
+        for (Iterator<Map.Entry<PaintKey, CgMaterialInstance>> it = paints.entrySet().iterator(); it.hasNext(); ) {
+            Map.Entry<PaintKey, CgMaterialInstance> e = it.next();
+            if (e.getKey().definition() != definition) continue;
+            e.getValue().delete();
+            it.remove();
         }
     }
 
@@ -256,21 +285,31 @@ public final class CgTextMaterials {
     private static synchronized CgMaterialInstance get(Key key) {
         CgMaterialInstance m = MATERIALS.get(key);
         if (m == null) {
-            m = create(key.msdf, key.screen, key.label, key.depthPass, key.gamma, key.additive, key.linear);
-            MATERIALS.put(new Key(key.msdf, key.screen, key.label, key.depthPass, key.gamma, key.additive, key.linear), m);
+            m = create(key.msdf, key.screen, key.label, key.depthPass, key.gamma, key.blend, key.linear);
+            MATERIALS.put(new Key(key.msdf, key.screen, key.label, key.depthPass, key.gamma, key.blend, key.linear), m);
         }
         return m;
     }
 
     private static CgMaterialInstance create(boolean msdf, boolean screen, boolean label, boolean depthPass,
-                                             CgTextGamma gamma, boolean additive, boolean linear) {
-        CgMaterialState state = screen ? additive ? SCREEN_ADDITIVE : SCREEN : additive ? ADDITIVE : null;
+                                             CgTextGamma gamma, CgBlendMode blend, boolean linear) {
+        CgMaterialState state = state(screen, blend);
         CgMaterial text = state != null ? CgMaterial.load(TEXT_SHADER, state) : CgMaterial.load(TEXT_SHADER);
         CgMaterialInstance m = text.keyword("MSDF_MODE", msdf).keyword("WORLD_LABEL", label).instance();
         CgMaterialProxy.of(m).overrideBlock(TEXT_DATA_UBO,
                 linear ? linearBlock() : block(gamma, depthPass ? DEPTH_PASS_CUT : 0f));
         m.sampler("_Gradients", 1, CgEffectRamps.texture());
         return m;
+    }
+
+    /** Null for the shader's own: over, tested against the scene's depth. */
+    @Nullable
+    private static CgMaterialState state(boolean screen, CgBlendMode blend) {
+        if (blend == CgBlendMode.ALPHA) return screen ? SCREEN : null;
+        return (screen ? SCREEN_STATES : WORLD_STATES).computeIfAbsent(blend, b -> {
+            var state = CgMaterialState.builder().blend(b);
+            return screen ? state.disableDepthTest().build() : state.build();
+        });
     }
 
     private static CgBufferWriter block(CgTextGamma gamma, float cut) {

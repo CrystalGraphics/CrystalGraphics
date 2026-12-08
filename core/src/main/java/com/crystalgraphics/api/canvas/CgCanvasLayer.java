@@ -191,7 +191,9 @@ public final class CgCanvasLayer implements AutoCloseable {
      * How the picture lands on what is under it: {@link CgBlendMode#PREMULTIPLIED} (over) by default, {@code ADDITIVE}
      * for a glow, its light added and nothing covered, {@code PLUS} for its colour and coverage both added, as two
      * pictures cross-fading are, {@code MASK} to keep what is under only by this picture's alpha. {@code SOURCE_IN},
-     * {@code SOURCE_OUT} and {@code XOR} are Porter-Duff's, over what is under it within the layer's bounds:
+     * {@code SOURCE_OUT} and {@code XOR} are Porter-Duff's, over what is under it within the layer's bounds.
+     * {@code SCREEN} and every mode that reads what is behind blend the picture, as one, with what the target holds
+     * under it: CSS's {@code mix-blend-mode}.
      *
      * <pre>{@code
      * try (CgCanvasLayer hole = canvas.layer(0, 0, 64, 64)) {
@@ -206,9 +208,10 @@ public final class CgCanvasLayer implements AutoCloseable {
         settable();
         if (blend != CgBlendMode.PREMULTIPLIED && blend != CgBlendMode.ADDITIVE && blend != CgBlendMode.PLUS
                 && blend != CgBlendMode.MASK && blend != CgBlendMode.SOURCE_IN && blend != CgBlendMode.SOURCE_OUT
-                && blend != CgBlendMode.XOR) {
+                && blend != CgBlendMode.XOR && blend != CgBlendMode.SCREEN && !blend.readsBehind()) {
             throw new IllegalArgumentException(
-                    "a layer composites PREMULTIPLIED, ADDITIVE, PLUS, MASK, SOURCE_IN, SOURCE_OUT or XOR, not " + blend);
+                    "a layer composites PREMULTIPLIED, ADDITIVE, PLUS, MASK, SOURCE_IN, SOURCE_OUT, XOR, SCREEN or a mode reading"
+                            + " what is behind, not " + blend);
         }
         this.blend = blend;
         return this;

@@ -1,5 +1,6 @@
 package com.crystalgraphics.api.paint.effect;
 
+import com.crystalgraphics.api.material.CgBlendMode;
 import com.crystalgraphics.api.material.CgMaterialDefinition;
 import com.crystalgraphics.api.material.CgMaterialDomain;
 import com.crystalgraphics.asset.kind.CgLookKinds;
@@ -93,7 +94,7 @@ public final class CgEffectCompiler {
         };
         if (m.containsKey("paint")) s.paint(paint(m.get("paint"), at + ".paint", deps));
         if (m.get("opacity") instanceof Number n) s.opacity(n.floatValue());
-        if (m.get("blend") instanceof String v) s.blend(CgEffect.Blend.valueOf(v.toUpperCase(Locale.ROOT)));
+        if (m.get("blend") instanceof String v) s.blend(CgBlendMode.valueOf(v.toUpperCase(Locale.ROOT)));
         if (m.get("width") instanceof Number n) s.width(n.floatValue());
         if (m.get("join") instanceof String v) s.join(CgEffect.Join.valueOf(v.toUpperCase(Locale.ROOT)));
         if (m.get("align") instanceof String v) s.align(CgEffect.Align.valueOf(v.toUpperCase(Locale.ROOT)));

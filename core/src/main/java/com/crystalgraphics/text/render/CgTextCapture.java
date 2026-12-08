@@ -1,5 +1,6 @@
 package com.crystalgraphics.text.render;
 
+import com.crystalgraphics.api.material.CgBlendMode;
 import com.crystalgraphics.api.paint.effect.CgEffectPaint;
 import com.crystalgraphics.api.material.CgMaterialDefinition;
 import com.crystalgraphics.api.text.CgTextLayout;
@@ -37,15 +38,18 @@ public final class CgTextCapture {
      * How a batch's glyphs are painted: laid over the scene or added to it, in the text material or a layer's own
      * ({@code CgEffectPaint.material}). What {@link CgTextBatch#drawCaptured} draws a batch under, with its key.
      */
-    public record Look(boolean additive, @Nullable CgMaterialDefinition material, @Nullable CgEffectPaint paint) {
+    public record Look(CgBlendMode blend, @Nullable CgMaterialDefinition material, @Nullable CgEffectPaint paint) {
         /** A colour or gradient layer laid over. */
-        public static final Look OVER = new Look(false, null, null);
+        public static final Look OVER = new Look(CgBlendMode.ALPHA, null, null);
         /** A colour or gradient layer added: a glow. */
-        public static final Look ADDED = new Look(true, null, null);
+        public static final Look ADDED = new Look(CgBlendMode.ADDITIVE, null, null);
 
-        static Look of(boolean additive, @Nullable CgMaterialDefinition material, @Nullable CgEffectPaint paint) {
-            if (material == null) return additive ? ADDED : OVER;
-            return new Look(additive, material, paint != null && paint.writes() ? paint : null);
+        static Look of(CgBlendMode blend, @Nullable CgMaterialDefinition material, @Nullable CgEffectPaint paint) {
+            if (material == null) {
+                if (blend == CgBlendMode.ALPHA) return OVER;
+                return blend == CgBlendMode.ADDITIVE ? ADDED : new Look(blend, null, null);
+            }
+            return new Look(blend, material, paint != null && paint.writes() ? paint : null);
         }
     }
 

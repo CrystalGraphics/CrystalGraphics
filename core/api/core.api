@@ -3287,16 +3287,43 @@ com/crystalgraphics/api/material/CgBlendMode
   extends java/lang/Enum
   field public,static,final ADDITIVE Lcom/crystalgraphics/api/material/CgBlendMode;
   field public,static,final ALPHA Lcom/crystalgraphics/api/material/CgBlendMode;
+  field public,static,final COLOR Lcom/crystalgraphics/api/material/CgBlendMode;
+  field public,static,final COLOR_BURN Lcom/crystalgraphics/api/material/CgBlendMode;
+  field public,static,final COLOR_DODGE Lcom/crystalgraphics/api/material/CgBlendMode;
+  field public,static,final DARKEN Lcom/crystalgraphics/api/material/CgBlendMode;
+  field public,static,final DARKER_COLOR Lcom/crystalgraphics/api/material/CgBlendMode;
+  field public,static,final DIFFERENCE Lcom/crystalgraphics/api/material/CgBlendMode;
+  field public,static,final DIVIDE Lcom/crystalgraphics/api/material/CgBlendMode;
   field public,static,final ERASE Lcom/crystalgraphics/api/material/CgBlendMode;
+  field public,static,final EXCLUSION Lcom/crystalgraphics/api/material/CgBlendMode;
+  field public,static,final HARD_LIGHT Lcom/crystalgraphics/api/material/CgBlendMode;
+  field public,static,final HARD_MIX Lcom/crystalgraphics/api/material/CgBlendMode;
+  field public,static,final HUE Lcom/crystalgraphics/api/material/CgBlendMode;
+  field public,static,final LIGHTEN Lcom/crystalgraphics/api/material/CgBlendMode;
+  field public,static,final LIGHTER_COLOR Lcom/crystalgraphics/api/material/CgBlendMode;
+  field public,static,final LINEAR_BURN Lcom/crystalgraphics/api/material/CgBlendMode;
+  field public,static,final LINEAR_DODGE Lcom/crystalgraphics/api/material/CgBlendMode;
+  field public,static,final LINEAR_LIGHT Lcom/crystalgraphics/api/material/CgBlendMode;
+  field public,static,final LUMINOSITY Lcom/crystalgraphics/api/material/CgBlendMode;
   field public,static,final MASK Lcom/crystalgraphics/api/material/CgBlendMode;
   field public,static,final MODULATE Lcom/crystalgraphics/api/material/CgBlendMode;
+  field public,static,final MULTIPLY Lcom/crystalgraphics/api/material/CgBlendMode;
   field public,static,final OPAQUE Lcom/crystalgraphics/api/material/CgBlendMode;
+  field public,static,final OVERLAY Lcom/crystalgraphics/api/material/CgBlendMode;
+  field public,static,final PIN_LIGHT Lcom/crystalgraphics/api/material/CgBlendMode;
   field public,static,final PLUS Lcom/crystalgraphics/api/material/CgBlendMode;
   field public,static,final PREMULTIPLIED Lcom/crystalgraphics/api/material/CgBlendMode;
+  field public,static,final SATURATION Lcom/crystalgraphics/api/material/CgBlendMode;
+  field public,static,final SCREEN Lcom/crystalgraphics/api/material/CgBlendMode;
+  field public,static,final SOFT_LIGHT Lcom/crystalgraphics/api/material/CgBlendMode;
   field public,static,final SOURCE_IN Lcom/crystalgraphics/api/material/CgBlendMode;
   field public,static,final SOURCE_OUT Lcom/crystalgraphics/api/material/CgBlendMode;
   field public,static,final SUBTRACT Lcom/crystalgraphics/api/material/CgBlendMode;
+  field public,static,final SUBTRACT_COLOUR Lcom/crystalgraphics/api/material/CgBlendMode;
+  field public,static,final VIVID_LIGHT Lcom/crystalgraphics/api/material/CgBlendMode;
   field public,static,final XOR Lcom/crystalgraphics/api/material/CgBlendMode;
+  method public behindCode ()I
+  method public readsBehind ()Z
   method public state ()Lcom/crystalgraphics/api/state/CgBlendState;
   method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/api/material/CgBlendMode;
   method public,static values ()[Lcom/crystalgraphics/api/material/CgBlendMode;
@@ -3419,6 +3446,7 @@ com/crystalgraphics/api/material/CgMaterialDefinitions
   access public,final
   extends java/lang/Object
   method public,static archetypes (Lcom/crystalgraphics/api/material/CgMaterialArchetypes;)V
+  method public,static blendName (Lcom/crystalgraphics/api/material/CgBlendMode;)Ljava/lang/String;
   method public,static compile (Lcom/crystalgraphics/asset/tree/CgAssetData;)Lcom/crystalgraphics/api/material/CgMaterialDefinition;
   method public,static compile (Lcom/crystalgraphics/asset/tree/CgAssetData;Lcom/crystalgraphics/api/material/CgMaterialArchetypes;)Lcom/crystalgraphics/api/material/CgMaterialDefinition;
   method public,static derive (Lcom/crystalgraphics/api/material/CgMaterialDefinition;Ljava/util/Map;)Lcom/crystalgraphics/api/material/CgMaterialDefinition;
@@ -4421,13 +4449,6 @@ com/crystalgraphics/api/paint/effect/CgEffect$Align
   field public,static,final OUTSIDE Lcom/crystalgraphics/api/paint/effect/CgEffect$Align;
   method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Align;
   method public,static values ()[Lcom/crystalgraphics/api/paint/effect/CgEffect$Align;
-com/crystalgraphics/api/paint/effect/CgEffect$Blend
-  access public,final,enum
-  extends java/lang/Enum
-  field public,static,final ADDITIVE Lcom/crystalgraphics/api/paint/effect/CgEffect$Blend;
-  field public,static,final ALPHA Lcom/crystalgraphics/api/paint/effect/CgEffect$Blend;
-  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Blend;
-  method public,static values ()[Lcom/crystalgraphics/api/paint/effect/CgEffect$Blend;
 com/crystalgraphics/api/paint/effect/CgEffect$Join
   access public,final,enum
   extends java/lang/Enum
@@ -4453,7 +4474,7 @@ com/crystalgraphics/api/paint/effect/CgEffect$Step
   access public,final
   extends java/lang/Object
   method public align ()Lcom/crystalgraphics/api/paint/effect/CgEffect$Align;
-  method public blend ()Lcom/crystalgraphics/api/paint/effect/CgEffect$Blend;
+  method public blend ()Lcom/crystalgraphics/api/material/CgBlendMode;
   method public blur ()F
   method public equals (Ljava/lang/Object;)Z
   method public hashCode ()I
@@ -4476,7 +4497,7 @@ com/crystalgraphics/api/paint/effect/CgEffect$Step$Builder
   access public,final
   extends java/lang/Object
   method public align (Lcom/crystalgraphics/api/paint/effect/CgEffect$Align;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
-  method public blend (Lcom/crystalgraphics/api/paint/effect/CgEffect$Blend;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
+  method public blend (Lcom/crystalgraphics/api/material/CgBlendMode;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public blur (F)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public build ()Lcom/crystalgraphics/api/paint/effect/CgEffect$Step;
   method public join (Lcom/crystalgraphics/api/paint/effect/CgEffect$Join;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
@@ -10975,7 +10996,9 @@ com/crystalgraphics/material/shader/CgShaderPermutations
 com/crystalgraphics/material/shader/CgShaderSpec
   access public,final
   extends java/lang/Object
+  field public,static,final BLEND_MODE_PROPERTY Ljava/lang/String;
   field public,static,final ROWS Ljava/lang/String;
+  method public blendsBehind ()Z
   method public buffer (Ljava/lang/String;)Lcom/crystalgraphics/compute/source/CgBufferDecl;
   method public bufferStructs ()Ljava/lang/String;
   method public buffers ()Ljava/util/List;
@@ -13218,6 +13241,7 @@ com/crystalgraphics/render/draw/CgBatcher
   extends java/lang/Object
   field public,static,final LOOKBACK I
   method public <init> ()V
+  method public <init> (Ljava/util/function/IntPredicate;)V
   method public add (IILcom/crystalgraphics/render/draw/CgInstanceKind;Ljava/lang/Object;IIFFFFJI)V
   method public add (IILcom/crystalgraphics/render/draw/CgInstanceKind;Ljava/lang/Object;IIIZIIIFFFFJI)V
   method public batchBinding (I)I
@@ -13577,6 +13601,7 @@ com/crystalgraphics/render/draw/CgPipeline
   access public,final
   extends java/lang/Object
   method public as (Lcom/crystalgraphics/render/draw/CgPipelineForm;)Lcom/crystalgraphics/render/draw/CgPipeline;
+  method public blendsBehind ()Z
   method public device (Lcom/crystalgraphics/api/state/CgRenderState;Lcom/crystalgraphics/platform/rhi/pipeline/CgGraphicsPipelineDesc$Topology;ZLjava/util/List;Lcom/crystalgraphics/platform/rhi/format/CgFormat;I)Lcom/crystalgraphics/platform/rhi/pipeline/CgGraphicsPipeline;
   method public engineBuffers ()J
   method public has (Lcom/crystalgraphics/render/draw/CgPipelineForm;)Z
@@ -13752,6 +13777,7 @@ com/crystalgraphics/render/graph/CgDrawData
   access public,abstract,interface
   extends java/lang/Object
   method public boundsInDomain (IFFFF[F)V
+  method public boundsInRoot (I[FLcom/crystalgraphics/render/graph/CgPropertyValues;)V
   method public domain (I)I
   method public,abstract freeze (Lcom/crystalgraphics/render/graph/CgPropertyValues;)Lcom/crystalgraphics/render/graph/CgDrawData$Frozen;
   method public,abstract reset ()V
@@ -16749,6 +16775,7 @@ com/crystalgraphics/render/ui/CgCanvasTables
   extends java/lang/Object
   implements com/crystalgraphics/render/graph/CgDrawData
   method public boundsInDomain (IFFFF[F)V
+  method public boundsInRoot (I[FLcom/crystalgraphics/render/graph/CgPropertyValues;)V
   method public clips ()Lcom/crystalgraphics/render/ui/property/CgClipTree;
   method public domain (I)I
   method public effects ()Lcom/crystalgraphics/render/ui/property/CgEffectTree;
@@ -16776,6 +16803,7 @@ com/crystalgraphics/render/ui/CgUiRecorder
   method public passes ()J
   method public recording ()Z
   method public recordingNow ()Lcom/crystalgraphics/render/graph/CgRecording;
+  method public separate ()V
   method public tape ()V
   method public taped (I)Lcom/crystalgraphics/render/draw/CgDrawChunk;
   method public untape ()I
@@ -16841,8 +16869,8 @@ com/crystalgraphics/render/ui/effect/CgEffectQuads
   field public,static,final KIND_RECT_OUTER F
   method public,static alignCode (FZ)F
   method public,static alignOf (Lcom/crystalgraphics/api/paint/effect/CgEffect$Step;)F
-  method public,static cellMaterial (ZLcom/crystalgraphics/text/render/CgTextGamma;ZZ)Lcom/crystalgraphics/api/material/CgMaterialInstance;
-  method public,static fieldMaterial (ZLcom/crystalgraphics/text/render/CgTextGamma;ZZ)Lcom/crystalgraphics/api/material/CgMaterialInstance;
+  method public,static cellMaterial (ZLcom/crystalgraphics/text/render/CgTextGamma;Lcom/crystalgraphics/api/material/CgBlendMode;Z)Lcom/crystalgraphics/api/material/CgMaterialInstance;
+  method public,static fieldMaterial (ZLcom/crystalgraphics/text/render/CgTextGamma;Lcom/crystalgraphics/api/material/CgBlendMode;Z)Lcom/crystalgraphics/api/material/CgMaterialInstance;
   method public,static multiply (II)I
   method public,static ring (Ljava/util/List;I)Z
   method public,static stepArgb (ILcom/crystalgraphics/api/paint/effect/CgEffect$Step;)I
@@ -17213,6 +17241,7 @@ com/crystalgraphics/render/ui/property/CgSpatialTree
   method public add (IFFZ)I
   method public add (ILorg/joml/Matrix4fc;Z)I
   method public boundsInDomain (IFFFF[F)V
+  method public boundsInRoot (I[FLcom/crystalgraphics/render/graph/CgPropertyValues;)V
   method public copyFrom (Lcom/crystalgraphics/render/ui/property/CgSpatialTree;)V
   method public count ()I
   method public domain (I)I
@@ -21418,6 +21447,7 @@ com/crystalgraphics/text/render/CgTextBatch
 com/crystalgraphics/text/render/CgTextBatch$Target
   access public,abstract,interface
   extends java/lang/Object
+  method public separate ()V
   method public,abstract camera ()Lcom/crystalgraphics/camera/CgCamera;
   method public,abstract target ()Lcom/crystalgraphics/render/graph/CgGraphTexture;
   method public,abstract textQuads (Lcom/crystalgraphics/api/material/CgMaterialInterface;Lcom/crystalgraphics/api/state/CgRenderState;Lcom/crystalgraphics/api/texture/CgTexture;[FIII)V
@@ -21439,8 +21469,8 @@ com/crystalgraphics/text/render/CgTextCapture$Look
   extends java/lang/Record
   field public,static,final ADDED Lcom/crystalgraphics/text/render/CgTextCapture$Look;
   field public,static,final OVER Lcom/crystalgraphics/text/render/CgTextCapture$Look;
-  method public <init> (ZLcom/crystalgraphics/api/material/CgMaterialDefinition;Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;)V
-  method public additive ()Z
+  method public <init> (Lcom/crystalgraphics/api/material/CgBlendMode;Lcom/crystalgraphics/api/material/CgMaterialDefinition;Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;)V
+  method public blend ()Lcom/crystalgraphics/api/material/CgBlendMode;
   method public material ()Lcom/crystalgraphics/api/material/CgMaterialDefinition;
   method public paint ()Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;
   method public,final equals (Ljava/lang/Object;)Z
@@ -21506,10 +21536,10 @@ com/crystalgraphics/text/render/CgTextMaterials
   extends java/lang/Object
   field public,static,final TEXT_SHADER Ljava/lang/String;
   method public,static image (Ljava/lang/String;)Lcom/crystalgraphics/image/CgImage;
-  method public,static of (ZZLcom/crystalgraphics/text/render/CgTextGamma;ZZ)Lcom/crystalgraphics/api/material/CgMaterialInstance;
-  method public,static paint (Lcom/crystalgraphics/api/material/CgMaterialDefinition;Z)Lcom/crystalgraphics/api/material/CgMaterialInstance;
-  method public,static paintState (Lcom/crystalgraphics/api/material/CgMaterialInterface;ZZ)Lcom/crystalgraphics/api/state/CgRenderState;
-  method public,static pattern (Lcom/crystalgraphics/image/CgImage;ZZLcom/crystalgraphics/text/render/CgTextGamma;ZZ)Lcom/crystalgraphics/api/material/CgMaterialInstance;
+  method public,static of (ZZLcom/crystalgraphics/text/render/CgTextGamma;Lcom/crystalgraphics/api/material/CgBlendMode;Z)Lcom/crystalgraphics/api/material/CgMaterialInstance;
+  method public,static paint (Lcom/crystalgraphics/api/material/CgMaterialDefinition;ZLcom/crystalgraphics/api/material/CgBlendMode;)Lcom/crystalgraphics/api/material/CgMaterialInstance;
+  method public,static paintState (Lcom/crystalgraphics/api/material/CgMaterialInterface;ZLcom/crystalgraphics/api/material/CgBlendMode;)Lcom/crystalgraphics/api/state/CgRenderState;
+  method public,static pattern (Lcom/crystalgraphics/image/CgImage;ZZLcom/crystalgraphics/text/render/CgTextGamma;Lcom/crystalgraphics/api/material/CgBlendMode;Z)Lcom/crystalgraphics/api/material/CgMaterialInstance;
   method public,static plays (Lcom/crystalgraphics/image/CgImage;)Z
   method public,static precache (Lcom/crystalgraphics/render/precache/CgPipelineList;)V
   method public,static release (Lcom/crystalgraphics/api/material/CgMaterialDefinition;)V

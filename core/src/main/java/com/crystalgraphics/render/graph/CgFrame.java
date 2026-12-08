@@ -463,6 +463,12 @@ public final class CgFrame {
          * for the whole target. Depth is always copied whole.
          */
         int[] copyRect = new int[16 * 4];
+        /**
+         * The values a copy rect was placed through and their revision then, or null: moved since, the copies are whole.
+         */
+        @Nullable
+        CgPropertyValues copyValues;
+        int copyRevision;
         /** The indirect commands its batches draw, which the executor builds before the pass begins. */
         int indirects;
         /** Whether it may write depth: it clears depth, or a batch's state writes or does not say. */

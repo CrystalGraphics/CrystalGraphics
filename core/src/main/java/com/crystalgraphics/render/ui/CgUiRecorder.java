@@ -69,6 +69,8 @@ public final class CgUiRecorder {
     private CgCamera camera;
 
     private boolean chunkOpen, drawOpen;
+    /** A blend mode's draw is in the open chunk, and whether the open pass has declared its copy. */
+    private boolean chunkReadsBehind, passCopies;
     private int spatial = -1;
     @Nullable private CgPipeline pipeline;
     @Nullable private CgMaterialBindings binding;
@@ -163,6 +165,11 @@ public final class CgUiRecorder {
         }
         chunk.instances(records, at, count);
         chunk.bounds(x0, y0, x1, y1);
+        if (pipeline.blendsBehind()) {
+            chunkReadsBehind = true;
+            // Each element blends with what the ones before it left; a run of glyphs is one picture, and shares
+            if (kind != CgInstanceKind.QUAD) drawOpen = false;
+        }
         CgTrace.add(CgChannels.GL, ELEMENTS, count);
     }
 
@@ -201,8 +208,26 @@ public final class CgUiRecorder {
         if (recording == null) throw new IllegalStateException("a chunk with nowhere to record it: begin() first");
         sealChunk();
         openPass();
+        for (int d = 0; d < sealed.draws(); d++) {
+            if (CgPipeline.byId(sealed.pipeline(d)).blendsBehind()) {
+                copyBehind();
+                break;
+            }
+        }
         pass.add(sealed);
         keep(sealed);
+    }
+
+    /** Ends the open draw, so what is drawn next is a draw of its own. */
+    public void separate() {
+        drawOpen = false;
+    }
+
+    /** Declares that the open pass's draws may sample a copy of what it has drawn: before the draws that do. */
+    private void copyBehind() {
+        if (passCopies) return;
+        pass.readsColor(target);
+        passCopies = true;
     }
 
     /** Lands what is drawn and ends the open pass; later elements need {@link #begin}. */
@@ -277,6 +302,8 @@ public final class CgUiRecorder {
         if (!chunkOpen) return;
         chunkOpen = false;
         openPass();
+        if (chunkReadsBehind) copyBehind();
+        chunkReadsBehind = false;
         CgDrawChunk sealed = chunk.end();
         pass.add(sealed);
         keep(sealed);
@@ -287,6 +314,7 @@ public final class CgUiRecorder {
         if (pass != null) return;
         pass = recording.raster("ui").color(target, load).camera(camera).order(CgOrder.LOOKBACK);
         if (viewOwner != 0 || viewX != 0f || viewY != 0f) pass.view(viewOwner, viewX, viewY);
+        passCopies = false;
         load = CgLoad.load();
         passes++;
         CgTrace.add(CgChannels.GL, PASSES, 1);

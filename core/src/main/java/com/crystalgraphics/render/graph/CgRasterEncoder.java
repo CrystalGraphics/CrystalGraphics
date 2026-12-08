@@ -373,7 +373,7 @@ final class CgRasterEncoder {
                 execution.scene.copyColorFrom(device.storage(pass.colorFrom()));
                 view.put(CgBindingModel.SCENE_COLOR, execution.scene.colorFromView);
             }
-            if (packed.sceneOp[0] != 0) sceneCopy(pass, packed.sceneOp[0], packed.copyRect, 0);
+            if (packed.sceneOp[0] != 0) sceneCopy(pass, packed, packed.sceneOp[0], 0);
             passBase.clear();
             for (int k = 0; k < KINDS; k++) if ((packed.kinds & (1 << k)) != 0) state(instanceBuffers[k]);
             if (tabled && (packed.kinds & (1 << OBJECT)) != 0) state(primitives);
@@ -533,7 +533,7 @@ final class CgRasterEncoder {
         devicePass = null;
         ending.end();
         CgDeviceSection.end();
-        sceneCopy(pass, packed.sceneOp[b], packed.copyRect, b * 4);
+        sceneCopy(pass, packed, packed.sceneOp[b], b * 4);
         CgDeviceSection.begin();
         CgTrace.add(CgChannels.GL, MID_PASS_SPLITS, 1);
         return open(rhi, reloading(devicePassDesc));
@@ -959,7 +959,10 @@ final class CgRasterEncoder {
      * Replays what the compile decided for the draws sampling the pass's own target ({@code op}, colour in the rect at
      * {@code at} of {@code rects}), and binds the copies.
      */
-    private void sceneCopy(CgRasterPass pass, int op, int[] rects, int at) {
+    /** The whole target, as a copy rect writes it. */
+    private static final int[] WHOLE = {0, 0, -1, -1};
+
+    private void sceneCopy(CgRasterPass pass, CgFrame.Raster packed, int op, int at) {
         CgSceneCopies scene = execution.scene;
         CgGraphStorage depth = device.storage(pass.depthTexture());
         if ((op & CgSceneCopies.SAMPLE_DEPTH) != 0) {
@@ -974,7 +977,9 @@ final class CgRasterEncoder {
             view.put(CgBindingModel.SCENE_DEPTH, scene.depthView);
         }
         if ((op & CgSceneCopies.COPY_COLOR) != 0) {
-            scene.copyColor(device.storage(CgExecutor.targetOf(pass)), rects, at,
+            // A node moved since the rects were placed through it: what is wanted may be anywhere
+            boolean moved = packed.copyValues != null && packed.copyValues.revision() != packed.copyRevision;
+            scene.copyColor(device.storage(CgExecutor.targetOf(pass)), moved ? WHOLE : packed.copyRect, moved ? 0 : at,
                     (op & CgSceneCopies.COLOR_PYRAMID) != 0);
             view.put(CgBindingModel.SCENE_COLOR, scene.colorView);
         }

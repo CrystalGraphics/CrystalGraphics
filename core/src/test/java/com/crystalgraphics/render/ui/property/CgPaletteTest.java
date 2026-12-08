@@ -67,6 +67,22 @@ public class CgPaletteTest {
         assertArrayEquals(new int[]{10, 290, 200, 100}, rect);
     }
 
+    /** Where a draw under a moved node lands, which the copy a blend mode reads is cut to. */
+    @Test
+    public void boundsAreCarriedToTheRootAsTheValuesPlaceTheNodes() {
+        CgSpatialTree tree = new CgSpatialTree();
+        int scrolled = tree.add(0, 100f, 20f, true);
+        int zoomed = tree.add(scrolled, 2f, 0f, 0f, 2f, 0f, 0f, true);
+
+        float[] bounds = {0f, 0f, 5f, 10f};
+        tree.boundsInRoot(zoomed, bounds, null);
+        assertArrayEquals(new float[]{100f, 20f, 110f, 40f}, bounds, 0f);
+
+        bounds = new float[]{0f, 0f, 5f, 10f};
+        tree.boundsInRoot(zoomed, bounds, new CgPropertyValues().translate(scrolled, 0f, -8f));
+        assertArrayEquals(new float[]{100f, 12f, 110f, 32f}, bounds, 0f);
+    }
+
     @Test
     public void packKeepsBothNodesExactly() {
         int[][] pairs = {{0, 0}, {1, 0}, {0, 1}, {4095, 4095}, {123, 4000}};

@@ -851,6 +851,31 @@ CgMaterial ink = CgMaterial.load("mymod:shaders/fx/ink.shader",
 | `MODULATE` | `BlendMode Modulate`: what is behind times the colour, fogged toward white |
 | `SUBTRACT` | `BlendMode Subtract`: fogged and decoded as `ADDITIVE`, its glow added |
 | `PLUS` | no `BlendMode`: a `ui` material's only, its colour and its coverage both added (CSS's `plus-lighter`); refused on any other domain |
+| `SCREEN` and the modes below | `BlendMode Screen`, `Multiply`, `ColorDodge`, ... in a material asset |
+
+#### Blend modes
+
+```java
+CgMaterial tint = CgMaterial.load("mymod:shaders/fx/pane.shader",
+        CgMaterialState.builder().blend(CgBlendMode.MULTIPLY).build());    // a translucent ui or surface shader
+CgEffect.stroke("rim").width(3f).paint(0xFFFFFFFF).blend(CgBlendMode.DIFFERENCE);   // an effect step
+canvas.layer(x, y, w, h).blend(CgBlendMode.OVERLAY);                             // a group on the canvas
+```
+
+| Group | `CgBlendMode` |
+|---|---|
+| W3C *Compositing and Blending 1* | `MULTIPLY`, `SCREEN`, `OVERLAY`, `DARKEN`, `LIGHTEN`, `COLOR_DODGE`, `COLOR_BURN`, `HARD_LIGHT`, `SOFT_LIGHT`, `DIFFERENCE`, `EXCLUSION`, `HUE`, `SATURATION`, `COLOR`, `LUMINOSITY` |
+| Photoshop's | `LINEAR_BURN`, `LINEAR_DODGE`, `VIVID_LIGHT`, `LINEAR_LIGHT`, `PIN_LIGHT`, `HARD_MIX`, `SUBTRACT_COLOUR`, `DIVIDE`, `DARKER_COLOR`, `LIGHTER_COLOR` |
+
+- **`SCREEN` is the blend unit's**, with no copy. **Every other one reads a copy of what is behind**
+  (`CgBlendMode.readsBehind`): the engine writes the sample and the formula (`lib/blend.glsl`) into the material, which
+  draws premultiplied over with the mode applied where something is behind. One program per shader serves them all.
+- **Write the fragment as you would for the domain**: straight colour and opacity on a surface, premultiplied on ui.
+- **A copy is taken before each such draw that overlaps anything drawn since the last**, cut to its rect, so each costs
+  a copy and a render-pass restart (about 11 µs of GPU). Instances of one draw share one: the glyphs of a run, the
+  instances of an instanced mesh.
+- In a scene it is a translucent material's, and what is behind is the scene colour, taken as opaque. In the HDR scene
+  that is linear light.
 
 - **A blend or a clip is a program of its own** (`CgMaterialShaderRegistry.getOrCreate(path, state)`), compiled once,
   on first use. **Cull and depth write are pipeline state** on the shader's own programs (`CgMaterialState.onPass`).

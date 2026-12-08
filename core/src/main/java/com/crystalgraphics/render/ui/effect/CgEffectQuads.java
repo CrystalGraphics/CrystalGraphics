@@ -1,5 +1,6 @@
 package com.crystalgraphics.render.ui.effect;
 
+import com.crystalgraphics.api.material.CgBlendMode;
 import com.crystalgraphics.api.material.CgMaterialInstance;
 import com.crystalgraphics.api.paint.effect.CgEffect;
 import com.crystalgraphics.api.paint.effect.CgEffectPaint;
@@ -67,13 +68,13 @@ public final class CgEffectQuads {
     }
 
     /** The material a distance-field step draws under: a colour or gradient step's, as text's fields take. */
-    public static CgMaterialInstance fieldMaterial(boolean screen, CgTextGamma gamma, boolean additive, boolean linear) {
-        return CgTextMaterials.of(true, screen, gamma, additive, linear);
+    public static CgMaterialInstance fieldMaterial(boolean screen, CgTextGamma gamma, CgBlendMode blend, boolean linear) {
+        return CgTextMaterials.of(true, screen, gamma, blend, linear);
     }
 
     /** The material a blurred shadow cell ({@link #KIND_CELL}) draws under: the bitmap form, its coverage the cell's. */
-    public static CgMaterialInstance cellMaterial(boolean screen, CgTextGamma gamma, boolean additive, boolean linear) {
-        return CgTextMaterials.of(false, screen, gamma, additive, linear);
+    public static CgMaterialInstance cellMaterial(boolean screen, CgTextGamma gamma, CgBlendMode blend, boolean linear) {
+        return CgTextMaterials.of(false, screen, gamma, blend, linear);
     }
 
     /** Two {@code 0xAARRGGBB} colours multiplied channel by channel, rounded. */
