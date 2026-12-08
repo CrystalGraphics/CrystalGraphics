@@ -97,6 +97,7 @@ public final class CgTextBatch {
     private static final int RECORD = CgQuadRecord.FLOATS;
     private static final int R_ORIGIN = CgQuadRecord.ORIGIN, R_RIGHT = CgQuadRecord.RIGHT,
             R_UP = CgQuadRecord.UP, R_UV0 = CgQuadRecord.UV0, R_UV1 = CgQuadRecord.UV1,
+            R_STEP = CgQuadRecord.STEP,
             R_COLOR = CgQuadRecord.COLOR, R_ATLAS_LAYER = CgQuadRecord.ATLAS_LAYER,
             R_CUSTOM0 = CgQuadRecord.CUSTOM0, R_CUSTOM1 = CgQuadRecord.CUSTOM1,
             R_CUSTOM2 = CgQuadRecord.CUSTOM2, R_CLIP = CgQuadRecord.CLIP, R_NODE = CgQuadRecord.NODE;
@@ -129,7 +130,7 @@ public final class CgTextBatch {
     private final CgTextShadowList shadowList = new CgTextShadowList();
     /** Per layer of this draw's style: its shadow in {@link #shadowList}, or -1; its gradient's ramp row, or 0. */
     private int[] layerShadow = new int[8];
-    private float[] layerRow = new float[8];
+    private int[] layerStep = new int[8];
     /** Per layer: whether an outline draws its ring alone (a fill is under it), or the whole grown glyph. */
     private boolean[] layerRing = new boolean[8];
     /** This draw's paint steps, bottom first: a layer's index, {@link #STEP_UNDER} or {@link #STEP_OVER}. */
@@ -823,7 +824,7 @@ public final class CgTextBatch {
         int n = layers.size();
         if (layerShadow.length < n) {
             layerShadow = new int[n * 2];
-            layerRow = new float[n * 2];
+            layerStep = new int[n * 2];
             layerRing = new boolean[n * 2];
         }
         int shadows = 0;
@@ -837,7 +838,7 @@ public final class CgTextBatch {
         for (int i = 0; i < n; i++) {
             CgEffect.Step l = layers.get(i);
             layerShadow[i] = -1;
-            layerRow[i] = l.paint().kind() == CgEffectPaint.Kind.GRADIENT ? CgTextGradients.row(l.paint()) : 0f;
+            layerStep[i] = l.paint().kind() == CgEffectPaint.Kind.GRADIENT ? CgTextGradients.step(l.paint()) : 0;
             if (l.isShadow()) {
                 shadowList.set(s, l.offsetX() * unit, l.offsetY() * unit, l.blur() * unit, l.spread() * unit,
                         stepArgb(draw.argb(), l), l.inset(), l.outlined());
@@ -1029,6 +1030,7 @@ public final class CgTextBatch {
                 int rgba, atlasLayer;
                 // The instance's custom slots, as canvas/primitives/text.glsl lays them out.
                 float c0x = 0f, c0y = 0f, c0z = 0f, c0w = 0f, c1x = 0f, c1y = 0f, c1z = 0f, c1w = 0f, c2 = 0f;
+                int stepRecord = 0;
                 // A glyph's quad shears about its baseline with the style's skew; a decoration's never does.
                 boolean sheared = false;
                 // And by the slant its face lacks, less what its raster already has: a bitmap is rasterised sheared
@@ -1118,7 +1120,8 @@ public final class CgTextBatch {
                     } else if (paintOf.kind() != CgEffectPaint.Kind.COLOUR) {
                         mapPaint(paintOf, layout, localIndex, draw.originX(), draw.originY());
                         c0x = mapA; c0y = mapB; c0z = mapC;
-                        c0w = paintOf.kind() == CgEffectPaint.Kind.GRADIENT ? layerRow[step] : mapD;
+                        if (paintOf.kind() == CgEffectPaint.Kind.GRADIENT) stepRecord = layerStep[step];
+                        else c0w = mapD;
                     }
                 } else {
                     byte kind = shadowPlan.kind(shadow, localIndex);
@@ -1190,6 +1193,7 @@ public final class CgTextBatch {
                 q[o + R_CUSTOM2] = c2;
                 q[o + R_CLIP] = draw.clip;
                 q[o + R_NODE] = node;
+                q[o + R_STEP] = stepRecord;
                 q[o + R_CUSTOM0] = c0x; q[o + R_CUSTOM0 + 1] = c0y; q[o + R_CUSTOM0 + 2] = c0z; q[o + R_CUSTOM0 + 3] = c0w;
                 q[o + R_CUSTOM1] = c1x; q[o + R_CUSTOM1 + 1] = c1y; q[o + R_CUSTOM1 + 2] = c1z; q[o + R_CUSTOM1 + 3] = c1w;
 

@@ -85,7 +85,8 @@ public enum CgInstanceKind {
                 .builder("QuadInstance", CgBufferLayout.MemoryLayout.STD430)
                 // fade: 1 - the item's opacity, in origin's tail. Stored inverted so a record written without it is
                 // opaque. CG_QUAD_OPACITY reads it.
-                .vec3("origin").float_("fade").vec3("right").vec3("up")
+                // step: the quad's effect step record (CgEffectSteps), in right's tail
+                .vec3("origin").float_("fade").vec3("right").float_("step").vec3("up")
                 .vec2("uv0").vec2("uv1")
                 .vec4("color")
                 .float_("atlasLayer")

@@ -69,8 +69,8 @@ submit order**: a later label covers an earlier one, shadow and all.
 - **An outline under a fill is the grown glyph** (Slate's), the fill covering its inside; **over a fill, or with no
   fill above it, it is the ring alone** (`layerRing`), as a CSS stroke over its fill.
 - **Each layer picks its material** (`land`): a colour or gradient takes `CgTextMaterials.of(df, screen, gamma,
-  additive)`; a material paint its own Text-domain material (`paint`, `paintState`). A gradient's quads carry its
-  ramp row in `CG_QUAD_CUSTOM0`; a material's, the run's UVs (Slate's font-material UVs span the run).
+  additive)`; a material paint its own Text-domain material (`paint`, `paintState`). A gradient's quads name its
+  step record (`CG_QUAD_STEP`); a material's carry the run's UVs (Slate's font-material UVs span the run).
 - **A material paint named by id alone** (a style built from CSS) loads at its first draw
   (`CgEffectPaint.drawnMaterial`): until it has, its layer is skipped and the draw counts as incomplete, so the canvas
   paints it again, as for a glyph still generating. One that failed to load, or is not on `Primitive Text`, is logged once, naming why, and its step draws nothing (`CgEffectPaint.drawable`), so a bad id in a style draws the rest of it.
@@ -142,8 +142,9 @@ shadows' shape, size, stroke and evictions match: `text-3d`'s 8,066 cells went f
 
 ### `CgTextGradients`
 
-Every gradient paint's ramp, one 256-texel row each of one 256 × 256 texture, baked once per paint and kept: the
-shader reads it at `CG_QUAD_CUSTOM0`'s row with the t its (a, b, c) give for the quad's space. Released with the
+Every gradient paint's ramp, one 256-texel row each of one 256 × 256 texture, baked once per paint and kept, and the
+`CgEffectSteps` record naming that row: the quad carries the record's index (`CG_QUAD_STEP`) and the shader the t
+`CG_QUAD_CUSTOM0`'s (a, b, c) give for the quad's space. Released with the
 materials at teardown.
 
 ### `CgTextRaster`

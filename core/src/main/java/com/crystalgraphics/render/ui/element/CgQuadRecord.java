@@ -27,6 +27,8 @@ public final class CgQuadRecord {
     public static final int FLOATS = FORMAT.getFloatCount();
     public static final int ORIGIN = FORMAT.getField("origin").getFloatOffset();
     public static final int RIGHT = FORMAT.getField("right").getFloatOffset();
+    /** The {@code CgEffectSteps} record the quad draws with, as a float; 0 for none. */
+    public static final int STEP = FORMAT.getField("step").getFloatOffset();
     public static final int UP = FORMAT.getField("up").getFloatOffset();
     public static final int UV0 = FORMAT.getField("uv0").getFloatOffset();
     public static final int UV1 = FORMAT.getField("uv1").getFloatOffset();

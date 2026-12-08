@@ -21,6 +21,8 @@
 #define CG_QUAD_OPACITY ((1.0 - QUAD_DATA(CG_INSTANCE_ID).fade) * cg_effect_opacity(CG_QUAD_NODE))
 // The sampler2DArray layer of an atlas-backed quad (text); per instance, so it needs no flat varying.
 #define CG_QUAD_ATLAS_LAYER (QUAD_DATA(CG_INSTANCE_ID).atlasLayer)
+// The effect step record this quad draws with, 0 for none. @see CgEffectSteps
+#define CG_QUAD_STEP (int(QUAD_DATA(CG_INSTANCE_ID).step))
 
 // Free per-quad values (Quad.custom0/custom1/custom2, zero unless written), readable in both stages. Use them, not a
 // property or a keyword, for anything that varies per quad: either breaks the batch. Their layout is the material's.

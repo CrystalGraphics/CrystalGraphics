@@ -1,0 +1,102 @@
+package com.crystalgraphics.render.ui.effect;
+
+import com.crystalgraphics.api.buffer.CgBufferLayout;
+import com.crystalgraphics.gpu.resource.CgBufferLifetime;
+import com.crystalgraphics.gpu.resource.CgShaderBuffer;
+import com.crystalgraphics.gpu.resource.CgShaderBufferRegistry;
+import com.crystalgraphics.gpu.staging.CgBufferWriter;
+import com.crystalgraphics.render.shader.CgBindingModel;
+
+import java.util.Arrays;
+
+import javax.annotation.Nullable;
+
+/**
+ * The settings of effect steps that do not fit a glyph quad, one record each: a quad names one in
+ * {@code CgQuadRecord.STEP} and {@code text.glsl} reads it as {@code EFFECT_STEP_DATA(CG_QUAD_STEP)}.
+ *
+ * <pre>{@code
+ * float[] record = new float[CgEffectSteps.FLOATS];
+ * record[CgEffectSteps.PAINT] = CgEffectSteps.PAINT_GRADIENT;
+ * record[CgEffectSteps.RAMP_ROW] = rowCentre;                 // 0 to 1 down the ramp texture
+ * int step = CgEffectSteps.add(record);                       // keep it: the same settings keep one index
+ * quads[at + CgQuadRecord.STEP] = step;
+ * }</pre>
+ *
+ * <ul>
+ *   <li>Index 0 is a step with nothing of its own, the zero record: what a plain colour's quad names.</li>
+ *   <li>Records are kept until the context goes, so a kept quad stays valid. Add one per distinct settings and keep its
+ *       index; never one a frame.</li>
+ *   <li>What depends on the glyph (widths and offsets in its texels) stays on the quad, not here.</li>
+ *   <li>The record has two mirrors: this class's offsets and {@code text.glsl}'s reads.</li>
+ * </ul>
+ */
+public final class CgEffectSteps {
+
+    /** The macro the {@code effect_step} engine buffer declares. */
+    public static final String MACRO_NAME = "EFFECT_STEP_DATA";
+    /** Where its shaders read the records. */
+    public static final CgBindingModel.Slot SLOT = CgBindingModel.token("effect_step");
+
+    private static final CgBufferLayout FORMAT = CgBufferLayout.builder("EffectStep",
+            CgBufferLayout.MemoryLayout.STD430).vec4("paint").vec4("geometry").build();
+
+    public static final int FLOATS = FORMAT.getFloatCount();
+    /** {@code paint.x}: how the step is painted, one of the {@code PAINT_} values. */
+    public static final int PAINT = FORMAT.getField("paint").getFloatOffset();
+    /** {@code paint.y}: a gradient's row of the ramp texture, its centre as a texture coordinate. */
+    public static final int RAMP_ROW = PAINT + 1;
+
+    /** The quad's colour alone, or a material's own. */
+    public static final float PAINT_COLOUR = 0f;
+    /** The ramp at {@code RAMP_ROW}, along the t the quad's {@code custom0} maps. */
+    public static final float PAINT_GRADIENT = 1f;
+
+    private static float[] records = new float[FLOATS * 64];
+    private static int count = 1;
+    @Nullable
+    private static CgShaderBuffer buffer;
+
+    private CgEffectSteps() {
+    }
+
+    /** The {@code effect_step} engine buffer, made at its first ask with the zero record in it. */
+    public static synchronized CgShaderBuffer buffer() {
+        if (buffer == null) {
+            buffer = CgShaderBufferRegistry.get()
+                    .getOrCreateInternal("CgEffectSteps", FORMAT, SLOT, CgBufferLifetime.RETAINED);
+            upload();
+        }
+        return buffer;
+    }
+
+    /** A new record, copied from {@code record}'s first {@link #FLOATS} floats: its index, 1 or more. Any thread. */
+    public static synchronized int add(float[] record) {
+        if ((count + 1) * FLOATS > records.length) records = Arrays.copyOf(records, records.length * 2);
+        System.arraycopy(record, 0, records, count * FLOATS, FLOATS);
+        int index = count++;
+        if (buffer == null) buffer();
+        else upload();
+        return index;
+    }
+
+    /** Forgets every record and the buffer: the context is going. */
+    public static synchronized void releaseAll() {
+        count = 1;
+        Arrays.fill(records, 0f);
+        buffer = null;
+    }
+
+    // Every record again: they are few, and added only when something new is first drawn
+    private static void upload() {
+        CgBufferWriter w = buffer.beginWrite(count);
+        for (int i = 0; i < count; i++) {
+            int o = i * FLOATS;
+            w.beginRecord()
+                    .vec4("paint", records[o], records[o + 1], records[o + 2], records[o + 3])
+                    .vec4("geometry", records[o + 4], records[o + 5], records[o + 6], records[o + 7]);
+            buffer.endRecord();
+        }
+        buffer.endWrite();
+    }
+}

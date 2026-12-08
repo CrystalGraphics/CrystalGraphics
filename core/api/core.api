@@ -16820,6 +16820,19 @@ com/crystalgraphics/render/ui/effect/CgEffectQuads
   method public,static multiply (II)I
   method public,static ring (Ljava/util/List;I)Z
   method public,static stepArgb (ILcom/crystalgraphics/api/paint/effect/CgEffect$Step;)I
+com/crystalgraphics/render/ui/effect/CgEffectSteps
+  access public,final
+  extends java/lang/Object
+  field public,static,final FLOATS I
+  field public,static,final MACRO_NAME Ljava/lang/String;
+  field public,static,final PAINT I
+  field public,static,final PAINT_COLOUR F
+  field public,static,final PAINT_GRADIENT F
+  field public,static,final RAMP_ROW I
+  field public,static,final SLOT Lcom/crystalgraphics/render/shader/CgBindingModel$Slot;
+  method public,static add ([F)I
+  method public,static buffer ()Lcom/crystalgraphics/gpu/resource/CgShaderBuffer;
+  method public,static releaseAll ()V
 com/crystalgraphics/render/ui/effect/CgPictureEffects
   access public,final
   extends java/lang/Object
@@ -16886,6 +16899,7 @@ com/crystalgraphics/render/ui/element/CgQuadRecord
   field public,static,final ORIGIN I
   field public,static,final RIGHT I
   field public,static,final SLOT Lcom/crystalgraphics/render/shader/CgBindingModel$Slot;
+  field public,static,final STEP I
   field public,static,final UP I
   field public,static,final UV0 I
   field public,static,final UV1 I

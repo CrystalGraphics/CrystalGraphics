@@ -5,6 +5,7 @@ import com.crystalgraphics.api.material.CgParameterCollection;
 import com.crystalgraphics.render.ui.property.CgClipTree;
 import com.crystalgraphics.render.ui.paint.CgGradientTable;
 import com.crystalgraphics.render.ui.element.CgQuadRecord;
+import com.crystalgraphics.render.ui.effect.CgEffectSteps;
 import com.crystalgraphics.render.ui.path.CgCurveRecords;
 import com.crystalgraphics.render.ui.property.CgPalette;
 import com.crystalgraphics.render.stage.CgDirectionalLights;
@@ -119,6 +120,8 @@ public final class CgEngineBufferRegistry {
         // A recording's gradients (CgGradient), read by index; after text so earlier tokens keep their bindings.
         register("gradient", CgGradientTable::buffer, CgGradientTable.MACRO_NAME,
                 "crystalgraphics:shaders/paint/gradient_table.glsl");
+        // The settings of effect steps a glyph quad names; after gradient, for the same reason.
+        register("effect_step", CgEffectSteps::buffer, CgEffectSteps.MACRO_NAME);
     }
 
     private CgEngineBufferRegistry() {}

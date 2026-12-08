@@ -262,6 +262,7 @@ public final class CgPictureEffects {
         q[o + CgQuadRecord.ORIGIN] = origin.x; q[o + CgQuadRecord.ORIGIN + 1] = origin.y; q[o + CgQuadRecord.ORIGIN + 2] = origin.z;
         q[o + CgQuadRecord.RIGHT] = right.x; q[o + CgQuadRecord.RIGHT + 1] = right.y; q[o + CgQuadRecord.RIGHT + 2] = right.z;
         q[o + CgQuadRecord.UP] = up.x; q[o + CgQuadRecord.UP + 1] = up.y; q[o + CgQuadRecord.UP + 2] = up.z;
+        q[o + CgQuadRecord.STEP] = 0f;
         q[o + CgQuadRecord.UV0] = p.u0(); q[o + CgQuadRecord.UV0 + 1] = p.v0();
         q[o + CgQuadRecord.UV1] = p.u1(); q[o + CgQuadRecord.UV1 + 1] = p.v1();
         q[o + CgQuadRecord.COLOR] = ((argb >>> 16) & 0xFF) / 255f;

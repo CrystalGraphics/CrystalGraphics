@@ -3,7 +3,7 @@
 // cg_text_write (ui/primitives/text.glsl) cover and premultiply it, a stencil step by its material's alpha. MSDF_MODE and
 // WORLD_LABEL are CgTextMaterials' four fixed instances, never toggled.
 Primitive { Queue Overlay }
-EngineBuffers { quad clip text }
+EngineBuffers { quad clip text effect_step }
 
 Keywords {
     MSDF_MODE ("Distance-field glyphs", switched)
@@ -69,7 +69,8 @@ void fragment(in v2f i, out vec4 fragColor) {
         s.color.rgb = t.rgb / max(t.a, 1e-4);
     }
     // A runtime branch, not a keyword: a variant would break the batch
-    if (CG_QUAD_CUSTOM0.w > 0.0) s.color *= texture(_Gradients, vec2(cg_text_gradient_t(_cg_ui.param), CG_QUAD_CUSTOM0.w));
+    vec4 stepPaint = EFFECT_STEP_DATA(CG_QUAD_STEP).paint;
+    if (stepPaint.x > 0.5) s.color *= texture(_Gradients, vec2(cg_text_gradient_t(_cg_ui.param), stepPaint.y));
     s.coverage = 1.0;
     s.premultiplied = false;
     CG_SURFACE(_cg_ui, s);

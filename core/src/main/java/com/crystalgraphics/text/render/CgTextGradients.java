@@ -12,10 +12,12 @@ import javax.annotation.Nullable;
 import com.crystalgraphics.gpu.resource.CgTexture2D;
 import com.crystalgraphics.api.paint.effect.CgEffectPaint;
 import com.crystalgraphics.platform.rhi.format.CgFormat;
+import com.crystalgraphics.render.ui.effect.CgEffectSteps;
 
 /**
- * Every text gradient drawn, a row each of one ramp texture that every text material samples as {@code _Gradients}:
- * a glyph quad carries its row and how its corners map onto 0 to 1, so gradients of any kind share one draw.
+ * Every text gradient drawn, a row each of one ramp texture that every text material samples as {@code _Gradients},
+ * and a {@link CgEffectSteps} record naming the row: a glyph quad carries the record and how its corners map onto 0 to
+ * 1, so gradients of any kind share one draw.
  *
  * <ul>
  *   <li>A gradient gets its row the first time it draws, and keeps it for the session: rows are never freed.</li>
@@ -29,6 +31,8 @@ final class CgTextGradients {
     static final int ROWS = 256;
 
     private static final Map<CgEffectPaint, Integer> ROW_OF = new HashMap<>();
+    private static final Map<CgEffectPaint, Integer> STEP_OF = new HashMap<>();
+    private static final float[] RECORD = new float[CgEffectSteps.FLOATS];
     @Nullable
     private static CgTexture2D texture;
     private static final ByteBuffer ROW = ByteBuffer.allocateDirect(WIDTH * 4).order(ByteOrder.nativeOrder());
@@ -40,6 +44,18 @@ final class CgTextGradients {
     static synchronized CgTexture2D texture() {
         if (texture == null) texture = CgTextures.of("crystalgraphics.text.gradients", CgTextureDesc.of(WIDTH, ROWS, CgFormat.RGBA8_UNORM));
         return texture;
+    }
+
+    /** The step record a quad painted by {@code gradient} names, made the first time. */
+    static synchronized int step(CgEffectPaint gradient) {
+        Integer step = STEP_OF.get(gradient);
+        if (step == null) {
+            RECORD[CgEffectSteps.PAINT] = CgEffectSteps.PAINT_GRADIENT;
+            RECORD[CgEffectSteps.RAMP_ROW] = row(gradient);
+            step = CgEffectSteps.add(RECORD);
+            STEP_OF.put(gradient, step);
+        }
+        return step;
     }
 
     /**
@@ -85,6 +101,8 @@ final class CgTextGradients {
     /** Forgets every row and the texture: the context is going. */
     static synchronized void releaseAll() {
         ROW_OF.clear();
+        STEP_OF.clear();
+        CgEffectSteps.releaseAll();
         texture = null;
     }
 }

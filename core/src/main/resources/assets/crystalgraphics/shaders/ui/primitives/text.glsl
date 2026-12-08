@@ -4,9 +4,9 @@
 // A quad's slots, as CgTextBatch writes them:
 //   CG_QUAD_COLOR   the layer's colour: the paint's (or white under a gradient or material) times the draw's tint
 //                   and the layer's opacity
-//   CG_QUAD_CUSTOM0 a fill or outline: (a, b, c, row) with row > 0, the gradient t = a + b*u + c*v over the quad's
-//                   corners, row its ramp in _Gradients; a material layer's (u0, v0, du, dv) of the run; 0 for none
-//                   a shadow: its kind as a negative w (below)
+//   CG_QUAD_CUSTOM0 a gradient fill or outline: (a, b, c, 0), t = a + b*u + c*v over the quad's corners; a material
+//                   layer's (u0, v0, du, dv) of the run; 0 for none; a shadow: its kind as a negative w (below)
+//   CG_QUAD_STEP    the CgEffectSteps record: whether the step is painted by a gradient, and its ramp in _Gradients
 //   CG_QUAD_CUSTOM1 (width in atlas texels, align, ring, pxRange); pxRange negative for a stencil step, whose material
 //                   decides its coverage (CgEffect.Step.stencil, Unreal's bMaterialIsStencil)
 //                   align: 0 centred, 1 outside, 2 inside; + 3 for a round join      @see CgEffect.Align, Join
