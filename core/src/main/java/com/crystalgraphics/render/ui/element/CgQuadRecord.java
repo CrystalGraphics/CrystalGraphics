@@ -29,6 +29,10 @@ public final class CgQuadRecord {
     public static final int RIGHT = FORMAT.getField("right").getFloatOffset();
     /** The {@code CgEffectSteps} record the quad draws with, as a float; 0 for none. */
     public static final int STEP = FORMAT.getField("step").getFloatOffset();
+    /** What a gradient spans, its width over its height. */
+    public static final int PAINT_ASPECT = FORMAT.getField("paintAspect").getFloatOffset();
+    /** Four floats mapping the quad onto what its gradient or picture spans. */
+    public static final int PAINT_RECT = FORMAT.getField("paintRect").getFloatOffset();
     public static final int UP = FORMAT.getField("up").getFloatOffset();
     public static final int UV0 = FORMAT.getField("uv0").getFloatOffset();
     public static final int UV1 = FORMAT.getField("uv1").getFloatOffset();

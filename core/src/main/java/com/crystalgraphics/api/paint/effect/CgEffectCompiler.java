@@ -10,6 +10,8 @@ import com.crystalgraphics.asset.tree.CgAssetException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import com.crystalgraphics.api.paint.gradient.CgGradient;
+import com.crystalgraphics.api.paint.gradient.CgSpread;
 import java.util.Map;
 
 /**
@@ -103,6 +105,35 @@ public final class CgEffectCompiler {
         return s.build();
     }
 
+    private static CgEffectPaint.Space space(String name) {
+        return CgEffectPaint.Space.valueOf(name.toUpperCase(Locale.ROOT));
+    }
+
+    private static float number(Object value, float otherwise) {
+        return value instanceof Number n ? n.floatValue() : otherwise;
+    }
+
+    /** {@code shape} and its {@code geometry} ({@link CgGradient#geometry}); a linear one may give its CSS {@code angle}. */
+    private static CgGradient shape(Map<?, ?> g) {
+        CgGradient.Shape shape = g.get("shape") instanceof String s
+                ? CgGradient.Shape.valueOf(s.toUpperCase(Locale.ROOT)) : CgGradient.Shape.LINEAR;
+        List<?> v = g.get("geometry") instanceof List<?> l ? l : List.of();
+        float angle = number(g.get("angle"), 180f);
+        float a = v.size() > 0 ? number(v.get(0), 0f) : shape == CgGradient.Shape.LINEAR
+                || shape == CgGradient.Shape.REFLECTED ? angle : 0.5f;
+        float b = v.size() > 1 ? number(v.get(1), 0f) : 0.5f;
+        float c = v.size() > 2 ? number(v.get(2), 0f) : shape == CgGradient.Shape.CONIC ? 0f : 0.5f;
+        float d = v.size() > 3 ? number(v.get(3), 0f) : 0.5f;
+        return switch (shape) {
+            case LINEAR -> CgGradient.linear(a);
+            case REFLECTED -> CgGradient.reflected(a);
+            case RADIAL -> CgGradient.radial(a, b, c, d);
+            case DIAMOND -> CgGradient.diamond(a, b, c, d);
+            case CONIC -> CgGradient.conic(a, b, c);
+            case TWO_POINT -> CgGradient.between(a, b, c, d);
+        };
+    }
+
     private static CgEffectPaint paint(Object p, String at, CgAssetCompiler.Dependencies deps) {
         if (p instanceof Number n) return CgEffectPaint.colour((int) n.longValue());
         Map<?, ?> m = (Map<?, ?>) p;
@@ -113,10 +144,18 @@ public final class CgEffectCompiler {
             d.requireDomain(CgMaterialDomain.UI, at);
             return CgEffectPaint.material(material).resolved(d);
         }
+        if (m.get("image") instanceof Map<?, ?> i) {
+            CgEffectPaint paint = CgEffectPaint.image((String) i.get("path"));
+            if (i.get("space") instanceof String s) paint = paint.spanning(space(s));
+            if (i.get("scale") != null || i.get("angle") != null || i.get("phase") != null) {
+                List<?> phase = i.get("phase") instanceof List<?> l ? l : List.of(0, 0);
+                paint = paint.tiled(number(i.get("scale"), 1f), number(i.get("angle"), 0f), number(phase.get(0), 0f),
+                        number(phase.get(1), 0f));
+            }
+            return Boolean.TRUE.equals(i.get("canvas")) ? paint.fixedToCanvas() : paint;
+        }
         Map<?, ?> g = (Map<?, ?>) m.get("gradient");
-        CgEffectPaint.Space space = g.get("space") instanceof String s
-                ? CgEffectPaint.Space.valueOf(s.toUpperCase(Locale.ROOT)) : CgEffectPaint.Space.GLYPH;
-        float angle = g.get("angle") instanceof Number n ? n.floatValue() : 90f;
+        CgEffectPaint.Space space = g.get("space") instanceof String s ? space(s) : CgEffectPaint.Space.GLYPH;
         List<?> stops = (List<?>) g.get("stops");
         float[] t = new float[stops.size()];
         int[] c = new int[stops.size()];
@@ -126,6 +165,9 @@ public final class CgEffectCompiler {
             t[i] = ((Number) stop.get(0)).floatValue();
             c[i] = (int) ((Number) stop.get(1)).longValue();
         }
-        return CgEffectPaint.gradient(space, angle, t, c);
+        CgGradient shape = shape(g);
+        if (g.get("spread") instanceof String s) shape = shape.spread(CgSpread.valueOf(s.toUpperCase(Locale.ROOT)));
+        if (g.get("dither") instanceof Boolean d) shape = shape.dither(d);
+        return CgEffectPaint.gradient(space, shape.stops(t, c));
     }
 }

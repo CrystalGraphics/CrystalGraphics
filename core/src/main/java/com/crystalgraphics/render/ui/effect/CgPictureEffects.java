@@ -1,5 +1,7 @@
 package com.crystalgraphics.render.ui.effect;
 
+import com.crystalgraphics.image.CgImage;
+
 import com.crystalgraphics.api.material.CgMaterialInstance;
 import com.crystalgraphics.text.render.CgTextMaterials;
 import com.crystalgraphics.api.state.CgRenderState;
@@ -34,11 +36,7 @@ import java.util.List;
  * }</pre>
  *
  * <ul>
- *   <li>A step paints in a colour or a material ({@link CgEffect.Step#stencil} too); a gradient is refused, naming the
- *       step. A material reads the silhouette's distance in the picture's heights, as text's is in em, so one
- *       material reads the same on both ({@code CgUiInput.distance}),
- *       and its 0 to 1 across the picture ({@code cg_text_run_uv}) on a fill or a stroke. One still loading is skipped,
- *       {@link #loading()} true, and the canvas paints again.</li>
+ *   <li>A step takes any paint; a gradient or picture spans the picture's box, or the distance from its edge.</li>
  *   <li>Lengths are the picture's local units; an effect reaches as far as the field's range, past which it is
  *       clamped, as a glyph's is.</li>
  *   <li>A blurred shadow or glow in a colour draws its cell ({@link CgPictureFields#shadow}): the silhouette grown and
@@ -61,6 +59,7 @@ public final class CgPictureEffects {
     /** Whether the last {@link #write} drew a blurred step from the field because its cell is still building. */
     private boolean cellPending;
     private final Vector3f origin = new Vector3f(), right = new Vector3f(), up = new Vector3f();
+    private final float[] paintMap = new float[5];
 
     /**
      * Draws {@code effect}'s steps under the picture ({@code over} false) or over it, onto {@code target}.
@@ -88,6 +87,10 @@ public final class CgPictureEffects {
                 material = CgTextMaterials.paint(definition, true);
                 state = CgTextMaterials.paintState(material, screen, additive[i]);
                 if (state == null) continue;   // its program is still building: held, as any draw is
+            } else if (paint.kind() == CgEffectPaint.Kind.IMAGE) {
+                CgImage image = CgTextMaterials.image(paint.image());
+                material = CgTextMaterials.pattern(image, !cell[i], screen, gamma, additive[i], linear);
+                drewMaterial |= CgTextMaterials.plays(image);   // an animation is never kept
             } else if (cell[i]) {
                 material = CgEffectQuads.cellMaterial(screen, gamma, additive[i], linear);
             } else {
@@ -138,9 +141,17 @@ public final class CgPictureEffects {
         for (int i = from; i < to; i++) {
             CgEffect.Step l = layers.get(i);
             if (i == picture && l.kind() == CgEffect.Kind.FILL) continue;
-            if (l.paint().kind() == CgEffectPaint.Kind.GRADIENT) {
-                throw new IllegalArgumentException("a picture's effects paint in a colour or a material: step " + l.id()
-                        + " is " + l.paint());
+            CgEffectPaint paint = l.paint();
+            int stepRecord = 0;
+            if (paint.kind() == CgEffectPaint.Kind.GRADIENT) {
+                stepRecord = CgEffectPaintQuads.gradient(paint);
+            } else if (paint.kind() == CgEffectPaint.Kind.IMAGE) {
+                CgImage image = CgTextMaterials.image(paint.image());
+                if (!image.ready()) {
+                    cellPending |= image.error() == null;   // painted again once it has decoded
+                    continue;
+                }
+                stepRecord = CgEffectPaintQuads.image(paint, image);
             }
             float c0x = 0f, c0y = 0f, c0z = 0f, c0w = 0f, c1x = 0f, c1y = 0f, c1z = 0f;
             if (l.paint().kind() == CgEffectPaint.Kind.MATERIAL && !l.isShadow()) {
@@ -167,7 +178,11 @@ public final class CgPictureEffects {
                     }
                     c1z = Math.max(0f, l.spread()) * texelsPerLocal;
                     c0z = l.blur() * texelsPerLocal;
-                    if (c0z > 0f && l.paint().kind() == CgEffectPaint.Kind.COLOUR && !l.stencil()) {
+                    boolean distance = paint.kind() == CgEffectPaint.Kind.GRADIENT
+                            && paint.space() == CgEffectPaint.Space.DISTANCE;
+                    // A cell holds coverage alone, so it takes any paint but a material, and one that reads the field
+                    if (distance) c0z = Math.min(c0z, Math.max(0f, 0.5f * pxRange - 1f - c1z) / 2.5f);
+                    if (c0z > 0f && paint.kind() != CgEffectPaint.Kind.MATERIAL && !distance && !l.stencil()) {
                         // Cast from the outline: an outer one from its outer edge, an inset one within its inner part
                         float ring = l.outlined() && outline != null ? (l.inset() ? outline.width() - outward(outline)
                                 : outward(outline)) * texelsPerLocal : 0f;
@@ -210,6 +225,23 @@ public final class CgPictureEffects {
                 // A stencil step's material decides its coverage from the field: text.glsl reads a negative pxRange
                 record(count * RECORD, pose, clip, node, qx + ox, qy + oy, qw, qh, p, argb, c0x, c0y, c0z, c0w, c1x, c1y,
                         c1z, l.stencil() ? -pxRange : pxRange, texelsPerLocal * h);
+            }
+            if (stepRecord > 0) {
+                // Every span of a picture is its box; a picture fixed to the canvas is mapped where its quad lands
+                CgEffectPaint.Tile tile = paint.tile();
+                if (tile != null && tile.canvas()) {
+                    CgEffectPaintQuads.map(paint, 0f, 0f, 1f, 1f, origin.x, origin.y, right.x, up.y, paintMap);
+                } else {
+                    // A cell reaches its margin past the field's rect
+                    float gx = blurred != null ? blurred.margin() * qw / field.width() : 0f;
+                    float gy = blurred != null ? blurred.margin() * qh / field.height() : 0f;
+                    CgEffectPaintQuads.map(paint, x, y, w, h, qx + ox - gx, qy + oy - gy, qw + 2f * gx, qh + 2f * gy,
+                            paintMap);
+                }
+                int o = count * RECORD;
+                q[o + CgQuadRecord.STEP] = stepRecord;
+                System.arraycopy(paintMap, 0, q, o + CgQuadRecord.PAINT_RECT, 4);
+                q[o + CgQuadRecord.PAINT_ASPECT] = paintMap[4];
             }
             count++;
         }

@@ -45,7 +45,7 @@ import java.util.Objects;
  *   <li>A stroke under a fill is the shape grown by its width, the fill covering its inside; over a fill it is the ring
  *       alone, as CSS's stroke painted over its fill.</li>
  *   <li>A glow has no offset; a shadow may. An inner shadow or glow is cast inside the shape, clipped to it.</li>
- *   <li>A shadow or glow takes a colour or a material: a gradient fails when it is built.</li>
+ *   <li>Every step takes any paint. A glow painted over {@code Space.DISTANCE} grades outward from the shape.</li>
  *   <li>No steps draws one white fill, Slate's default, where text draws it.</li>
  * </ul>
  */
@@ -486,10 +486,6 @@ public final class CgEffect {
                     throw new IllegalArgumentException(at + "a glow has no offset: a shadow does");
                 }
                 if (!(blur >= 0f)) throw new IllegalArgumentException(at + "blur " + blur + " is negative");
-                if (kind.isShadow() && paint.kind() == CgEffectPaint.Kind.GRADIENT) {
-                    throw new IllegalArgumentException(at + "a shadow or glow is painted by a colour or a material, not a"
-                            + " gradient");
-                }
                 if (stencil && paint.kind() != CgEffectPaint.Kind.MATERIAL) {
                     throw new IllegalArgumentException(at + "stencil leaves the shape to a material: its paint is "
                             + paint);

@@ -3,7 +3,6 @@ package com.crystalgraphics.api.paint.effect;
 import java.util.function.UnaryOperator;
 import java.util.function.Consumer;
 import com.crystalgraphics.api.material.CgMaterialValues;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -18,7 +17,8 @@ import javax.annotation.Nullable;
 import com.crystalgraphics.api.material.CgMaterial;
 import com.crystalgraphics.api.material.CgMaterialDefinition;
 import com.crystalgraphics.api.material.CgMaterialDomain;
-import com.crystalgraphics.api.paint.CgColor;
+import com.crystalgraphics.api.paint.gradient.CgGradient;
+import com.crystalgraphics.api.paint.gradient.CgSpread;
 import com.crystalgraphics.asset.kind.CgLookKinds;
 import com.crystalgraphics.asset.load.CgAssetRef;
 import com.crystalgraphics.asset.load.CgVfxAssets;
@@ -26,37 +26,61 @@ import com.crystalgraphics.asset.tree.CgAssetException;
 import com.crystalgraphics.material.CgMaterialProxy;
 
 /**
- * What a {@link CgEffect.Step} is painted with: a colour, a gradient, or a UI material (Unreal's font material). The
- * step's coverage multiplies whichever it is, so a paint never decides the shape's.
+ * What a {@link CgEffect.Step} is painted with: a colour, a {@link CgGradient}, a picture, or a UI material (Unreal's
+ * font material). The step's coverage multiplies whichever it is, so a paint never decides the shape's.
  *
  * <pre>{@code
  * CgEffectPaint white = CgEffectPaint.colour(0xFFFFFFFF);
- * CgEffectPaint gold = CgEffectPaint.gradient(CgEffectPaint.Space.GLYPH, 90f,     // top to bottom of each glyph
- *         0f, 0xFFFFF0A0, 1f, 0xFFE09000);                                   // stops: t, then colour
+ * CgEffectPaint gold = CgEffectPaint.gradient(CgEffectPaint.Space.GLYPH,         // top to bottom of each glyph
+ *         CgGradient.linear(180f).stop(0f, 0xFFFFF0A0).stop(1f, 0xFFE09000));
+ * CgEffectPaint fire = CgEffectPaint.gradient(CgEffectPaint.Space.DISTANCE,      // outward from the shape's edge
+ *         CgGradient.linear(0f).stop(0f, 0xFFFFFFFF).stop(0.4f, 0xFFFFD020).stop(1f, 0x00E02000));
  * CgEffectPaint shimmer = CgEffectPaint.material(shimmerDefinition);              // a #domain ui material
  * }</pre>
  *
+ * <p>A picture, stretched over what it spans or tiled over it (Photoshop's Pattern Overlay); an animated one plays:</p>
+ *
+ * <pre>{@code
+ * CgEffectPaint photo = CgEffectPaint.image("mymod:textures/fx/lava.png");
+ * CgEffectPaint scales = CgEffectPaint.image("mymod:textures/fx/scales.png")
+ *         .tiled(0.5f, 30f, 0f, 0f);                 // half size, turned 30 degrees, no shift
+ * CgEffectPaint wall = scales.fixedToCanvas();       // the shape moves over it, rather than carrying it
+ * }</pre>
+ *
  * <ul>
- *   <li>Colours are {@code 0xAARRGGBB}, straight alpha. A gradient interpolates its stops in sRGB with premultiplied
- *       alpha, as CSS does: toward a transparent stop it only fades, never darkening on the way.</li>
- *   <li>An angle is in degrees: 0 left to right, 90 top to bottom (y down).</li>
- *   <li>A gradient's stops ascend in {@code t}, from 0 to 1; before the first and past the last they hold.</li>
+ *   <li>Colours are {@code 0xAARRGGBB}, straight alpha. A gradient's geometry is in fractions of what it spans; its
+ *       angle is CSS's (0 up, 90 right, 180 down).</li>
+ *   <li>Over {@link Space#DISTANCE} only a gradient's stops and spread count, not its shape: t is 0 at the edge and 1 at
+ *       the step's reach (a stroke's band from its inner edge to its outer, a glow's spread and blur).</li>
+ *   <li>A distance reaches no farther than the shape's distance field carries, a few pixels past the edge on small text.</li>
  * </ul>
  */
 public final class CgEffectPaint {
 
-    /** What a gradient's 0 to 1 spans. */
+    /** What a gradient or a picture spans. On a picture's effects the first three all mean the picture's box. */
     public enum Space {
         /** Each glyph's own quad: every character graded alike, as TextMeshPro's per-character gradient. */
         GLYPH,
         /** Each line's box. */
         LINE,
         /** The whole text, as Slate's font-material UVs span the run. */
-        RUN
+        RUN,
+        /** The distance from the shape's edge, Photoshop's Shape Burst. Gradients only. */
+        DISTANCE
     }
 
     /** What kind of paint it is. */
-    public enum Kind { COLOUR, GRADIENT, MATERIAL }
+    public enum Kind { COLOUR, GRADIENT, IMAGE, MATERIAL }
+
+    /**
+     * How a picture repeats: its natural size times {@code scale}, turned {@code angle} degrees clockwise, shifted by
+     * the phase in pixels; from the span's corner, or from the canvas's when {@code canvas}.
+     */
+    public record Tile(float scale, float angle, float phaseX, float phaseY, boolean canvas) {
+        public Tile {
+            if (!(scale > 0f)) throw new IllegalArgumentException("a tile's scale is over 0: " + scale);
+        }
+    }
 
     /** White, the default paint. */
     public static final CgEffectPaint WHITE = colour(0xFFFFFFFF);
@@ -64,9 +88,12 @@ public final class CgEffectPaint {
     private final Kind kind;
     private final int colour;
     private final Space space;
-    private final float angle;
-    private final float[] stops;
-    private final int[] colours;
+    @Nullable
+    private final CgGradient gradient;
+    @Nullable
+    private final String image;
+    @Nullable
+    private final Tile tile;
     @Nullable
     private final String material;
     @Nullable
@@ -85,53 +112,70 @@ public final class CgEffectPaint {
     private volatile CgAssetRef<CgMaterialDefinition> ref;
     private volatile boolean asked;
 
-    private CgEffectPaint(Kind kind, int colour, Space space, float angle, float[] stops, int[] colours,
-                        @Nullable String material, @Nullable CgMaterialDefinition definition) {
+    private CgEffectPaint(Kind kind, int colour, Space space, @Nullable CgGradient gradient, @Nullable String image,
+                          @Nullable Tile tile, @Nullable String material, @Nullable CgMaterialDefinition definition) {
         this.kind = kind;
         this.colour = colour;
         this.space = space;
-        this.angle = angle;
-        this.stops = stops;
-        this.colours = colours;
+        this.gradient = gradient;
+        this.image = image;
+        this.tile = tile;
         this.material = material;
         this.definition = definition;
     }
 
     /** A plain colour, {@code 0xAARRGGBB}. */
     public static CgEffectPaint colour(int argb) {
-        return new CgEffectPaint(Kind.COLOUR, argb, Space.GLYPH, 0f, new float[0], new int[0], null, null);
+        return new CgEffectPaint(Kind.COLOUR, argb, Space.GLYPH, null, null, null, null, null);
     }
 
     /**
-     * A linear gradient over {@code space} at {@code angle} degrees, its stops given as pairs: {@code t, argb, t, argb...}.
+     * {@code gradient} over {@code space}.
      *
-     * @throws IllegalArgumentException with no stop, a {@code t} outside 0 to 1, or stops not ascending
+     * @throws IllegalArgumentException with fewer than two stops
      */
-    public static CgEffectPaint gradient(Space space, float angle, Number... stopsThenColours) {
-        if (stopsThenColours.length == 0 || stopsThenColours.length % 2 != 0) {
-            throw new IllegalArgumentException("a gradient's stops are pairs of t and colour, at least one");
+    public static CgEffectPaint gradient(Space space, CgGradient gradient) {
+        if (!gradient.isComplete()) {
+            throw new IllegalArgumentException("a gradient needs at least two stops to draw: " + gradient);
         }
-        int n = stopsThenColours.length / 2;
-        float[] t = new float[n];
-        int[] c = new int[n];
-        for (int i = 0; i < n; i++) {
-            t[i] = stopsThenColours[2 * i].floatValue();
-            c[i] = (int) stopsThenColours[2 * i + 1].longValue();
-        }
-        return gradient(space, angle, t, c);
+        return new CgEffectPaint(Kind.GRADIENT, gradient.color(0), Objects.requireNonNull(space, "space"), gradient,
+                null, null, null, null);
     }
 
-    /** As {@link #gradient(Space, float, Number...)}, its stops' positions and colours apart. */
-    public static CgEffectPaint gradient(Space space, float angle, float[] stops, int[] colours) {
-        if (stops.length == 0 || stops.length != colours.length) {
-            throw new IllegalArgumentException("a gradient needs as many colours as stops, at least one");
-        }
-        for (int i = 0; i < stops.length; i++) {
-            if (!(stops[i] >= 0f && stops[i] <= 1f)) throw new IllegalArgumentException("stop " + i + " is " + stops[i] + ", not 0 to 1");
-            if (i > 0 && stops[i] < stops[i - 1]) throw new IllegalArgumentException("stop " + i + " comes before stop " + (i - 1));
-        }
-        return new CgEffectPaint(Kind.GRADIENT, colours[0], Objects.requireNonNull(space, "space"), angle, stops.clone(),
-                colours.clone(), null, null);
+    /**
+     * The picture at {@code path} ({@code CgImages}' paths: a resource, a file, a {@code data:} or web URL) stretched
+     * over the whole text or picture. Nothing is drawn until it has decoded.
+     */
+    public static CgEffectPaint image(String path) {
+        return new CgEffectPaint(Kind.IMAGE, 0xFFFFFFFF, Space.RUN, null, Objects.requireNonNull(path, "path"), null,
+                null, null);
+    }
+
+    /**
+     * This gradient or picture over another span.
+     *
+     * @throws IllegalStateException for a colour or a material, or a picture over {@link Space#DISTANCE}
+     */
+    public CgEffectPaint spanning(Space space) {
+        if (kind == Kind.GRADIENT) return gradient(space, gradient);
+        if (kind != Kind.IMAGE || space == Space.DISTANCE) throw new IllegalStateException(this + " cannot span " + space);
+        return new CgEffectPaint(kind, colour, space, null, image, tile, null, null);
+    }
+
+    /** This picture repeated rather than stretched. @see Tile */
+    public CgEffectPaint tiled(float scale, float angle, float phaseX, float phaseY) {
+        return tiled(new Tile(scale, angle, phaseX, phaseY, tile != null && tile.canvas()));
+    }
+
+    /** This picture tiled from the canvas's corner, so the shape moves over it; at its natural size if not tiled yet. */
+    public CgEffectPaint fixedToCanvas() {
+        Tile t = tile != null ? tile : new Tile(1f, 0f, 0f, 0f, false);
+        return tiled(new Tile(t.scale(), t.angle(), t.phaseX(), t.phaseY(), true));
+    }
+
+    private CgEffectPaint tiled(Tile tile) {
+        if (kind != Kind.IMAGE) throw new IllegalStateException("only a picture tiles: " + this);
+        return new CgEffectPaint(kind, colour, space, null, image, tile, null, null);
     }
 
     /**
@@ -139,7 +183,7 @@ public final class CgEffectPaint {
      * the style; any other draw loads it at its first draw, and paints the step once it has ({@link #drawnMaterial()}).
      */
     public static CgEffectPaint material(String id) {
-        return new CgEffectPaint(Kind.MATERIAL, 0xFFFFFFFF, Space.RUN, 0f, new float[0], new int[0],
+        return new CgEffectPaint(Kind.MATERIAL, 0xFFFFFFFF, Space.RUN, null, null, null,
                 Objects.requireNonNull(id, "id"), null);
     }
 
@@ -150,13 +194,12 @@ public final class CgEffectPaint {
      */
     public static CgEffectPaint material(CgMaterialDefinition definition) {
         definition.requireDomain(CgMaterialDomain.UI, "a text paint");
-        return new CgEffectPaint(Kind.MATERIAL, 0xFFFFFFFF, Space.RUN, 0f, new float[0], new int[0], definition.id(),
-                definition);
+        return new CgEffectPaint(Kind.MATERIAL, 0xFFFFFFFF, Space.RUN, null, null, null, definition.id(), definition);
     }
 
     /** This material paint with its compiled definition: the loader's. */
     CgEffectPaint resolved(CgMaterialDefinition definition) {
-        CgEffectPaint paint = new CgEffectPaint(kind, colour, space, angle, stops, colours, material, definition);
+        CgEffectPaint paint = new CgEffectPaint(kind, colour, space, gradient, image, tile, material, definition);
         paint.key = key;
         paint.as = as;
         paint.values = values;
@@ -186,7 +229,7 @@ public final class CgEffectPaint {
     public CgEffectPaint drawnAs(Object key, UnaryOperator<CgMaterialDefinition> child,
                                  @Nullable Consumer<CgMaterialValues> values) {
         if (kind != Kind.MATERIAL) throw new IllegalStateException("only a material paint is drawn as a child: " + this);
-        CgEffectPaint paint = new CgEffectPaint(kind, colour, space, angle, stops, colours, material, definition);
+        CgEffectPaint paint = new CgEffectPaint(kind, colour, space, gradient, image, tile, material, definition);
         paint.key = Objects.requireNonNull(key, "key");
         paint.as = Objects.requireNonNull(child, "child");
         paint.values = values;
@@ -216,36 +259,22 @@ public final class CgEffectPaint {
         return space;
     }
 
-    /** In degrees: 0 left to right, 90 top to bottom. */
-    public float angle() {
-        return angle;
+    /** A gradient paint's gradient; null otherwise. */
+    @Nullable
+    public CgGradient gradient() {
+        return gradient;
     }
 
-    /** How many stops a gradient has; 0 otherwise. */
-    public int stops() {
-        return stops.length;
+    /** A picture paint's path; null otherwise. */
+    @Nullable
+    public String image() {
+        return image;
     }
 
-    public float stop(int i) {
-        return stops[i];
-    }
-
-    public int stopColour(int i) {
-        return colours[i];
-    }
-
-    /** A gradient's colour at {@code t}, {@code 0xAARRGGBB}: interpolated between its stops, held past them. */
-    public int at(float t) {
-        if (kind != Kind.GRADIENT) return colour;
-        if (t <= stops[0]) return colours[0];
-        for (int i = 1; i < stops.length; i++) {
-            if (t <= stops[i]) {
-                float span = stops[i] - stops[i - 1];
-                float u = span <= 0f ? 1f : (t - stops[i - 1]) / span;
-                return CgColor.lerpArgbPremultiplied(colours[i - 1], colours[i], u);
-            }
-        }
-        return colours[colours.length - 1];
+    /** How a picture paint repeats; null stretched over its span. */
+    @Nullable
+    public Tile tile() {
+        return tile;
     }
 
     /** A material paint's id; null otherwise. */
@@ -349,7 +378,7 @@ public final class CgEffectPaint {
     @Nullable
     private volatile String failure;
 
-    /** As its file writes it: a colour, {@code { gradient: ... }} or {@code { material: id }}. */
+    /** As its file writes it: a colour, {@code { gradient: ... }}, {@code { image: ... }} or {@code { material: id }}. */
     Object toTree() {
         if (kind == Kind.COLOUR) return (long) colour & 0xFFFFFFFFL;
         Map<String, Object> m = new LinkedHashMap<>();
@@ -360,9 +389,26 @@ public final class CgEffectPaint {
         }
         Map<String, Object> g = new LinkedHashMap<>();
         g.put("space", space.name().toLowerCase(Locale.ROOT));
-        g.put("angle", (double) angle);
-        Object[] list = new Object[stops.length];
-        for (int i = 0; i < stops.length; i++) list[i] = List.of((double) stops[i], (long) colours[i] & 0xFFFFFFFFL);
+        if (kind == Kind.IMAGE) {
+            g.put("path", image);
+            if (tile != null) {
+                g.put("scale", (double) tile.scale());
+                g.put("angle", (double) tile.angle());
+                g.put("phase", List.of((double) tile.phaseX(), (double) tile.phaseY()));
+                g.put("canvas", tile.canvas());
+            }
+            m.put("image", g);
+            return m;
+        }
+        g.put("shape", gradient.shape().name().toLowerCase(Locale.ROOT));
+        g.put("geometry", List.of((double) gradient.geometry(0), (double) gradient.geometry(1),
+                (double) gradient.geometry(2), (double) gradient.geometry(3)));
+        if (gradient.spread() != CgSpread.PAD) g.put("spread", gradient.spread().name().toLowerCase(Locale.ROOT));
+        if (!gradient.dithered()) g.put("dither", false);
+        Object[] list = new Object[gradient.stopCount()];
+        for (int i = 0; i < list.length; i++) {
+            list[i] = List.of((double) gradient.position(i), (long) gradient.color(i) & 0xFFFFFFFFL);
+        }
         g.put("stops", List.of(list));
         m.put("gradient", g);
         return m;
@@ -371,20 +417,28 @@ public final class CgEffectPaint {
     @Override
     public boolean equals(Object o) {
         return o instanceof CgEffectPaint p && kind == p.kind && colour == p.colour && space == p.space
-                && angle == p.angle && Arrays.equals(stops, p.stops) && Arrays.equals(colours, p.colours)
+                && Objects.equals(gradient, p.gradient) && Objects.equals(image, p.image) && Objects.equals(tile, p.tile)
                 && Objects.equals(material, p.material) && Objects.equals(key, p.key);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(kind, colour, space, angle, Arrays.hashCode(stops), Arrays.hashCode(colours), material, key);
+        // By hand: Objects.hash allocates, and a draw looks paints up in maps
+        int h = kind.hashCode() * 31 + colour;
+        h = h * 31 + space.hashCode();
+        h = h * 31 + Objects.hashCode(gradient);
+        h = h * 31 + Objects.hashCode(image);
+        h = h * 31 + Objects.hashCode(tile);
+        h = h * 31 + Objects.hashCode(material);
+        return h * 31 + Objects.hashCode(key);
     }
 
     @Override
     public String toString() {
         return switch (kind) {
             case COLOUR -> String.format("#%08X", colour);
-            case GRADIENT -> "gradient " + space + " " + angle + "° " + stops.length + " stops";
+            case GRADIENT -> "gradient " + space + " " + gradient;
+            case IMAGE -> "image " + image + " " + space + (tile == null ? "" : " " + tile);
             case MATERIAL -> "material " + material + (key == null ? "" : " (" + key + ')');
         };
     }

@@ -171,13 +171,30 @@ public final class CgLookKinds {
     // ── Effects and text styles ──────────────────────────────────────────────────────────
 
     static final CgType EFFECT_GRADIENT = CgTypes.struct("crystalgraphics:effect.gradient")
-            .property("space", CgValueType.enumOf("glyph", "line", "run"))
+            .property("space", CgValueType.enumOf("glyph", "line", "run", "distance"))
+            .property("shape", CgValueType.enumOf("linear", "radial", "conic", "two_point", "reflected", "diamond"))
             .property("angle", FLOAT).forms(CgValueForm.CONSTANT)
+            .property("geometry", CgValueType.listOf(FLOAT))
+            .property("spread", CgValueType.enumOf("pad", "repeat", "reflect"))
+            .property("dither", BOOL)
             .property("stops", CgValueType.listOf(CgValueType.tuple(CgValueType.VALUE, FLOAT, CgValueType.ARGB))).required()
             .register();
 
     static final CgType EFFECT_GRADIENT_PAINT = CgTypes.struct("crystalgraphics:effect.gradient_paint")
             .property("gradient", CgValueType.struct(EFFECT_GRADIENT)).required()
+            .register();
+
+    static final CgType EFFECT_IMAGE = CgTypes.struct("crystalgraphics:effect.image")
+            .property("path", STRING).required()
+            .property("space", CgValueType.enumOf("glyph", "line", "run"))
+            .property("scale", FLOAT).forms(CgValueForm.CONSTANT).range(0, null)
+            .property("angle", FLOAT).forms(CgValueForm.CONSTANT)
+            .property("phase", CgValueType.VEC2)
+            .property("canvas", BOOL)
+            .register();
+
+    static final CgType EFFECT_IMAGE_PAINT = CgTypes.struct("crystalgraphics:effect.image_paint")
+            .property("image", CgValueType.struct(EFFECT_IMAGE)).required()
             .register();
 
     static final CgType EFFECT_MATERIAL_PAINT = CgTypes.struct("crystalgraphics:effect.material_paint")
@@ -189,7 +206,7 @@ public final class CgLookKinds {
             .property("kind", CgValueType.enumOf("fill", "stroke", "drop_shadow", "inner_shadow", "outer_glow",
                     "inner_glow"))
             .property("paint", CgValueType.oneOf(CgValueType.ARGB, CgValueType.struct(EFFECT_GRADIENT_PAINT),
-                    CgValueType.struct(EFFECT_MATERIAL_PAINT)))
+                    CgValueType.struct(EFFECT_IMAGE_PAINT), CgValueType.struct(EFFECT_MATERIAL_PAINT)))
             .property("opacity", FLOAT).forms(CgValueForm.CONSTANT).range(0, 1)
             .property("blend", CgValueType.enumOf("alpha", "additive"))
             .property("width", FLOAT).forms(CgValueForm.CONSTANT).range(0, null)

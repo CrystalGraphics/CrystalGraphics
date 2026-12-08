@@ -5,7 +5,8 @@ import java.util.Arrays;
 import com.crystalgraphics.api.paint.CgPaint;
 
 /**
- * A colour ramp over a shape, as CSS and Skia draw one: linear, radial, conic or between two points, with any number of
+ * A colour ramp over a shape, as CSS, Skia and Photoshop draw one: linear, radial, conic, between two points, reflected
+ * or diamond, with any number of
  * stops, interpolated premultiplied and dithered. A value: made once, kept, shared on any thread, compared by value.
  * Anything that takes a {@link CgPaint} takes one: canvas fills, borders and text, a scene quad, a material property.
  *
@@ -16,6 +17,10 @@ import com.crystalgraphics.api.paint.CgPaint;
  *         .stop(0f, 0xFFFFE080).stop(1f, 0x00FFE080);
  * static final CgGradient HUE = CgGradient.conic(0.5f, 0.5f, 0f)
  *         .stop(0f, 0xFFFF0000).stop(0.5f, 0xFF00FFFF).stop(1f, 0xFFFF0000);
+ * static final CgGradient CHROME = CgGradient.reflected(180f)            // 0 on the centre line, 1 at both ends
+ *         .stop(0f, 0xFFFFFFFF).stop(1f, 0xFF404850);
+ * static final CgGradient SPARKLE = CgGradient.diamond(0.5f, 0.5f, 0.5f, 0.5f)
+ *         .stop(0f, 0xFFFFFFFF).stop(1f, 0x00FFFFFF);
  * static final CgGradient STRIPES = CgGradient.linear(45f).repeat()       // a hard stop: two at one position
  *         .stop(0f, 0xFFFFFFFF).stop(0.1f, 0xFFFFFFFF).stop(0.1f, 0x00000000).stop(0.2f, 0x00000000);
  *
@@ -48,7 +53,11 @@ public final class CgGradient implements CgPaint {
         /** Around a centre, one clockwise turn. */
         CONIC,
         /** Along the segment between two points, Skia's linear gradient. */
-        TWO_POINT
+        TWO_POINT,
+        /** A linear gradient mirrored about the box's centre line, Photoshop's Reflected. */
+        REFLECTED,
+        /** Outward from a centre in a diamond, Photoshop's Diamond. */
+        DIAMOND
     }
 
     private static final float[] NO_POSITIONS = {};
@@ -102,6 +111,19 @@ public final class CgGradient implements CgPaint {
             throw new IllegalArgumentException("a two-point gradient needs two different points");
         }
         return new CgGradient(Shape.TWO_POINT, x0, y0, x1, y1, CgSpread.PAD, true, NO_POSITIONS, NO_COLOURS);
+    }
+
+    /** {@link #linear}'s line mirrored about its middle: 0 on the box's centre line, 1 at both ends. */
+    public static CgGradient reflected(float degrees) {
+        return new CgGradient(Shape.REFLECTED, finite(degrees, "degrees"), 0f, 0f, 0f, CgSpread.PAD, true,
+                NO_POSITIONS, NO_COLOURS);
+    }
+
+    /** As {@link #radial}, its rings diamonds: 1 where {@code |dx|/radiusX + |dy|/radiusY} is 1. */
+    public static CgGradient diamond(float centreX, float centreY, float radiusX, float radiusY) {
+        return new CgGradient(Shape.DIAMOND, finite(centreX, "centreX"), finite(centreY, "centreY"),
+                positive(radiusX, "radiusX"), positive(radiusY, "radiusY"), CgSpread.PAD, true, NO_POSITIONS,
+                NO_COLOURS);
     }
 
     /** This gradient with one more stop, at {@code position} along it, straight {@code 0xAARRGGBB}. */
@@ -176,8 +198,8 @@ public final class CgGradient implements CgPaint {
     }
 
     /**
-     * Its geometry's four numbers, by shape: LINEAR the angle in degrees; RADIAL centre x, y and radii x, y; CONIC centre
-     * x, y and the start in degrees; TWO_POINT x0, y0, x1, y1. Fractions of the box.
+     * Its geometry's four numbers, by shape: LINEAR and REFLECTED the angle in degrees; RADIAL and DIAMOND centre x, y
+     * and radii x, y; CONIC centre x, y and the start in degrees; TWO_POINT x0, y0, x1, y1. Fractions of the box.
      */
     public float geometry(int i) {
         return switch (i) {
@@ -195,7 +217,7 @@ public final class CgGradient implements CgPaint {
      * scales and for the other shapes. The canvas calls it.
      */
     public CgGradient scaled(float kx, float ky) {
-        if (shape != Shape.LINEAR || Math.abs(kx - ky) <= 1e-4f * Math.abs(kx)) return this;
+        if (shape != Shape.LINEAR && shape != Shape.REFLECTED || Math.abs(kx - ky) <= 1e-4f * Math.abs(kx)) return this;
         float ratio = ky / kx;
         CgGradient turned = this.turned;
         if (turned != null && turnedRatio == ratio) return turned;

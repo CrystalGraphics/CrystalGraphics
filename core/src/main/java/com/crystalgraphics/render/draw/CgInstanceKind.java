@@ -86,7 +86,9 @@ public enum CgInstanceKind {
                 // fade: 1 - the item's opacity, in origin's tail. Stored inverted so a record written without it is
                 // opaque. CG_QUAD_OPACITY reads it.
                 // step: the quad's effect step record (CgEffectSteps), in right's tail
-                .vec3("origin").float_("fade").vec3("right").float_("step").vec3("up")
+                .vec3("origin").float_("fade").vec3("right").float_("step")
+                // paintAspect: the width over height of what a gradient spans, in up's tail
+                .vec3("up").float_("paintAspect")
                 .vec2("uv0").vec2("uv1")
                 .vec4("color")
                 .float_("atlasLayer")
@@ -112,6 +114,9 @@ public enum CgInstanceKind {
                 // another 16 -- add a third when a feature needs it, not before.
                 .vec4("custom0")
                 .vec4("custom1")
+                // How the quad's corners map onto what its gradient or picture spans (CgEffectPaintQuads.map): apart
+                // from the custom slots, which a shadow fills
+                .vec4("paintRect")
                 .build();
     }
 

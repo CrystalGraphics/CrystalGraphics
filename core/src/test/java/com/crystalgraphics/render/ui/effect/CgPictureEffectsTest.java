@@ -78,16 +78,6 @@ public class CgPictureEffectsTest {
     }
 
     @Test
-    public void aGradientCannotPaintAPicturesEffects() {
-        CgEffect gradient = CgEffect.of(
-                CgEffect.stroke("stroke").width(2f).paint(CgEffectPaint.gradient(CgEffectPaint.Space.RUN, 0f,
-                        new float[]{0f, 1f}, new int[]{0xFFFF0000, 0xFF0000FF})),
-                CgEffect.fill("picture"));
-        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> draw(gradient, false));
-        assertTrue(e.getMessage(), e.getMessage().contains("stroke"));
-    }
-
-    @Test
     public void aMaterialStepCarriesTheDistancesUnitAndAStencilItsSign() {
         CgEffect fire = CgEffect.of(
                 CgEffect.outerGlow("flames").paint(CgEffectPaint.material("test:flames")).stencil(true),

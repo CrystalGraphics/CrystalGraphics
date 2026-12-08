@@ -1,5 +1,6 @@
 package com.crystalgraphics.text.style;
 
+import com.crystalgraphics.api.paint.gradient.CgGradient;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
@@ -33,8 +34,8 @@ public class CgTextStyleTest {
         return CgTextStyle.builder("rpgcore:damage/gold").font(FONT).size(44f).letterSpacing(-120).skew(0.2f)
                 .effect(CgEffect.dropShadow("shadow").outlined(true).offset(2f, 3f).paint(0xFF2A1406))
                 .effect(CgEffect.stroke("outline").width(3f).paint(0xFF3A1E08))
-                .effect(CgEffect.fill("fill").paint(CgEffectPaint.gradient(CgEffectPaint.Space.GLYPH, 90f,
-                        0f, 0xFFFFF6B0, 0.55f, 0xFFFFC21A, 1f, 0xFFE07800)))
+                .effect(CgEffect.fill("fill").paint(CgEffectPaint.gradient(CgEffectPaint.Space.GLYPH, CgGradient.linear(180f)
+                        .stop(0f, 0xFFFFF6B0).stop(0.55f, 0xFFFFC21A).stop(1f, 0xFFE07800))))
                 .effect(CgEffect.outerGlow("glow").spread(2f).blur(4f).paint(0x80FFD040).blend(CgEffect.Blend.ADDITIVE))
                 .build();
     }
@@ -91,7 +92,7 @@ public class CgTextStyleTest {
         assertEquals(4, critical.effect().steps().size());
         CgEffect.Step fill = critical.effect().steps().get(2);
         assertEquals("fill", fill.id());
-        assertEquals("its own gradient", 0xFFFF3A10, fill.paint().stopColour(1));
+        assertEquals("its own gradient", 0xFFFF3A10, fill.paint().gradient().color(1));
         assertEquals("the stroke kept", gold.effect().steps().get(1), critical.effect().steps().get(1));
     }
 
@@ -105,15 +106,14 @@ public class CgTextStyleTest {
     }
 
     @Test
-    public void aGradientOnAShadowFailsAtLoadByPath() {
+    public void aShadowTakesAGradientFromItsFile() {
         CgAssetData bad = data("mymod:bad", read("""
                 _v: 2
                 font: kakarot_kit:fonts/a.otf
                 effects:
-                  - { id: drop, kind: drop_shadow, paint: { gradient: { stops: [[0, 0xFF000000], [1, 0xFFFFFFFF]] } } }
+                  - { id: drop, kind: drop_shadow, paint: { gradient: { space: distance, stops: [[0, 0xFF000000], [1, 0xFFFFFFFF]] } } }
                 """), null);
-        CgAssetException e = assertThrows(CgAssetException.class, () -> compile(bad));
-        assertTrue(e.getMessage(), e.getMessage().contains("mymod:bad: effects.drop"));
+        assertEquals(CgEffectPaint.Space.DISTANCE, compile(bad).effect().steps().get(0).paint().space());
     }
 
     @Test
@@ -199,10 +199,15 @@ public class CgTextStyleTest {
     }
 
     @Test
-    public void aGradientInterpolatesBetweenItsStopsAndHoldsPastThem() {
-        CgEffectPaint p = CgEffectPaint.gradient(CgEffectPaint.Space.GLYPH, 90f, 0.25f, 0xFF000000, 0.75f, 0xFFFFFFFF);
-        assertEquals(0xFF000000, p.at(0f));
-        assertEquals(0xFF808080, p.at(0.5f));
-        assertEquals(0xFFFFFFFF, p.at(1f));
+    public void aPaintWritesItsGradientAndPictureToItsFile() {
+        CgEffectPaint.Space span = CgEffectPaint.Space.DISTANCE;
+        for (CgEffectPaint p : new CgEffectPaint[] {
+                CgEffectPaint.gradient(span, CgGradient.diamond(0.2f, 0.3f, 0.4f, 0.5f).repeat().dither(false)
+                        .stop(0f, 0xFF000000).stop(0.5f, 0xFFFFFFFF)),
+                CgEffectPaint.image("mymod:textures/scales.png").tiled(0.5f, 30f, 2f, 3f).fixedToCanvas()}) {
+            CgTextStyle style = CgTextStyle.builder("a:b").font(FONT).size(10f)
+                    .effect(CgEffect.fill("fill").paint(p)).build();
+            assertEquals(p, compile(data("a:b", style.toTree(), null)).effect().steps().get(0).paint());
+        }
     }
 }

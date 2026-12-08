@@ -18,7 +18,7 @@ import javax.annotation.Nullable;
  * <pre>{@code
  * float[] record = new float[CgEffectSteps.FLOATS];
  * record[CgEffectSteps.PAINT] = CgEffectSteps.PAINT_GRADIENT;
- * record[CgEffectSteps.RAMP_ROW] = rowCentre;                 // 0 to 1 down the ramp texture
+ * record[CgEffectSteps.PAINT + 1] = rowCentre;                // 0 to 1 down the ramp texture
  * int step = CgEffectSteps.add(record);                       // keep it: the same settings keep one index
  * quads[at + CgQuadRecord.STEP] = step;
  * }</pre>
@@ -39,18 +39,28 @@ public final class CgEffectSteps {
     public static final CgBindingModel.Slot SLOT = CgBindingModel.token("effect_step");
 
     private static final CgBufferLayout FORMAT = CgBufferLayout.builder("EffectStep",
-            CgBufferLayout.MemoryLayout.STD430).vec4("paint").vec4("geometry").build();
+            CgBufferLayout.MemoryLayout.STD430).vec4("paint").vec4("geometry").vec4("extra").build();
 
     public static final int FLOATS = FORMAT.getFloatCount();
     /** {@code paint.x}: how the step is painted, one of the {@code PAINT_} values. */
     public static final int PAINT = FORMAT.getField("paint").getFloatOffset();
-    /** {@code paint.y}: a gradient's row of the ramp texture, its centre as a texture coordinate. */
-    public static final int RAMP_ROW = PAINT + 1;
+    /**
+     * A gradient's {@code paint}: (kind, its ramp row's texture coordinate, {@code CgGradient.Shape}, {@code CgSpread}),
+     * {@code geometry} its {@code CgGradient.geometry}, {@code extra} (first stop, last stop, dithered).
+     * A picture's: (kind, 1 tiled), {@code geometry} (tile width, tile height, angle in radians),
+     * {@code extra} (phase x, phase y).
+     */
+    public static final int GEOMETRY = FORMAT.getField("geometry").getFloatOffset();
+    public static final int EXTRA = FORMAT.getField("extra").getFloatOffset();
 
     /** The quad's colour alone, or a material's own. */
     public static final float PAINT_COLOUR = 0f;
-    /** The ramp at {@code RAMP_ROW}, along the t the quad's {@code custom0} maps. */
+    /** A gradient over a box: the quad's paint rect maps its corners. */
     public static final float PAINT_GRADIENT = 1f;
+    /** A gradient over the distance from the shape's edge, read from its field. */
+    public static final float PAINT_DISTANCE = 2f;
+    /** A picture, from the draw's {@code _Pattern}. */
+    public static final float PAINT_IMAGE = 3f;
 
     private static float[] records = new float[FLOATS * 64];
     private static int count = 1;
@@ -94,7 +104,8 @@ public final class CgEffectSteps {
             int o = i * FLOATS;
             w.beginRecord()
                     .vec4("paint", records[o], records[o + 1], records[o + 2], records[o + 3])
-                    .vec4("geometry", records[o + 4], records[o + 5], records[o + 6], records[o + 7]);
+                    .vec4("geometry", records[o + 4], records[o + 5], records[o + 6], records[o + 7])
+                    .vec4("extra", records[o + 8], records[o + 9], records[o + 10], records[o + 11]);
             buffer.endRecord();
         }
         buffer.endWrite();

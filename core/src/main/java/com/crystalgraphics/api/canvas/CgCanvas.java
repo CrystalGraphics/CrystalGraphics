@@ -1213,7 +1213,7 @@ public final class CgCanvas {
      * A picture's strokes, glows and shadows, drawn from its silhouette ({@link CgPictureField}) as a glyph's are from
      * its field: {@code effect}'s steps under the picture ({@code over} false), then, once the caller has drawn the
      * picture at the same rect, those over it. The effect's first {@code FILL} is the picture itself; any other
-     * {@code FILL} paints the silhouette. A step paints in a colour or a material, tinted by {@code argb}; a material
+     * {@code FILL} paints the silhouette. A step takes any paint, tinted by {@code argb}; a material
      * reads the silhouette's distance, and a stencil step's material draws an edge of its own.
      *
      * <pre>{@code

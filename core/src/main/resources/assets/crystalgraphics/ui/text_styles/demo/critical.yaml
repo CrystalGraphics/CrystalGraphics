@@ -17,8 +17,8 @@ effects:
   - { id: ink, kind: stroke, width: 1.67, paint: 0xFF742C00 }
   - id: fill
     kind: fill
-    paint: { gradient: { space: line, angle: 90, stops: [[0.348, 0xFFFFFFFF], [0.394, 0xFFFFFFF5], [0.440, 0xFFFFFFDB], [0.533, 0xFFFFFFA6], [0.626, 0xFFFFFF76], [0.718, 0xFFFFFF42], [0.765, 0xFFFFFD42]] } }
+    paint: { gradient: { space: line, angle: 180, stops: [[0.348, 0xFFFFFFFF], [0.394, 0xFFFFFFF5], [0.440, 0xFFFFFFDB], [0.533, 0xFFFFFFA6], [0.626, 0xFFFFFF76], [0.718, 0xFFFFFF42], [0.765, 0xFFFFFD42]] } }
   - { id: ember, kind: inner_shadow, offset: [0, -4], blur: 1.4, paint: 0xffffa51b }
   - id: cover
     kind: fill
-    paint: { gradient: { space: line, angle: 90, stops: [[0.348, 0xFFFFFFFF], [0.394, 0xFFFFFFF5], [0.440, 0xFFFFFFDB], [0.490, 0x80FFFFC0], [0.550, 0x00FFFF9A]] } }
+    paint: { gradient: { space: line, angle: 180, stops: [[0.348, 0xFFFFFFFF], [0.394, 0xFFFFFFF5], [0.440, 0xFFFFFFDB], [0.490, 0x80FFFFC0], [0.550, 0x00FFFF9A]] } }

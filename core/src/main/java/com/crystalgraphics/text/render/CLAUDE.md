@@ -22,7 +22,7 @@ with, a stack of steps. This package draws one.
 3. `CgTextMaterials` — `text.shader`'s fixed instances
 4. `CgResolvedGlyphs`
 5. `CgTextShadowList`, `CgTextShadowPlan`
-6. `CgTextGradients`
+6. `render/ui/effect`'s `CgEffectPaintQuads`, `CgEffectRamps`, `CgEffectSteps`
 7. `CgTextRaster`
 8. `CgTextCapture`
 
@@ -140,12 +140,16 @@ The plan decides what each glyph paints in each shadow — the glyph, a threshol
 a dragged slider never blinks the shadow off. **A plan is kept** per cached placements array and reused while the
 shadows' shape, size, stroke and evictions match: `text-3d`'s 8,066 cells went from 1.8 ms a frame to 0.03.
 
-### `CgTextGradients`
+### Gradient and picture paints
 
-Every gradient paint's ramp, one 256-texel row each of one 256 × 256 texture, baked once per paint and kept, and the
-`CgEffectSteps` record naming that row: the quad carries the record's index (`CG_QUAD_STEP`) and the shader the t
-`CG_QUAD_CUSTOM0`'s (a, b, c) give for the quad's space. Released with the
-materials at teardown.
+Shared with picture effects, in `render/ui/effect`: `CgEffectRamps` is one 256 × 256 texture, a gradient a row;
+`CgEffectSteps` the records a quad names (`CG_QUAD_STEP`); `CgEffectPaintQuads` makes a paint's record and maps each
+quad onto what it spans (`CG_QUAD_PAINT_RECT`, `_ASPECT`). `Text.primitive`'s `cg_text_step_paint` reads them.
+
+- A picture paint draws under its own material instance (`CgTextMaterials.pattern`), so it breaks the batch. Until it
+  decodes its step is skipped and the draw is incomplete; an animated one counts as playback, so nothing replays it.
+- A distance gradient reads the field, so its shadow is planned sharp and blurred from the field, no wider than the
+  field reaches.
 
 ### `CgTextRaster`
 

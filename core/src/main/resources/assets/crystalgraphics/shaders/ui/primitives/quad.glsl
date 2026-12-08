@@ -23,6 +23,8 @@
 #define CG_QUAD_ATLAS_LAYER (QUAD_DATA(CG_INSTANCE_ID).atlasLayer)
 // The effect step record this quad draws with, 0 for none. @see CgEffectSteps
 #define CG_QUAD_STEP (int(QUAD_DATA(CG_INSTANCE_ID).step))
+#define CG_QUAD_PAINT_RECT (QUAD_DATA(CG_INSTANCE_ID).paintRect)
+#define CG_QUAD_PAINT_ASPECT (QUAD_DATA(CG_INSTANCE_ID).paintAspect)
 
 // Free per-quad values (Quad.custom0/custom1/custom2, zero unless written), readable in both stages. Use them, not a
 // property or a keyword, for anything that varies per quad: either breaks the batch. Their layout is the material's.

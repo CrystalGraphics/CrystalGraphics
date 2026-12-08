@@ -15,6 +15,10 @@ float cg_gradient_t(int g, vec2 uv, vec2 box) {
     if (shape == CG_GRADIENT_RADIAL) return cg_gradient_radial_t(uv, geo.xy, geo.zw);
     if (shape == CG_GRADIENT_CONIC) return cg_gradient_conic_t(uv * box, geo.xy * box, geo.z / 360.0);
     if (shape == CG_GRADIENT_TWO_POINT) return cg_gradient_two_point_t(uv * box, geo.xy * box, geo.zw * box);
+    if (shape == CG_GRADIENT_DIAMOND) return cg_gradient_diamond_t(uv, geo.xy, geo.zw);
+    if (shape == CG_GRADIENT_REFLECTED) {
+        return abs(2.0 * cg_gradient_linear_t(uv, cg_gradient_axis(geo.x, box)) - 1.0);
+    }
     return cg_gradient_linear_t(uv, cg_gradient_axis(geo.x, box));
 }
 

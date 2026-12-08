@@ -6,7 +6,8 @@
 //                   and the layer's opacity
 //   CG_QUAD_CUSTOM0 a gradient fill or outline: (a, b, c, 0), t = a + b*u + c*v over the quad's corners; a material
 //                   layer's (u0, v0, du, dv) of the run; 0 for none; a shadow: its kind as a negative w (below)
-//   CG_QUAD_STEP    the CgEffectSteps record: whether the step is painted by a gradient, and its ramp in _Gradients
+//   CG_QUAD_STEP    the CgEffectSteps record of a gradient or picture paint, 0 for none
+//   CG_QUAD_PAINT_RECT, _ASPECT  how the quad maps onto what that paint spans (CgEffectPaintQuads.map)
 //   CG_QUAD_CUSTOM1 (width in atlas texels, align, ring, pxRange); pxRange negative for a stencil step, whose material
 //                   decides its coverage (CgEffect.Step.stencil, Unreal's bMaterialIsStencil)
 //                   align: 0 centred, 1 outside, 2 inside; + 3 for a round join      @see CgEffect.Align, Join
@@ -32,14 +33,10 @@
 #include "crystalgraphics:shaders/ui/primitives/texel.glsl"
 #include "crystalgraphics:shaders/ui/primitives/rect_blur.glsl"
 #include "crystalgraphics:shaders/ui/primitives/text_gamma.glsl"
+#include "crystalgraphics:shaders/paint/gradient.glsl"
 
 // Fragment-only: derivatives. Guarded by the stages that cannot have them.
 #if !defined(CG_VERTEX_STAGE) && !defined(CG_COMPUTE_STAGE)
-
-/** Where this fragment falls along a fill's or outline's gradient, 0 to 1; param is the quad's corner. */
-float cg_text_gradient_t(vec2 param) {
-    return clamp(CG_QUAD_CUSTOM0.x + CG_QUAD_CUSTOM0.y * param.x + CG_QUAD_CUSTOM0.z * param.y, 0.0, 1.0);
-}
 
 /** A material layer's 0 to 1 across the whole text (Slate's font-material UVs); 0 on a shadow. */
 vec2 cg_text_run_uv(vec2 param) {
@@ -63,9 +60,10 @@ bool cg_text_stencil() {
  * it runs before the material, which may take derivatives.
  */
 float cg_text_coverage(sampler2DArray atlas, vec2 uv, float atlasLayer, vec2 param, vec4 gammaSmall,
-                       vec4 gammaLarge, out vec4 distance) {
+                       vec4 gammaLarge, out vec4 distance, out float paintDistance) {
     vec3 uvw = vec3(uv, atlasLayer);
     distance = vec4(0.0, 0.0, 0.0, 1.0);
+    paintDistance = 0.0;
     float shadowKind = CG_QUAD_CUSTOM0.w;
     float coverage;
     if (shadowKind < -5.5) {
@@ -109,6 +107,20 @@ float cg_text_coverage(sampler2DArray atlas, vec2 uv, float atlasLayer, vec2 par
     float align = strokeParams.y - 3.0 * roundJoin;
     float outward = align < 0.5 ? widthField * 0.5 : align < 1.5 ? widthField : 0.0;
     float inward = widthField - outward;
+
+    // Where this fragment is for a distance gradient: 0 at the edge, 1 at the step's reach, in texels
+    float outTexels = (0.5 - fieldSample.a) * pxRange;
+    if (shadowKind < -0.5) {
+        float sigmaTexels = CG_QUAD_CUSTOM0.z;
+        float stepReach = strokeParams.z + 2.0 * sigmaTexels;
+        if (stepReach <= 0.0) stepReach = 0.5 * pxRange;
+        paintDistance = shadowKind > -1.5 ? (outTexels - outward * pxRange) / stepReach
+                : (-outTexels - inward * pxRange) / stepReach;
+    } else if (strokeParams.x > 0.0) {
+        paintDistance = (outTexels + inward * pxRange) / max(strokeParams.x, 1.0e-6);
+    } else {
+        paintDistance = -outTexels / (0.5 * pxRange);
+    }
 
     if (shadowKind < -0.5) {
         float spreadField = strokeParams.z / max(pxRange, 1.0e-6);
@@ -217,6 +229,45 @@ vec4 cg_text_write(vec4 paint, float k, float boxClip) {
     // A world label's depth pass writes its solid core alone (CgTextBatch.drawCapturedDepth).
     if (color.a < u_TextCut.x) discard;
     return color;
+}
+
+// The step's gradient or picture at this fragment, straight alpha; white for a plain step. param is the quad's corner.
+vec4 cg_text_step_paint(vec2 param, float paintDistance, sampler2D ramps, sampler2DArray pattern,
+                        float patternFrame) {
+    vec4 paint = EFFECT_STEP_DATA(CG_QUAD_STEP).paint;
+    if (paint.x < 0.5) return vec4(1.0);
+    vec4 geo = EFFECT_STEP_DATA(CG_QUAD_STEP).geometry;
+    vec4 extra = EFFECT_STEP_DATA(CG_QUAD_STEP).extra;
+    vec4 rect = CG_QUAD_PAINT_RECT;
+    if (paint.x > 2.5) {
+        vec2 st = rect.xy + param * rect.zw;
+        if (paint.y > 0.5) {
+            vec2 p = st - extra.xy;
+            float c = cos(geo.z), s = sin(geo.z);
+            st = fract(vec2(c * p.x + s * p.y, c * p.y - s * p.x) / geo.xy);
+        }
+        return texture(pattern, vec3(st, patternFrame));
+    }
+    float t = paintDistance;
+    if (paint.x < 1.5) {
+        int shape = int(paint.z + 0.5);
+        if (shape == CG_GRADIENT_LINEAR || shape == CG_GRADIENT_REFLECTED || shape == CG_GRADIENT_TWO_POINT) {
+            t = rect.x + rect.y * param.x + rect.z * param.y;
+            if (shape == CG_GRADIENT_REFLECTED) t = abs(2.0 * t - 1.0);
+        } else {
+            vec2 st = rect.xy + param * rect.zw;
+            if (shape == CG_GRADIENT_RADIAL) t = cg_gradient_radial_t(st, geo.xy, geo.zw);
+            else if (shape == CG_GRADIENT_DIAMOND) t = cg_gradient_diamond_t(st, geo.xy, geo.zw);
+            else {
+                vec2 box = vec2(CG_QUAD_PAINT_ASPECT, 1.0);
+                t = cg_gradient_conic_t(st * box, geo.xy * box, geo.z / 360.0);
+            }
+        }
+    }
+    t = cg_gradient_spread(t, extra.x, extra.y, int(paint.w + 0.5));
+    vec4 colour = texture(ramps, vec2(clamp(t, 0.0, 1.0), paint.y));
+    if (extra.z > 0.5) colour.rgb += (hash12(gl_FragCoord.xy) - 0.5) / 255.0;
+    return colour;
 }
 
 #endif

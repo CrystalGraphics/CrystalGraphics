@@ -1,0 +1,146 @@
+package com.crystalgraphics.render.ui.effect;
+
+import java.util.HashMap;
+import java.util.Map;
+
+import com.crystalgraphics.api.paint.effect.CgEffectPaint;
+import com.crystalgraphics.api.paint.gradient.CgGradient;
+import com.crystalgraphics.image.CgImage;
+
+/**
+ * What a glyph or picture quad carries for a gradient or picture paint: the step record it names, and how its corners
+ * map onto what the paint spans ({@code CgQuadRecord.PAINT_RECT} and {@code PAINT_ASPECT}). Shared by text and picture
+ * effects; {@code Text.primitive} is the reader.
+ *
+ * <pre>{@code
+ * int step = CgEffectPaintQuads.gradient(paint);
+ * CgEffectPaintQuads.map(paint, boxX, boxY, boxW, boxH, quadX, quadY, quadW, quadH, out);   // out[0..4]
+ * q[at + CgQuadRecord.STEP] = step;
+ * for (int i = 0; i < 4; i++) q[at + CgQuadRecord.PAINT_RECT + i] = out[i];
+ * q[at + CgQuadRecord.PAINT_ASPECT] = out[4];
+ * }</pre>
+ *
+ * <ul>
+ *   <li>A gradient along a line (linear, reflected, two points) maps to t = a + b*u + c*v over the quad; any other, and
+ *       a stretched picture, to the quad's rect in fractions of the box; a tiled picture to its rect in units.</li>
+ *   <li>Over the distance from the edge nothing is mapped: the shader reads the field.</li>
+ * </ul>
+ */
+public final class CgEffectPaintQuads {
+
+    private static final Map<CgEffectPaint, Integer> STEPS = new HashMap<>();
+    private static final Map<ImageStep, Integer> IMAGE_STEPS = new HashMap<>();
+    private static final float[] RECORD = new float[CgEffectSteps.FLOATS];
+
+    private CgEffectPaintQuads() {
+    }
+
+    /** A picture paint's record depends on the file's size, known once its header is read. */
+    private record ImageStep(CgEffectPaint paint, int width, int height) {
+    }
+
+    /** The step record of gradient {@code paint}, made the first time. */
+    public static synchronized int gradient(CgEffectPaint paint) {
+        Integer step = STEPS.get(paint);
+        if (step == null) {
+            CgGradient g = paint.gradient();
+            RECORD[CgEffectSteps.PAINT] = paint.space() == CgEffectPaint.Space.DISTANCE
+                    ? CgEffectSteps.PAINT_DISTANCE : CgEffectSteps.PAINT_GRADIENT;
+            RECORD[CgEffectSteps.PAINT + 1] = CgEffectRamps.row(g);
+            RECORD[CgEffectSteps.PAINT + 2] = g.shape().ordinal();
+            RECORD[CgEffectSteps.PAINT + 3] = g.spread().ordinal();
+            for (int i = 0; i < 4; i++) RECORD[CgEffectSteps.GEOMETRY + i] = g.geometry(i);
+            RECORD[CgEffectSteps.EXTRA] = g.position(0);
+            RECORD[CgEffectSteps.EXTRA + 1] = g.position(g.stopCount() - 1);
+            RECORD[CgEffectSteps.EXTRA + 2] = g.dithered() ? 1f : 0f;
+            RECORD[CgEffectSteps.EXTRA + 3] = 0f;
+            step = CgEffectSteps.add(RECORD);
+            STEPS.put(paint, step);
+        }
+        return step;
+    }
+
+    /** The step record of picture {@code paint} for {@code image}'s size, made the first time. */
+    public static synchronized int image(CgEffectPaint paint, CgImage image) {
+        ImageStep key = new ImageStep(paint, image.width(), image.height());
+        Integer step = IMAGE_STEPS.get(key);
+        if (step == null) {
+            CgEffectPaint.Tile tile = paint.tile();
+            RECORD[CgEffectSteps.PAINT] = CgEffectSteps.PAINT_IMAGE;
+            RECORD[CgEffectSteps.PAINT + 1] = tile == null ? 0f : 1f;
+            RECORD[CgEffectSteps.PAINT + 2] = 0f;
+            RECORD[CgEffectSteps.PAINT + 3] = 0f;
+            RECORD[CgEffectSteps.GEOMETRY] = tile == null ? 1f : Math.max(1, key.width()) * tile.scale();
+            RECORD[CgEffectSteps.GEOMETRY + 1] = tile == null ? 1f : Math.max(1, key.height()) * tile.scale();
+            RECORD[CgEffectSteps.GEOMETRY + 2] = tile == null ? 0f : (float) Math.toRadians(tile.angle());
+            RECORD[CgEffectSteps.GEOMETRY + 3] = 0f;
+            RECORD[CgEffectSteps.EXTRA] = tile == null ? 0f : tile.phaseX();
+            RECORD[CgEffectSteps.EXTRA + 1] = tile == null ? 0f : tile.phaseY();
+            RECORD[CgEffectSteps.EXTRA + 2] = 0f;
+            RECORD[CgEffectSteps.EXTRA + 3] = 0f;
+            step = CgEffectSteps.add(RECORD);
+            IMAGE_STEPS.put(key, step);
+        }
+        return step;
+    }
+
+    /**
+     * Writes into {@code out} the quad's {@code PAINT_RECT} (0 to 3) and {@code PAINT_ASPECT} (4) for {@code paint}
+     * spanning the box, in the same units as the quad. For a picture fixed to the canvas, pass the box (0, 0, any, any)
+     * and the quad where it lands on the canvas.
+     */
+    public static void map(CgEffectPaint paint, float bx, float by, float bw, float bh,
+                           float qx, float qy, float qw, float qh, float[] out) {
+        bw = Math.max(bw, 1e-6f);
+        bh = Math.max(bh, 1e-6f);
+        out[4] = bw / bh;
+        if (paint.kind() == CgEffectPaint.Kind.IMAGE && paint.tile() != null) {
+            out[0] = qx - bx;
+            out[1] = qy - by;
+            out[2] = qw;
+            out[3] = qh;
+            return;
+        }
+        CgGradient g = paint.gradient();
+        if (g != null && paint.space() != CgEffectPaint.Space.DISTANCE) {
+            switch (g.shape()) {
+                case LINEAR, REFLECTED -> {
+                    // CSS's gradient line: 0 up, clockwise; t is 0 at the nearest corner, 1 at the farthest
+                    double radians = Math.toRadians(g.geometry(0));
+                    float dx = (float) Math.sin(radians), dy = (float) -Math.cos(radians);
+                    float min = Math.min(0f, bw * dx) + Math.min(0f, bh * dy);
+                    float range = Math.max(Math.abs(bw * dx) + Math.abs(bh * dy), 1e-6f);
+                    out[0] = ((qx - bx) * dx + (qy - by) * dy - min) / range;
+                    out[1] = qw * dx / range;
+                    out[2] = qh * dy / range;
+                    out[3] = 0f;
+                    return;
+                }
+                case TWO_POINT -> {
+                    float x0 = g.geometry(0) * bw, y0 = g.geometry(1) * bh;
+                    float dx = g.geometry(2) * bw - x0, dy = g.geometry(3) * bh - y0;
+                    float length = Math.max(dx * dx + dy * dy, 1e-8f);
+                    out[0] = ((qx - bx - x0) * dx + (qy - by - y0) * dy) / length;
+                    out[1] = qw * dx / length;
+                    out[2] = qh * dy / length;
+                    out[3] = 0f;
+                    return;
+                }
+                default -> {
+                }
+            }
+        }
+        out[0] = (qx - bx) / bw;
+        out[1] = (qy - by) / bh;
+        out[2] = qw / bw;
+        out[3] = qh / bh;
+    }
+
+    /** Forgets every record and ramp: the context is going. */
+    public static synchronized void releaseAll() {
+        STEPS.clear();
+        IMAGE_STEPS.clear();
+        CgEffectRamps.releaseAll();
+        CgEffectSteps.releaseAll();
+    }
+}

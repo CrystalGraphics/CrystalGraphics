@@ -3,7 +3,7 @@
 // cg_text_write (ui/primitives/text.glsl) cover and premultiply it, a stencil step by its material's alpha. MSDF_MODE and
 // WORLD_LABEL are CgTextMaterials' four fixed instances, never toggled.
 Primitive { Queue Overlay }
-EngineBuffers { quad clip text effect_step }
+EngineBuffers { quad clip effect_step text }
 
 Keywords {
     MSDF_MODE ("Distance-field glyphs", switched)
@@ -13,6 +13,7 @@ Keywords {
 Properties {
     _MainTex ("Atlas Texture", sampler2DArray) = "white"
     _Gradients ("Gradient ramps", sampler2D) = "white"
+    _Pattern ("A picture paint's frames", sampler2DArray) = "white"
 }
 
 // Tested, never written: a draw's layers are coplanar and would depth-fight (TextMeshPro's ZWrite Off)
@@ -59,8 +60,9 @@ void fragment(in v2f i, out vec4 fragColor) {
     _cg_ui.radiiX = _cg_ui.radiiY = vec4(0.0);
     // Before the material and any discard: both take derivatives
     float boxClip = CG_CLIP_QUAD_COVERAGE;
+    float paintDistance;
     float coverage = cg_text_coverage(_MainTex, _cg_ui.uv, i._cg_in_layer, _cg_ui.param, i._cg_in_gammaSmall,
-            i._cg_in_gammaLarge, _cg_ui.distance);
+            i._cg_in_gammaLarge, _cg_ui.distance, paintDistance);
     CgUiSurface s;
     s.color = _cg_ui.color;
     // A picture in its own colours (text.glsl's -6); the colour keeps only its alpha
@@ -69,8 +71,8 @@ void fragment(in v2f i, out vec4 fragColor) {
         s.color.rgb = t.rgb / max(t.a, 1e-4);
     }
     // A runtime branch, not a keyword: a variant would break the batch
-    vec4 stepPaint = EFFECT_STEP_DATA(CG_QUAD_STEP).paint;
-    if (stepPaint.x > 0.5) s.color *= texture(_Gradients, vec2(cg_text_gradient_t(_cg_ui.param), stepPaint.y));
+    if (CG_QUAD_STEP > 0) s.color *= cg_text_step_paint(_cg_ui.param, paintDistance, _Gradients, _Pattern,
+            CG_IMAGE_FRAME(_Pattern));
     s.coverage = 1.0;
     s.premultiplied = false;
     CG_SURFACE(_cg_ui, s);

@@ -1,5 +1,11 @@
 package com.crystalgraphics.text.render;
 
+import com.crystalgraphics.image.CgImage;
+import com.crystalgraphics.image.CgImages;
+import com.crystalgraphics.image.gpu.CgImageTexture;
+import com.crystalgraphics.render.ui.effect.CgEffectPaintQuads;
+import com.crystalgraphics.render.ui.effect.CgEffectRamps;
+
 import java.util.WeakHashMap;
 import com.crystalgraphics.api.paint.effect.CgEffectPaint;
 import com.crystalgraphics.api.material.CgMaterialDefinitions;
@@ -135,6 +141,42 @@ public final class CgTextMaterials {
         return get(LOOKUP.set(msdf, screen, false, false, linear ? CgTextGamma.NONE : gamma, additive, linear));
     }
 
+    private static final Map<PatternKey, CgMaterialInstance> PATTERNS = new HashMap<>();
+    private static final Map<String, CgImage> IMAGES = new HashMap<>();
+
+    private record PatternKey(CgImage image, boolean msdf, boolean screen, CgTextGamma gamma, boolean additive,
+                              boolean linear) {
+    }
+
+    /** The picture a step paints with, loading at its first ask and kept until the context goes. */
+    public static synchronized CgImage image(String path) {
+        return IMAGES.computeIfAbsent(path, CgImages::of);
+    }
+
+    /** Whether {@code image} shows more than one frame, so what draws it must draw again each frame. */
+    public static boolean plays(CgImage image) {
+        return image.stream() != null || image.timeline() != null && image.timeline().count() > 1;
+    }
+
+    /**
+     * As {@link #of}, with {@code image} bound as the picture its quads paint with, its frame the one showing now. Ask
+     * in the frame that draws, and only once {@code image} is ready.
+     */
+    public static synchronized CgMaterialInstance pattern(CgImage image, boolean msdf, boolean screen,
+                                                          CgTextGamma gamma, boolean additive, boolean linear) {
+        PatternKey key = new PatternKey(image, msdf, screen, linear ? CgTextGamma.NONE : gamma, additive, linear);
+        CgMaterialInstance m = PATTERNS.get(key);
+        if (m == null) {
+            m = create(msdf, screen, false, false, key.gamma(), additive, linear);
+            PATTERNS.put(key, m);
+        }
+        CgImageTexture frames = CgImageTexture.of(image);
+        frames.layer();   // a streamed animation uploads the frame showing
+        m.sampler("_Pattern", 2, frames.texture());
+        m.sampler("_cg_timeline_Pattern", 3, frames.timeline());
+        return m;
+    }
+
     /**
      * A UI material's instance for a step it paints on the Text primitive, on {@code msdf} fields (glyphs, pictures);
      * drawn under {@link #paintState}.
@@ -214,13 +256,20 @@ public final class CgTextMaterials {
     private static synchronized CgMaterialInstance get(Key key) {
         CgMaterialInstance m = MATERIALS.get(key);
         if (m == null) {
-            CgMaterialState state = key.screen ? key.additive ? SCREEN_ADDITIVE : SCREEN : key.additive ? ADDITIVE : null;
-            CgMaterial text = state != null ? CgMaterial.load(TEXT_SHADER, state) : CgMaterial.load(TEXT_SHADER);
-            m = text.keyword("MSDF_MODE", key.msdf).keyword("WORLD_LABEL", key.label).instance();
-            CgMaterialProxy.of(m).overrideBlock(TEXT_DATA_UBO, key.linear ? linearBlock() : block(key.gamma, key.depthPass ? DEPTH_PASS_CUT : 0f));
-            m.sampler("_Gradients", 1, CgTextGradients.texture());
+            m = create(key.msdf, key.screen, key.label, key.depthPass, key.gamma, key.additive, key.linear);
             MATERIALS.put(new Key(key.msdf, key.screen, key.label, key.depthPass, key.gamma, key.additive, key.linear), m);
         }
+        return m;
+    }
+
+    private static CgMaterialInstance create(boolean msdf, boolean screen, boolean label, boolean depthPass,
+                                             CgTextGamma gamma, boolean additive, boolean linear) {
+        CgMaterialState state = screen ? additive ? SCREEN_ADDITIVE : SCREEN : additive ? ADDITIVE : null;
+        CgMaterial text = state != null ? CgMaterial.load(TEXT_SHADER, state) : CgMaterial.load(TEXT_SHADER);
+        CgMaterialInstance m = text.keyword("MSDF_MODE", msdf).keyword("WORLD_LABEL", label).instance();
+        CgMaterialProxy.of(m).overrideBlock(TEXT_DATA_UBO,
+                linear ? linearBlock() : block(gamma, depthPass ? DEPTH_PASS_CUT : 0f));
+        m.sampler("_Gradients", 1, CgEffectRamps.texture());
         return m;
     }
 
@@ -256,6 +305,9 @@ public final class CgTextMaterials {
         PAINT_LABELS.clear();
         PAINT_STATES.clear();
         WRITTEN.clear();
-        CgTextGradients.releaseAll();
+        PATTERNS.clear();
+        for (CgImage image : IMAGES.values()) image.release();
+        IMAGES.clear();
+        CgEffectPaintQuads.releaseAll();
     }
 }

@@ -15,6 +15,7 @@ import com.crystalgraphics.api.paint.effect.CgEffect;
 import com.crystalgraphics.api.paint.effect.CgEffect.Blend;
 import com.crystalgraphics.api.paint.effect.CgEffectPaint;
 import com.crystalgraphics.api.paint.effect.CgEffectPaint.Space;
+import com.crystalgraphics.api.paint.gradient.CgGradient;
 import com.crystalgraphics.text.style.CgTextStyle;
 import org.joml.Quaternionf;
 
@@ -63,8 +64,8 @@ public final class CgTextDemo {
     private static final CgTextStyle DAMAGE = extruded(style("damage").font("system:Arial Black").size(46.6f)
             .skew(0.57f).letterSpacing(-55), 0.6f, 4.7f, 0xFF350C01)
             .effect(CgEffect.stroke("outline").width(2.2f).paint(0xFF350C01))
-            .effect(CgEffect.fill("fill").paint(CgEffectPaint.gradient(Space.LINE, 90f,
-                    0.264f, 0xFFFECE30, 0.317f, 0xFFFFC530, 0.527f, 0xFFFF7124, 0.684f, 0xFFFF2F13, 0.789f, 0xFFFE120C)))
+            .effect(CgEffect.fill("fill").paint(CgEffectPaint.gradient(Space.LINE, CgGradient.linear(180f)
+                    .stop(0.264f, 0xFFFECE30).stop(0.317f, 0xFFFFC530).stop(0.527f, 0xFFFF7124).stop(0.684f, 0xFFFF2F13).stop(0.789f, 0xFFFE120C))))
             .build();
 
     private static final CgTextStyle NEON = style("neon")
@@ -108,8 +109,8 @@ public final class CgTextDemo {
     private static final CgTextStyle UPPER = style("level_up").transform(CgTextStyle.Transform.UPPER).letterSpacing(300)
             .effect(CgEffect.outerGlow("aura").spread(2f).blur(9f).blend(Blend.ADDITIVE).paint(0x90FFC030))
             .effect(CgEffect.stroke("gild").width(2f).paint(0xFF6A4000))
-            .effect(CgEffect.fill("gold").paint(CgEffectPaint.gradient(Space.LINE, 90f,
-                    0f, 0xFFFFF8D0, 0.5f, 0xFFFFC840, 0.52f, 0xFFD08A10, 1f, 0xFFFFE070)))
+            .effect(CgEffect.fill("gold").paint(CgEffectPaint.gradient(Space.LINE, CgGradient.linear(180f)
+                    .stop(0f, 0xFFFFF8D0).stop(0.5f, 0xFFFFC840).stop(0.52f, 0xFFD08A10).stop(1f, 0xFFFFE070))))
             .build();
 
     private static final CgTextStyle SPEED = style("speed").skew(0.35f)
@@ -356,8 +357,8 @@ public final class CgTextDemo {
             b.effect(CgEffect.dropShadow("depth" + d).offset(d, d).paint(0xFF000000 | shade << 16 | (shade / 3) << 8));
         }
         return b.effect(CgEffect.stroke("bevel").width(1.5f).paint(0xFFFFE0D0))
-                .effect(CgEffect.fill("face").paint(CgEffectPaint.gradient(Space.GLYPH, 90f,
-                        0f, 0xFFFF8A60, 1f, 0xFFE03A20)))
+                .effect(CgEffect.fill("face").paint(CgEffectPaint.gradient(Space.GLYPH, CgGradient.linear(180f)
+                    .stop(0f, 0xFFFF8A60).stop(1f, 0xFFE03A20))))
                 .build();
     }
 

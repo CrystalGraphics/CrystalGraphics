@@ -15,6 +15,8 @@
 #define CG_GRADIENT_RADIAL 1
 #define CG_GRADIENT_CONIC 2
 #define CG_GRADIENT_TWO_POINT 3
+#define CG_GRADIENT_REFLECTED 4
+#define CG_GRADIENT_DIAMOND 5
 
 #define CG_SPREAD_PAD 0
 #define CG_SPREAD_REPEAT 1
@@ -48,6 +50,12 @@ float cg_gradient_conic_t(vec2 p, vec2 centre, float startTurns) {
 float cg_gradient_two_point_t(vec2 p, vec2 p0, vec2 p1) {
     vec2 d = p1 - p0;
     return dot(p - p0, d) / max(dot(d, d), 1e-8);
+}
+
+// t outward from `centre` in a diamond of `radii`, all in one space.
+float cg_gradient_diamond_t(vec2 p, vec2 centre, vec2 radii) {
+    vec2 d = abs(p - centre) / max(radii, vec2(1e-4));
+    return d.x + d.y;
 }
 
 // t folded into [first, last] by the spread: PAD leaves it (the end stops hold), REPEAT wraps, REFLECT mirrors.

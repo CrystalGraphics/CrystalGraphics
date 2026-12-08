@@ -5,6 +5,8 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 import lombok.Getter;
 import static com.crystalgraphics.render.ui.effect.CgEffectQuads.*;
+import com.crystalgraphics.image.CgImage;
+import com.crystalgraphics.render.ui.effect.CgEffectPaintQuads;
 import com.crystalgraphics.api.material.CgMaterialDefinition;
 import com.crystalgraphics.material.CgMaterialProxy;
 import com.crystalgraphics.camera.CgCamera;
@@ -98,6 +100,7 @@ public final class CgTextBatch {
     private static final int R_ORIGIN = CgQuadRecord.ORIGIN, R_RIGHT = CgQuadRecord.RIGHT,
             R_UP = CgQuadRecord.UP, R_UV0 = CgQuadRecord.UV0, R_UV1 = CgQuadRecord.UV1,
             R_STEP = CgQuadRecord.STEP,
+            R_PAINT_RECT = CgQuadRecord.PAINT_RECT, R_PAINT_ASPECT = CgQuadRecord.PAINT_ASPECT,
             R_COLOR = CgQuadRecord.COLOR, R_ATLAS_LAYER = CgQuadRecord.ATLAS_LAYER,
             R_CUSTOM0 = CgQuadRecord.CUSTOM0, R_CUSTOM1 = CgQuadRecord.CUSTOM1,
             R_CUSTOM2 = CgQuadRecord.CUSTOM2, R_CLIP = CgQuadRecord.CLIP, R_NODE = CgQuadRecord.NODE;
@@ -128,7 +131,7 @@ public final class CgTextBatch {
     private final CgTextShadowPlan shadowPlan = new CgTextShadowPlan(registry);
     /** This draw's shadow layers, gathered from its style. */
     private final CgTextShadowList shadowList = new CgTextShadowList();
-    /** Per layer of this draw's style: its shadow in {@link #shadowList}, or -1; its gradient's ramp row, or 0. */
+    /** Per layer of this draw's style: its shadow in {@link #shadowList}, or -1; its paint's step record, 0, or -1 while loading. */
     private int[] layerShadow = new int[8];
     private int[] layerStep = new int[8];
     /** Per layer: whether an outline draws its ring alone (a fill is under it), or the whole grown glyph. */
@@ -668,7 +671,11 @@ public final class CgTextBatch {
                 state = CgTextMaterials.paintState(material, !world, additive);
                 if (state == null) continue;   // its program is still building: held, as any draw is
             } else {
-                material = CgTextMaterials.of(df, !world, draw.gamma, additive, linear);
+                CgImage image = l != null && l.paint().kind() == CgEffectPaint.Kind.IMAGE
+                        ? CgTextMaterials.image(l.paint().image()) : null;
+                material = image != null && image.ready()
+                        ? CgTextMaterials.pattern(image, df, !world, draw.gamma, additive, linear)
+                        : CgTextMaterials.of(df, !world, draw.gamma, additive, linear);
             }
             if (paint != null && l.paint().writes()) {
                 synchronized (material) {
@@ -838,9 +845,11 @@ public final class CgTextBatch {
         for (int i = 0; i < n; i++) {
             CgEffect.Step l = layers.get(i);
             layerShadow[i] = -1;
-            layerStep[i] = l.paint().kind() == CgEffectPaint.Kind.GRADIENT ? CgTextGradients.step(l.paint()) : 0;
+            layerStep[i] = stepRecordOf(l.paint());
             if (l.isShadow()) {
-                shadowList.set(s, l.offsetX() * unit, l.offsetY() * unit, l.blur() * unit, l.spread() * unit,
+                // A distance gradient reads the field, which a blurred cell has none of: planned sharp, blurred below
+                shadowList.set(s, l.offsetX() * unit, l.offsetY() * unit, overDistance(l) ? 0f : l.blur() * unit,
+                        l.spread() * unit,
                         stepArgb(draw.argb(), l), l.inset(), l.outlined());
             } else if (grownPastField(l, layerRing[i], unit, fieldReach)) {
                 shadowList.set(s, 0f, 0f, 0f, l.width() * unit, stepArgb(draw.argb(), l), false, false);
@@ -1117,11 +1126,9 @@ public final class CgTextBatch {
                         // Its own colours: no gradient, and the tint's alpha alone (ownArgb above)
                         c0w = KIND_PICTURE;
                         c1x = 1f;
-                    } else if (paintOf.kind() != CgEffectPaint.Kind.COLOUR) {
-                        mapPaint(paintOf, layout, localIndex, draw.originX(), draw.originY());
-                        c0x = mapA; c0y = mapB; c0z = mapC;
-                        if (paintOf.kind() == CgEffectPaint.Kind.GRADIENT) stepRecord = layerStep[step];
-                        else c0w = mapD;
+                    } else if (paintOf.kind() == CgEffectPaint.Kind.MATERIAL) {
+                        mapMaterial(layout, draw.originX(), draw.originY());
+                        c0x = mapA; c0y = mapB; c0z = mapC; c0w = mapD;
                     }
                 } else {
                     byte kind = shadowPlan.kind(shadow, localIndex);
@@ -1161,8 +1168,18 @@ public final class CgTextBatch {
                                 c0y = shadowList.y(shadow) * (v1 - v0) / quadH;
                                 c0z = shadowPlan.insetSigmaTexels(shadow, localIndex);
                             }
+                            if (overDistance(layer)) {
+                                // Blurred from the field, which reaches half its range: past that the blur never ends
+                                float room = Math.max(0f, 0.5f * pxRange - 1f - c1z);
+                                c0z = Math.min(layer.blur() * unit * texelsPerLocal, room / 2.5f);
+                            }
                         }
                     }
+                }
+
+                if (layer != null && !isDecoration) {
+                    stepRecord = layerStep[step];
+                    if (stepRecord < 0) continue;   // its picture is still loading
                 }
 
                 // A stencil step's material decides its coverage from the field: text.glsl reads a negative pxRange
@@ -1194,6 +1211,21 @@ public final class CgTextBatch {
                 q[o + R_CLIP] = draw.clip;
                 q[o + R_NODE] = node;
                 q[o + R_STEP] = stepRecord;
+                if (stepRecord > 0) {
+                    CgEffectPaint painted = layer.paint();
+                    CgEffectPaint.Tile tile = painted.tile();
+                    if (tile != null && tile.canvas()) {
+                        CgEffectPaintQuads.map(painted, 0f, 0f, 1f, 1f, bakeOrigin.x, bakeOrigin.y, bakeRight.x,
+                                bakeUp.y, paintMap);
+                    } else {
+                        spanBox(painted.space(), layout, localIndex, draw.originX(), draw.originY());
+                        CgEffectPaintQuads.map(painted, spanX, spanY, spanW, spanH, quadX, quadY, quadW, quadH,
+                                paintMap);
+                    }
+                    q[o + R_PAINT_RECT] = paintMap[0]; q[o + R_PAINT_RECT + 1] = paintMap[1];
+                    q[o + R_PAINT_RECT + 2] = paintMap[2]; q[o + R_PAINT_RECT + 3] = paintMap[3];
+                    q[o + R_PAINT_ASPECT] = paintMap[4];
+                }
                 q[o + R_CUSTOM0] = c0x; q[o + R_CUSTOM0 + 1] = c0y; q[o + R_CUSTOM0 + 2] = c0z; q[o + R_CUSTOM0 + 3] = c0w;
                 q[o + R_CUSTOM1] = c1x; q[o + R_CUSTOM1 + 1] = c1y; q[o + R_CUSTOM1 + 2] = c1z; q[o + R_CUSTOM1 + 3] = c1w;
 
@@ -1213,48 +1245,65 @@ public final class CgTextBatch {
         }
     }
 
-    /** {@link #mapPaint}'s answer: a gradient's t = a + b*u + c*v over the quad; a material's run uv (a, b) + (u, v) * (c, d). */
+    /** {@link #mapMaterial}'s answer: a material's run uv (a, b) + (u, v) * (c, d). */
     private float mapA, mapB, mapC, mapD;
+    /** The box the last {@link #spanBox} found, and {@link CgEffectPaintQuads#map}'s answer. */
+    private float spanX, spanY, spanW, spanH;
+    private final float[] paintMap = new float[5];
 
-    /**
-     * Maps the current quad ({@link #quadX} and friends, before any skew) onto {@code paint}'s space: a gradient's t
-     * along its angle over the glyph's quad, its line's box or the whole text's; a material's run uv over the text.
-     */
-    private void mapPaint(CgEffectPaint paint, CgTextLayout layout, int glyph, float originX, float originY) {
-        float bx = originX, by = originY, bw = layout.totalWidth(), bh = layout.totalHeight();
-        if (paint.kind() == CgEffectPaint.Kind.MATERIAL) {
-            bw = Math.max(bw, 1e-6f);
-            bh = Math.max(bh, 1e-6f);
-            mapA = (quadX - bx) / bw;
-            mapB = (quadY - by) / bh;
-            mapC = quadW / bw;
-            mapD = quadH / bh;
-            return;
-        }
-        if (paint.space() == CgEffectPaint.Space.GLYPH) {
-            bx = quadX; by = quadY; bw = quadW; bh = quadH;
-        } else if (paint.space() == CgEffectPaint.Space.LINE) {
+    /** A material's run uv for the current quad ({@link #quadX} and friends, before any skew), over the whole text. */
+    private void mapMaterial(CgTextLayout layout, float originX, float originY) {
+        float bw = Math.max(layout.totalWidth(), 1e-6f), bh = Math.max(layout.totalHeight(), 1e-6f);
+        mapA = (quadX - originX) / bw;
+        mapB = (quadY - originY) / bh;
+        mapC = quadW / bw;
+        mapD = quadH / bh;
+    }
+
+    /** What {@code space} spans for the current quad of {@code glyph}: the quad, its line's box or the whole text's. */
+    private void spanBox(CgEffectPaint.Space space, CgTextLayout layout, int glyph, float originX, float originY) {
+        spanX = originX;
+        spanY = originY;
+        spanW = layout.totalWidth();
+        spanH = layout.totalHeight();
+        if (space == CgEffectPaint.Space.GLYPH) {
+            spanX = quadX;
+            spanY = quadY;
+            spanW = quadW;
+            spanH = quadH;
+        } else if (space == CgEffectPaint.Space.LINE) {
             int[] lineStart = layout.baked().lineStart();
             float[] lineHeight = layout.baked().lineHeight();
             float top = originY;
             for (int line = 0; line < lineHeight.length; line++) {
                 if (glyph < lineStart[line + 1]) {
-                    by = top;
-                    bh = lineHeight[line];
+                    spanY = top;
+                    spanH = lineHeight[line];
                     break;
                 }
                 top += lineHeight[line];
             }
         }
-        double radians = Math.toRadians(paint.angle());
-        float dx = (float) Math.cos(radians), dy = (float) Math.sin(radians);
-        // The box's corners projected on the direction: t is 0 at the nearest, 1 at the farthest.
-        float min = Math.min(0f, bw * dx) + Math.min(0f, bh * dy);
-        float range = Math.max(Math.abs(bw * dx) + Math.abs(bh * dy), 1e-6f);
-        mapA = ((quadX - bx) * dx + (quadY - by) * dy - min) / range;
-        mapB = quadW * dx / range;
-        mapC = quadH * dy / range;
-        mapD = 0f;
+    }
+
+    /** The step record a quad of {@code paint} names: 0 for a colour or material, -1 while its picture is loading. */
+    private int stepRecordOf(CgEffectPaint paint) {
+        if (paint.kind() == CgEffectPaint.Kind.GRADIENT) return CgEffectPaintQuads.gradient(paint);
+        if (paint.kind() != CgEffectPaint.Kind.IMAGE) return 0;
+        CgImage image = CgTextMaterials.image(paint.image());
+        if (!image.ready()) {
+            if (image.error() == null) {
+                incompleteDraws++;
+                degradedDraws++;   // no replay of a draw that is missing a step
+            }
+            return -1;
+        }
+        if (CgTextMaterials.plays(image)) playbackDraws++;
+        return CgEffectPaintQuads.image(paint, image);
+    }
+
+    private static boolean overDistance(CgEffect.Step step) {
+        return step.paint().kind() == CgEffectPaint.Kind.GRADIENT && step.paint().space() == CgEffectPaint.Space.DISTANCE;
     }
 
 
