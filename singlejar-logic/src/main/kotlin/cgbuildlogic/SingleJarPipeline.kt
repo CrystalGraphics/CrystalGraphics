@@ -219,7 +219,9 @@ fun Project.registerSingleJarPipeline(spec: SingleJarSpec) {
         inputFile.set(singleShadowJar.flatMap { it.archiveFile })
         classpath.from(project.extensions.getByType(SourceSetContainer::class.java)["main"].compileClasspath)
         downgradeTo.set(JavaVersion.VERSION_1_8)
-        shadePath.set { spec.shadePath }
+        // The string alone: the spec holds script lambdas, which the configuration cache cannot store
+        val shadeInto = spec.shadePath
+        shadePath.set { shadeInto }
         destinationDirectory.set(layout.buildDirectory.dir("libs"))
         archiveFileName.set(spec.fileName)
     }
