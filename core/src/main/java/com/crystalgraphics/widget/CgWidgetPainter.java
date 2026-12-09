@@ -15,6 +15,7 @@ import static com.crystalgraphics.widget.CgUserWidget.TRANSLATION;
 import com.crystalgraphics.api.canvas.CgCanvas;
 import com.crystalgraphics.api.canvas.CgCanvasLayer;
 import com.crystalgraphics.api.canvas.CgPaintChunk;
+import com.crystalgraphics.api.material.CgBlendMode;
 import com.crystalgraphics.api.material.CgMaterial;
 import com.crystalgraphics.api.material.CgMaterialDefinition;
 import com.crystalgraphics.api.material.CgMaterialInstance;
@@ -176,9 +177,11 @@ final class CgWidgetPainter {
         owner.layoutIfDirty();
         int self = n * SLOTS * 4;
         c.save();
-        // Its root is a node, so a replay places it wherever it is drawn
+        // Its root is a node, so a replay places it wherever it is drawn. A tree never replayed makes no nodes: a
+        // retainer box's layer cannot open inside a scaled or turned one
         renderAffine(self, owner.selfPivotX * layout.rootWidth(), owner.selfPivotY * layout.rootHeight());
-        nodeOf[n] = c.movable(affine[0], affine[1], affine[2], affine[3], affine[4], affine[5]);
+        if (chunkable) nodeOf[n] = c.movable(affine[0], affine[1], affine[2], affine[3], affine[4], affine[5]);
+        else c.concat(affine[0], affine[1], affine[2], affine[3], affine[4], affine[5]);
         // SObjectWidget is a compound widget: the user widget's colour and opacity tints its content.
         float own = state[self + RENDER_OPACITY * 4] * state[self + COLOUR * 4 + 3];
         if (fades[n]) effectOf[n] = c.fader(own);
@@ -202,7 +205,7 @@ final class CgWidgetPainter {
             return posed[i] = true;
         }
         boolean identity = renderAffine(at, w.pivotX * width, w.pivotY * height);
-        if (moves[i]) nodeOf[i] = c.movable(affine[0], affine[1], affine[2], affine[3], affine[4], affine[5]);
+        if (moves[i] && chunkable) nodeOf[i] = c.movable(affine[0], affine[1], affine[2], affine[3], affine[4], affine[5]);
         else if (!identity) c.concat(affine[0], affine[1], affine[2], affine[3], affine[4], affine[5]);
         // SWidget::Paint: its render opacity into what it paints itself and its children with; a leaf's colour too
         int k = at + COLOUR * 4;
@@ -348,6 +351,9 @@ final class CgWidgetPainter {
         for (int ch : tree.children(i)) reach = Math.max(reach, reach(ch, 1f));
         try (CgCanvasLayer layer = c.layer(-reach, -reach, width + 2f * reach, height + 2f * reach)
                 .opacity(a).filter(filter(i, w, at, r, g, b))) {
+            // UMG composites a retainer box by its effect material's blend. Asked of the layer: the tint filter after the
+            // material drops colour that has no coverage, so the material cannot add by itself.
+            if (w.effectAdds) layer.blend(CgBlendMode.ADDITIVE);
             for (int ch : tree.children(i)) {
                 if (contains(ch, CgWidget.Kind.RETAINER_BOX)) {
                     throw new IllegalStateException(w.name + ": a retainer box inside another is not drawn");

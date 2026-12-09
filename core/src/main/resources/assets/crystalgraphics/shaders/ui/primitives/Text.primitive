@@ -77,6 +77,13 @@ void fragment(in v2f i, out vec4 fragColor) {
     s.premultiplied = false;
     CG_SURFACE(_cg_ui, s);
     if (!cg_text_stencil()) s.color.a *= stepOpacity;
+    // The effect node's opacity, which the canvas changes without recording the text again. A world label's node is its
+    // object record instead
+#ifdef WORLD_LABEL
+    float faded = 1.0;
+#else
+    float faded = cg_effect_opacity(CG_QUAD_NODE);
+#endif
     // A stencil step's material decides its shape: its alpha alone, as Slate's bMaterialIsStencil
-    fragColor = cg_text_write(s.color, (cg_text_stencil() ? 1.0 : coverage) * s.coverage, boxClip);
+    fragColor = cg_text_write(s.color, (cg_text_stencil() ? 1.0 : coverage) * s.coverage * faded, boxClip);
 }

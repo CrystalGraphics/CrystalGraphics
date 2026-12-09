@@ -9,6 +9,7 @@ import java.util.Objects;
 
 import javax.annotation.Nullable;
 
+import com.crystalgraphics.api.material.CgBlendMode;
 import com.crystalgraphics.api.material.CgMaterialDefinition;
 import com.crystalgraphics.api.material.CgMaterialDomain;
 import com.crystalgraphics.api.paint.CgColor;
@@ -155,6 +156,8 @@ public final class CgWidget {
     @Nullable final CgWidgetTree widget;
     @Nullable final CgMaterialDefinition effect;
     final String textureParameter;
+    /** Whether the effect material is additive, so the retained picture is added over what is behind. */
+    final boolean effectAdds;
     final float userScale;
     final float blur;
     final BlurAxis blurAxis;
@@ -180,6 +183,7 @@ public final class CgWidget {
         widget = b.widget;
         effect = b.effect;
         textureParameter = b.textureParameter;
+        effectAdds = effect != null && effect.state().blend() == CgBlendMode.ADDITIVE;
         userScale = b.userScale;
         blur = b.blur;
         blurAxis = b.blurAxis;
