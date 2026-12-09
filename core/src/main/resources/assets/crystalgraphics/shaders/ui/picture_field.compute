@@ -76,9 +76,9 @@ float box_mean(vec2 lo, vec2 hi) {
     ivec2 size = ivec2(_Size);
     float sum = 0.0;
     int yEnd = min(size.y, int(ceil(hi.y))), xEnd = min(size.x, int(ceil(hi.x)));
-    for (int y = int(lo.y); y < yEnd; y++) {
+    for (int y = int(lo.y); y < yEnd; y++) {   // LOOP-BOUND: the source pixels under one field texel
         float wy = min(hi.y, float(y + 1)) - max(lo.y, float(y));
-        for (int x = int(lo.x); x < xEnd; x++) {
+        for (int x = int(lo.x); x < xEnd; x++) {   // LOOP-BOUND: the source pixels under one field texel
             sum += alpha_px(ivec2(x, y)) * wy * (min(hi.x, float(x + 1)) - max(lo.x, float(x)));
         }
     }

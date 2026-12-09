@@ -79,7 +79,7 @@ float blur(ivec2 c, ivec2 step) {
     int r = int(ceil(3.0 * sigma));
     ivec2 size = ivec2(_Cell.xy);
     float k = -0.5 / (sigma * sigma), sum = 0.0, total = 0.0;
-    for (int t = -r; t <= r; t++) {
+    for (int t = -r; t <= r; t++) {   // LOOP-BOUND: three sigma, a margin the cell was allotted in an atlas page
         float w = exp(float(t * t) * k);
         ivec2 q = c + step * t;
         float v = q.x < 0 || q.y < 0 || q.x >= size.x || q.y >= size.y ? outside_value() : FROM(q.y * size.x + q.x);

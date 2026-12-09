@@ -37,7 +37,7 @@ vec4 cg_gradient_color(int g, float t) {
     t = cg_gradient_spread(t, first, last, int(head.y + 0.5));
     vec4 c = GRADIENT_DATA(g + 2).v;
     float p0 = first;
-    for (int k = 1; k < count; k++) {
+    for (int k = 1; k < count; k++) {   // LOOP-BOUND: the gradient's own stops, written out by hand in a value
         float p1 = cg_gradient_position(g, count, k);
         c = cg_gradient_step(c, GRADIENT_DATA(g + 2 + k).v, t, p0, p1);
         p0 = p1;
