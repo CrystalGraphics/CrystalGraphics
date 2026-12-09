@@ -1,5 +1,6 @@
 package com.crystalgraphics.render.ui.effect;
 
+import com.crystalgraphics.api.vector.svg.CgSvg;
 import com.crystalgraphics.api.material.CgBlendMode;
 import com.crystalgraphics.image.CgImage;
 
@@ -57,6 +58,7 @@ public final class CgPictureEffects {
     private CgGlyphPlacement[] placementOf = new CgGlyphPlacement[8];
     private int count;
     private boolean loading, drewMaterial;
+    private float pixels = 1f;
     /** Whether the last {@link #write} drew a blurred step from the field because its cell is still building. */
     private boolean cellPending;
     private final Vector3f origin = new Vector3f(), right = new Vector3f(), up = new Vector3f();
@@ -89,9 +91,15 @@ public final class CgPictureEffects {
                 state = CgTextMaterials.paintState(material, screen, blends[i]);
                 if (state == null) continue;   // its program is still building: held, as any draw is
             } else if (paint.kind() == CgEffectPaint.Kind.IMAGE) {
-                CgImage image = CgTextMaterials.image(paint.image());
-                material = CgTextMaterials.pattern(image, !cell[i], screen, gamma, blends[i], linear);
-                drewMaterial |= CgTextMaterials.plays(image);   // an animation is never kept
+                if (CgTextMaterials.vector(paint.image())) {
+                    // write() drew this step only where its tile is there
+                    material = CgTextMaterials.pattern(CgTextMaterials.tile(paint, pixels), !cell[i], screen, gamma,
+                            blends[i], linear);
+                } else {
+                    CgImage image = CgTextMaterials.image(paint.image());
+                    material = CgTextMaterials.pattern(image, !cell[i], screen, gamma, blends[i], linear);
+                    drewMaterial |= CgTextMaterials.plays(image);   // an animation is never kept
+                }
             } else if (cell[i]) {
                 material = CgEffectQuads.cellMaterial(screen, gamma, blends[i], linear);
             } else {
@@ -122,6 +130,12 @@ public final class CgPictureEffects {
         return drewMaterial;
     }
 
+    /** Device pixels a unit of the next draws, which sizes a vector pattern's tile; 1 unless set. */
+    public CgPictureEffects pixels(float pixels) {
+        this.pixels = pixels;
+        return this;
+    }
+
     /** The quads {@link #draw} lands, into {@link #quads()}; their count. */
     int write(Matrix4f pose, int clip, int node, CgPictureField field, float x, float y, float w, float h,
               CgEffect effect, int tint, boolean over) {
@@ -147,6 +161,14 @@ public final class CgPictureEffects {
             int stepRecord = 0;
             if (paint.kind() == CgEffectPaint.Kind.GRADIENT) {
                 stepRecord = CgEffectPaintQuads.gradient(paint);
+            } else if (paint.kind() == CgEffectPaint.Kind.IMAGE && CgTextMaterials.vector(paint.image())) {
+                CgSvg svg = CgSvg.of(paint.image());
+                if (svg == null || CgTextMaterials.tile(paint, pixels) == null) {
+                    cellPending |= svg != null || CgSvg.loading(paint.image());
+                    continue;
+                }
+                stepRecord = CgEffectPaintQuads.image(paint, (int) Math.ceil(svg.width()),
+                        (int) Math.ceil(svg.height()), true);
             } else if (paint.kind() == CgEffectPaint.Kind.IMAGE) {
                 CgImage image = CgTextMaterials.image(paint.image());
                 if (!image.ready()) {

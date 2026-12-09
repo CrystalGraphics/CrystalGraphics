@@ -1,5 +1,9 @@
 package com.crystalgraphics.text.render;
 
+import com.crystalgraphics.gpu.resource.CgTextureManager;
+import com.crystalgraphics.gpu.resource.CgTexture2DArray;
+import com.crystalgraphics.api.vector.svg.CgSvg;
+import com.crystalgraphics.api.canvas.CgVectorTiles;
 import com.crystalgraphics.api.state.CgBlendState;
 import javax.annotation.Nullable;
 import java.util.Iterator;
@@ -151,13 +155,52 @@ public final class CgTextMaterials {
     private static final Map<PatternKey, CgMaterialInstance> PATTERNS = new HashMap<>();
     private static final Map<String, CgImage> IMAGES = new HashMap<>();
 
-    private record PatternKey(CgImage image, boolean msdf, boolean screen, CgTextGamma gamma, CgBlendMode blend,
+    private record PatternKey(Object picture, boolean msdf, boolean screen, CgTextGamma gamma, CgBlendMode blend,
                               boolean linear) {
     }
 
     /** The picture a step paints with, loading at its first ask and kept until the context goes. */
     public static synchronized CgImage image(String path) {
         return IMAGES.computeIfAbsent(path, CgImages::of);
+    }
+
+    /** Whether a picture paint's file is a vector drawing, sampled from a tile of its own ({@link #tile}). */
+    public static boolean vector(String path) {
+        int end = path.length();
+        for (int i = 0; i < path.length(); i++) {
+            if (path.charAt(i) == '?' || path.charAt(i) == '#') {
+                end = i;
+                break;
+            }
+        }
+        return path.startsWith("data:image/svg") || path.regionMatches(true, Math.max(0, end - 4), ".svg", 0, 4);
+    }
+
+    /**
+     * The tile a vector {@code paint} samples at {@code pixels} device pixels a unit; null until its file is read and its
+     * tile drawn.
+     */
+    @Nullable
+    public static CgTexture2DArray tile(CgEffectPaint paint, float pixels) {
+        CgSvg svg = CgSvg.of(paint.image());
+        if (svg == null) return null;
+        float scale = (paint.tile() == null ? 1f : paint.tile().scale()) * pixels;
+        return CgVectorTiles.of(svg, Math.round(svg.width() * scale), Math.round(svg.height() * scale));
+    }
+
+    /** As {@link #pattern(CgImage, boolean, boolean, CgTextGamma, CgBlendMode, boolean)}, with a vector tile. */
+    public static synchronized CgMaterialInstance pattern(CgTexture2DArray tile, boolean msdf, boolean screen,
+                                                          CgTextGamma gamma, CgBlendMode blend, boolean linear) {
+        PatternKey key = new PatternKey(tile, msdf, screen, linear ? CgTextGamma.NONE : gamma, blend, linear);
+        CgMaterialInstance m = PATTERNS.get(key);
+        if (m == null) {
+            m = create(msdf, screen, false, false, key.gamma(), blend, linear);
+            m.sampler("_Pattern", 2, tile);
+            // One layer, so whichever frame a table names is it: any 2D texture stands for the table
+            m.sampler("_cg_timeline_Pattern", 3, CgTextureManager.get().getFallback());
+            PATTERNS.put(key, m);
+        }
+        return m;
     }
 
     /** Whether {@code image} shows more than one frame, so what draws it must draw again each frame. */

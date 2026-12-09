@@ -1,5 +1,7 @@
 package com.crystalgraphics.text.render;
 
+import com.crystalgraphics.gpu.resource.CgTexture2DArray;
+import com.crystalgraphics.api.vector.svg.CgSvg;
 import com.crystalgraphics.api.material.CgBlendMode;
 import com.crystalgraphics.api.material.CgMaterialInstance;
 import lombok.NoArgsConstructor;
@@ -682,9 +684,12 @@ public final class CgTextBatch {
                 state = CgTextMaterials.paintState(material, !world, blend);
                 if (state == null) continue;   // its program is still building: held, as any draw is
             } else {
-                CgImage image = l != null && l.paint().kind() == CgEffectPaint.Kind.IMAGE
-                        ? CgTextMaterials.image(l.paint().image()) : null;
-                material = image != null && image.ready()
+                boolean pictured = l != null && l.paint().kind() == CgEffectPaint.Kind.IMAGE;
+                boolean vector = pictured && CgTextMaterials.vector(l.paint().image());
+                CgImage image = pictured && !vector ? CgTextMaterials.image(l.paint().image()) : null;
+                CgTexture2DArray tile = vector ? CgTextMaterials.tile(l.paint(), patternPixels()) : null;
+                material = tile != null ? CgTextMaterials.pattern(tile, df, !world, draw.gamma, blend, linear)
+                        : image != null && image.ready()
                         ? CgTextMaterials.pattern(image, df, !world, draw.gamma, blend, linear)
                         : CgTextMaterials.of(df, !world, draw.gamma, blend, linear);
             }
@@ -1301,6 +1306,7 @@ public final class CgTextBatch {
     private int stepRecordOf(CgEffectPaint paint) {
         if (paint.kind() == CgEffectPaint.Kind.GRADIENT) return CgEffectPaintQuads.gradient(paint);
         if (paint.kind() != CgEffectPaint.Kind.IMAGE) return 0;
+        if (CgTextMaterials.vector(paint.image())) return vectorStep(paint);
         CgImage image = CgTextMaterials.image(paint.image());
         if (!image.ready()) {
             if (image.error() == null) {
@@ -1315,6 +1321,23 @@ public final class CgTextBatch {
             if (capturing != null) degradedDraws++;   // captured again for the next frame
         }
         return CgEffectPaintQuads.image(paint, image);
+    }
+
+    private int vectorStep(CgEffectPaint paint) {
+        CgSvg svg = CgSvg.of(paint.image());
+        if (svg == null || CgTextMaterials.tile(paint, patternPixels()) == null) {
+            if (svg != null || CgSvg.loading(paint.image())) {
+                incompleteDraws++;
+                degradedDraws++;   // no replay of a draw that is missing a step
+            }
+            return -1;
+        }
+        return CgEffectPaintQuads.image(paint, (int) Math.ceil(svg.width()), (int) Math.ceil(svg.height()), true);
+    }
+
+    /** Device pixels a text unit; a world label's tiles are drawn at four times their size. */
+    private float patternPixels() {
+        return world ? 4f : CgTextRaster.maxScale(pixelPose);
     }
 
     private static boolean overDistance(CgEffect.Step step) {

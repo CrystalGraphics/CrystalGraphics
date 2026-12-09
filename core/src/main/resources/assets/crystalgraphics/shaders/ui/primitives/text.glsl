@@ -246,7 +246,10 @@ vec4 cg_text_step_paint(vec2 param, float paintDistance, sampler2D ramps, sample
             float c = cos(geo.z), s = sin(geo.z);
             st = fract(vec2(c * p.x + s * p.y, c * p.y - s * p.x) / geo.xy);
         }
-        return texture(pattern, vec3(st, patternFrame));
+        vec4 texel = texture(pattern, vec3(st, patternFrame));
+        // A vector tile is premultiplied, as the canvas drew it; every other picture is straight
+        if (paint.z > 0.5 && texel.a > 0.0) texel.rgb /= texel.a;
+        return texel;
     }
     float t = paintDistance;
     if (paint.x < 1.5) {

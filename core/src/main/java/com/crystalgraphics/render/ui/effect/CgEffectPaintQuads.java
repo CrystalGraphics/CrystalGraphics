@@ -36,7 +36,7 @@ public final class CgEffectPaintQuads {
     }
 
     /** A picture paint's record depends on the file's size, known once its header is read. */
-    private record ImageStep(CgEffectPaint paint, int width, int height) {
+    private record ImageStep(CgEffectPaint paint, int width, int height, boolean premultiplied) {
     }
 
     /** The step record of gradient {@code paint}, made the first time. */
@@ -62,13 +62,21 @@ public final class CgEffectPaintQuads {
 
     /** The step record of picture {@code paint} for {@code image}'s size, made the first time. */
     public static synchronized int image(CgEffectPaint paint, CgImage image) {
-        ImageStep key = new ImageStep(paint, image.width(), image.height());
+        return image(paint, image.width(), image.height(), false);
+    }
+
+    /**
+     * The step record of picture {@code paint} for a file of {@code width x height}, whose texels are premultiplied or
+     * not: a vector tile's are ({@code CgVectorTiles}).
+     */
+    public static synchronized int image(CgEffectPaint paint, int width, int height, boolean premultiplied) {
+        ImageStep key = new ImageStep(paint, width, height, premultiplied);
         Integer step = IMAGE_STEPS.get(key);
         if (step == null) {
             CgEffectPaint.Tile tile = paint.tile();
             RECORD[CgEffectSteps.PAINT] = CgEffectSteps.PAINT_IMAGE;
             RECORD[CgEffectSteps.PAINT + 1] = tile == null ? 0f : 1f;
-            RECORD[CgEffectSteps.PAINT + 2] = 0f;
+            RECORD[CgEffectSteps.PAINT + 2] = key.premultiplied() ? 1f : 0f;
             RECORD[CgEffectSteps.PAINT + 3] = 0f;
             RECORD[CgEffectSteps.GEOMETRY] = tile == null ? 1f : Math.max(1, key.width()) * tile.scale();
             RECORD[CgEffectSteps.GEOMETRY + 1] = tile == null ? 1f : Math.max(1, key.height()) * tile.scale();

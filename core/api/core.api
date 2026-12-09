@@ -2812,6 +2812,12 @@ com/crystalgraphics/api/canvas/CgUiMaterials
   method public,static image (Lcom/crystalgraphics/api/material/CgBlendMode;)Lcom/crystalgraphics/api/material/CgMaterial;
   method public,static image (Lcom/crystalgraphics/api/texture/CgTexture;)Lcom/crystalgraphics/api/material/CgMaterialInstance;
   method public,static image (Lcom/crystalgraphics/api/texture/CgTexture;Lcom/crystalgraphics/api/material/CgBlendMode;)Lcom/crystalgraphics/api/material/CgMaterialInstance;
+com/crystalgraphics/api/canvas/CgVectorTiles
+  access public,final
+  extends java/lang/Object
+  method public,static buildQueued ()V
+  method public,static of (Lcom/crystalgraphics/api/vector/svg/CgSvg;II)Lcom/crystalgraphics/gpu/resource/CgTexture2DArray;
+  method public,static releaseAll ()V
 com/crystalgraphics/api/emoji/CgEmoji
   access public,final
   extends java/lang/Object
@@ -16852,6 +16858,7 @@ com/crystalgraphics/render/ui/effect/CgEffectPaintQuads
   access public,final
   extends java/lang/Object
   method public,static gradient (Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;)I
+  method public,static image (Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;IIZ)I
   method public,static image (Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;Lcom/crystalgraphics/image/CgImage;)I
   method public,static map (Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;FFFFFFFF[F)V
   method public,static releaseAll ()V
@@ -16901,6 +16908,7 @@ com/crystalgraphics/render/ui/effect/CgPictureEffects
   method public draw (Lcom/crystalgraphics/text/render/CgTextBatch$Target;Lorg/joml/Matrix4f;IILcom/crystalgraphics/text/render/CgTextGamma;Lcom/crystalgraphics/api/canvas/CgPictureField;FFFFLcom/crystalgraphics/api/paint/effect/CgEffect;IZZ)Z
   method public drewMaterial ()Z
   method public loading ()Z
+  method public pixels (F)Lcom/crystalgraphics/render/ui/effect/CgPictureEffects;
 com/crystalgraphics/render/ui/effect/CgPictureFieldKernels
   access public,final
   extends java/lang/Object
@@ -21539,12 +21547,15 @@ com/crystalgraphics/text/render/CgTextMaterials
   method public,static of (ZZLcom/crystalgraphics/text/render/CgTextGamma;Lcom/crystalgraphics/api/material/CgBlendMode;Z)Lcom/crystalgraphics/api/material/CgMaterialInstance;
   method public,static paint (Lcom/crystalgraphics/api/material/CgMaterialDefinition;ZLcom/crystalgraphics/api/material/CgBlendMode;)Lcom/crystalgraphics/api/material/CgMaterialInstance;
   method public,static paintState (Lcom/crystalgraphics/api/material/CgMaterialInterface;ZLcom/crystalgraphics/api/material/CgBlendMode;)Lcom/crystalgraphics/api/state/CgRenderState;
+  method public,static pattern (Lcom/crystalgraphics/gpu/resource/CgTexture2DArray;ZZLcom/crystalgraphics/text/render/CgTextGamma;Lcom/crystalgraphics/api/material/CgBlendMode;Z)Lcom/crystalgraphics/api/material/CgMaterialInstance;
   method public,static pattern (Lcom/crystalgraphics/image/CgImage;ZZLcom/crystalgraphics/text/render/CgTextGamma;Lcom/crystalgraphics/api/material/CgBlendMode;Z)Lcom/crystalgraphics/api/material/CgMaterialInstance;
   method public,static plays (Lcom/crystalgraphics/image/CgImage;)Z
   method public,static precache (Lcom/crystalgraphics/render/precache/CgPipelineList;)V
   method public,static release (Lcom/crystalgraphics/api/material/CgMaterialDefinition;)V
   method public,static releaseAll ()V
   method public,static textData ()Lcom/crystalgraphics/gpu/resource/CgUniformBuffer;
+  method public,static tile (Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;F)Lcom/crystalgraphics/gpu/resource/CgTexture2DArray;
+  method public,static vector (Ljava/lang/String;)Z
   method public,static write (Lcom/crystalgraphics/api/material/CgMaterialInstance;Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;)V
 com/crystalgraphics/text/render/CgTextRaster
   access public,final

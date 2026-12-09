@@ -62,6 +62,7 @@ import com.crystalgraphics.gpu.resource.CgTextureManager;
 import com.crystalgraphics.settings.CgSettings;
 import com.crystalgraphics.text.cache.CgFontRegistry;
 import com.crystalgraphics.api.canvas.CgPictureFields;
+import com.crystalgraphics.api.canvas.CgVectorTiles;
 import com.crystalgraphics.NativeLoader;
 import com.crystalgraphics.text.render.CgTextMaterials;
 import com.crystalgraphics.trace.CgTrace;
@@ -537,6 +538,7 @@ public final class CgGraphicsLifecycle {
                 }
                 try (CgTrace.Zone z = CgTrace.zone(CgChannels.MISC, PICTURE_FIELDS)) {
                     CgPictureFields.buildQueued();   // the silhouettes this frame's canvases asked for, drawn from the next
+                    CgVectorTiles.buildQueued();     // and the vector pattern tiles they asked for
                 }
                 CgPipelinePrecache.frame();
             }
@@ -646,6 +648,7 @@ public final class CgGraphicsLifecycle {
         //   (a new GL context can be initialized right after this method returns).
         CgFontRegistry.get().releaseAll();
         CgPictureFields.releaseAll();
+        CgVectorTiles.releaseAll();
 
 
         // Step 8: the scene renderers' targets and depth snapshots (whose framebuffers step 9 frees), and the demo's mesh,
