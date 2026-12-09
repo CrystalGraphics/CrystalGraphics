@@ -55,6 +55,8 @@ class SingleJarSettingsPlugin : Plugin<Settings> {
  *   target it names in [CHECKOUT_TARGET], else the modern forge node claiming 1.20.1.
  * - So is it when [enginesOnly]: a harness run, or `-PcgNodes=none`, needs no Minecraft node, and loading the others
  *   costs a third of its time. `./gradlew :gl-debug-harness:runHarness` is the one task named that way.
+ * - So is it for [onlyNode]: every task named belongs to one modern node (`:runtime:mc:modern:forge:1.20.1:runClient`),
+ *   a run is of one version, and loading the other hundred projects and the 1.7.10 host costs most of its set-up.
  * - Declared once, before anything reads the nodes -- [modernNodes] is empty until then.
  * - Nodes compile against the stub database shipped beside this build logic (@see stubMode), so a build
  *   holding no copy of singlejar-logic still needs no Minecraft toolchain to build its jar.
@@ -76,6 +78,21 @@ abstract class SingleJarSettings @Inject constructor(private val settings: Setti
             named.isNotEmpty() && named.all { it == "runHarness" || it.removePrefix(":") == "gl-debug-harness:runHarness" }
     }
 
+    /**
+     * The one modern node, as `loader:version`, that every task named belongs to; null when any names something else
+     * or a node of another version, and always with -PcgAllNodes. Such a build needs that node, its common node and the engines, and nothing more.
+     */
+    val onlyNode: String? by lazy {
+        if (enginesOnly) return@lazy null
+        val start = generateSequence(settings.gradle, Gradle::getParent).last().startParameter
+        if (start.projectProperties["cgAllNodes"] != null) return@lazy null
+        val named = start.taskRequests.mapNotNull { it.args.firstOrNull() }
+        if (named.isEmpty()) return@lazy null
+        val node = Regex("^:?runtime:mc:modern:(forge|neoforge|fabric):([^:]+):")
+        named.map { task -> node.find(task)?.destructured?.let { (loader, version) -> "$loader:$version" } }
+            .distinct().singleOrNull()
+    }
+
     /** Resolves [action]'s versions against the catalog and creates the nodes. */
     fun targets(action: Action<Targets>) {
         if (declared) throw GradleException("singlejar: targets { } may be declared once")
@@ -86,7 +103,14 @@ abstract class SingleJarSettings @Inject constructor(private val settings: Setti
     private var declared = false
 
     private fun select(declared: List<CatalogNode>): List<CatalogNode> {
-        if (invokedHere() && !enginesOnly) return declared
+        if (invokedHere() && !enginesOnly) {
+            val only = onlyNode ?: return declared
+            val node = declared.firstOrNull { it.tree == Catalog.MODERN && it.branch == only.substringBefore(':') &&
+                it.claims?.contains(only.substringAfter(':')) == true }
+            // Stonecutter's active version, 1.20.1, stays registered: the tree compiles it from its sources
+            val active = declared.firstOrNull { it.tree == Catalog.MODERN && it.branch == "forge" && it.claims?.contains("1.20.1") == true }
+            return if (node != null) listOfNotNull(node, active).distinct() else declared
+        }
         val target = System.getProperty(CHECKOUT_TARGET)
         if (target != null) {
             val loader = target.substringBefore(':')
