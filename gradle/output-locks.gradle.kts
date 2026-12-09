@@ -1,0 +1,167 @@
+// Two builds of one checkout run at once: compiling against a class folder or a jar the other is rewriting fails with
+// "cannot access", "package does not exist" or "unable to delete". So a task locks each module whose build/ folder it
+// writes or reads, for as long as it runs. Builds touching different modules, or only reading one, run side by side.
+//
+// A game and a test run are long, so they hold nothing once they start: they read copies of their own instead
+// (CrystalGUI's gradle/run-copies.gradle.kts for games, below for tests).
+//
+// Both root build scripts apply this. -PcgNoOutputLocks builds without it.
+
+import org.gradle.tooling.events.FinishEvent
+import org.gradle.tooling.events.OperationCompletionListener
+import org.gradle.tooling.events.task.TaskFinishEvent
+import java.io.File
+import java.io.RandomAccessFile
+import javax.inject.Inject
+
+/**
+ * The holders of the checkout's locks, in {@code .gradle/output-locks.txt}: a line each, process|build|task|mode|module.
+ * A task is named by its path in the whole build tree, as the events of its finish name it. It takes all of its locks at
+ * once or none, so nothing waits for a lock while holding one. A wait that lasts too long is given up: a build that goes
+ * ahead unprotected can be run again, and one that waits for ever cannot.
+ */
+abstract class OutputLocks : BuildService<OutputLocks.Settings>, OperationCompletionListener, AutoCloseable {
+    interface Settings : BuildServiceParameters {
+        val checkout: Property<String>
+        val build: Property<String>
+    }
+
+    private class Entry(val pid: Long, val build: String, val task: String, val mode: String, val module: String) {
+        override fun toString() = "$pid|$build|$task|$mode|$module"
+    }
+
+    private val PATIENCE = System.getProperty("cg.locks.patience", "180000").toLong()
+    private val logger = Logging.getLogger("output-locks")
+    private val me = ProcessHandle.current().pid()
+    private val checkout = parameters.checkout.get()
+    private val build = parameters.build.get()
+    private val table = File("$checkout/.gradle/output-locks.txt")
+
+    /** A file lock is the whole JVM's, so its threads take turns on one object every build in it sees. */
+    private fun <T> withTable(change: (MutableList<Entry>) -> T): T = synchronized("cg.output-locks".intern()) {
+        table.parentFile.mkdirs()
+        RandomAccessFile(table, "rw").use { file ->
+            file.channel.lock().use {
+                val bytes = ByteArray(file.length().toInt()).also { all -> file.readFully(all) }
+                val entries = String(bytes).lineSequence().filter { it.isNotBlank() }.map { it.split('|') }
+                    .map { Entry(it[0].toLong(), it[1], it[2], it[3], it[4]) }
+                    // A killed build's entries go with its process
+                    .filter { ProcessHandle.of(it.pid).isPresent }.toMutableList()
+                val result = change(entries)
+                val out = entries.joinToString("\n").toByteArray()
+                file.setLength(0)
+                file.seek(0)
+                file.write(out)
+                result
+            }
+        }
+    }
+
+    /** The module whose build folder {@code file} is in; null for anything a build does not write. */
+    fun moduleOf(file: File): String? {
+        val path = file.absoluteFile.invariantSeparatorsPath
+        if (!path.startsWith("$checkout/")) return null
+        val at = "$path/".indexOf("/build/", checkout.length)
+        return if (at < 0) null else path.substring(checkout.length, at).ifEmpty { "/" }
+    }
+
+    fun acquire(task: String, writes: Set<String>, reads: Set<String>) {
+        if (writes.isEmpty() && reads.isEmpty()) return
+        val began = System.currentTimeMillis()
+        var said = 0L
+        while (true) {
+            val blocker = withTable { all ->
+                all.removeAll { it.pid == me && it.build == build && it.task == task }
+                val others = all.filter { it.pid != me }
+                // A waiting writer holds back new readers, or a stream of them would never let it in
+                val blocking = others.firstOrNull { it.module in writes && it.mode != "want" }
+                    ?: others.firstOrNull { it.module in reads && it.mode != "read" }
+                if (blocking == null) {
+                    writes.forEach { all.add(Entry(me, build, task, "write", it)) }
+                    reads.forEach { all.add(Entry(me, build, task, "read", it)) }
+                } else writes.forEach { all.add(Entry(me, build, task, "want", it)) }
+                blocking
+            } ?: break
+            if (System.currentTimeMillis() - began > PATIENCE) {
+                logger.warn("[locks] $task gives up on process ${blocker.pid}'s ${blocker.task} after ${PATIENCE / 1000} s and runs without its locks")
+                release(task)
+                return
+            }
+            if (System.currentTimeMillis() - said > 60_000) {
+                said = System.currentTimeMillis()
+                logger.lifecycle("[locks] $task waits for process ${blocker.pid}'s ${blocker.task} on ${blocker.module}")
+            }
+            Thread.sleep(100)
+        }
+        if (said != 0L) logger.lifecycle("[locks] $task waited ${System.currentTimeMillis() - began} ms")
+    }
+
+    // By process and task alone: a build tree's task paths are unique, and any of its builds may hear of the finish
+    fun release(task: String) = withTable { all -> all.removeAll { it.pid == me && it.task == task } }
+
+    override fun onFinish(event: FinishEvent) {
+        if (event is TaskFinishEvent) release(event.descriptor.taskPath)
+    }
+
+    /** At the end of the build: nothing of it outlives it in a daemon that does. */
+    override fun close() {
+        withTable { all -> all.removeAll { it.pid == me && it.build == build } }
+    }
+}
+
+abstract class Listening @Inject constructor(val events: BuildEventsListenerRegistry)
+
+/** The directory whose builds share these locks: CrystalGUI's when this is its CrystalGraphics, else this build's. */
+val checkout: File = rootDir.absoluteFile.let { here ->
+    val parent = here.parentFile
+    if (here.name == "CrystalGraphics" && File(parent, "settings.gradle.kts").isFile) parent else here
+}
+
+if (!providers.gradleProperty("cgNoOutputLocks").isPresent) {
+    val buildRoot = rootDir.absolutePath
+    val locks = gradle.sharedServices.registerIfAbsent("cgOutputLocks:$buildRoot", OutputLocks::class) {
+        parameters.checkout.set(checkout.invariantSeparatorsPath.trimEnd('/'))
+        parameters.build.set(buildRoot)
+    }
+    objects.newInstance<Listening>().events.onTaskCompletion(locks)
+
+    allprojects {
+        val projectFiles = objects
+        tasks.configureEach {
+            val task = this
+            // As the event of its finish names it, in a build this one includes too
+            val path = project.buildTreePath.trimEnd(':') + ":" + task.name
+            usesService(locks)
+            // The one hook before Gradle reads a task's inputs to see whether it is up to date
+            onlyIf("holds its output locks") {
+                val service = locks.get()
+                fun modules(files: () -> Iterable<File>) = files().mapNotNullTo(sortedSetOf(), service::moduleOf)
+                val writes = modules { task.outputs.files.files + ((task as? Delete)?.targetFiles?.files ?: emptySet()) }
+                service.acquire(path, writes, modules { task.inputs.files.files } - writes)
+                true
+            }
+            task.doLast("release its locks") { locks.get().release(path) }
+            if (task is JavaExec) task.doFirst("hold nothing while it runs") { locks.get().release(path) }
+            if (task is Test) task.doFirst("run from copies") {
+                val service = locks.get()
+                val copies = File(checkout, "build/run-copies")
+                // Folders left by test runs whose daemon is gone
+                copies.listFiles { f -> f.name.startsWith("test-") }?.forEach { old ->
+                    val pid = old.name.split('-')[1].toLongOrNull()
+                    if (pid != null && !ProcessHandle.of(pid).isPresent) old.deleteRecursively()
+                }
+                val into = copies.resolve("test-${ProcessHandle.current().pid()}-${Integer.toHexString((buildRoot + path).hashCode())}")
+                into.deleteRecursively()
+                fun place(file: File): File {
+                    if (service.moduleOf(file) == null || !file.exists()) return file
+                    val copy = into.resolve(file.absoluteFile.relativeTo(checkout))
+                    if (!copy.exists()) file.copyRecursively(copy)
+                    return copy
+                }
+                task.classpath = projectFiles.fileCollection().from(task.classpath.files.map(::place))
+                task.testClassesDirs = projectFiles.fileCollection().from(task.testClassesDirs.files.map(::place))
+                service.release(path)
+            }
+        }
+    }
+}

@@ -45,6 +45,9 @@ subprojects {
     }
 }
 
+// Builds of one checkout take turns at the build folders they share. @see gradle/output-locks.gradle.kts
+apply(from = "gradle/output-locks.gradle.kts")
+
 // cookTextures: PNG to BC7 .cgtex through a pinned texconv.
 apply(from = "gradle/cook-textures.gradle.kts")
 
