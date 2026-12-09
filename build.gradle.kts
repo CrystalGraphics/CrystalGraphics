@@ -49,6 +49,8 @@ subprojects {
 apply(from = "gradle/output-locks.gradle.kts")
 // All builds together stay off half the machine's threads. @see gradle/cpu-ceiling.gradle.kts
 apply(from = "gradle/cpu-ceiling.gradle.kts")
+// IntelliJ skips the build output of every node, loaded or not. @see gradle/ide-excludes.gradle.kts
+apply(from = "gradle/ide-excludes.gradle.kts")
 
 // cookTextures: PNG to BC7 .cgtex through a pinned texconv.
 apply(from = "gradle/cook-textures.gradle.kts")
