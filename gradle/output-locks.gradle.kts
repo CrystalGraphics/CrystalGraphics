@@ -20,7 +20,8 @@ import javax.inject.Inject
  * once or none, so nothing waits for a lock while holding one. A wait that lasts too long is given up: a build that goes
  * ahead unprotected can be run again, and one that waits for ever cannot.
  */
-abstract class OutputLocks : BuildService<OutputLocks.Settings>, OperationCompletionListener, AutoCloseable {
+abstract class OutputLocks : BuildService<OutputLocks.Settings>, OperationCompletionListener, AutoCloseable,
+    java.util.function.BiFunction<String, List<Any?>, Any?> {
     interface Settings : BuildServiceParameters {
         val checkout: Property<String>
         val build: Property<String>
@@ -99,6 +100,19 @@ abstract class OutputLocks : BuildService<OutputLocks.Settings>, OperationComple
     // By process and task alone: a build tree's task paths are unique, and any of its builds may hear of the finish
     fun release(task: String) = withTable { all -> all.removeAll { it.pid == me && it.task == task } }
 
+    /**
+     * The calls other code makes, through a JDK type: this script is loaded once for CrystalGUI and once for each build
+     * that applies it, and a service the configuration cache restores can come from the other load, whose class is not
+     * this one.
+     */
+    @Suppress("UNCHECKED_CAST")
+    override fun apply(call: String, arguments: List<Any?>): Any? = when (call) {
+        "acquire" -> acquire(arguments[0] as String, arguments[1] as Set<String>, arguments[2] as Set<String>)
+        "release" -> release(arguments[0] as String)
+        "moduleOf" -> moduleOf(arguments[0] as File)
+        else -> throw IllegalArgumentException(call)
+    }
+
     override fun onFinish(event: FinishEvent) {
         if (event is TaskFinishEvent) release(event.descriptor.taskPath)
     }
@@ -115,7 +129,7 @@ abstract class Listening @Inject constructor(val events: BuildEventsListenerRegi
  * The one hook before Gradle reads a task's inputs to see whether it is up to date. A class of its own, holding no
  * script reference, so the configuration cache can store it.
  */
-class HoldsLocks(val locks: Provider<OutputLocks>, val path: String) : Spec<Task> {
+class HoldsLocks(val locks: Provider<out java.util.function.BiFunction<String, List<Any?>, Any?>>, val path: String) : Spec<Task> {
     /** The files and folders a collection is made of, without listing what is inside a folder: a task's sources are thousands. */
     private fun roots(collection: FileCollection): List<File> {
         val out = ArrayList<File>()
@@ -129,9 +143,9 @@ class HoldsLocks(val locks: Provider<OutputLocks>, val path: String) : Spec<Task
 
     override fun isSatisfiedBy(task: Task): Boolean {
         val service = locks.get()
-        fun modules(files: () -> Iterable<File>) = files().mapNotNullTo(sortedSetOf(), service::moduleOf)
+        fun modules(files: () -> Iterable<File>) = files().mapNotNullTo(sortedSetOf()) { service.apply("moduleOf", listOf(it)) as String? }
         val writes = modules { task.outputs.files.files + ((task as? Delete)?.targetFiles?.files ?: emptySet()) }
-        service.acquire(path, writes, modules { roots(task.inputs.files) } - writes)
+        service.apply("acquire", listOf(path, writes, modules { roots(task.inputs.files) } - writes))
         return true
     }
 }
@@ -153,6 +167,7 @@ if (!providers.gradleProperty("cgNoOutputLocks").isPresent) {
     allprojects {
         val projectFiles = objects
         val checkoutDir = checkout
+        val calls: Provider<out java.util.function.BiFunction<String, List<Any?>, Any?>> = locks
         tasks.configureEach {
             val task = this
             // As the event of its finish names it, in a build this one includes too
@@ -161,9 +176,9 @@ if (!providers.gradleProperty("cgNoOutputLocks").isPresent) {
             onlyIf("holds its output locks", HoldsLocks(locks, path))
             // Released by the finish event, not a doLast: after the actions Gradle still reads the outputs, to
             // fingerprint them and, with the build cache on, to pack them
-            if (task is JavaExec) task.doFirst("hold nothing while it runs") { locks.get().release(path) }
+            if (task is JavaExec) task.doFirst("hold nothing while it runs") { calls.get().apply("release", listOf(path)) }
             if (task is Test) task.doFirst("run from copies") {
-                val service = locks.get()
+                val service = calls.get()
                 val copies = File(checkoutDir, "build/run-copies")
                 // Folders left by test runs whose daemon is gone
                 copies.listFiles { f -> f.name.startsWith("test-") }?.forEach { old ->
@@ -173,14 +188,14 @@ if (!providers.gradleProperty("cgNoOutputLocks").isPresent) {
                 val into = copies.resolve("test-${ProcessHandle.current().pid()}-${Integer.toHexString((buildRoot + path).hashCode())}")
                 into.deleteRecursively()
                 fun place(file: File): File {
-                    if (service.moduleOf(file) == null || !file.exists()) return file
+                    if (service.apply("moduleOf", listOf(file)) == null || !file.exists()) return file
                     val copy = into.resolve(file.absoluteFile.relativeTo(checkoutDir))
                     if (!copy.exists()) file.copyRecursively(copy)
                     return copy
                 }
                 task.classpath = projectFiles.fileCollection().from(task.classpath.files.map(::place))
                 task.testClassesDirs = projectFiles.fileCollection().from(task.testClassesDirs.files.map(::place))
-                service.release(path)
+                service.apply("release", listOf(path))
             }
         }
     }
