@@ -95,6 +95,7 @@ public final class CgEffectCompiler {
             case "inner_glow" -> CgEffect.innerGlow(id);
             case "bevel_highlight" -> CgEffect.bevelHighlight(id).bevel(bevel(m, at));
             case "bevel_shadow" -> CgEffect.bevelShadow(id).bevel(bevel(m, at));
+            case "satin" -> CgEffect.satin(id);
             default -> throw new CgAssetException(at + ".kind: " + kind + " is not a step's kind");
         };
         if (m.containsKey("paint")) s.paint(paint(m.get("paint"), at + ".paint", deps));
@@ -116,6 +117,7 @@ public final class CgEffectCompiler {
         if (m.get("anti_aliased") instanceof Boolean v) s.contourSmooth(v);
         if (m.get("noise") instanceof Number n) s.noise(n.floatValue());
         if (m.get("distance") instanceof Number n) s.distance(n.floatValue());
+        if (m.get("invert") instanceof Boolean v) s.invert(v);
         if (m.get("light") instanceof List<?> l) {
             s.light(number(l.get(0), CgEffect.LIGHT_ANGLE), number(l.get(1), CgEffect.LIGHT_ALTITUDE));
         }

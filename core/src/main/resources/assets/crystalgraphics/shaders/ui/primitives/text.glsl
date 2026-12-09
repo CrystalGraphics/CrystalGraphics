@@ -23,6 +23,7 @@
 //   -2    field   (offsetU, offsetV, sigmaTexels)    (strokeTexels, align, spreadTexels, pxRange) glyph
 //   -3    bitmap  (unused)                           (unused)                                     the cell
 //   -7    field   (1 highlight 0 shadow, 0, softenTexels) (sizeTexels, strokeGrow, strokeWidth, pxRange) glyph
+//   -8    field   (halfOffsetU, halfOffsetV, sigmaTexels) (invert, mtsdf, 0, pxRange)              glyph
 //   -4    either  (invSixSigmaU, invSixSigmaV, 0)    inset rect (L, T, R, B)                      rect + 3 sigma
 //   -5    either  (offsetU, offsetV, invSixSigmaU)   (invSixSigmaV, spreadU, spreadV, 0)          the rect
 // -4 and -5 sample nothing and are tested first. @see CgTextShadowPlan
@@ -159,6 +160,15 @@ float cg_text_bevel(sampler2DArray atlas, vec2 uv, float atlasLayer, vec2 param,
     return side * region;
 }
 
+// How much of a copy of the shape, blurred by sigma texels, covers uv; nothing past the glyph's cell
+float cg_text_satin_copy(sampler2DArray atlas, vec2 uv, float atlasLayer, float pxRange, float sigma) {
+    vec4 cell = CG_QUAD_UV_RECT;
+    if (any(lessThan(uv, cell.xy)) || any(greaterThan(uv, cell.zw))) return 0.0;
+    vec4 f = texture(atlas, vec3(uv, atlasLayer));
+    float d = ((CG_QUAD_CUSTOM1.y > 0.5 ? f.a : max(min(f.r, f.g), min(max(f.r, f.g), f.b))) - 0.5) * pxRange;
+    return 0.5 * (1.0 + rect_blur_erf(d / (sigma * 1.41421356)));
+}
+
 /**
  * The step's coverage on this fragment, and in distance the shape's for a material (CgUiInput.distance: signed and
  * true distance in units, screen pixels per unit, this coverage), as Slate's GetFontSignedDistanceData. No discard:
@@ -206,6 +216,22 @@ float cg_text_coverage(sampler2DArray atlas, vec2 uv, float atlasLayer, vec2 par
     float screenPxDist = screenPxRange * (signedDistance - 0.5);
     float opacity = clamp(screenPxDist + 0.5, 0.0, 1.0);
 
+    if (shadowKind < -7.5) {
+        // Photocraft's satin_map (bevel.rs, MIT/Apache-2.0): the difference of two copies shifted apart, through the
+        // contour read from its far end, inverted after it, inside the shape
+        float sigma = max(CG_QUAD_CUSTOM0.z, 0.75 * pxRange / screenPxRange);
+        float m = abs(cg_text_satin_copy(atlas, uv - CG_QUAD_CUSTOM0.xy, atlasLayer, pxRange, sigma)
+                - cg_text_satin_copy(atlas, uv + CG_QUAD_CUSTOM0.xy, atlasLayer, pxRange, sigma));
+        float contour = CG_QUAD_STEP > 0 ? EFFECT_STEP_DATA(CG_QUAD_STEP).falloff.x : 0.0;
+        if (contour > 0.0) {
+            m = abs(texture(ramps, vec2((1.0 - m) * 255.0 / 256.0 + 0.5 / 256.0, contour)).r
+                    - texture(ramps, vec2(255.5 / 256.0, contour)).r);
+        }
+        if (CG_QUAD_CUSTOM1.x > 0.5) m = 1.0 - m;
+        coverage = m * opacity;
+        distance.w = coverage;
+        return coverage;
+    }
     if (shadowKind < -6.5) {
         coverage = cg_text_bevel(atlas, uv, atlasLayer, param, pxRange, screenPxRange, opacity, ramps);
         distance.w = coverage;

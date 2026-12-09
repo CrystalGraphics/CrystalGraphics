@@ -70,7 +70,12 @@ public final class CgEffect {
         /** A bevel's lit side ({@link CgBevel}). */
         BEVEL_HIGHLIGHT,
         /** A bevel's side away from the light. */
-        BEVEL_SHADOW;
+        BEVEL_SHADOW,
+        /**
+         * Photoshop's Satin: where two blurred copies of the shape, shifted apart by the offset, differ, inside the
+         * shape. Folds of light that follow its outline.
+         */
+        SATIN;
 
         /** Whether it is a shadow or a glow: the shape offset, grown and blurred. */
         public boolean isShadow() {
@@ -169,6 +174,7 @@ public final class CgEffect {
             float r = switch (l.kind()) {
                 case FILL, INNER_SHADOW, INNER_GLOW -> 0f;   // an inner shadow or glow stays inside the shape
                 case BEVEL_HIGHLIGHT, BEVEL_SHADOW -> l.bevel().outward();
+                case SATIN -> 0f;
                 case STROKE -> grows(l);
                 // A Gaussian is drawn to three sigma.
                 case DROP_SHADOW, OUTER_GLOW -> Math.max(Math.abs(l.offsetX()), Math.abs(l.offsetY())) + l.spread()
@@ -241,6 +247,18 @@ public final class CgEffect {
     public static CgEffect bevel(CgBevel bevel) {
         return of(bevelHighlight("bevel-highlight").bevel(bevel).paint(0xFFFFFFFF).opacity(0.75f).blend(CgBlendMode.SCREEN),
                 bevelShadow("bevel-shadow").bevel(bevel).paint(0xFF000000).opacity(0.75f).blend(CgBlendMode.MULTIPLY));
+    }
+
+    /**
+     * Satin: give it an {@linkplain Step.Builder#offset offset} between the two copies, a {@linkplain Step.Builder#blur
+     * blur}, a paint and a blend. {@code invert} draws everywhere else instead.
+     *
+     * <pre>{@code
+     * CgEffect.satin("silk").offset(10f, -4f).blur(5f).paint(0xFF000000).opacity(0.5f).blend(CgBlendMode.MULTIPLY);
+     * }</pre>
+     */
+    public static Step.Builder satin(String id) {
+        return new Step.Builder(id, Kind.SATIN);
     }
 
     /** A bevel's lit side with a colour, blend and opacity of its own; give it {@link Step.Builder#bevel}. */
@@ -328,6 +346,12 @@ public final class CgEffect {
         // A bevel's light, the effect's, which the draw shades it by
         private final float lightAngle, lightAltitude;
         private final boolean ownLight;
+        private final boolean invert;
+
+        /** Whether a satin is drawn where its copies agree instead. */
+        public boolean invert() {
+            return invert;
+        }
 
         private Step litBy(float angle, float altitude) {
             Builder b = copy();
@@ -365,6 +389,7 @@ public final class CgEffect {
             b.lightAngle = lightAngle;
             b.lightAltitude = lightAltitude;
             b.ownLight = ownLight;
+            b.invert = invert;
             return b;
         }
 
@@ -391,6 +416,7 @@ public final class CgEffect {
             this.lightAngle = b.lightAngle;
             this.lightAltitude = b.lightAltitude;
             this.ownLight = b.ownLight;
+            this.invert = b.invert;
         }
 
         public String id() {
@@ -523,7 +549,8 @@ public final class CgEffect {
                 if (join != Join.ROUND) m.put("join", join.name().toLowerCase(Locale.ROOT));
                 if (align != Align.OUTSIDE) m.put("align", align.name().toLowerCase(Locale.ROOT));
             }
-            if (kind.isShadow()) {
+            if (invert) m.put("invert", true);
+            if (kind.isShadow() || kind == Kind.SATIN) {
                 if (Float.isNaN(distance) && (offsetX != 0f || offsetY != 0f)) m.put("offset", List.of((double) offsetX, (double) offsetY));
                 if (outlined) m.put("outlined", true);
                 if (spread != 0f) m.put("spread", (double) spread);
@@ -559,13 +586,13 @@ public final class CgEffect {
                     && contourSmooth == l.contourSmooth && noise == l.noise
                     && Float.floatToIntBits(distance) == Float.floatToIntBits(l.distance)
                     && Objects.equals(bevel, l.bevel) && lightAngle == l.lightAngle && lightAltitude == l.lightAltitude
-                    && ownLight == l.ownLight;
+                    && ownLight == l.ownLight && invert == l.invert;
         }
 
         @Override
         public int hashCode() {
             return Objects.hash(id, kind, paint, opacity, blend, width, join, align, offsetX, offsetY, outlined, spread,
-                    blur, stencil, contour, contourSmooth, noise, distance, bevel, lightAngle, lightAltitude);
+                    blur, stencil, contour, contourSmooth, noise, distance, bevel, lightAngle, lightAltitude, invert);
         }
 
         @Override
@@ -595,6 +622,7 @@ public final class CgEffect {
             private CgBevel bevel;
             private float lightAngle = CgEffect.LIGHT_ANGLE, lightAltitude = CgEffect.LIGHT_ALTITUDE;
             private boolean ownLight;
+            private boolean invert;
 
             private Builder(String id, Kind kind) {
                 this.id = Objects.requireNonNull(id, "id");
@@ -720,6 +748,12 @@ public final class CgEffect {
                 return this;
             }
 
+            /** A satin drawn where its two copies agree: Photoshop's Invert. */
+            public Builder invert(boolean invert) {
+                this.invert = invert;
+                return this;
+            }
+
             public Builder stencil(boolean stencil) {
                 this.stencil = stencil;
                 return this;
@@ -743,7 +777,12 @@ public final class CgEffect {
                 if (kind == Kind.STROKE && !(width >= 0f)) {
                     throw new IllegalArgumentException(at + "width " + width + " is negative");
                 }
-                if (!kind.isShadow() && (offsetX != 0f || offsetY != 0f || outlined || spread != 0f || blur != 0f)) {
+                if (invert && kind != Kind.SATIN) throw new IllegalArgumentException(at + "invert is a satin's");
+                if (kind == Kind.SATIN && (outlined || spread != 0f)) {
+                    throw new IllegalArgumentException(at + "a satin has no outline or spread");
+                }
+                if (!kind.isShadow() && kind != Kind.SATIN
+                        && (offsetX != 0f || offsetY != 0f || outlined || spread != 0f || blur != 0f)) {
                     throw new IllegalArgumentException(at + "offset, outlined, spread and blur are a shadow's or glow's");
                 }
                 if ((kind == Kind.OUTER_GLOW || kind == Kind.INNER_GLOW) && (offsetX != 0f || offsetY != 0f)) {
@@ -754,7 +793,10 @@ public final class CgEffect {
                     throw new IllegalArgumentException(at + (bevel == null ? "a bevel step needs its bevel"
                             : "a bevel is a bevel step's"));
                 }
-                if (!kind.isShadow() && (contour != null || noise != 0f || !Float.isNaN(distance))) {
+                if (kind == Kind.SATIN && (noise != 0f || !Float.isNaN(distance))) {
+                    throw new IllegalArgumentException(at + "a satin takes no noise and no distance");
+                }
+                if (!kind.isShadow() && kind != Kind.SATIN && (contour != null || noise != 0f || !Float.isNaN(distance))) {
                     throw new IllegalArgumentException(at + "contour, noise and distance are a shadow's or glow's");
                 }
                 if (!(noise >= 0f && noise <= 1f)) throw new IllegalArgumentException(at + "noise " + noise + " is not 0 to 1");

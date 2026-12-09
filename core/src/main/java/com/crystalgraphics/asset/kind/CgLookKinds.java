@@ -209,7 +209,7 @@ public final class CgLookKinds {
     /** One step of an effect: what it draws of the shape, its paint, and what its kind takes. */
     static final CgType EFFECT_STEP = CgTypes.element("crystalgraphics:effect.step")
             .property("kind", CgValueType.enumOf("fill", "stroke", "drop_shadow", "inner_shadow", "outer_glow",
-                    "inner_glow", "bevel_highlight", "bevel_shadow"))
+                    "inner_glow", "bevel_highlight", "bevel_shadow", "satin"))
             .property("paint", CgValueType.oneOf(CgValueType.ARGB, CgValueType.struct(EFFECT_GRADIENT_PAINT),
                     CgValueType.struct(EFFECT_IMAGE_PAINT), CgValueType.struct(EFFECT_MATERIAL_PAINT)))
             .property("opacity", FLOAT).forms(CgValueForm.CONSTANT).range(0, 1)
@@ -240,6 +240,7 @@ public final class CgLookKinds {
             .property("gloss", STRING)
             .property("profile", STRING)
             .property("light", CgValueType.VEC2)
+            .property("invert", BOOL)
             .register();
 
     /** {@code ui/effects/}: a shape's fill, strokes, shadows and glows ({@code CgEffect}), bottom to top. */

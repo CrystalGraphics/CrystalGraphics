@@ -4524,6 +4524,7 @@ com/crystalgraphics/api/paint/effect/CgEffect
   method public,static of (Ljava/util/List;)Lcom/crystalgraphics/api/paint/effect/CgEffect;
   method public,static of ([Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;)Lcom/crystalgraphics/api/paint/effect/CgEffect;
   method public,static outerGlow (Ljava/lang/String;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
+  method public,static satin (Ljava/lang/String;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public,static stroke (Ljava/lang/String;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
 com/crystalgraphics/api/paint/effect/CgEffect$Align
   access public,final,enum
@@ -4550,6 +4551,7 @@ com/crystalgraphics/api/paint/effect/CgEffect$Kind
   field public,static,final INNER_GLOW Lcom/crystalgraphics/api/paint/effect/CgEffect$Kind;
   field public,static,final INNER_SHADOW Lcom/crystalgraphics/api/paint/effect/CgEffect$Kind;
   field public,static,final OUTER_GLOW Lcom/crystalgraphics/api/paint/effect/CgEffect$Kind;
+  field public,static,final SATIN Lcom/crystalgraphics/api/paint/effect/CgEffect$Kind;
   field public,static,final STROKE Lcom/crystalgraphics/api/paint/effect/CgEffect$Kind;
   method public id ()Ljava/lang/String;
   method public isBevel ()Z
@@ -4571,6 +4573,7 @@ com/crystalgraphics/api/paint/effect/CgEffect$Step
   method public hashCode ()I
   method public id ()Ljava/lang/String;
   method public inset ()Z
+  method public invert ()Z
   method public isShadow ()Z
   method public join ()Lcom/crystalgraphics/api/paint/effect/CgEffect$Join;
   method public kind ()Lcom/crystalgraphics/api/paint/effect/CgEffect$Kind;
@@ -4599,6 +4602,7 @@ com/crystalgraphics/api/paint/effect/CgEffect$Step$Builder
   method public contour (Lcom/crystalgraphics/api/paint/effect/CgContour;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public contourSmooth (Z)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public distance (F)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
+  method public invert (Z)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public join (Lcom/crystalgraphics/api/paint/effect/CgEffect$Join;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public light (FF)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public noise (F)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
@@ -16976,6 +16980,7 @@ com/crystalgraphics/render/ui/effect/CgEffectQuads
   field public,static,final KIND_PICTURE F
   field public,static,final KIND_RECT_INSET F
   field public,static,final KIND_RECT_OUTER F
+  field public,static,final KIND_SATIN F
   method public,static alignCode (FZ)F
   method public,static alignOf (Lcom/crystalgraphics/api/paint/effect/CgEffect$Step;)F
   method public,static cellMaterial (ZLcom/crystalgraphics/text/render/CgTextGamma;Lcom/crystalgraphics/api/material/CgBlendMode;Z)Lcom/crystalgraphics/api/material/CgMaterialInstance;

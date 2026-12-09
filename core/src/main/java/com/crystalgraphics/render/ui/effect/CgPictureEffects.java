@@ -206,6 +206,14 @@ public final class CgPictureEffects {
                         c1z = outline.width() * texelsPerLocal;
                     }
                 }
+                case SATIN -> {
+                    c0w = CgEffectQuads.KIND_SATIN;
+                    c0x = l.offsetX() * (p.u1() - p.u0()) / qw * 0.5f;
+                    c0y = l.offsetY() * (p.v1() - p.v0()) / qh * 0.5f;
+                    c0z = l.blur() * texelsPerLocal;
+                    c1x = l.invert() ? 1f : 0f;
+                    c1y = mtsdf ? 1f : 0f;
+                }
                 case STROKE -> {
                     c1x = l.width() * texelsPerLocal;
                     c1y = CgEffectQuads.alignCode(CgEffectQuads.alignOf(l), l.join() == CgEffect.Join.ROUND && mtsdf);

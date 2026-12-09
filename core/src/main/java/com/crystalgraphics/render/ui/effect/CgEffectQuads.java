@@ -27,7 +27,7 @@ public final class CgEffectQuads {
 
     /** text.shader's instance kinds, carried as a negative custom0.w. @see text.glsl's header */
     public static final float KIND_FIELD_OUTER = -1f, KIND_FIELD_INSET = -2f, KIND_CELL = -3f,
-            KIND_RECT_OUTER = -4f, KIND_RECT_INSET = -5f, KIND_PICTURE = -6f, KIND_BEVEL = -7f;
+            KIND_RECT_OUTER = -4f, KIND_RECT_INSET = -5f, KIND_PICTURE = -6f, KIND_BEVEL = -7f, KIND_SATIN = -8f;
 
     /** text.shader's stroke align codes: on the edge, outside it, inside it. */
     public static final float ALIGN_CENTER = 0f, ALIGN_OUTSET = 1f, ALIGN_INSET = 2f;

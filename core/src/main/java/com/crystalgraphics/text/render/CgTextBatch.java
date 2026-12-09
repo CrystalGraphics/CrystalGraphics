@@ -828,7 +828,10 @@ public final class CgTextBatch {
     /** Whether {@code style} has an outline layer, which needs a distance field. */
     private static boolean hasBevel(CgTextStyle style) {
         List<CgEffect.Step> steps = style.effect().steps();
-        for (int i = 0; i < steps.size(); i++) if (steps.get(i).kind().isBevel()) return true;
+        for (int i = 0; i < steps.size(); i++) {
+            CgEffect.Kind kind = steps.get(i).kind();
+            if (kind.isBevel() || kind == CgEffect.Kind.SATIN) return true;
+        }
         return false;
     }
 
@@ -1004,8 +1007,9 @@ public final class CgTextBatch {
                         continue;
                     }
                     // A bevel is drawn from the field too, and like a stroke has no business inside an emoji
-                    boolean outlineLayer = l.kind() == CgEffect.Kind.STROKE || l.kind().isBevel();
-                    if (outlineLayer && !(wantMsdf && (l.kind().isBevel() || l.width() > 0f))) continue;
+                    boolean field = l.kind().isBevel() || l.kind() == CgEffect.Kind.SATIN;
+                    boolean outlineLayer = l.kind() == CgEffect.Kind.STROKE || field;
+                    if (outlineLayer && !(wantMsdf && (field || l.width() > 0f))) continue;
                     int scope = draw.scopeOf(step);
                     // The colour glyph layer last keyed, and its level: its layers paint bottom first
                     int under = -1, level = 0;
@@ -1146,6 +1150,14 @@ public final class CgTextBatch {
                         rgba = (colourLayer[localIndex] & CgBakedGlyphs.OWN_COLOUR) != 0
                                 ? ownArgb(draw.argb(), resolvedGlyphs.argbColor[localIndex], layer)
                                 : fillArgb(draw.argb(), resolvedGlyphs.argbColor[localIndex], layer);
+                    } else if (layer.kind() == CgEffect.Kind.SATIN) {
+                        rgba = stepArgb(draw.argb(), layer);
+                        c0w = KIND_SATIN;
+                        c0x = layer.offsetX() * unit * (u1 - u0) / quadW * 0.5f;
+                        c0y = layer.offsetY() * unit * (v1 - v0) / quadH * 0.5f;
+                        c0z = layer.blur() * unit * texelsPerLocal;
+                        c1x = layer.invert() ? 1f : 0f;
+                        c1y = p.atlasType() == CgGlyphAtlas.Type.MTSDF ? 1f : 0f;
                     } else if (layer.kind().isBevel()) {
                         rgba = stepArgb(draw.argb(), layer);
                         CgBevel bevel = layer.bevel();

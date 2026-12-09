@@ -338,6 +338,15 @@ CgEffect pressed = CgEffect.of(CgEffect.fill("fill")).then(CgEffect.bevel(CgBeve
 - Each side is a step with its own colour, blend and opacity (`bevelHighlight`, `bevelShadow`), and may keep a light of
   its own (`light(angle, altitude)`).
 
+### Satin
+
+Folds of light that follow the outline: where two blurred copies of the shape, shifted apart, differ.
+
+```java
+CgEffect.satin("silk").offset(10f, -4f).blur(5f).paint(0xFF000000).opacity(0.5f).blend(CgBlendMode.MULTIPLY);
+CgEffect.satin("sheen").offset(0f, 8f).blur(3f).contour(CgContour.RING).invert(true).blend(CgBlendMode.SCREEN);
+```
+
 ## Filters
 
 A filter changes a group's pixels after it is drawn: blurs, colour changes, a shadow of its shape. It goes on a canvas
