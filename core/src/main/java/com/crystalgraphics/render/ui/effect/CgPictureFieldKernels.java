@@ -173,7 +173,13 @@ public final class CgPictureFieldKernels {
      * inset one's offset (an outer one is moved where it is drawn), and how far inside the edge an inset one is cut: an
      * outline's inner part, which it sits within.
      */
-    public record Shadow(boolean inset, float spread, float sigma, float offsetX, float offsetY, float clip) {
+    public record Shadow(boolean inset, float spread, float sigma, float offsetX, float offsetY, float clip,
+                         boolean knockout) {
+
+        /** One the shape does not erase. */
+        public Shadow(boolean inset, float spread, float sigma, float offsetX, float offsetY, float clip) {
+            this(inset, spread, sigma, offsetX, offsetY, clip, false);
+        }
     }
 
     /**
@@ -201,7 +207,7 @@ public final class CgPictureFieldKernels {
                 .image("FIELD_IN", page, 0, f.atlasPageIndex())
                 .set("_Cell", cw, ch, margin, margin).set("_Field", f.atlasLeft(), f.atlasTop(), field.width(), field.height())
                 .set("_Shape", f.pxRange(), shadow.spread(), inset, shadow.sigma())
-                .set("_Offset", shadow.offsetX(), shadow.offsetY(), shadow.clip(), 0f);
+                .set("_Offset", shadow.offsetX(), shadow.offsetY(), shadow.clip(), shadow.knockout() ? 1f : 0f);
         mask.end();
         CgComputePass blur = rec.compute("crystalgraphics.pictureShadows.blur");
         blur.dispatch(shadowKernel("BlurX"), n).bind("FROM", a).bind("TO", b)
@@ -211,7 +217,8 @@ public final class CgPictureFieldKernels {
         blur.dispatch(shadowKernel("Store"), n).bind("FROM", a).bind("CLIP", clip)
                 .image("CELL", page, 0, cell.atlasPageIndex())
                 .set("_Cell", cw, ch, margin, margin).set("_Shape", f.pxRange(), shadow.spread(), inset, shadow.sigma())
-                .set("_Target", cell.atlasLeft(), cell.atlasTop());
+                .set("_Target", cell.atlasLeft(), cell.atlasTop())
+                .set("_Offset", shadow.offsetX(), shadow.offsetY(), shadow.clip(), shadow.knockout() ? 1f : 0f);
         blur.end();
     }
 

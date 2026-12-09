@@ -314,9 +314,28 @@ public final class CgPictureFields {
     @Nullable
     public static CgPictureShadow shadow(CgPictureField field, boolean inset, float spread, float sigma, float offsetX,
                                          float offsetY, float clip) {
-        ShadowKey key = new ShadowKey(inset, Math.round(Math.max(0f, spread) * 8f), Math.round(Math.max(0f, sigma) * 4f),
-                inset ? Math.round(offsetX * 4f) : 0, inset ? Math.round(offsetY * 4f) : 0,
-                inset ? Math.round(Math.max(0f, clip) * 8f) : 0);
+        return shadow(field, new ShadowKey(inset, Math.round(Math.max(0f, spread) * 8f),
+                Math.round(Math.max(0f, sigma) * 4f), inset ? Math.round(offsetX * 4f) : 0,
+                inset ? Math.round(offsetY * 4f) : 0, inset ? Math.round(Math.max(0f, clip) * 8f) : 0, false));
+    }
+
+    /**
+     * An outer shadow with the shape's own place cut out of it, for a shadow drawn moved by {@code (offsetX, offsetY)}
+     * texels: as {@link #shadow}, and it shows nothing through a see-through picture.
+     *
+     * <pre>{@code
+     * CgPictureShadow cell = CgPictureFields.knockoutShadow(field, spread, sigma, offsetX, offsetY);
+     * }</pre>
+     */
+    @Nullable
+    public static CgPictureShadow knockoutShadow(CgPictureField field, float spread, float sigma, float offsetX,
+                                                 float offsetY) {
+        return shadow(field, new ShadowKey(false, Math.round(Math.max(0f, spread) * 8f),
+                Math.round(Math.max(0f, sigma) * 4f), Math.round(offsetX * 4f), Math.round(offsetY * 4f), 0, true));
+    }
+
+    @Nullable
+    private static CgPictureShadow shadow(CgPictureField field, ShadowKey key) {
         synchronized (CgPictureFields.class) {
             ShadowCell c = SHADOWS.computeIfAbsent(field, f -> new HashMap<>()).get(key);
             if (c == null) {
@@ -485,10 +504,12 @@ public final class CgPictureFields {
     }
 
     /** A shadow cell's shape, quantised: spread and an inset's cut in eighths of a texel, sigma and its offset in quarters. */
-    private record ShadowKey(boolean inset, int spread, int sigma, int offsetX, int offsetY, int clip) {
+    private record ShadowKey(boolean inset, int spread, int sigma, int offsetX, int offsetY, int clip,
+                             boolean knockout) {
 
         CgPictureFieldKernels.Shadow decoded() {
-            return new CgPictureFieldKernels.Shadow(inset, spread / 8f, sigma / 4f, offsetX / 4f, offsetY / 4f, clip / 8f);
+            return new CgPictureFieldKernels.Shadow(inset, spread / 8f, sigma / 4f, offsetX / 4f, offsetY / 4f, clip / 8f,
+                    knockout);
         }
 
         /** Texels past the field's rect an outer blur needs where its padding is too narrow: three sigma and the spread. */

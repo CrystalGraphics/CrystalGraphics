@@ -41,7 +41,8 @@ public final class CgEffectPaintQuads {
 
     private static final Map<Falloff, Integer> FALLOFFS = new HashMap<>();
 
-    private record Falloff(int paint, CgContour contour, boolean smooth, float noise, boolean ends) {
+    private record Falloff(int paint, CgContour contour, boolean smooth, float noise, boolean ends, float range,
+                           float jitter, int flags) {
     }
 
     /**
@@ -54,9 +55,13 @@ public final class CgEffectPaintQuads {
      */
     public static synchronized int falloff(int paint, CgEffect.Step step) {
         if (step.bevel() != null) return bevel(paint, step);
-        if (step.contour() == null && step.noise() <= 0f) return paint;
+        int flags = (step.precise() ? 1 : 0) | (step.fromCentre() ? 2 : 0) | (step.knockout() ? 4 : 0);
+        if (step.contour() == null && step.noise() <= 0f && step.range() == 1f && step.jitter() <= 0f && flags == 0) {
+            return paint;
+        }
         // An outer one still ends where its falloff ends; an inner one's curve says what its middle is
-        Falloff key = new Falloff(paint, step.contour(), step.contourSmooth(), step.noise(), !step.inset());
+        Falloff key = new Falloff(paint, step.contour(), step.contourSmooth(), step.noise(), !step.inset(), step.range(),
+                step.jitter(), flags);
         Integer record = FALLOFFS.get(key);
         if (record == null) {
             CgEffectSteps.read(paint, RECORD);
@@ -64,6 +69,10 @@ public final class CgEffectPaintQuads {
             RECORD[CgEffectSteps.FALLOFF + 1] = key.noise();
             RECORD[CgEffectSteps.FALLOFF + 2] = key.smooth() ? 1f : 0f;
             RECORD[CgEffectSteps.FALLOFF + 3] = key.ends() ? 1f : 0f;
+            // A shadow's second vec4, which a bevel's light uses: (range, jitter, 1 precise + 2 centre + 4 knockout)
+            RECORD[CgEffectSteps.LIGHT] = key.range();
+            RECORD[CgEffectSteps.LIGHT + 1] = key.jitter();
+            RECORD[CgEffectSteps.LIGHT + 2] = key.flags();
             record = CgEffectSteps.add(RECORD);
             FALLOFFS.put(key, record);
         }

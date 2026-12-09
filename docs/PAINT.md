@@ -347,6 +347,20 @@ CgEffect.satin("silk").offset(10f, -4f).blur(5f).paint(0xFF000000).opacity(0.5f)
 CgEffect.satin("sheen").offset(0f, 8f).blur(3f).contour(CgContour.RING).invert(true).blend(CgBlendMode.SCREEN);
 ```
 
+### More of a shadow or glow
+
+```java
+CgEffect.outerGlow("rim").blur(7f).range(0.4f);                  // the contour is spent on 40% of the falloff
+CgEffect.outerGlow("dust").blur(5f).spread(8f).paint(sparks).jitter(0.6f);   // a distance gradient, scattered
+CgEffect.innerGlow("core").blur(9f).fromCentre(true);            // lit from the middle
+CgEffect.outerGlow("hard").blur(7f).precise(true);               // straight from the true distance, corners kept
+CgEffect.dropShadow("cut").offset(6f, 8f).blur(2f).knockout(true);   // erased under a see-through shape
+```
+
+`precise`, an inner step with `fromCentre` or a contour, and `knockout` on text are drawn from the distance field, so
+their blur reaches no further than it does: a few pixels on text, a quarter of a picture's size. A picture's knockout
+is baked into its blurred cell and is as soft as any other shadow.
+
 ## Filters
 
 A filter changes a group's pixels after it is drawn: blurs, colour changes, a shadow of its shape. It goes on a canvas

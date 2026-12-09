@@ -118,6 +118,11 @@ public final class CgEffectCompiler {
         if (m.get("noise") instanceof Number n) s.noise(n.floatValue());
         if (m.get("distance") instanceof Number n) s.distance(n.floatValue());
         if (m.get("invert") instanceof Boolean v) s.invert(v);
+        if (m.get("range") instanceof Number n) s.range(n.floatValue());
+        if (m.get("jitter") instanceof Number n) s.jitter(n.floatValue());
+        if (m.get("precise") instanceof Boolean v) s.precise(v);
+        if (m.get("from_centre") instanceof Boolean v) s.fromCentre(v);
+        if (m.get("knockout") instanceof Boolean v) s.knockout(v);
         if (m.get("light") instanceof List<?> l) {
             s.light(number(l.get(0), CgEffect.LIGHT_ANGLE), number(l.get(1), CgEffect.LIGHT_ALTITUDE));
         }

@@ -241,6 +241,11 @@ public final class CgLookKinds {
             .property("profile", STRING)
             .property("light", CgValueType.VEC2)
             .property("invert", BOOL)
+            .property("range", FLOAT).forms(CgValueForm.CONSTANT).range(0, 1)
+            .property("jitter", FLOAT).forms(CgValueForm.CONSTANT).range(0, 1)
+            .property("precise", BOOL)
+            .property("from_centre", BOOL)
+            .property("knockout", BOOL)
             .register();
 
     /** {@code ui/effects/}: a shape's fill, strokes, shadows and glows ({@code CgEffect}), bottom to top. */

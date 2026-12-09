@@ -1225,6 +1225,10 @@ public final class CgTextBatch {
                                 c0y = shadowList.y(shadow) * (v1 - v0) / quadH;
                                 c0z = shadowPlan.insetSigmaTexels(shadow, localIndex);
                             }
+                            if (kind == CgTextShadowPlan.FIELD_OUTER && layer.knockout()) {
+                                c0x = shadowList.x(shadow) * (u1 - u0) / quadW;
+                                c0y = shadowList.y(shadow) * (v1 - v0) / quadH;
+                            }
                             if (overDistance(layer)) {
                                 // Blurred from the field, which reaches half its range: past that the blur never ends
                                 float room = Math.max(0f, 0.5f * pxRange - 1f - c1z);
@@ -1406,7 +1410,9 @@ public final class CgTextBatch {
     }
 
     private static boolean overDistance(CgEffect.Step step) {
-        return step.paint().kind() == CgEffectPaint.Kind.GRADIENT && step.paint().space() == CgEffectPaint.Space.DISTANCE;
+        // And Precise reads the distance, a knockout the shape: both are drawn from the field too
+        return step.needsField()
+                || step.paint().kind() == CgEffectPaint.Kind.GRADIENT && step.paint().space() == CgEffectPaint.Space.DISTANCE;
     }
 
 

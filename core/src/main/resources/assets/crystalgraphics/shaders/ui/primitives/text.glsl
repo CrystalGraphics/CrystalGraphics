@@ -62,6 +62,10 @@ bool cg_text_stencil() {
 float cg_text_falloff(float v, vec2 param, sampler2D ramps) {
     if (CG_QUAD_STEP <= 0) return v;
     vec4 f = EFFECT_STEP_DATA(CG_QUAD_STEP).falloff;
+    vec4 more = EFFECT_STEP_DATA(CG_QUAD_STEP).light;
+    // Lit from the centre, then spent over the Range: Photoshop's contour(min(v / range, 1))
+    if ((int(more.z) & 2) != 0) v = 1.0 - v;
+    if (more.x > 0.0 && more.x < 1.0) v = min(v / more.x, 1.0);
     if (f.x > 0.0) {
         vec2 row = vec2(255.0 / 256.0, 0.5 / 256.0);
         float c;
@@ -169,6 +173,11 @@ float cg_text_satin_copy(sampler2DArray atlas, vec2 uv, float atlasLayer, float 
     return 0.5 * (1.0 + rect_blur_erf(d / (sigma * 1.41421356)));
 }
 
+// The step's flags: 1 precise, 2 from the centre, 4 knocks out
+int cg_text_flags() {
+    return CG_QUAD_STEP > 0 ? int(EFFECT_STEP_DATA(CG_QUAD_STEP).light.z) : 0;
+}
+
 /**
  * The step's coverage on this fragment, and in distance the shape's for a material (CgUiInput.distance: signed and
  * true distance in units, screen pixels per unit, this coverage), as Slate's GetFontSignedDistanceData. No discard:
@@ -274,13 +283,23 @@ float cg_text_coverage(sampler2DArray atlas, vec2 uv, float atlasLayer, vec2 par
                 float grownTexels = (fieldSample.a - 0.5 + min(outward + spreadField, reachField)) * pxRange;
                 float aaTexels = 0.5 * pxRange / max(screenPxRange, 1.0e-6);
                 float sigma = sqrt(outerSigmaTexels * outerSigmaTexels + aaTexels * aaTexels);
-                coverage = 0.5 * (1.0 + rect_blur_erf(grownTexels / (sigma * 1.41421356)));
+                coverage = (cg_text_flags() & 1) != 0 ? clamp(1.0 + grownTexels / (2.0 * sigma), 0.0, 1.0)
+                        : 0.5 * (1.0 + rect_blur_erf(grownTexels / (sigma * 1.41421356)));
             } else if (spreadField > 0.0) {
                 float grown = min(outward + spreadField, reachField);
                 coverage = max(coverage, clamp(screenPxRange * (fieldSample.a - 0.5) + grown * screenPxRange + 0.5,
                                                0.0, 1.0));
             }
             coverage = cg_text_falloff(coverage, param, ramps);
+            if ((cg_text_flags() & 4) != 0) {
+                // The shape erases what lies under it
+                vec2 under = uv + CG_QUAD_CUSTOM0.xy;
+                vec4 cellRect = CG_QUAD_UV_RECT;
+                if (all(greaterThanEqual(under, cellRect.xy)) && all(lessThanEqual(under, cellRect.zw))) {
+                    float shape = cg_text_distance(atlas, under, atlasLayer) - 0.5;
+                    coverage *= 1.0 - clamp(screenPxRange * shape + 0.5, 0.0, 1.0);
+                }
+            }
         } else {
             // Inset: inside the glyph (less its outline's inner part), the canvas outside a hole of the glyph shrunk
             // by the outline and spread, seen through the offset.
@@ -298,7 +317,8 @@ float cg_text_coverage(sampler2DArray atlas, vec2 uv, float atlasLayer, vec2 par
                     float holeTexels = (holeField.a - 0.5 - shrink) * pxRange;
                     float aaTexels = 0.5 * pxRange / max(screenPxRange, 1.0e-6);
                     float holeSigma = sqrt(holeSigmaTexels * holeSigmaTexels + aaTexels * aaTexels);
-                    holeCoverage = 0.5 * (1.0 + rect_blur_erf(holeTexels / (holeSigma * 1.41421356)));
+                    holeCoverage = (cg_text_flags() & 1) != 0 ? clamp(holeTexels / (2.0 * holeSigma), 0.0, 1.0)
+                            : 0.5 * (1.0 + rect_blur_erf(holeTexels / (holeSigma * 1.41421356)));
                 } else {
                     float holeDistance = spreadField > 0.0 ? holeField.a
                             : max(min(holeField.r, holeField.g), min(max(holeField.r, holeField.g), holeField.b));
@@ -407,6 +427,10 @@ vec4 cg_text_step_paint(vec2 param, float paintDistance, sampler2D ramps, sample
             }
         }
     }
+    float jitter = EFFECT_STEP_DATA(CG_QUAD_STEP).light.y;
+    // A distance gradient's place scattered per pixel: Photoshop's glow Jitter. A bevel's record keeps its light here,
+    // and its paint is a colour
+    if (jitter > 0.0 && paint.x > 1.5) t = clamp(t + (hash12(gl_FragCoord.xy) - 0.5) * 2.0 * jitter, 0.0, 1.0);
     t = cg_gradient_spread(t, extra.x, extra.y, int(paint.w + 0.5));
     vec4 colour = texture(ramps, vec2(clamp(t, 0.0, 1.0), paint.y));
     if (extra.z > 0.5) colour.rgb += (hash12(gl_FragCoord.xy) - 0.5) / 255.0;

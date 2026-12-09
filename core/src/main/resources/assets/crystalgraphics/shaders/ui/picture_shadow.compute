@@ -66,6 +66,8 @@ void Mask() {
         CLIP_WRITE(clamp(field_at(f) - _Offset.z + 0.5, 0.0, 1.0));
     } else {
         m = clamp(field_at(f) + _Shape.y + 0.5, 0.0, 1.0);
+        // A knockout: what the shape leaves of this texel, the cell being drawn moved by the offset
+        if (_Offset.w > 0.5) CLIP_WRITE(1.0 - clamp(field_between(vec2(f) + 0.5 + _Offset.xy) + 0.5, 0.0, 1.0));
     }
     TO_WRITE(m);
 }
@@ -102,6 +104,6 @@ void Store() {
     int i = int(CG_ELEMENT);
     ivec2 c = cell_texel(i);
     float v = FROM(i);
-    if (_Shape.z > 0.5) v *= CLIP(i);
+    if (_Shape.z > 0.5 || _Offset.w > 0.5) v *= CLIP(i);
     CELL_STORE(ivec2(_Target) + c, vec4(v));
 }

@@ -230,12 +230,16 @@ public final class CgPictureEffects {
                     boolean distance = paint.kind() == CgEffectPaint.Kind.GRADIENT
                             && paint.space() == CgEffectPaint.Space.DISTANCE;
                     // A cell holds coverage alone, so it takes any paint but a material, and one that reads the field
-                    if (distance) c0z = Math.min(c0z, Math.max(0f, 0.5f * pxRange - 1f - c1z) / 2.5f);
-                    if (c0z > 0f && paint.kind() != CgEffectPaint.Kind.MATERIAL && !distance && !l.stencil()) {
+                    // A knockout's cut is baked into its cell, so it blurs as softly as any other
+                    boolean fromField = l.needsField() && !(l.knockout() && !l.precise());
+                    if (distance || fromField) c0z = Math.min(c0z, Math.max(0f, 0.5f * pxRange - 1f - c1z) / 2.5f);
+                    if (c0z > 0f && paint.kind() != CgEffectPaint.Kind.MATERIAL && !distance && !l.stencil() && !fromField) {
                         // Cast from the outline: an outer one from its outer edge, an inset one within its inner part
                         float ring = l.outlined() && outline != null ? (l.inset() ? outline.width() - outward(outline)
                                 : outward(outline)) * texelsPerLocal : 0f;
-                        blurred = CgPictureFields.shadow(field, l.inset(), c1z + ring, c0z,
+                        blurred = l.knockout() ? CgPictureFields.knockoutShadow(field, c1z + ring, c0z,
+                                l.offsetX() * texelsPerLocal, l.offsetY() * texelsPerLocal)
+                                : CgPictureFields.shadow(field, l.inset(), c1z + ring, c0z,
                                 l.inset() ? l.offsetX() * texelsPerLocal : 0f, l.inset() ? l.offsetY() * texelsPerLocal : 0f,
                                 l.inset() ? ring : 0f);
                         cellPending |= blurred == null;
@@ -246,6 +250,11 @@ public final class CgPictureEffects {
                         c0y = l.offsetY() * (p.v1() - p.v0()) / qh;
                     } else {
                         c0w = CgEffectQuads.KIND_FIELD_OUTER;
+                        if (l.knockout()) {
+                            // Where the shape lies under this quad's pixel, the quad having moved by the offset
+                            c0x = l.offsetX() * (p.u1() - p.u0()) / qw;
+                            c0y = l.offsetY() * (p.v1() - p.v0()) / qh;
+                        }
                         ox = l.offsetX();
                         oy = l.offsetY();
                     }

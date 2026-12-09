@@ -347,6 +347,39 @@ public final class CgEffect {
         private final float lightAngle, lightAltitude;
         private final boolean ownLight;
         private final boolean invert;
+        private final float range, jitter;
+        private final boolean precise, fromCentre, knockout;
+
+        /** The share of the falloff the contour and paint span, 1 all of it: Photoshop's Range. */
+        public float range() {
+            return range;
+        }
+
+        /** How far each pixel's place in a distance gradient is scattered, 0 to 1. */
+        public float jitter() {
+            return jitter;
+        }
+
+        /** Whether the falloff is straight from the shape's distance rather than a blur: Photoshop's Precise. */
+        public boolean precise() {
+            return precise;
+        }
+
+        /** Whether an inner glow shines from the middle outward rather than from the edge in. */
+        public boolean fromCentre() {
+            return fromCentre;
+        }
+
+        /** Whether the shape erases the shadow beneath itself, which shows where the shape is see-through. */
+        public boolean knockout() {
+            return knockout;
+        }
+
+        /** Whether it must be drawn from the field: what a blurred cell has no distance or shape for. */
+        public boolean needsField() {
+            // An inner cell is stored cut by the shape, so what turns nothing into light would fill its quad
+            return precise || knockout || kind.isInner() && (fromCentre || contour != null);
+        }
 
         /** Whether a satin is drawn where its copies agree instead. */
         public boolean invert() {
@@ -390,6 +423,11 @@ public final class CgEffect {
             b.lightAltitude = lightAltitude;
             b.ownLight = ownLight;
             b.invert = invert;
+            b.range = range;
+            b.jitter = jitter;
+            b.precise = precise;
+            b.fromCentre = fromCentre;
+            b.knockout = knockout;
             return b;
         }
 
@@ -417,6 +455,11 @@ public final class CgEffect {
             this.lightAltitude = b.lightAltitude;
             this.ownLight = b.ownLight;
             this.invert = b.invert;
+            this.range = b.range;
+            this.jitter = b.jitter;
+            this.precise = b.precise;
+            this.fromCentre = b.fromCentre;
+            this.knockout = b.knockout;
         }
 
         public String id() {
@@ -550,6 +593,11 @@ public final class CgEffect {
                 if (align != Align.OUTSIDE) m.put("align", align.name().toLowerCase(Locale.ROOT));
             }
             if (invert) m.put("invert", true);
+            if (range != 1f) m.put("range", (double) range);
+            if (jitter != 0f) m.put("jitter", (double) jitter);
+            if (precise) m.put("precise", true);
+            if (fromCentre) m.put("from_centre", true);
+            if (knockout) m.put("knockout", true);
             if (kind.isShadow() || kind == Kind.SATIN) {
                 if (Float.isNaN(distance) && (offsetX != 0f || offsetY != 0f)) m.put("offset", List.of((double) offsetX, (double) offsetY));
                 if (outlined) m.put("outlined", true);
@@ -586,13 +634,14 @@ public final class CgEffect {
                     && contourSmooth == l.contourSmooth && noise == l.noise
                     && Float.floatToIntBits(distance) == Float.floatToIntBits(l.distance)
                     && Objects.equals(bevel, l.bevel) && lightAngle == l.lightAngle && lightAltitude == l.lightAltitude
-                    && ownLight == l.ownLight && invert == l.invert;
+                    && ownLight == l.ownLight && invert == l.invert && range == l.range && jitter == l.jitter
+                    && precise == l.precise && fromCentre == l.fromCentre && knockout == l.knockout;
         }
 
         @Override
         public int hashCode() {
             return Objects.hash(id, kind, paint, opacity, blend, width, join, align, offsetX, offsetY, outlined, spread,
-                    blur, stencil, contour, contourSmooth, noise, distance, bevel, lightAngle, lightAltitude, invert);
+                    blur, stencil, contour, contourSmooth, noise, distance, bevel, lightAngle, lightAltitude, invert, range, jitter, precise, fromCentre, knockout);
         }
 
         @Override
@@ -623,6 +672,8 @@ public final class CgEffect {
             private float lightAngle = CgEffect.LIGHT_ANGLE, lightAltitude = CgEffect.LIGHT_ALTITUDE;
             private boolean ownLight;
             private boolean invert;
+            private float range = 1f, jitter;
+            private boolean precise, fromCentre, knockout;
 
             private Builder(String id, Kind kind) {
                 this.id = Objects.requireNonNull(id, "id");
@@ -754,6 +805,36 @@ public final class CgEffect {
                 return this;
             }
 
+            /** Photoshop's Range, over 0 to 1: the contour is spent on this much of the falloff, the rest full. */
+            public Builder range(float range) {
+                this.range = range;
+                return this;
+            }
+
+            /** Scatters each pixel's place in a distance gradient: sparks and dust out of a smooth glow. */
+            public Builder jitter(float jitter) {
+                this.jitter = jitter;
+                return this;
+            }
+
+            /** A straight falloff from the true distance, over twice the blur, keeping corners: Photoshop's Precise. */
+            public Builder precise(boolean precise) {
+                this.precise = precise;
+                return this;
+            }
+
+            /** An inner glow lit from the middle. */
+            public Builder fromCentre(boolean fromCentre) {
+                this.fromCentre = fromCentre;
+                return this;
+            }
+
+            /** A drop shadow the shape erases beneath itself: Photoshop's Layer Knocks Out Drop Shadow. */
+            public Builder knockout(boolean knockout) {
+                this.knockout = knockout;
+                return this;
+            }
+
             public Builder stencil(boolean stencil) {
                 this.stencil = stencil;
                 return this;
@@ -776,6 +857,15 @@ public final class CgEffect {
                 }
                 if (kind == Kind.STROKE && !(width >= 0f)) {
                     throw new IllegalArgumentException(at + "width " + width + " is negative");
+                }
+                if (!(range > 0f && range <= 1f)) throw new IllegalArgumentException(at + "range " + range + " is not over 0 to 1");
+                if (!(jitter >= 0f && jitter <= 1f)) throw new IllegalArgumentException(at + "jitter " + jitter + " is not 0 to 1");
+                if (!kind.isShadow() && (range != 1f || jitter != 0f || precise)) {
+                    throw new IllegalArgumentException(at + "range, jitter and precise are a shadow's or glow's");
+                }
+                if (fromCentre && !kind.isInner()) throw new IllegalArgumentException(at + "from the centre is an inner one's");
+                if (knockout && (!kind.isShadow() || kind.isInner())) {
+                    throw new IllegalArgumentException(at + "knockout is an outer shadow's or glow's");
                 }
                 if (invert && kind != Kind.SATIN) throw new IllegalArgumentException(at + "invert is a satin's");
                 if (kind == Kind.SATIN && (outlined || spread != 0f)) {

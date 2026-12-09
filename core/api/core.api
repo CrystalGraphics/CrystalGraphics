@@ -2782,6 +2782,7 @@ com/crystalgraphics/api/canvas/CgPictureFields
   method public,static building (Lcom/crystalgraphics/api/texture/CgTexture;IIII)Z
   method public,static building (Lcom/crystalgraphics/api/vector/svg/CgSvg;)Z
   method public,static building (Lcom/crystalgraphics/image/CgImage;IIIIZI)Z
+  method public,static knockoutShadow (Lcom/crystalgraphics/api/canvas/CgPictureField;FFFF)Lcom/crystalgraphics/api/canvas/CgPictureShadow;
   method public,static of (Lcom/crystalgraphics/api/canvas/CgPicture$Image;JI)Lcom/crystalgraphics/api/canvas/CgPictureField;
   method public,static of (Lcom/crystalgraphics/api/texture/CgTexture;IIIIII)Lcom/crystalgraphics/api/canvas/CgPictureField;
   method public,static of (Lcom/crystalgraphics/api/vector/svg/CgSvg;II)Lcom/crystalgraphics/api/canvas/CgPictureField;
@@ -4570,15 +4571,19 @@ com/crystalgraphics/api/paint/effect/CgEffect$Step
   method public contourSmooth ()Z
   method public distance ()F
   method public equals (Ljava/lang/Object;)Z
+  method public fromCentre ()Z
   method public hashCode ()I
   method public id ()Ljava/lang/String;
   method public inset ()Z
   method public invert ()Z
   method public isShadow ()Z
+  method public jitter ()F
   method public join ()Lcom/crystalgraphics/api/paint/effect/CgEffect$Join;
   method public kind ()Lcom/crystalgraphics/api/paint/effect/CgEffect$Kind;
+  method public knockout ()Z
   method public lightAltitude ()F
   method public lightAngle ()F
+  method public needsField ()Z
   method public noise ()F
   method public offsetX ()F
   method public offsetY ()F
@@ -4586,6 +4591,8 @@ com/crystalgraphics/api/paint/effect/CgEffect$Step
   method public outlined ()Z
   method public ownLight ()Z
   method public paint ()Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;
+  method public precise ()Z
+  method public range ()F
   method public spread ()F
   method public stencil ()Z
   method public toString ()Ljava/lang/String;
@@ -4602,8 +4609,11 @@ com/crystalgraphics/api/paint/effect/CgEffect$Step$Builder
   method public contour (Lcom/crystalgraphics/api/paint/effect/CgContour;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public contourSmooth (Z)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public distance (F)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
+  method public fromCentre (Z)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public invert (Z)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
+  method public jitter (F)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public join (Lcom/crystalgraphics/api/paint/effect/CgEffect$Join;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
+  method public knockout (Z)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public light (FF)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public noise (F)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public offset (FF)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
@@ -4611,6 +4621,8 @@ com/crystalgraphics/api/paint/effect/CgEffect$Step$Builder
   method public outlined (Z)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public paint (I)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public paint (Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
+  method public precise (Z)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
+  method public range (F)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public spread (F)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public stencil (Z)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public width (F)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
@@ -17033,8 +17045,10 @@ com/crystalgraphics/render/ui/effect/CgPictureFieldKernels$Shadow
   access public,final,record
   extends java/lang/Record
   method public <init> (ZFFFFF)V
+  method public <init> (ZFFFFFZ)V
   method public clip ()F
   method public inset ()Z
+  method public knockout ()Z
   method public offsetX ()F
   method public offsetY ()F
   method public sigma ()F
