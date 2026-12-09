@@ -141,6 +141,8 @@ when you need it, and let others start theirs.
 - **All builds together stay on half the machine's threads** (`gradle/cpu-ceiling.gradle.kts`, Windows), so the machine
   stays usable however many run. Games get every thread. `-PcgCpus=<n>`, or `cgCpus=<n>` in
   `~/.gradle/gradle.properties`, sets how many; `0` turns it off. Memory is not limited: each build is its own JVM.
+  A build started from IntelliJ runs at normal priority instead of low, so on the shared threads it outranks the
+  sessions' builds.
 
 Not covered: the build's own plugin jars (`singlejar-logic`, `build-logic`), read as a build configures, and a source
 file another editor has half written.
