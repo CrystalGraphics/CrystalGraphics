@@ -1517,6 +1517,7 @@ pass.end();
 | `blur(pass, source, target, sigma)`, `(pass, source, level, target, level, sigma)` | a separable Gaussian; in place at a small level is the cheap blur |
 | `blur(pass, source, x, y, w, h, target, tx, ty, sigmaX, sigmaY, edge)` | a region blurred into place, a sigma an axis, taps past it held (`CLAMP`) or folded back in (`MIRROR`) |
 | `shrink(pass, source, x, y, w, h, target, tx, ty, tw, th)` | a region, fractional, shrunk into a smaller rect: each target texel the average of the source area it covers (an area resample: Pillow's `BOX`, OpenCV's `INTER_AREA`). A thumbnail |
+| `dilate(pass, source, target, radiusX, radiusY)` | the alpha grown by an ellipse, antialiased, or shrunk where negative: a shadow's spread |
 | `blurSkewed(pass, source, target, xx, xy, yy)` | a Gaussian of any covariance, RGBA16F: what a round blur is under a skew, or a turn with unequal scales. `xy` follows the texture's rows |
 | `blurScaled(pass, source, x, y, w, h, target, sigma, edge)` | Skia's scale-then-blur: the region box-reduced by 1, 2 or 4 (the target's size says which; `blurScale(sigma)` picks it), then blurred there |
 | `depthPyramid(recording, depth, constants, pyramid)` | a depth texture (or a target lending one) as eye depth, each level the farthest it covers: what a cull tests against |

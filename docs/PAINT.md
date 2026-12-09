@@ -323,7 +323,7 @@ static final CgFilter SMEAR = CgFilter.blur(0f, 6f);                       // do
 | Filter | Does |
 |---|---|
 | `blur(sigma)`, `blur(sigmaX, sigmaY)` | a Gaussian blur; one axis at 0 blurs along the other only |
-| `dropShadow(dx, dy, blur, argb)` | a shadow of the group's shape under it, `blur` a box shadow's radius; `dropShadow(dx, dy, sigmaX, sigmaY, argb)` takes sigmas, as CSS's `drop-shadow()` does |
+| `dropShadow(dx, dy, blur, argb)` | a shadow of the group's shape under it, `blur` a box shadow's radius; `dropShadow(dx, dy, sigmaX, sigmaY, argb)` takes sigmas, as CSS's `drop-shadow()` does; a `spread` before the colour grows the shape first, or shrinks it |
 | `brightness`, `contrast`, `saturate`, `grayscale`, `sepia`, `invert`, `hueRotate(degrees)`, `opacity` | CSS's colour filters |
 | `tint(argb)` | a colour laid over |
 | `luminosity(argb, amount)` | brightness pulled toward the colour's (glass only, below) |

@@ -1,0 +1,74 @@
+// CgGpuOps.dilate: a picture's alpha grown (or, eroding, shrunk) by an ellipse of radii (rx, ry) texels, its edge
+// antialiased. Two passes: Rows keeps, for each texel, the largest alpha within k texels across for every k; Columns
+// takes, from each row within ry, the one as wide as the ellipse is there. Eroding dilates 1 - alpha, texels outside
+// the picture counting as clear.
+#pragma kernel Rows 8 8 general
+#pragma kernel Columns 8 8 general
+
+Properties {
+    _Src    ("The picture, its alpha read",                      sampler2D) = "black"
+    _Size   ("The picture's texels across and down",             vec2)      = (1, 1)
+    _Radius ("The ellipse's radii in texels, 16 at most",        vec2)      = (0, 0)
+    _Reach  ("The widest row kept, texels to a side, 17 at most", int)      = 0
+    _Erode  ("1 to shrink",                                      int)       = 0
+}
+
+Buffers {
+    ROWS ("A texel's row maxima, four a word, widest last", uint, readwrite)
+}
+
+Images {
+    DST ("The alpha grown, in every channel", rgba16f, writeonly)
+}
+
+const int MOST = 17;   // CgGpuOps.DILATE_STEP, and one for the antialiased edge
+
+float value(ivec2 p) {
+    ivec2 size = ivec2(_Size);
+    float a = any(lessThan(p, ivec2(0))) || any(greaterThanEqual(p, size)) ? 0.0 : texelFetch(_Src, p, 0).a;
+    return _Erode != 0 ? 1.0 - a : a;
+}
+
+void Rows() {
+    ivec2 p = ivec2(CG_DISPATCH_ID.xy), size = ivec2(_Size);
+    if (p.x >= size.x || p.y >= size.y) return;
+    int reach = min(_Reach, MOST), words = reach / 4 + 1, base = (p.y * size.x + p.x) * words;
+    float most = value(p);
+    vec4 four = vec4(0.0);
+    for (int k = 0; k < min(words * 4, MOST + 4); k++) {
+        if (k > 0 && k <= reach) most = max(most, max(value(p - ivec2(k, 0)), value(p + ivec2(k, 0))));
+        four[k & 3] = most;
+        if ((k & 3) == 3) ROWS_STORE(base + k / 4, packUnorm4x8(four));
+    }
+}
+
+// The largest alpha within k texels across of (x, y)
+float row(int x, int y, int k) {
+    int reach = min(_Reach, MOST), words = reach / 4 + 1, width = int(_Size.x);
+    return unpackUnorm4x8(ROWS((y * width + x) * words + k / 4))[k & 3];
+}
+
+void Columns() {
+    ivec2 p = ivec2(CG_DISPATCH_ID.xy), size = ivec2(_Size);
+    if (p.x >= size.x || p.y >= size.y) return;
+    int tall = min(int(ceil(_Radius.y)), MOST);
+    float most = 0.0;
+    for (int dy = -min(tall, MOST); dy <= min(tall, MOST); dy++) {
+        float away = float(abs(dy));
+        // Past the picture's top and bottom every row is clear, which eroding reads as full
+        bool outside = p.y + dy < 0 || p.y + dy >= size.y;
+        float v;
+        if (away <= _Radius.y) {
+            float t = away / (_Radius.y + 0.5);
+            float wide = max(0.0, (_Radius.x + 0.5) * sqrt(max(0.0, 1.0 - t * t)) - 0.5);
+            int k = int(wide);
+            v = outside ? float(_Erode) : mix(row(p.x, p.y + dy, k), row(p.x, p.y + dy, min(k + 1, min(_Reach, MOST))),
+                    fract(wide));
+        } else {
+            float part = clamp(_Radius.y + 1.0 - away, 0.0, 1.0);
+            v = (outside ? float(_Erode) : row(p.x, p.y + dy, 0)) * part;
+        }
+        most = max(most, v);
+    }
+    DST_STORE(p, vec4(_Erode != 0 ? 1.0 - most : most));
+}

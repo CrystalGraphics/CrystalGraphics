@@ -23,6 +23,7 @@ import com.crystalgraphics.material.CgMaterialProxy;
  * static final CgFilter SOFT = CgFilter.blur(4f);
  * static final CgFilter MUTED = CgFilter.saturate(0.3f).then(CgFilter.brightness(0.8f));
  * static final CgFilter LIFTED = CgFilter.dropShadow(0, 4, 12, 0x80000000);
+ * static final CgFilter HALO = CgFilter.dropShadow(0, 0, 6, 6, 4, 0xFFFFD700);        // grown 4, then blurred
  * static final CgFilter SMEAR = CgFilter.blur(0f, 6f);                                  // down only: a motion blur
  * static final CgFilter GLITCH = CgFilter.material(glitch);                              // the picture through a material
  * CgFilter changing = CgFilter.mix(GLITCH, CgFilter.NONE, 0.25f);                        // a quarter of the way out of it
@@ -40,7 +41,8 @@ import com.crystalgraphics.material.CgMaterialProxy;
  *       takes a box shadow's blur radius, two sigma.</li>
  *   <li>Every step's colours are held to 0..1, as CSS holds them. Colour adjustments next to each other fold into one
  *       matrix, one pass, wherever that changes nothing.</li>
- *   <li>A blur or shadow reaches past the layer's bounds by three sigma, a material by its shader's
+ *   <li>A shadow's spread grows its shape before the blur, or shrinks it when negative, as a box shadow's does.</li>
+ *   <li>A blur or shadow reaches past the layer's bounds by three sigma and its spread, a material by its shader's
  *       {@code Material { Reach }}; the layer grows to hold it.</li>
  *   <li>A sigma past {@link #MAX_SIGMA} device pixels blurs by that.</li>
  * </ul>
@@ -51,7 +53,10 @@ public final class CgFilter {
     public enum Kind {
         /** A Gaussian blur: {@link Op#values()} is sigma across, sigma down. */
         BLUR,
-        /** A blurred, offset, coloured copy of the picture's alpha under it: dx, dy, sigma across, sigma down, colour as bits. */
+        /**
+         * A blurred, offset, coloured copy of the picture's alpha under it: dx, dy, sigma across, sigma down, colour
+         * as bits, spread.
+         */
         DROP_SHADOW,
         /** A 4x5 colour matrix, row-major, on straight RGBA in 0..1: twenty values. */
         COLOR_MATRIX,
@@ -164,7 +169,7 @@ public final class CgFilter {
 
     /**
      * One step as written: its function, its arguments as given (a blur's two sigmas, a colour function's amount, a
-     * hue's degrees, a drop shadow's offsets and sigmas, a matrix's twenty values), its colour where it has one (a tint,
+     * hue's degrees, a drop shadow's offsets, sigmas and spread, a matrix's twenty values), its colour where it has one (a tint,
      * a luminosity, a shadow), and the {@link Op} it runs as. A mix's argument is how far it is.
      */
     public record Step(Fn function, float[] args, int color, Op op) {
@@ -247,10 +252,24 @@ public final class CgFilter {
      * {@code feDropShadow stdDeviation}.
      */
     public static CgFilter dropShadow(float dx, float dy, float sigmaX, float sigmaY, int argb) {
+        return dropShadow(dx, dy, sigmaX, sigmaY, 0f, argb);
+    }
+
+    /**
+     * {@link #dropShadow(float, float, float, float, int)} with a box shadow's spread: the shape grown by that much on
+     * every side before the blur, or shrunk where negative. Past CSS, whose {@code drop-shadow()} has none.
+     *
+     * <pre>{@code
+     * CgFilter.dropShadow(0, 0, 6, 6, 4, 0xFFFFD700);    // a halo 4 wide round whatever is drawn, then softened
+     * CgFilter.dropShadow(0, 0, 0, 0, 2, 0xFF000000);    // no blur: an outline 2 wide, its corners round
+     * }</pre>
+     */
+    public static CgFilter dropShadow(float dx, float dy, float sigmaX, float sigmaY, float spread, int argb) {
         nonNegative(sigmaX, "sigmaX");
         nonNegative(sigmaY, "sigmaY");
-        return of(Fn.DROP_SHADOW, new float[]{dx, dy, sigmaX, sigmaY}, argb,
-                new Op(Kind.DROP_SHADOW, new float[]{dx, dy, sigmaX, sigmaY, Float.intBitsToFloat(argb)}));
+        if (!Float.isFinite(spread)) throw new IllegalArgumentException("spread must be finite: " + spread);
+        return of(Fn.DROP_SHADOW, new float[]{dx, dy, sigmaX, sigmaY, spread}, argb, new Op(Kind.DROP_SHADOW,
+                new float[]{dx, dy, sigmaX, sigmaY, Float.intBitsToFloat(argb), spread}));
     }
 
     /** CSS's {@code opacity(amount)}: 0 clear, 1 unchanged. */
@@ -516,7 +535,9 @@ public final class CgFilter {
                 right += x;
                 bottom += y;
             } else if (op.kind == Kind.DROP_SHADOW) {
-                float x = 3f * sigma(a * v[2], c * v[3]), y = 3f * sigma(b * v[2], d * v[3]);
+                float grow = Math.max(0f, v[5]);
+                float x = 3f * sigma(a * v[2], c * v[3]) + grow * sigma(a, c);
+                float y = 3f * sigma(b * v[2], d * v[3]) + grow * sigma(b, d);
                 float dx = a * v[0] + c * v[1], dy = b * v[0] + d * v[1];
                 left = Math.max(left, left + x - dx);
                 top = Math.max(top, top + y - dy);

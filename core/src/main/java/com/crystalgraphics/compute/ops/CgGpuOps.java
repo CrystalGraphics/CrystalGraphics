@@ -1061,6 +1061,76 @@ public final class CgGpuOps {
                 .set("_MatrixOffset", m[4], m[9], m[14], m[19]);
     }
 
+    /** The widest ellipse one pass of {@link #dilate} grows by, texels; wider ones run it again. */
+    public static final int DILATE_STEP = 16;
+
+    /**
+     * {@code source}'s alpha grown by an ellipse of radii {@code (radiusX, radiusY)} texels into {@code target}, its
+     * edge antialiased; negative radii shrink it. A shadow's spread, an outline's mask, a selection grown.
+     *
+     * <pre>{@code
+     * CgGpuOps.dilate(pass, picture, grown, 6f, 6f);      // a round grow, 6 texels every way
+     * CgGpuOps.dilate(pass, picture, shrunk, -2f, -2f);   // 2 texels in from every edge
+     * }</pre>
+     *
+     * <ul>
+     *   <li>Both textures RGBA16F, of one size and distinct. Every channel of {@code target} is the new alpha.</li>
+     *   <li>Texels outside the picture count as clear: leave it room to grow into.</li>
+     *   <li>A partly transparent picture keeps its alpha: each texel takes the largest within the ellipse.</li>
+     * </ul>
+     */
+    public static void dilate(CgComputePass pass, CgGraphTexture source, CgGraphTexture target, float radiusX,
+                              float radiusY) {
+        if (imageType(source) != 1 || imageType(target) != 1) {
+            throw new IllegalArgumentException("a dilation runs on RGBA16F: " + source + ", " + target);
+        }
+        int w = source.getWidth(), h = source.getHeight();
+        if (target.getWidth() != w || target.getHeight() != h) {
+            throw new IllegalArgumentException(source + " and " + target + " are not one size");
+        }
+        if (!Float.isFinite(radiusX) || !Float.isFinite(radiusY)) {
+            throw new IllegalArgumentException("radii of " + radiusX + ", " + radiusY);
+        }
+        int erode = radiusX < 0f || radiusY < 0f ? 1 : 0;
+        float rx = Math.abs(radiusX), ry = Math.abs(radiusY);
+        // Growing by an ellipse n times over is growing by one n times its size
+        int steps = Math.max(1, (int) Math.ceil(Math.max(rx, ry) / DILATE_STEP));
+        rx /= steps;
+        ry /= steps;
+        int reach = (int) Math.ceil(rx) + 1;
+        CgGraphBuffer rows = pass.recording().scratch("ops.dilate.rows", (long) w * h * (reach / 4 + 1) * 4L,
+                CgBufferUsage.STORAGE);
+        CgGraphTexture from = source;
+        for (int i = 0; i < steps; i++) {
+            // The last pass lands in the target, those before it in two scratches turn about
+            CgGraphTexture to = i == steps - 1 ? target : pass.recording()
+                    .scratch((i & 1) == 0 ? "ops.dilate.a" : "ops.dilate.b", w, h, CgFormat.RGBA16_FLOAT);
+            pass.dispatch(dilateKernel(false), w, h, 1).texture("_Src", from).bind("ROWS", rows)
+                    .set("_Size", w, h).set("_Reach", reach).set("_Erode", erode);
+            pass.dispatch(dilateKernel(true), w, h, 1).texture("_Src", from).bind("ROWS", rows).image("DST", to)
+                    .set("_Size", w, h).set("_Radius", rx, ry).set("_Reach", reach).set("_Erode", erode);
+            from = to;
+        }
+    }
+
+    /** {@link #precacheSort}, for {@link #dilate}. */
+    public static void precacheDilate() {
+        precache(dilateKernel(false));
+        precache(dilateKernel(true));
+    }
+
+    private static volatile CgKernel dilateRows, dilateColumns;
+
+    private static CgKernel dilateKernel(boolean columns) {
+        CgKernel k = columns ? dilateColumns : dilateRows;
+        if (k == null) {
+            k = CgCompute.load("crystalgraphics:shaders/compute/ops/dilate.compute").kernel(columns ? "Columns" : "Rows");
+            if (columns) dilateColumns = k;
+            else dilateRows = k;
+        }
+        return k;
+    }
+
     /** {@link #precacheSort}, for {@link #colorMatrix}. */
     public static void precacheColorMatrix() {
         precache(colorMatrixKernel());

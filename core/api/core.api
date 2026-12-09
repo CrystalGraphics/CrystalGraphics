@@ -4601,6 +4601,7 @@ com/crystalgraphics/api/paint/effect/CgFilter
   method public,static blur (FF)Lcom/crystalgraphics/api/paint/effect/CgFilter;
   method public,static brightness (F)Lcom/crystalgraphics/api/paint/effect/CgFilter;
   method public,static contrast (F)Lcom/crystalgraphics/api/paint/effect/CgFilter;
+  method public,static dropShadow (FFFFFI)Lcom/crystalgraphics/api/paint/effect/CgFilter;
   method public,static dropShadow (FFFFI)Lcom/crystalgraphics/api/paint/effect/CgFilter;
   method public,static dropShadow (FFFI)Lcom/crystalgraphics/api/paint/effect/CgFilter;
   method public,static grayscale (F)Lcom/crystalgraphics/api/paint/effect/CgFilter;
@@ -7800,6 +7801,7 @@ com/crystalgraphics/compute/ops/CgGpuCount
 com/crystalgraphics/compute/ops/CgGpuOps
   access public,final
   extends java/lang/Object
+  field public,static,final DILATE_STEP I
   field public,static,final IMAGE_TYPES Ljava/util/List;
   field public,static,final MAX_BLUR_SIGMA F
   field public,static,final PYRAMID_FORMAT Lcom/crystalgraphics/platform/rhi/format/CgFormat;
@@ -7823,6 +7825,7 @@ com/crystalgraphics/compute/ops/CgGpuOps
   method public,static cullRecordBytes ()I
   method public,static cullRecords (Lcom/crystalgraphics/compute/ops/CgCull;I)I
   method public,static depthPyramid (Lcom/crystalgraphics/render/graph/CgRecording;Lcom/crystalgraphics/render/graph/CgGraphTexture;Lcom/crystalgraphics/render/draw/CgPassConstants;Lcom/crystalgraphics/render/graph/CgGraphTexture;)V
+  method public,static dilate (Lcom/crystalgraphics/render/graph/CgComputePass;Lcom/crystalgraphics/render/graph/CgGraphTexture;Lcom/crystalgraphics/render/graph/CgGraphTexture;FF)V
   method public,static dispatchArgs (Lcom/crystalgraphics/render/graph/CgComputePass;Lcom/crystalgraphics/compute/ops/CgGpuCount;ILcom/crystalgraphics/render/graph/CgGraphBuffer;I)V
   method public,static downsample (Lcom/crystalgraphics/render/graph/CgComputePass;Lcom/crystalgraphics/render/graph/CgGraphTexture;IILcom/crystalgraphics/compute/ops/CgGpuOps$Filter;)V
   method public,static downsample (Lcom/crystalgraphics/render/graph/CgComputePass;Lcom/crystalgraphics/render/graph/CgGraphTexture;Lcom/crystalgraphics/compute/ops/CgGpuOps$Filter;)V
@@ -7835,6 +7838,7 @@ com/crystalgraphics/compute/ops/CgGpuOps
   method public,static precacheColorMatrix ()V
   method public,static precacheCull (Z)V
   method public,static precacheDepthPyramid ()V
+  method public,static precacheDilate ()V
   method public,static precacheFill ()V
   method public,static precacheHistogram ()V
   method public,static precacheIndirect ()V

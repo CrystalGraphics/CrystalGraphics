@@ -75,6 +75,10 @@ public class CgPaintValuesTest {
         // CSS's shadow blur is two sigma; SVG's stdDeviation is sigma, per axis
         assertArrayEquals(new float[]{3, 4, 2, 2}, Arrays.copyOf(CgFilter.dropShadow(3, 4, 4, 0).ops().get(0).values(), 4), 1e-6f);
         assertEquals("three sigma past the offset", 3f * 3f + 1f, CgFilter.dropShadow(-4, 1, 1f, 3f, 0).reach(), 1e-6f);
+        assertEquals("and the spread past that", 3f * 3f + 1f + 5f, CgFilter.dropShadow(-4, 1, 1f, 3f, 5f, 0).reach(),
+                1e-6f);
+        assertEquals("a shrunk shadow reaches no less", 3f * 3f + 1f,
+                CgFilter.dropShadow(-4, 1, 1f, 3f, -5f, 0).reach(), 1e-6f);
         assertTrue(CgFilter.NONE.then(CgFilter.NONE).isNone());
         assertSame(chain, chain.then(CgFilter.NONE));
     }

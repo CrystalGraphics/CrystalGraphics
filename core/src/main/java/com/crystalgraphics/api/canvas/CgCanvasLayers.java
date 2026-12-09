@@ -518,7 +518,7 @@ final class CgCanvasLayers {
                     picture = out;
                 }
                 case DROP_SHADOW -> {
-                    CgGraphTexture shadow = blurred(l, picture, v[2], v[3], kx, ky);
+                    CgGraphTexture shadow = blurred(l, spread(l, picture, v[5], kx, ky), v[2], v[3], kx, ky);
                     picture = composed(picture, shadow, (l.fa * v[0] + l.fc * v[1]) * kx, (l.fb * v[0] + l.fd * v[1]) * ky,
                             Float.floatToRawIntBits(v[4]), null, null, 1f);
                 }
@@ -537,6 +537,17 @@ final class CgCanvasLayers {
             }
         }
         return picture;
+    }
+
+    /** {@code picture}'s shape grown by {@code spread} of the filter's units, or shrunk where negative. */
+    private CgGraphTexture spread(CgCanvasLayer l, CgGraphTexture picture, float spread, float kx, float ky) {
+        float rx = spread * hypot(l.fa, l.fc) * kx, ry = spread * hypot(l.fb, l.fd) * ky;
+        if (Math.max(Math.abs(rx), Math.abs(ry)) < 0.05f) return picture;
+        CgGraphTexture out = layerTexture(picture.getWidth(), picture.getHeight());
+        CgComputePass pass = canvas.recording.compute("canvas.layer.spread");
+        CgGpuOps.dilate(pass, picture, out, rx, ry);
+        pass.end();
+        return out;
     }
 
     /** {@code picture} with the frame of {@code l}'s rect bent round its corners: {@link CgFilter#bend}'s values. */

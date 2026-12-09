@@ -161,7 +161,8 @@ public final class CgCanvas {
 
     /**
      * What this canvas draws ahead of its first frame: the element under each blend it composites with, glass in every
-     * set of its layers, and its layers' blur and colour-matrix kernels. {@code CgCanvasPrimitives.precache} calls it.
+     * set of its layers, and its layers' blur, spread and
+     * colour-matrix kernels. {@code CgCanvasPrimitives.precache} calls it.
      */
     public static void precache(CgPipelineList list) {
         CgUiMaterials.precache(list);
@@ -170,6 +171,7 @@ public final class CgCanvas {
             CgGpuOps.precacheBlur(CgFormat.RGBA16_FLOAT);
             CgGpuOps.precacheBlurSkewed();
             CgGpuOps.precacheColorMatrix();
+            CgGpuOps.precacheDilate();
             CgGpuOps.precacheShrink(CgFormat.RGBA16_FLOAT);
             CgPictureFieldKernels.precache();
         });
