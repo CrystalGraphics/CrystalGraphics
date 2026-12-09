@@ -910,7 +910,7 @@ Material { Primitive Element }       // Element (default) | Curve | Effect | mym
 |---|---|---|---|
 | `Element` | the canvas's `box(...).material(m)` (`api.canvas.CgCanvas`): boxes, images, a widget's brush, a layer's material filter | `uv`, `param`, `local`, `size`, `color` the box's tint; `s.color` its paint (colour, image, gradient, border), **premultiplied** | clip, its effect node's opacity, HDR intensity, the blend's write; never depth-tested |
 | `Curve` | the canvas's own paths, splines and triangles: lines, Bézier strokes, fills | `color` along the stroke, `uv.x` = `t` along it, `local` the point; `coverage` the stroke's | drops what is invisible, then clip, opacity, the blend's write |
-| `Effect` | one step of a `CgEffect`, on text or a picture: a fill, a stroke, a shadow or a glow (§ 8.4) | `color` the paint, its gradient applied; `distance` to the shape's edge | the shape's coverage (a glyph's or a picture's field), text's gamma, premultiply |
+| `Effect` | one step of a `CgEffect`, on text or a picture: a fill, a stroke, a shadow, a glow, a bevel side or a satin (§ 8.4) | `color` the paint, its gradient applied; `distance` to the shape's edge | the shape's coverage (a glyph's or a picture's field), text's gamma, premultiply |
 
 ```glsl
 // Text that shimmers: the paint only; the glyph's shape is the engine's
@@ -1008,8 +1008,8 @@ Java. A primitive over the canvas's own box records, like this ring, needs none:
 
 ### 8.4 A material that draws its own edge
 
-On `Primitive Effect`, a material paints one step of a `CgEffect` (`PAINT.md` § *Effects*): a fill, a stroke, a shadow
-or a glow, of text or of a picture. It reads the shape's distance in `i.distance`. By default the step's coverage
+On `Primitive Effect`, a material paints one step of a `CgEffect` (`PAINT.md` § *Effects*): a fill, a stroke, a shadow,
+a glow, a bevel side or a satin, of text or of a picture. It reads the shape's distance in `i.distance`. By default the step's coverage
 multiplies whatever it answers, so it only colours the shape. A **stencil** step
 (`CgEffect.Step.stencil(true)`, a file's `stencil: true`, Unreal's `bMaterialIsStencil`) leaves the shape to it:
 the quad is filled by the material, and its alpha is the coverage. Pushing the edge in or out is then the material's:
@@ -1030,7 +1030,7 @@ void surface(in CgUiInput i, inout CgUiSurface s) {
 
 ```java
 CgEffect fire = CgEffect.of(
-        CgEffect.outerGlow("flames").paint(CgEffectPaint.material(flames)).stencil(true).blend(CgEffect.Blend.ADDITIVE),
+        CgEffect.outerGlow("flames").paint(CgEffectPaint.material(flames)).stencil(true).blend(CgBlendMode.ADDITIVE),
         CgEffect.fill("fill"));
 ```
 

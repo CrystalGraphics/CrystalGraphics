@@ -278,7 +278,7 @@ static final CgEffect TITLE = CgEffect.of(
         CgEffect.fill("fill"));
 
 static final CgEffect NEON = CgEffect.of(
-        CgEffect.outerGlow("haze").spread(3f).blur(12f).paint(0xC0FF2AA0).blend(CgEffect.Blend.ADDITIVE),
+        CgEffect.outerGlow("haze").spread(3f).blur(12f).paint(0xC0FF2AA0).blend(CgBlendMode.ADDITIVE),
         CgEffect.fill("fill").paint(0xFFFFE0F0),
         CgEffect.innerGlow("core").blur(1f).paint(0x80FFFFFF));
 

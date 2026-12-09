@@ -197,7 +197,7 @@ canvas.textDraw().style(TITLE).text("Boss").font(large).color(0x80FFFFFF).at(x, 
 A glow, a gradient and a material:
 
 ```java
-CgEffect.outerGlow("glow").spread(2f).blur(4f).blend(CgEffect.Blend.ADDITIVE).paint(0x80FFD040);
+CgEffect.outerGlow("glow").spread(2f).blur(4f).blend(CgBlendMode.ADDITIVE).paint(0x80FFD040);
 CgEffect.fill("fill").paint(CgEffectPaint.gradient(CgEffectPaint.Space.GLYPH, 90f, 0f, 0xFFFFF0A0, 1f, 0xFFE09000));
 CgEffect.fill("fill").paint(CgEffectPaint.material(shimmer));              // a UI-domain material
 ```
