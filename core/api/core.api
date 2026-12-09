@@ -4506,6 +4506,7 @@ com/crystalgraphics/api/paint/effect/CgEffect
   field public,static,final LIGHT_ANGLE F
   field public,static,final NONE Lcom/crystalgraphics/api/paint/effect/CgEffect;
   method public equals (Ljava/lang/Object;)Z
+  method public fieldReach ()F
   method public hashCode ()I
   method public isEmpty ()Z
   method public light (FF)Lcom/crystalgraphics/api/paint/effect/CgEffect;

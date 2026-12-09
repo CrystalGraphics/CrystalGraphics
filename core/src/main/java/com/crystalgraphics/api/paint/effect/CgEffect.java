@@ -110,7 +110,7 @@ public final class CgEffect {
     public static final float LIGHT_ANGLE = 120f, LIGHT_ALTITUDE = 30f;
 
     private final List<Step> steps;
-    private final float reach;
+    private final float reach, fieldReach;
     private final float lightAngle, lightAltitude;
 
     private CgEffect(List<Step> steps) {
@@ -120,6 +120,7 @@ public final class CgEffect {
     private CgEffect(List<Step> steps, float lightAngle, float lightAltitude) {
         this.steps = lit(steps, lightAngle, lightAltitude);
         this.reach = reachOf(this.steps);
+        this.fieldReach = Math.max(reach, depthOf(this.steps));
         this.lightAngle = lightAngle;
         this.lightAltitude = lightAltitude;
     }
@@ -183,6 +184,35 @@ public final class CgEffect {
             reach = Math.max(reach, r);
         }
         return reach;
+    }
+
+    // How far inside the edge a step reads the shape's distance
+    private static float depthOf(List<Step> steps) {
+        float stroke = 0f;
+        for (Step l : steps) if (l.kind() == Kind.STROKE) stroke = Math.max(stroke, l.width() - grows(l));
+        float depth = 0f;
+        for (Step l : steps) {
+            float d = switch (l.kind()) {
+                case STROKE -> l.width() - grows(l);
+                case BEVEL_HIGHLIGHT, BEVEL_SHADOW -> l.bevel().soften() + switch (l.bevel().style()) {
+                    case INNER, STROKE -> l.bevel().size();
+                    case EMBOSS, PILLOW -> l.bevel().size() / 2f;
+                    case OUTER -> 0f;
+                };
+                case SATIN -> 3f * l.blur();
+                case INNER_SHADOW, INNER_GLOW -> l.spread() + (l.outlined() ? stroke : 0f)
+                        // A blurred cell finds the edge and blurs for itself; drawn from the field, the blur reads it
+                        + (l.needsField() || l.stencil() || readsDistance(l.paint()) ? 3f * l.blur() : 0f);
+                case FILL, DROP_SHADOW, OUTER_GLOW -> readsDistance(l.paint()) ? l.spread() : 0f;
+            };
+            depth = Math.max(depth, d);
+        }
+        return depth;
+    }
+
+    private static boolean readsDistance(CgEffectPaint paint) {
+        return paint.kind() == CgEffectPaint.Kind.MATERIAL
+                || paint.kind() == CgEffectPaint.Kind.GRADIENT && paint.space() == CgEffectPaint.Space.DISTANCE;
     }
 
     private static float grows(Step stroke) {
@@ -298,6 +328,18 @@ public final class CgEffect {
      */
     public float reach() {
         return reach;
+    }
+
+    /**
+     * How far from the shape's edge, inward or out, a picture's distance field has to hold true distances for this
+     * effect: {@link #reach()}, or more where it works inward, as a wide inner bevel does.
+     *
+     * <pre>{@code
+     * CgPictureField field = CgPictureFields.of(icon, canvas.deviceSize(w, h), canvas.deviceLength(effect.fieldReach()));
+     * }</pre>
+     */
+    public float fieldReach() {
+        return fieldReach;
     }
 
     public boolean isEmpty() {

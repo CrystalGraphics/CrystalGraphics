@@ -1242,7 +1242,7 @@ public final class CgCanvas {
      *
      * <pre>{@code
      * CgPictureField field = CgPictureFields.of("mymod:textures/gui/icon.png", canvas.deviceSize(w, h),
-     *         canvas.deviceLength(GLOWING.reach()));
+     *         canvas.deviceLength(GLOWING.fieldReach()));
      * if (field == null) canvas.loading();                                  // drawn plain until its field is built
      * else canvas.pictureEffects(field, x, y, w, h, GLOWING, 0xFFFFFFFF, false);
      * canvas.box(x, y, w, h).fill(icon).draw();
@@ -1292,7 +1292,7 @@ public final class CgCanvas {
         int ph = Math.max(1, Math.round(h * (float) Math.hypot(c, d)));
         CgPicture.Image image = picture.image(pw, ph, deviceScale() * zoom);
         if (image == null || image == CgPicture.Image.MISSING) return false;
-        CgPictureField field = CgPictureFields.of(image, picture.version(), deviceLength(effect.reach()));
+        CgPictureField field = CgPictureFields.of(image, picture.version(), deviceLength(effect.fieldReach()));
         if (field == null) {
             if (!over) loading();
             return false;
@@ -1453,7 +1453,7 @@ public final class CgCanvas {
      * picture's field is asked for at, so its edges hold at any zoom.
      *
      * <pre>{@code
-     * CgPictureField field = CgPictureFields.of(icon, canvas.deviceSize(w, h), canvas.deviceLength(GLOWING.reach()));
+     * CgPictureField field = CgPictureFields.of(icon, canvas.deviceSize(w, h), canvas.deviceLength(GLOWING.fieldReach()));
      * }</pre>
      */
     public int deviceSize(float w, float h) {
@@ -1465,7 +1465,7 @@ public final class CgCanvas {
      * reaches on screen, which a picture's field is asked to cover.
      *
      * <pre>{@code
-     * CgPictureFields.of(icon, canvas.deviceSize(w, h), canvas.deviceLength(GLOWING.reach()));
+     * CgPictureFields.of(icon, canvas.deviceSize(w, h), canvas.deviceLength(GLOWING.fieldReach()));
      * }</pre>
      */
     public int deviceLength(float length) {

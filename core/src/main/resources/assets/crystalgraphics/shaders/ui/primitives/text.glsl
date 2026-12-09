@@ -125,7 +125,9 @@ float cg_text_bevel(sampler2DArray atlas, vec2 uv, float atlasLayer, vec2 param,
     float grow = CG_QUAD_CUSTOM1.y, stroke = CG_QUAD_CUSTOM1.z;
     float texelsPerPx = pxRange / max(screenPxRange, 1.0e-6);
     // The gradient is taken over a radius that rounds corners: wider for a smooth bevel, and by soften
+    // And never under a couple of the field's 8-bit steps, or a chisel's flat face is streaked by them
     float r = max(max(texelsPerPx, soften), bevel.y > 0.5 ? size * 0.25 : 0.0);
+    r = max(r, pxRange / 32.0);
     vec2 texel = r / vec2(textureSize(atlas, 0).xy);
     vec2 way = sign(vec2(dFdx(uv.x) * dFdx(param.x) + dFdy(uv.x) * dFdy(param.x),
                          dFdx(uv.y) * dFdx(param.y) + dFdy(uv.y) * dFdy(param.y)));
