@@ -41,3 +41,6 @@ val thinJar = registerThinRename("thinShadowJar", "thin") {
 }
 tasks.named<cgbuildlogic.CheckThinJar>("checkThinJar") { jar.set(thinJar.flatMap { it.archiveFile }) }
 tasks.named("assemble") { dependsOn(thinJar) }
+
+// Its plugin's objects are not storable: a build naming any task here runs without the configuration cache, not fails
+tasks.configureEach { notCompatibleWithConfigurationCache("Unimined (Forge 1.8 to 1.12.2) cannot be stored") }

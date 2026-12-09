@@ -49,6 +49,8 @@ val legacyForge = extensions.findByType<LegacyForgeExtension>()
 // classes built for 17 -- so prodSmoke is this node's runtime check, as for the NeoForm nodes.
 if (!stubMode && usesUniminedMinecraft) {
     apply(plugin = "xyz.wagyourtail.unimined")
+    // Its objects are not storable: a build naming any task here runs without the configuration cache, not fails
+    tasks.configureEach { notCompatibleWithConfigurationCache("Unimined (Forge below 1.17) cannot be stored") }
     the<UniminedExtension>().minecraft {
         version(property("mc.version").toString())
         mappings {
@@ -147,28 +149,38 @@ tasks.named<com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar>("shadowJ
 // Extracts this node's Minecraft + Forge sources and resources into build/mc-src for local navigation.
 // Sync (not Copy) removes stale files when the source jar changes between toolchain version bumps.
 // A real node only: in stub mode there are no sources to extract.
+/** The file and archive services an action takes, injected: a task action cannot use `project` under the configuration cache. */
+abstract class McSourceOps @javax.inject.Inject constructor(val archives: ArchiveOperations, val files: FileSystemOperations)
+
 if (!stubMode) {
-    val extractMcSources = tasks.register<Sync>("extractMcSources") {
+    val extractMcSources = tasks.register("extractMcSources") {
         description = "Extracts this node's Minecraft + Forge sources and resources into build/mc-src for local navigation."
         group = "crystalgraphics"
 
-        // dependsOn (not mustRunAfter) — mustRunAfter does not cause this task to run on a clean checkout.
+        // dependsOn (not mustRunAfter): mustRunAfter does not cause this task to run on a clean checkout.
         dependsOn("createMinecraftArtifacts")
 
-        // Lazy providers resolved at execution time — never at configuration time (Gradle 9 rule).
-        val sourcesJar = layout.buildDirectory.dir("moddev/artifacts").map { dir ->
-            dir.asFileTree.matching { include("*-sources.jar") }.singleFile
-        }
-        val resourcesJar = layout.buildDirectory.dir("moddev/artifacts").map { dir ->
+        // Resolved when the task runs, never while the configuration cache is stored: the jars do not exist before
+        // createMinecraftArtifacts has run, and a provider holding `singleFile` fails the store on a node never built.
+        val artifacts = layout.buildDirectory.dir("moddev/artifacts")
+        val outDir = layout.buildDirectory.dir("mc-src")
+        val ops = objects.newInstance<McSourceOps>()
+        inputs.files(artifacts.map { dir -> dir.asFileTree.matching { include("*.jar") } }).withPropertyName("artifactJars")
+        outputs.dir(outDir)
+        doLast {
+            val dir = artifacts.get()
+            val sourcesJar = dir.asFileTree.matching { include("*-sources.jar") }.singleFile
             // `client-extra-<v>.jar` on 1.20.x, `<loader>-<v>-client-extra-aka-minecraft-resources.jar` on 1.21.
             // 26.x makes none: the resources ride in the merged jar, beside its classes.
-            dir.asFileTree.matching { include("*client-extra*.jar") }.files.singleOrNull()
+            val resourcesJar = dir.asFileTree.matching { include("*client-extra*.jar") }.files.singleOrNull()
                 ?: dir.asFileTree.matching { include("*-merged.jar") }.singleFile
+            // Sync removes stale files when the sources change between toolchain bumps
+            ops.files.sync {
+                from(ops.archives.zipTree(sourcesJar)) { into("java") }
+                from(ops.archives.zipTree(resourcesJar)) { into("resources"); exclude("**/*.class", "META-INF/**") }
+                into(outDir)
+            }
         }
-
-        from(zipTree(sourcesJar)) { into("java") }
-        from(zipTree(resourcesJar)) { into("resources"); exclude("**/*.class", "META-INF/**") }
-        into(layout.buildDirectory.dir("mc-src"))
     }
 
     // extractMcSources is cheap (unzips an already-present jar — createMinecraftArtifacts ran first).
