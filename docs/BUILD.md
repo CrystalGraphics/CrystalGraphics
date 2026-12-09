@@ -126,6 +126,20 @@ RenderDoc's File > Attach to Running Instance lists them. GL captures need Minec
 26.x's Vulkan goes through RenderDoc's layer. Frames run 2-4x slower attached. `JAVA_TOOL_OPTIONS` also loads it into
 Gradle's own JVMs, where it hooks nothing.
 
+## Building while something else builds or runs
+
+Builds of one checkout may run at the same time, from either root, with nothing to coordinate
+(`gradle/output-locks.gradle.kts`).
+
+- A task locks each module whose `build/` folder it writes or reads, only while it runs. A wait prints
+  `[locks] :core:compileJava waits for process 1234's :core:jar on /core`.
+- A test run reads a copy of its classpath under `build/run-copies/` and holds nothing while it runs.
+- A wait longer than three minutes is given up: the task warns, runs without its locks, and can be rerun if it fails.
+- `-PcgNoOutputLocks` builds without them. `-Dcg.locks.patience=<ms>` changes the wait.
+
+Not covered: the build's own plugin jars (`singlejar-logic`, `build-logic`), read as a build configures, and a source
+file another editor has half written.
+
 ## Publishing
 
 ### Releasing
