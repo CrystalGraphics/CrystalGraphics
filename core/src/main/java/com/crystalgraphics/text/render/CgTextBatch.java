@@ -1310,6 +1310,10 @@ public final class CgTextBatch {
             return -1;
         }
         if (CgTextMaterials.plays(image)) playbackDraws++;
+        if (image.animating()) {
+            animatedDraws++;
+            if (capturing != null) degradedDraws++;   // captured again for the next frame
+        }
         return CgEffectPaintQuads.image(paint, image);
     }
 
