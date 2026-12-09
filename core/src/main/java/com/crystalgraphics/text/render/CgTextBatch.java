@@ -1241,6 +1241,14 @@ public final class CgTextBatch {
                     q[o + R_PAINT_RECT] = paintMap[0]; q[o + R_PAINT_RECT + 1] = paintMap[1];
                     q[o + R_PAINT_RECT + 2] = paintMap[2]; q[o + R_PAINT_RECT + 3] = paintMap[3];
                     q[o + R_PAINT_ASPECT] = paintMap[4];
+                } else if (c0w < 0f && layer != null && !isDecoration && layer.paint().kind() == CgEffectPaint.Kind.MATERIAL) {
+                    // A shadow's custom0 is its own, so its material's run uv goes here; an offset shadow keeps the
+                    // letters' mapping (cg_text_run_uv)
+                    boolean moved = shadow >= 0 && !shadowList.inset(shadow);
+                    mapMaterial(layout, draw.originX() + (moved ? shadowList.x(shadow) : 0f),
+                            draw.originY() + (moved ? shadowList.y(shadow) : 0f));
+                    q[o + R_PAINT_RECT] = mapA; q[o + R_PAINT_RECT + 1] = mapB;
+                    q[o + R_PAINT_RECT + 2] = mapC; q[o + R_PAINT_RECT + 3] = mapD;
                 }
                 q[o + R_CUSTOM0] = c0x; q[o + R_CUSTOM0 + 1] = c0y; q[o + R_CUSTOM0 + 2] = c0z; q[o + R_CUSTOM0 + 3] = c0w;
                 q[o + R_CUSTOM1] = c1x; q[o + R_CUSTOM1 + 1] = c1y; q[o + R_CUSTOM1 + 2] = c1z; q[o + R_CUSTOM1 + 3] = c1w;
@@ -1266,14 +1274,29 @@ public final class CgTextBatch {
     /** The box the last {@link #spanBox} found, and {@link CgEffectPaintQuads#map}'s answer. */
     private float spanX, spanY, spanW, spanH;
     private final float[] paintMap = new float[5];
+    private final float[] uvScratch = new float[4];
 
     /** A material's run uv for the current quad ({@link #quadX} and friends, before any skew), over the whole text. */
     private void mapMaterial(CgTextLayout layout, float originX, float originY) {
-        float bw = Math.max(layout.totalWidth(), 1e-6f), bh = Math.max(layout.totalHeight(), 1e-6f);
-        mapA = (quadX - originX) / bw;
-        mapB = (quadY - originY) / bh;
-        mapC = quadW / bw;
-        mapD = quadH / bh;
+        float[] uv = uvScratch;
+        runUv(quadX, quadY, quadW, quadH, originX, originY, layout.totalWidth(), layout.totalHeight(), uv);
+        mapA = uv[0];
+        mapB = uv[1];
+        mapC = uv[2];
+        mapD = uv[3];
+    }
+
+    /**
+     * A quad's run uv: {@code out} = (a, b, c, d), so the uv at the quad's (u, v) is (a, b) + (u, v) * (c, d), 0 to 1
+     * across a text {@code totalW} by {@code totalH} whose top left is ({@code originX}, {@code originY}).
+     */
+    static void runUv(float x, float y, float w, float h, float originX, float originY,
+                      float totalW, float totalH, float[] out) {
+        float bw = Math.max(totalW, 1e-6f), bh = Math.max(totalH, 1e-6f);
+        out[0] = (x - originX) / bw;
+        out[1] = (y - originY) / bh;
+        out[2] = w / bw;
+        out[3] = h / bh;
     }
 
     /** What {@code space} spans for the current quad of {@code glyph}: the quad, its line's box or the whole text's. */

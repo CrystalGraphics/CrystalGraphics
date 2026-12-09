@@ -38,9 +38,10 @@
 // Fragment-only: derivatives. Guarded by the stages that cannot have them.
 #if !defined(CG_VERTEX_STAGE) && !defined(CG_COMPUTE_STAGE)
 
-/** A material layer's 0 to 1 across the whole text (Slate's font-material UVs); 0 on a shadow. */
+/** A material layer's 0 to 1 across the whole text (Slate's font-material UVs); a shadow's from its paint rect. */
 vec2 cg_text_run_uv(vec2 param) {
-    return CG_QUAD_CUSTOM0.w < 0.0 ? vec2(0.0) : CG_QUAD_CUSTOM0.xy + param * CG_QUAD_CUSTOM0.zw;
+    return CG_QUAD_CUSTOM0.w < 0.0 ? CG_QUAD_PAINT_RECT.xy + param * CG_QUAD_PAINT_RECT.zw
+                                   : CG_QUAD_CUSTOM0.xy + param * CG_QUAD_CUSTOM0.zw;
 }
 
 /** The glyph's signed distance at uv, 0.5 on its edge, more inside: a distance-field atlas's median. */
