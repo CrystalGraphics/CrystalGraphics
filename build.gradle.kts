@@ -49,6 +49,8 @@ subprojects {
 apply(from = "gradle/output-locks.gradle.kts")
 // All builds together stay off half the machine's threads. @see gradle/cpu-ceiling.gradle.kts
 apply(from = "gradle/cpu-ceiling.gradle.kts")
+// @see gradle/client-run-cache.gradle.kts
+apply(from = "gradle/client-run-cache.gradle.kts")
 
 // cookTextures: PNG to BC7 .cgtex through a pinned texconv.
 apply(from = "gradle/cook-textures.gradle.kts")
