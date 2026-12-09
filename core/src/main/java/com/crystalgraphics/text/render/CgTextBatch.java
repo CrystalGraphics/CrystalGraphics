@@ -47,6 +47,7 @@ import com.crystalgraphics.util.trace.CgChannels;
 import com.crystalgraphics.variable.CgVar;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
+import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
@@ -233,6 +234,12 @@ public final class CgTextBatch {
         CgTextDraw draw = MEASURING.get().reset().of(text).constraints(text.maxWidth(), text.maxHeight());
         draw.validate("measure");
         return layoutOf(draw, fonts(draw, new Fonts()), 1f);
+    }
+
+    /** {@code text}'s box at its own size ({@link CgText#measureSize}). Any thread. */
+    public static Vector2f measureSize(CgText text, Vector2f out) {
+        CgTextLayout measured = measure(text);
+        return MEASURING.get().box(measured, out);
     }
 
     /** A thread's draw for {@link #measure}: filled and read, never submitted. */

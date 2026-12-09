@@ -359,7 +359,11 @@ public final class CgTextDraw {
      * }</pre>
      */
     public Vector2f measureSize(Vector2f out) {
-        CgTextLayout measured = measure();
+        return box(measure(), out);
+    }
+
+    /** The box {@code measured}, this draw's layout, takes: see {@link #measureSize}. */
+    Vector2f box(CgTextLayout measured, Vector2f out) {
         out.set(measured.totalWidth(), measured.totalHeight());
         if (!contained) return out;
         float outline = outlineReach();

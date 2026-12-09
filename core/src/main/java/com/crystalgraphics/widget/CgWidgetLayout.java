@@ -296,10 +296,10 @@ final class CgWidgetLayout {
         CgTextStyle st = style[i];
         if (w.wrap <= 0f && w.justification == CgWidget.Justification.LEFT) {
             CgText t = CgText.of(shown[i]).style(st);
-            CgTextLayout l = t.measure();
             laid[i] = t;
             laidInset[i] = 0f;
-            measured.set(l.totalWidth(), l.totalHeight());
+            // Its outline and shadows with it, as FSlateTextRun measures: the text is drawn moved in by them
+            t.measureSize(measured);
             return;
         }
         CgFont font = st.font(Math.max(1, Math.round(st.px())));

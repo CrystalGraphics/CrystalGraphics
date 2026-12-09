@@ -4,6 +4,8 @@ import java.util.Objects;
 
 import javax.annotation.Nullable;
 
+import org.joml.Vector2f;
+
 import com.crystalgraphics.api.font.CgFont;
 import com.crystalgraphics.api.font.CgFontFamily;
 import com.crystalgraphics.text.render.CgTextBatch;
@@ -115,5 +117,18 @@ public record CgText(@Nullable String text, @Nullable CgShapedParagraph paragrap
     /** Its layout, as a canvas draws it at scale 1: its size, lines and glyph positions. Any thread. */
     public CgTextLayout measure() {
         return CgTextBatch.measure(this);
+    }
+
+    /**
+     * The box it takes drawn: {@link #measure}'s size, and while {@link #contained(boolean) contained} its style's
+     * outline on every side and its shadows' offsets. What lays text beside other things, as a widget does.
+     *
+     * <pre>{@code
+     * Vector2f box = CgText.of("125").style(COUNT).measureSize(new Vector2f());
+     * next = x + box.x;
+     * }</pre>
+     */
+    public Vector2f measureSize(Vector2f out) {
+        return CgTextBatch.measureSize(this, out);
     }
 }

@@ -5170,6 +5170,7 @@ com/crystalgraphics/api/text/CgText
   method public maxWidth ()F
   method public maxWidth (F)Lcom/crystalgraphics/api/text/CgText;
   method public measure ()Lcom/crystalgraphics/api/text/CgTextLayout;
+  method public measureSize (Lorg/joml/Vector2f;)Lorg/joml/Vector2f;
   method public paragraph ()Lcom/crystalgraphics/api/text/CgShapedParagraph;
   method public size ()I
   method public size (I)Lcom/crystalgraphics/api/text/CgText;
@@ -21452,6 +21453,7 @@ com/crystalgraphics/text/render/CgTextBatch
   method public,static drawCaptured (Lcom/crystalgraphics/render/draw/CgChunkBuilder;JLcom/crystalgraphics/text/render/CgTextCapture$Look;Lcom/crystalgraphics/render/draw/CgBufferHandle;ILcom/crystalgraphics/render/draw/CgBufferHandle;Z)V
   method public,static drawCapturedDepth (Lcom/crystalgraphics/render/draw/CgChunkBuilder;JLcom/crystalgraphics/render/draw/CgBufferHandle;ILcom/crystalgraphics/render/draw/CgBufferHandle;)V
   method public,static measure (Lcom/crystalgraphics/api/text/CgText;)Lcom/crystalgraphics/api/text/CgTextLayout;
+  method public,static measureSize (Lcom/crystalgraphics/api/text/CgText;Lorg/joml/Vector2f;)Lorg/joml/Vector2f;
 com/crystalgraphics/text/render/CgTextBatch$Target
   access public,abstract,interface
   extends java/lang/Object
