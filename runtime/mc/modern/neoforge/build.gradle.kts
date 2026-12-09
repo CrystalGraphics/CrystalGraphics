@@ -98,10 +98,10 @@ val freetypeJar = project(":freetype-msdfgen-harfbuzz-bindings").tasks.named<Jar
 
 tasks.shadowJar {
     configurations = listOf()  // no runtime classpath shadowing — only explicit inclusions below
-    from(zipTree(platformJar))
-    from(zipTree(coreJar))
-    from(zipTree(commonJar))
-    from(zipTree(freetypeJar))
+    if (System.getProperty("idea.sync.active") == null) from(zipTree(platformJar))
+    if (System.getProperty("idea.sync.active") == null) from(zipTree(coreJar))
+    if (System.getProperty("idea.sync.active") == null) from(zipTree(commonJar))
+    if (System.getProperty("idea.sync.active") == null) from(zipTree(freetypeJar))
 }
 
 // Not on `assemble` (J7): the merged single jar is the shipping artifact, and the fat per-loader jar

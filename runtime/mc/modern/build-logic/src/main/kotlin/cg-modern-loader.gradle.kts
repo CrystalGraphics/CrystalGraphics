@@ -132,7 +132,7 @@ val thinShadowJar = tasks.register<com.github.jengelman.gradle.plugins.shadow.ta
     exclude("META-INF/mods.toml", "fabric.mod.json", "mcmod.info", "pack.mcmeta", "META-INF/*/variants.json")
     val commonJar = common.tasks.named<Jar>("jar")
     dependsOn(commonJar)
-    from(commonJar.map { zipTree(it.archiveFile) })
+    if (System.getProperty("idea.sync.active") == null) from(commonJar.map { zipTree(it.archiveFile) })
     relocate("com.crystalgraphics.mc.modern.platform", "$cgThinRoot.platform")
     relocate(loaderPackage, nodeRoot) { exclude(bootstrapper) }
 }

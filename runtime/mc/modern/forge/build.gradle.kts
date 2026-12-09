@@ -136,10 +136,10 @@ val freetypeJar = project(":freetype-msdfgen-harfbuzz-bindings").tasks.named<Jar
 
 tasks.named<com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar>("shadowJar") {
     configurations = listOf()
-    from(zipTree(platformJar))
-    from(zipTree(coreJar))
-    from(zipTree(commonJar))
-    from(zipTree(freetypeJar))
+    if (System.getProperty("idea.sync.active") == null) from(zipTree(platformJar))
+    if (System.getProperty("idea.sync.active") == null) from(zipTree(coreJar))
+    if (System.getProperty("idea.sync.active") == null) from(zipTree(commonJar))
+    if (System.getProperty("idea.sync.active") == null) from(zipTree(freetypeJar))
 }
 // Not on `assemble` (J7): the merged single jar is the shipping artifact. `./gradlew shadowJar` still
 // builds the fat one on request.

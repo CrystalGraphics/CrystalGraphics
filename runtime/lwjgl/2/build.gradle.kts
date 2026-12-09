@@ -59,7 +59,7 @@ dependencies {
 }
 
 val unpackLwjgl2Natives = tasks.register<Sync>("unpackLwjgl2Natives") {
-    from(lwjgl2Natives.elements.map { files -> files.map { zipTree(it.asFile) } })
+    if (System.getProperty("idea.sync.active") == null) from(lwjgl2Natives.elements.map { files -> files.map { zipTree(it.asFile) } })
     exclude("META-INF/**")
     into(layout.buildDirectory.dir("lwjgl2-natives"))
 }
