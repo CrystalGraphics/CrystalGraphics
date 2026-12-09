@@ -129,14 +129,18 @@ Gradle's own JVMs, where it hooks nothing.
 ## Building while something else builds or runs
 
 Builds of one checkout may run at the same time, from either root, with nothing to coordinate
-(`gradle/output-locks.gradle.kts`).
+(`gradle/output-locks.gradle.kts`). **Never wait for another session's build, or ask one to hold off**: start yours
+when you need it, and let others start theirs.
 
 - A task locks each module whose `build/` folder it writes or reads, until Gradle has finished with it. A wait prints
   `[locks] :core:compileJava waits for process 1234's :core:jar on /core`.
 - A build that includes this checkout is covered for the tasks of this repository and CrystalGUI, not for its own.
 - A test run reads a copy of its classpath under `build/run-copies/` and holds nothing while it runs.
-- A wait longer than three minutes is given up: the task warns, runs without its locks, and can be rerun if it fails.
+- A wait longer than ten minutes is given up: the task warns, runs without its locks, and can be rerun if it fails.
 - `-PcgNoOutputLocks` builds without them. `-Dcg.locks.patience=<ms>` changes the wait.
+- **All builds together stay on half the machine's threads** (`gradle/cpu-ceiling.gradle.kts`, Windows), so the machine
+  stays usable however many run. Games get every thread. `-PcgCpus=<n>`, or `cgCpus=<n>` in
+  `~/.gradle/gradle.properties`, sets how many; `0` turns it off. Memory is not limited: each build is its own JVM.
 
 Not covered: the build's own plugin jars (`singlejar-logic`, `build-logic`), read as a build configures, and a source
 file another editor has half written.

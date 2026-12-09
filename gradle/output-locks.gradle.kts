@@ -30,7 +30,7 @@ abstract class OutputLocks : BuildService<OutputLocks.Settings>, OperationComple
         override fun toString() = "$pid|$build|$task|$mode|$module"
     }
 
-    private val PATIENCE = System.getProperty("cg.locks.patience", "180000").toLong()
+    private val PATIENCE = System.getProperty("cg.locks.patience", "600000").toLong()
     private val logger = Logging.getLogger("output-locks")
     private val me = ProcessHandle.current().pid()
     private val checkout = parameters.checkout.get()
