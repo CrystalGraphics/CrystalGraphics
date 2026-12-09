@@ -373,7 +373,7 @@ final class CgRasterEncoder {
                 execution.scene.copyColorFrom(device.storage(pass.colorFrom()));
                 view.put(CgBindingModel.SCENE_COLOR, execution.scene.colorFromView);
             }
-            if (packed.sceneOp[0] != 0) sceneCopy(pass, packed, packed.sceneOp[0], 0);
+            if (packed.sceneOp[0] != 0 && !copiesAfterClear(pass, packed)) sceneCopy(pass, packed, packed.sceneOp[0], 0);
             passBase.clear();
             for (int k = 0; k < KINDS; k++) if ((packed.kinds & (1 << k)) != 0) state(instanceBuffers[k]);
             if (tabled && (packed.kinds & (1 << OBJECT)) != 0) state(primitives);
@@ -515,6 +515,14 @@ final class CgRasterEncoder {
         }
     }
 
+    /**
+     * Whether the first batch reads a colour this pass is about to clear: its copy waits until the clear has run, or it
+     * would hold what the target held before, as a pooled layer does.
+     */
+    private static boolean copiesAfterClear(CgRasterPass pass, CgFrame.Raster packed) {
+        return (packed.sceneOp[0] & CgSceneCopies.COPY_COLOR) != 0 && pass.load.clearsColor();
+    }
+
     /** Begins {@code desc} as {@link #devicePass}, its viewport the target's, with the state cache emptied. */
     private CgRenderPass open(CgRHI rhi, CgPassDesc desc) {
         CgRenderPass rp = rhi.encoder().beginPass(desc);
@@ -575,7 +583,7 @@ final class CgRasterEncoder {
         if (damage == null) rp.setScissor(0, 0, w, h);
         else rp.setScissor(damage[0], damage[1], damage[2], damage[3]);
         for (int b = 0; b < packed.count; b++) {
-            if (b > 0 && packed.sceneOp[b] != 0) {
+            if (packed.sceneOp[b] != 0 && (b > 0 || copiesAfterClear(pass, packed))) {
                 rp = copyMidPass(rhi, pass, packed, b);
                 Arrays.fill(setLayout, null);
                 boundScissor = CgRasterPass.INHERIT;
