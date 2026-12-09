@@ -73,7 +73,7 @@ submit order**: a later label covers an earlier one, shadow and all.
   step record (`CG_QUAD_STEP`); a material's carry the run's UVs (Slate's font-material UVs span the run).
 - **A material paint named by id alone** (a style built from CSS) loads at its first draw
   (`CgEffectPaint.drawnMaterial`): until it has, its layer is skipped and the draw counts as incomplete, so the canvas
-  paints it again, as for a glyph still generating. One that failed to load, or is not on `Primitive Text`, is logged once, naming why, and its step draws nothing (`CgEffectPaint.drawable`), so a bad id in a style draws the rest of it.
+  paints it again, as for a glyph still generating. One that failed to load, or is not on `Primitive Effect`, is logged once, naming why, and its step draws nothing (`CgEffectPaint.drawable`), so a bad id in a style draws the rest of it.
 - **Every layer outputs premultiplied colour**, blended `ONE, ONE_MINUS_SRC_ALPHA`; an additive layer adds instead.
 - **Text gamma only where the blend is encoded**: a canvas drawing into a float target (the HDR scene,
   `blendsLinearly`) ignores the draw's gamma; its fills take the inverse correction instead (`text_linear_coverage`):
@@ -144,7 +144,7 @@ shadows' shape, size, stroke and evictions match: `text-3d`'s 8,066 cells went f
 
 Shared with picture effects, in `render/ui/effect`: `CgEffectRamps` is one 256 × 256 texture, a gradient a row;
 `CgEffectSteps` the records a quad names (`CG_QUAD_STEP`); `CgEffectPaintQuads` makes a paint's record and maps each
-quad onto what it spans (`CG_QUAD_PAINT_RECT`, `_ASPECT`). `Text.primitive`'s `cg_text_step_paint` reads them.
+quad onto what it spans (`CG_QUAD_PAINT_RECT`, `_ASPECT`). `Effect.primitive`'s `cg_text_step_paint` reads them.
 
 - A picture paint draws under its own material instance (`CgTextMaterials.pattern`), so it breaks the batch. Until it
   decodes its step is skipped and the draw is incomplete; an animated one counts as playback, so nothing replays it.

@@ -228,7 +228,7 @@ public final class CgTextMaterials {
     }
 
     /**
-     * A UI material's instance for a step it paints on the Text primitive, on {@code msdf} fields (glyphs, pictures);
+     * A UI material's instance for a step it paints on the Effect primitive, on {@code msdf} fields (glyphs, pictures);
      * drawn under {@link #paintState} of the same {@code blend}.
      */
     public static synchronized CgMaterialInstance paint(CgMaterialDefinition definition, boolean msdf, CgBlendMode blend) {

@@ -27,7 +27,7 @@
 // -4 and -5 sample nothing and are tested first. @see CgTextShadowPlan
 //
 // A picture glyph (an emoji) is -6 in custom0.w, bitmap mode, over a premultiplied colour atlas: custom1.x 1 draws its
-// own colours (the surface's, Text.primitive), 0 its silhouette in the colour (a sharp shadow). Coverage is its alpha.
+// own colours (the surface's, Effect.primitive), 0 its silhouette in the colour (a sharp shadow). Coverage is its alpha.
 // A -1 with a sigma blurs from the field (a picture's shadow, CgPictureEffects); text blurs with a cell (-3) instead.
 
 #include "crystalgraphics:shaders/ui/primitives/texel.glsl"

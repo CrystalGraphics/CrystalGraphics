@@ -770,4 +770,4 @@ colours, fill, clip and opacity. Records of one material and texture run togethe
 draws that overlap nothing between them, as Skia batches by bounds. An element draw is six vertices a record with no
 vertex buffer: `shaders/ui/primitives/Element.primitive` reads its record by vertex index and paints it. Splines,
 triangles and path coverage are `CURVE` records (`Curve.primitive`); text is a `QUAD` record a glyph
-(`Text.primitive`).
+(`Effect.primitive`).

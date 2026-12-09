@@ -35,7 +35,7 @@ final class UiDomain {
         if (primitive == null) {
             throw t.error(kindSetting == null ? file.domainToken() : kindSetting.valueToken(), "'Primitive " + kind
                     + "' has no file: " + CgShaderTemplates.location(kind, "ui/primitives", "primitive")
-                    + " (the engine's: Element, Curve, Text)");
+                    + " (the engine's: Element, Curve, Effect)");
         }
         CgShaderSyntax.Block state = file.block("RenderState");
         if (state != null) {

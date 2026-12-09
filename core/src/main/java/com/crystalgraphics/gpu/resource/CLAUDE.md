@@ -365,7 +365,7 @@ The engine object buffer is named `"CgObjectDataBuffer"` (the SSBO block in `cg_
 Engine-provided buffers a factory or ui primitive binds for its draws, by name:
 
 ```glsl
-EngineBuffers { quad clip }   // Text.primitive: the glyph quads (QUAD_DATA, CgQuadRecord) and the clips
+EngineBuffers { quad clip }   // Effect.primitive: the glyph quads (QUAD_DATA, CgQuadRecord) and the clips
 ```
 
 `CgMaterialShader.recompile()` resolves the token here and attaches the buffer **after parse, before

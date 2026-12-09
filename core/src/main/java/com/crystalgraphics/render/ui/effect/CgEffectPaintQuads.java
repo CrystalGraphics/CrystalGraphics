@@ -10,7 +10,7 @@ import com.crystalgraphics.image.CgImage;
 /**
  * What a glyph or picture quad carries for a gradient or picture paint: the step record it names, and how its corners
  * map onto what the paint spans ({@code CgQuadRecord.PAINT_RECT} and {@code PAINT_ASPECT}). Shared by text and picture
- * effects; {@code Text.primitive} is the reader.
+ * effects; {@code Effect.primitive} is the reader.
  *
  * <pre>{@code
  * int step = CgEffectPaintQuads.gradient(paint);

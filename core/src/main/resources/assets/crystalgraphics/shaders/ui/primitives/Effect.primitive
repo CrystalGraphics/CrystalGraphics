@@ -1,4 +1,4 @@
-// Text: a CgEffect's steps on bitmap, MSDF and MTSDF glyphs and pictures' fields. surface() changes the paint (a colour,
+// Effect: a CgEffect's steps on bitmap, MSDF and MTSDF glyphs and pictures' fields. surface() changes the paint (a colour,
 // or the gradient a quad's custom0.w names), reading the shape's distance (CgUiInput.distance); cg_text_coverage and
 // cg_text_write (ui/primitives/text.glsl) cover and premultiply it, a stencil step by its material's alpha. MSDF_MODE and
 // WORLD_LABEL are CgTextMaterials' four fixed instances, never toggled.

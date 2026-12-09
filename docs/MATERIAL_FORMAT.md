@@ -903,19 +903,19 @@ the element's record ─▶ primitive's vertex ─▶ primitive fills CgUiInput 
 ```
 
 ```glsl
-Material { Primitive Element }       // Element (default) | Curve | Text | mymod:Ring
+Material { Primitive Element }       // Element (default) | Curve | Effect | mymod:Ring
 ```
 
 | `Primitive` | Drawn with | Before `surface()` | After it |
 |---|---|---|---|
 | `Element` | the canvas's `box(...).material(m)` (`api.canvas.CgCanvas`): boxes, images, a widget's brush, a layer's material filter | `uv`, `param`, `local`, `size`, `color` the box's tint; `s.color` its paint (colour, image, gradient, border), **premultiplied** | clip, its effect node's opacity, HDR intensity, the blend's write; never depth-tested |
 | `Curve` | the canvas's own paths, splines and triangles: lines, Bézier strokes, fills | `color` along the stroke, `uv.x` = `t` along it, `local` the point; `coverage` the stroke's | drops what is invisible, then clip, opacity, the blend's write |
-| `Text` | a text style's layer (`CgTextMaterials`) | `color` the paint, its gradient applied | the glyph's coverage (bitmap or MSDF), its gamma, premultiply |
+| `Effect` | one step of a `CgEffect`, on text or a picture: a fill, a stroke, a shadow or a glow (§ 8.4) | `color` the paint, its gradient applied; `distance` to the shape's edge | the shape's coverage (a glyph's or a picture's field), text's gamma, premultiply |
 
 ```glsl
 // Text that shimmers: the paint only; the glyph's shape is the engine's
 #domain ui
-Material { Primitive Text }
+Material { Primitive Effect }
 void surface(in CgUiInput i, inout CgUiSurface s) {
     s.color.rgb *= 0.8 + 0.2 * sin(i.param.x * 12.0 + CG_TIME * 4.0);
 }
@@ -948,7 +948,7 @@ void surface(in CgUiInput i, inout CgUiSurface s) {
 A new way to finish an element is a file, **`assets/mymod/shaders/ui/primitives/Ring.primitive`**, read when a
 material says `Primitive mymod:Ring`. It is real GLSL: a `v2f`, a `vertex()`, and a `fragment()` that fills a
 `CgUiInput` and a `CgUiSurface`, runs the material at **`CG_SURFACE(input, s)`**, then writes `fragColor`. The engine's
-three (`crystalgraphics:shaders/ui/primitives/Element.primitive`, `Curve`, `Text`) are the examples to start from.
+three (`crystalgraphics:shaders/ui/primitives/Element.primitive`, `Curve`, `Effect`) are the examples to start from.
 
 ```glsl
 // assets/mymod/shaders/ui/primitives/Ring.primitive
@@ -1008,7 +1008,7 @@ Java. A primitive over the canvas's own box records, like this ring, needs none:
 
 ### 8.4 A material that draws its own edge
 
-On `Primitive Text`, a material paints one step of a `CgEffect` (`PAINT.md` § *Effects*): a fill, a stroke, a shadow
+On `Primitive Effect`, a material paints one step of a `CgEffect` (`PAINT.md` § *Effects*): a fill, a stroke, a shadow
 or a glow, of text or of a picture. It reads the shape's distance in `i.distance`. By default the step's coverage
 multiplies whatever it answers, so it only colours the shape. A **stencil** step
 (`CgEffect.Step.stencil(true)`, a file's `stencil: true`, Unreal's `bMaterialIsStencil`) leaves the shape to it:
@@ -1017,7 +1017,7 @@ the quad is filled by the material, and its alpha is the coverage. Pushing the e
 ```glsl
 #domain ui
 #include "crystalgraphics:shaders/lib/noise.glsl"
-Material { Primitive Text }
+Material { Primitive Effect }
 
 // Flames off an outer glow: the shape's edge pushed out by noise rising through it
 void surface(in CgUiInput i, inout CgUiSurface s) {

@@ -136,9 +136,9 @@ void surface(in v2f i, inout CgSurface s) {
 - **No parameter is special by its name**: `MaskClip` names the opacity mask's threshold, a number or a float property.
 - `#domain post` writes `surface(in CgScreen i, inout CgPostSurface s)`, or one per `Step`; the engine draws the
   screen. `CgPostMaterial.of(path)` draws it at its `Material { Location ... }`.
-- `#domain ui` writes `surface(in CgUiInput i, inout CgUiSurface s)` on a canvas `Primitive` (`Quad`, `Curve`, `Text`);
+- `#domain ui` writes `surface(in CgUiInput i, inout CgUiSurface s)` on a canvas `Primitive` (`Quad`, `Curve`, `Effect`);
   clip, opacity, the antialiased edge and premultiplying are the engine's. A text style's paint is a ui material on
-  `Primitive Text`.
+  `Primitive Effect`.
 - `#domain global` is a raw `RenderState`, `vertex(out v2f o)` and `fragment(in v2f i, out vec4 c)`: the engine's own
   passes.
 

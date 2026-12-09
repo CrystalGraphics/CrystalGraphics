@@ -6,7 +6,7 @@
 #domain ui
 #include "crystalgraphics:shaders/lib/color.glsl"
 #include "crystalgraphics:shaders/lib/noise.glsl"
-Material { Primitive Text }
+Material { Primitive Effect }
 
 Properties {
     _Effect  ("Which effect: 0 plasma, 1 hologram, 2 rainbow, 3 fire, 4 electric, 5 glitch, 6 galaxy", float) = 0

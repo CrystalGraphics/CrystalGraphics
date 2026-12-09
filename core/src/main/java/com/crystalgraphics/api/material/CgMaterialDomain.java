@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
  * <pre>{@code
  * #domain surface    // drawn through the world renderer
  * #domain post       // drawn by the post chain at a point
- * #domain ui         // a widget's brush, a retainer box's effect, or (Material { Primitive Text }) a text style's paint
+ * #domain ui         // a widget's brush, a retainer box's effect, or (Material { Primitive Effect }) a text style's paint
  * #domain global     // one of the renderer's own passes: a raw vertex and fragment pair
  * }</pre>
  */
@@ -23,7 +23,7 @@ public enum CgMaterialDomain {
     DECAL,
     /**
      * Drawn on a canvas (Unreal's {@code MD_UI}): a widget's brush or a retainer box's effect, a quad its UVs 0 to 1, its
-     * tint the vertex colour in linear, blended by the material's own state; or, on {@code Primitive Text}, a text
+     * tint the vertex colour in linear, blended by the material's own state; or, on {@code Primitive Effect}, a text
      * style's paint, a colour the glyph's coverage multiplies afterwards. A retainer's effect samples the retained image
      * at its texture parameter.
      */

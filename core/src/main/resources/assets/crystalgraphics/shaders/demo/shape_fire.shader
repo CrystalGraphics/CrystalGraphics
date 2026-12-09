@@ -7,7 +7,7 @@
 //   2 flicker: a stroke whose width trembles along it
 #domain ui
 #include "crystalgraphics:shaders/lib/noise.glsl"
-Material { Primitive Text }
+Material { Primitive Effect }
 
 Properties {
     _Effect ("Which effect: 0 flames, 1 burning, 2 flicker", float) = 0

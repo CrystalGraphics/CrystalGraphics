@@ -8,7 +8,7 @@ import com.crystalgraphics.api.paint.gradient.CgGradient;
 
 import org.junit.Test;
 
-/** How a quad's corners map onto what its gradient or picture spans, as {@code Text.primitive} reads them. */
+/** How a quad's corners map onto what its gradient or picture spans, as {@code Effect.primitive} reads them. */
 public class CgEffectPaintQuadsTest {
 
     private final float[] out = new float[5];

@@ -179,7 +179,7 @@ public final class CgEffectPaint {
     }
 
     /**
-     * A UI material on Primitive Text by id, as a file or CSS names one. A style loaded as an asset has it compiled with
+     * A UI material on Primitive Effect by id, as a file or CSS names one. A style loaded as an asset has it compiled with
      * the style; any other draw loads it at its first draw, and paints the step once it has ({@link #drawnMaterial()}).
      */
     public static CgEffectPaint material(String id) {
@@ -188,7 +188,7 @@ public final class CgEffectPaint {
     }
 
     /**
-     * A UI material on Primitive Text already compiled: a style built in Java.
+     * A UI material on Primitive Effect already compiled: a style built in Java.
      *
      * @throws CgAssetException when it is not a UI material
      */
@@ -333,7 +333,7 @@ public final class CgEffectPaint {
 
     /**
      * {@link #drawnMaterial()} for a draw: the material, or null while it loads and, for one that failed or is not on
-     * {@code Primitive Text}, null for good, the failure logged once naming why. A draw skips the step and counts only a loading one as incomplete
+     * {@code Primitive Effect}, null for good, the failure logged once naming why. A draw skips the step and counts only a loading one as incomplete
      * ({@link #failed()} tells them apart), so a bad id in a style draws the rest of it rather than failing the frame.
      *
      * <pre>{@code
@@ -346,13 +346,13 @@ public final class CgEffectPaint {
         if (failure != null) return null;
         try {
             CgMaterialDefinition d = drawnMaterial();
-            if (d != null && d != onText) {
-                // CgTextMaterials draws it by the Text primitive's keyword, which would throw mid-frame
+            if (d != null && d != onEffect) {
+                // CgTextMaterials draws it by the Effect primitive's keyword, which would throw mid-frame
                 if (!CgMaterialProxy.of(CgMaterial.of(d)).declares("MSDF_MODE")) {
                     throw new CgAssetException(material + " cannot paint text or a picture's strokes and shadows: it needs"
-                            + " Material { Primitive Text } (" + d.permutation().shader() + ")");
+                            + " Material { Primitive Effect } (" + d.permutation().shader() + ")");
                 }
-                onText = d;
+                onEffect = d;
             }
             return d;
         } catch (CgAssetException e) {
@@ -364,9 +364,9 @@ public final class CgEffectPaint {
     }
 
     private static final Set<String> WARNED = ConcurrentHashMap.newKeySet();
-    /** The last definition {@link #drawable()} found to be on the Text primitive. */
+    /** The last definition {@link #drawable()} found to be on the Effect primitive. */
     @Nullable
-    private volatile CgMaterialDefinition onText;
+    private volatile CgMaterialDefinition onEffect;
 
     /** Whether {@link #drawable()} found its material failed to load: it never draws. */
     public boolean failed() {
