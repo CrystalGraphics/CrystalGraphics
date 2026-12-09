@@ -349,7 +349,8 @@ final class CgWidgetPainter {
         if (a <= 0f) return;
         float reach = 0f;
         for (int ch : tree.children(i)) reach = Math.max(reach, reach(ch, 1f));
-        try (CgCanvasLayer layer = c.layer(-reach, -reach, width + 2f * reach, height + 2f * reach)
+        // Flat: an effect or a blur works along the box, however the box is turned
+        try (CgCanvasLayer layer = c.flatLayer(-reach, -reach, width + 2f * reach, height + 2f * reach)
                 .opacity(a).filter(filter(i, w, at, r, g, b))) {
             // UMG composites a retainer box by its effect material's blend. Asked of the layer: the tint filter after the
             // material drops colour that has no coverage, so the material cannot add by itself.

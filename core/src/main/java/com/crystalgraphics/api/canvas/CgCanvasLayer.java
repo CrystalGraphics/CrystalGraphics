@@ -111,7 +111,12 @@ public final class CgCanvasLayer implements AutoCloseable {
         this.canvas = canvas;
     }
 
+    /** A {@link CgCanvas#flatLayer} under a turn: the affine its flat picture composites by. */
+    boolean flat;
+    float placeA, placeB, placeC, placeD, placeX, placeY;
+
     void reset() {
+        flat = false;
         opacity = 1f;
         filter = CgFilter.NONE;
         Arrays.fill(reach, 0f);

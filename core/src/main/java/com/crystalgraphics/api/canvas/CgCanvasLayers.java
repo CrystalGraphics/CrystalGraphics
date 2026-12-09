@@ -100,6 +100,28 @@ final class CgCanvasLayers {
         filters.abandon();
     }
 
+    /** {@link CgCanvas#flatLayer}: the picture under the transform's scale alone, the turn left for the composite. */
+    CgCanvasLayer openFlat(float x, float y, float w, float h) {
+        CgCanvas cv = canvas;
+        float sx = (float) Math.hypot(cv.a, cv.b), sy = (float) Math.hypot(cv.c, cv.d);
+        if (cv.axisAligned() || !(sx > 1e-6f && sy > 1e-6f)) return open(x, y, w, h);
+        float a = cv.a, b = cv.b, c = cv.c, d = cv.d, tx = cv.tx, ty = cv.ty;
+        cv.save();
+        cv.setTransform(sx, 0f, 0f, sy, 0f, 0f);
+        // The clip and cull outside are in the turned space: none of it holds in the picture's
+        cv.clipX0 = cv.clipY0 = cv.cullX0 = cv.cullY0 = -Float.MAX_VALUE;
+        cv.clipX1 = cv.clipY1 = cv.cullX1 = cv.cullY1 = Float.MAX_VALUE;
+        CgCanvasLayer l = open(x, y, w, h);
+        l.flat = true;
+        l.placeA = a / sx;
+        l.placeB = b / sx;
+        l.placeC = c / sy;
+        l.placeD = d / sy;
+        l.placeX = tx;
+        l.placeY = ty;
+        return l;
+    }
+
     CgCanvasLayer open(float x, float y, float w, float h) {
         CgCanvas cv = canvas;
         if (cv.recording == null) throw new IllegalStateException("a layer on a canvas that records nowhere: begin() first");
@@ -243,6 +265,12 @@ final class CgCanvasLayers {
                 shown[1] = o.ownerY + o.y0;
                 shown[2] = shown[0] + o.w;
                 shown[3] = shown[1] + o.h;
+            } else if (o.flat) {
+                // Its picture's space is not the target's: all of its rect can show
+                shown[0] = o.ownerX + o.boundX0 - o.reach[0];
+                shown[1] = o.ownerY + o.boundY0 - o.reach[1];
+                shown[2] = o.ownerX + o.boundX1 + o.reach[2];
+                shown[3] = o.ownerY + o.boundY1 + o.reach[3];
             } else {
                 shown[0] -= o.reach[2];
                 shown[1] -= o.reach[3];
@@ -258,6 +286,21 @@ final class CgCanvasLayers {
      */
     void place(CgCanvasLayer l) {
         if (l.cell != null) {
+            l.texture = layerTexture(l.w, l.h);
+            l.lens.screenLens(l.w, l.h).time(canvas.camera.time());
+            l.load = CgLoad.CLEAR;
+            l.opened = true;
+            return;
+        }
+        if (l.flat) {
+            // The whole rect and its reach: what shows of it is only known turned
+            l.x0 = (int) Math.floor(l.boundX0 - l.reach[0]);
+            l.y0 = (int) Math.floor(l.boundY0 - l.reach[1]);
+            int block = block(l.filter, l.fa, l.fb, l.fc, l.fd);
+            int fw = Math.max(1, (int) Math.ceil(l.boundX1 + l.reach[2]) - l.x0);
+            int fh = Math.max(1, (int) Math.ceil(l.boundY1 + l.reach[3]) - l.y0);
+            l.w = Math.min(MAX_SIDE, (fw + block - 1) & -block);
+            l.h = Math.min(MAX_SIDE, (fh + block - 1) & -block);
             l.texture = layerTexture(l.w, l.h);
             l.lens.screenLens(l.w, l.h).time(canvas.camera.time());
             l.load = CgLoad.CLEAR;
@@ -371,6 +414,8 @@ final class CgCanvasLayers {
         closing = true;
         try {
             cv.restore();
+            // A flat layer's own save, under the turned transform it composites in
+            if (l.flat) cv.restore();
         } finally {
             closing = false;
         }
@@ -761,17 +806,19 @@ final class CgCanvasLayers {
             ex1 = Math.min(ex1, maskX1);
             ey1 = Math.min(ey1, maskY1);
         }
-        if (ex1 <= ex0 || ey1 <= ey0 || cv.clippedOut(ex0, ey0, ex1, ey1)) return;
+        if (ex1 <= ex0 || ey1 <= ey0 || !l.flat && cv.clippedOut(ex0, ey0, ex1, ey1)) return;
         cv.pass();
+        int at = l.flat ? CgCanvasTables.of(cv.recording).spatial()
+                .add(cv.base, l.placeA, l.placeB, l.placeC, l.placeD, l.placeX, l.placeY, false) : cv.base;
         float[] record = cv.clear();
         CgUiElements.fill(record, 0, CgUiElements.FILL_TEXTURE, (Math.round(255f * l.opacity) << 24) | 0x00FFFFFF, 0f);
         CgUiElements.flag(record, 0, CgUiElements.FLAG_PREMULTIPLIED, true);
         // A render target's row 0 is its bottom
         CgUiElements.uv(record, 0, (ex0 - l.x0) / l.w, 1f - (ey0 - l.y0) / l.h, (ex1 - l.x0) / l.w, 1f - (ey1 - l.y0) / l.h);
         CgUiElements.rect(record, 0, ex0, ey0, ex1, ey1);
-        cv.finish(cv.base, 1f);
+        cv.finish(at, 1f);
         cv.element(CgUiMaterials.element(l.blend),
-                picture, null, cv.base, ex0, ey0, ex1, ey1);
+                picture, null, at, ex0, ey0, ex1, ey1);
     }
 
     /**

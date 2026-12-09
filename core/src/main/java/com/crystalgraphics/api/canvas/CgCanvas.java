@@ -713,6 +713,28 @@ public final class CgCanvas {
         return layers.open(x, y, w, h);
     }
 
+    /**
+     * A layer whose picture is taken square to its rect, however the canvas is turned or sheared, and turned back as it
+     * composites: what {@link #layer(float, float, float, float)} cannot give a filter that works along the content, such
+     * as a squeeze toward one end or a blur down a turned word. UMG's retainer box does this.
+     *
+     * <pre>{@code
+     * canvas.rotate(20);
+     * try (CgCanvasLayer word = canvas.flatLayer(0, 0, w, h).filter(CgFilter.material(taper))) {
+     *     canvas.text(COMBO, 0, 0);          // the taper sees it unturned
+     * }
+     * }</pre>
+     *
+     * <ul>
+     *   <li>The same as {@link #layer(float, float, float, float)} under a transform that only moves and scales.</li>
+     *   <li>The whole rect is drawn, clipped or not, and the clip outside applies as it composites.</li>
+     * </ul>
+     */
+    public CgCanvasLayer flatLayer(float x, float y, float w, float h) {
+        if (!(w >= 0f && h >= 0f)) throw new IllegalArgumentException("a layer of " + w + " x " + h);
+        return layers.openFlat(x, y, w, h);
+    }
+
     // ── Kept layers ────────────────────────────────────────────────────
 
     /**
@@ -1472,7 +1494,7 @@ public final class CgCanvas {
     }
 
     /** Whether the transform maps axes to axes with positive scale: what bakes into the record at node 0. */
-    private boolean axisAligned() {
+    boolean axisAligned() {
         return b == 0f && c == 0f && a > 0f && d > 0f;
     }
 
