@@ -57,6 +57,18 @@ public class CgDevResourceRootsTest {
     }
 
     @Test
+    public void aRunsCopyCountsAsWhatItWasCopiedFrom() throws IOException {
+        File dragon = project("dragon");
+        File copies = new File(tmp.getRoot(), "build/run-copies/k3f9/dragon");
+        Map<String, String> props = Collections.singletonMap("java.class.path", list(
+                new File(copies, "build/libs/dragon.jar").getPath(), new File(copies, "build/resources/main").getPath()));
+
+        List<File> roots = CgDevResourceRoots.discover(props::get, k -> null);
+        assertEquals(1, roots.size());
+        assertEquals(new File(dragon, "src/main/resources").getCanonicalFile(), roots.get(0));
+    }
+
+    @Test
     public void aModWithNoSourceFolderFoundIsReadWhereItLoadsAfterEverySource() throws IOException {
         File dragon = project("dragon");
         File other = new File(tmp.newFolder("other"), "build/resources/bank");      // its source is laid out another way

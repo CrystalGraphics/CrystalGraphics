@@ -32,6 +32,9 @@ import java.util.regex.Pattern;
  *       an included build's mod, run from its jar</li>
  * </ul>
  *
+ * <p>An entry under {@code <root>/build/run-copies/<run>/}, a copy a run reads so that a later build cannot rewrite it,
+ * counts as what it was copied from.</p>
+ *
  * <p>A folder with {@code assets/} and no such source is a root itself, after every source, when it holds a namespace
  * none of them does: a mod laid out another way is still read and watched where the game loads it, so rebuilding its
  * resources reloads them. A build's other copy of a source's assets is none, nor are class folders and other jars.</p>
@@ -52,7 +55,7 @@ public final class CgDevResourceRoots {
 
         Set<File> roots = new LinkedHashSet<>(), loaded = new LinkedHashSet<>();
         for (String entry : entries) {
-            File folder = new File(entry), source = sourceOf(folder);
+            File folder = original(new File(entry)), source = sourceOf(folder);
             if (source != null && new File(source, "assets").isDirectory()) roots.add(canonical(source));
             else if (new File(folder, "assets").isDirectory()) loaded.add(canonical(folder));
         }
@@ -60,6 +63,14 @@ public final class CgDevResourceRoots {
         for (File root : roots) sourced.addAll(namespaces(root));
         for (File folder : loaded) if (!sourced.containsAll(namespaces(folder))) roots.add(folder);
         return new ArrayList<>(roots);
+    }
+
+    /** What a run's copy at {@code <root>/build/run-copies/<run>/<path>} was copied from: {@code <root>/<path>}. */
+    private static File original(File file) {
+        String path = file.getAbsolutePath().replace(File.separatorChar, '/');
+        int at = path.indexOf("/build/run-copies/");
+        int rest = at < 0 ? -1 : path.indexOf('/', at + "/build/run-copies/".length());
+        return rest < 0 ? file : new File(path.substring(0, at) + path.substring(rest));
     }
 
     private static List<String> namespaces(File root) {
