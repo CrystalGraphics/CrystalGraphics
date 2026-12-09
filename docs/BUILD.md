@@ -131,8 +131,9 @@ Gradle's own JVMs, where it hooks nothing.
 Builds of one checkout may run at the same time, from either root, with nothing to coordinate
 (`gradle/output-locks.gradle.kts`).
 
-- A task locks each module whose `build/` folder it writes or reads, only while it runs. A wait prints
+- A task locks each module whose `build/` folder it writes or reads, until Gradle has finished with it. A wait prints
   `[locks] :core:compileJava waits for process 1234's :core:jar on /core`.
+- A build that includes this checkout is covered for the tasks of this repository and CrystalGUI, not for its own.
 - A test run reads a copy of its classpath under `build/run-copies/` and holds nothing while it runs.
 - A wait longer than three minutes is given up: the task warns, runs without its locks, and can be rerun if it fails.
 - `-PcgNoOutputLocks` builds without them. `-Dcg.locks.patience=<ms>` changes the wait.

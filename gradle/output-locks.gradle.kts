@@ -140,7 +140,8 @@ if (!providers.gradleProperty("cgNoOutputLocks").isPresent) {
                 service.acquire(path, writes, modules { task.inputs.files.files } - writes)
                 true
             }
-            task.doLast("release its locks") { locks.get().release(path) }
+            // Released by the finish event, not a doLast: after the actions Gradle still reads the outputs, to
+            // fingerprint them and, with the build cache on, to pack them
             if (task is JavaExec) task.doFirst("hold nothing while it runs") { locks.get().release(path) }
             if (task is Test) task.doFirst("run from copies") {
                 val service = locks.get()
