@@ -53,6 +53,8 @@ class SingleJarSettingsPlugin : Plugin<Settings> {
  *   `gradle.properties` there adds per-project keys; one repeating a pin wins over the catalog.
  * - When another build includes this one, only what it can configure is selected: the node claiming the
  *   target it names in [CHECKOUT_TARGET], else the modern forge node claiming 1.20.1.
+ * - So is it when [enginesOnly]: a harness run, or `-PcgNodes=none`, needs no Minecraft node, and loading the others
+ *   costs a third of its time. `./gradlew :gl-debug-harness:runHarness` is the one task named that way.
  * - Declared once, before anything reads the nodes -- [modernNodes] is empty until then.
  * - Nodes compile against the stub database shipped beside this build logic (@see stubMode), so a build
  *   holding no copy of singlejar-logic still needs no Minecraft toolchain to build its jar.
@@ -62,6 +64,17 @@ abstract class SingleJarSettings @Inject constructor(private val settings: Setti
     /** The modern tree by branch, `common` first: what this build has. Empty before [targets]. */
     var modernNodes: Map<String, List<String>> = emptyMap()
         private set
+
+    /**
+     * Whether what was asked for needs no Minecraft node: only the harness's `runHarness`, or `-PcgNodes=none`.
+     * Any other task, or one the build cannot tell, gets every node.
+     */
+    val enginesOnly: Boolean by lazy {
+        val start = generateSequence(settings.gradle, Gradle::getParent).last().startParameter
+        val named = start.taskRequests.mapNotNull { it.args.firstOrNull() }
+        start.projectProperties["cgNodes"] == "none" ||
+            named.isNotEmpty() && named.all { it == "runHarness" || it.removePrefix(":") == "gl-debug-harness:runHarness" }
+    }
 
     /** Resolves [action]'s versions against the catalog and creates the nodes. */
     fun targets(action: Action<Targets>) {
@@ -73,7 +86,7 @@ abstract class SingleJarSettings @Inject constructor(private val settings: Setti
     private var declared = false
 
     private fun select(declared: List<CatalogNode>): List<CatalogNode> {
-        if (invokedHere()) return declared
+        if (invokedHere() && !enginesOnly) return declared
         val target = System.getProperty(CHECKOUT_TARGET)
         if (target != null) {
             val loader = target.substringBefore(':')
