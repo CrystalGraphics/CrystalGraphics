@@ -111,6 +111,17 @@ abstract class OutputLocks : BuildService<OutputLocks.Settings>, OperationComple
 
 abstract class Listening @Inject constructor(val events: BuildEventsListenerRegistry)
 
+/** The files and folders a collection is made of, without listing what is inside a folder: a task's sources are thousands. */
+fun roots(collection: FileCollection): List<File> {
+    val out = ArrayList<File>()
+    (collection as org.gradle.api.internal.file.FileCollectionInternal).visitStructure(object : org.gradle.api.internal.file.FileCollectionStructureVisitor {
+        override fun visitCollection(source: org.gradle.api.internal.file.FileCollectionInternal.Source, contents: Iterable<File>) { contents.forEach { out.add(it) } }
+        override fun visitFileTree(root: File, patterns: org.gradle.api.tasks.util.PatternSet, fileTree: org.gradle.api.internal.file.FileTreeInternal) { out.add(root) }
+        override fun visitFileTreeBackedByFile(file: File, fileTree: org.gradle.api.internal.file.FileTreeInternal, sourceTree: org.gradle.api.internal.file.collections.FileSystemMirroringFileTree) { out.add(file) }
+    })
+    return out
+}
+
 /** The directory whose builds share these locks: CrystalGUI's when this is its CrystalGraphics, else this build's. */
 val checkout: File = rootDir.absoluteFile.let { here ->
     val parent = here.parentFile
@@ -137,7 +148,7 @@ if (!providers.gradleProperty("cgNoOutputLocks").isPresent) {
                 val service = locks.get()
                 fun modules(files: () -> Iterable<File>) = files().mapNotNullTo(sortedSetOf(), service::moduleOf)
                 val writes = modules { task.outputs.files.files + ((task as? Delete)?.targetFiles?.files ?: emptySet()) }
-                service.acquire(path, writes, modules { task.inputs.files.files } - writes)
+                service.acquire(path, writes, modules { roots(task.inputs.files) } - writes)
                 true
             }
             // Released by the finish event, not a doLast: after the actions Gradle still reads the outputs, to

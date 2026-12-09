@@ -16,6 +16,31 @@ val waiting = System.getProperty("idea.active") != null
 // A file, because the daemon forgets system properties between builds
 val raised = File(System.getProperty("java.io.tmpdir"), "cg-raised-${ProcessHandle.current().pid()}")
 
+/**
+ * Windows' own calls for what PowerShell would do, made from this JVM: starting PowerShell for each costs 0.3 s.
+ * Needs --enable-native-access=ALL-UNNAMED to avoid a warning; where it fails, PowerShell does it.
+ */
+object Windows {
+    private val linker = java.lang.foreign.Linker.nativeLinker()
+    private val kernel = java.lang.foreign.SymbolLookup.libraryLookup("kernel32", java.lang.foreign.Arena.global())
+    private val self = java.lang.foreign.MemorySegment.ofAddress(-1L)
+    private val setAffinity = linker.downcallHandle(kernel.find("SetProcessAffinityMask").get(), java.lang.foreign.FunctionDescriptor.of(
+        java.lang.foreign.ValueLayout.JAVA_INT, java.lang.foreign.ValueLayout.ADDRESS, java.lang.foreign.ValueLayout.JAVA_LONG))
+    private val setPriority = linker.downcallHandle(kernel.find("SetPriorityClass").get(), java.lang.foreign.FunctionDescriptor.of(
+        java.lang.foreign.ValueLayout.JAVA_INT, java.lang.foreign.ValueLayout.ADDRESS, java.lang.foreign.ValueLayout.JAVA_INT))
+
+    fun affinity(mask: Long): Boolean = (setAffinity.invoke(self, mask) as Int) != 0
+
+    /** [normal] or below normal. */
+    fun priority(normal: Boolean): Boolean = (setPriority.invoke(self, if (normal) 0x20 else 0x4000) as Int) != 0
+}
+
+fun viaPowerShell(mask: Long?, priority: String?): Boolean {
+    val command = "\$p = Get-Process -Id ${ProcessHandle.current().pid()}; " + listOfNotNull(
+        mask?.let { "\$p.ProcessorAffinity = $it" }, priority?.let { "\$p.PriorityClass = '$it'" }).joinToString("; ")
+    return ProcessBuilder("powershell", "-NoProfile", "-NonInteractive", "-Command", command).inheritIO().start().waitFor() == 0
+}
+
 // The daemon outlives the build, so each build says again what it wants. The JVM counts what its affinity allows.
 fun pin(count: Int) {
     val affinity = count != Runtime.getRuntime().availableProcessors()
@@ -25,11 +50,13 @@ fun pin(count: Int) {
         else -> null
     }
     if (!affinity && priority == null) return
-    val command = "\$p = Get-Process -Id ${ProcessHandle.current().pid()}; " + listOfNotNull(
-        if (affinity) "\$p.ProcessorAffinity = ${(1L shl count) - 1}" else null,
-        priority?.let { "\$p.PriorityClass = '$it'" }).joinToString("; ")
-    val done = ProcessBuilder("powershell", "-NoProfile", "-NonInteractive", "-Command", command).inheritIO().start().waitFor()
-    if (done != 0) logger.warn("[cpu] could not limit this build to $count threads")
+    val mask = (1L shl count) - 1
+    val done = try {
+        (!affinity || Windows.affinity(mask)) && (priority == null || Windows.priority(priority == "Normal"))
+    } catch (failed: Throwable) {
+        viaPowerShell(if (affinity) mask else null, priority)
+    }
+    if (!done) logger.warn("[cpu] could not limit this build to $count threads")
     else {
         logger.info("[cpu] this build runs on $count of $threads threads${priority?.let { " at $it priority" } ?: ""}")
         if (priority == "Normal") raised.createNewFile() else if (priority != null) raised.delete()
