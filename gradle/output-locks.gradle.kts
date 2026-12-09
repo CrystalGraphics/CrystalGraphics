@@ -111,15 +111,29 @@ abstract class OutputLocks : BuildService<OutputLocks.Settings>, OperationComple
 
 abstract class Listening @Inject constructor(val events: BuildEventsListenerRegistry)
 
-/** The files and folders a collection is made of, without listing what is inside a folder: a task's sources are thousands. */
-fun roots(collection: FileCollection): List<File> {
-    val out = ArrayList<File>()
-    (collection as org.gradle.api.internal.file.FileCollectionInternal).visitStructure(object : org.gradle.api.internal.file.FileCollectionStructureVisitor {
-        override fun visitCollection(source: org.gradle.api.internal.file.FileCollectionInternal.Source, contents: Iterable<File>) { contents.forEach { out.add(it) } }
-        override fun visitFileTree(root: File, patterns: org.gradle.api.tasks.util.PatternSet, fileTree: org.gradle.api.internal.file.FileTreeInternal) { out.add(root) }
-        override fun visitFileTreeBackedByFile(file: File, fileTree: org.gradle.api.internal.file.FileTreeInternal, sourceTree: org.gradle.api.internal.file.collections.FileSystemMirroringFileTree) { out.add(file) }
-    })
-    return out
+/**
+ * The one hook before Gradle reads a task's inputs to see whether it is up to date. A class of its own, holding no
+ * script reference, so the configuration cache can store it.
+ */
+class HoldsLocks(val locks: Provider<OutputLocks>, val path: String) : Spec<Task> {
+    /** The files and folders a collection is made of, without listing what is inside a folder: a task's sources are thousands. */
+    private fun roots(collection: FileCollection): List<File> {
+        val out = ArrayList<File>()
+        (collection as org.gradle.api.internal.file.FileCollectionInternal).visitStructure(object : org.gradle.api.internal.file.FileCollectionStructureVisitor {
+            override fun visitCollection(source: org.gradle.api.internal.file.FileCollectionInternal.Source, contents: Iterable<File>) { contents.forEach { out.add(it) } }
+            override fun visitFileTree(root: File, patterns: org.gradle.api.tasks.util.PatternSet, fileTree: org.gradle.api.internal.file.FileTreeInternal) { out.add(root) }
+            override fun visitFileTreeBackedByFile(file: File, fileTree: org.gradle.api.internal.file.FileTreeInternal, sourceTree: org.gradle.api.internal.file.collections.FileSystemMirroringFileTree) { out.add(file) }
+        })
+        return out
+    }
+
+    override fun isSatisfiedBy(task: Task): Boolean {
+        val service = locks.get()
+        fun modules(files: () -> Iterable<File>) = files().mapNotNullTo(sortedSetOf(), service::moduleOf)
+        val writes = modules { task.outputs.files.files + ((task as? Delete)?.targetFiles?.files ?: emptySet()) }
+        service.acquire(path, writes, modules { roots(task.inputs.files) } - writes)
+        return true
+    }
 }
 
 /** The directory whose builds share these locks: CrystalGUI's when this is its CrystalGraphics, else this build's. */
@@ -138,25 +152,19 @@ if (!providers.gradleProperty("cgNoOutputLocks").isPresent) {
 
     allprojects {
         val projectFiles = objects
+        val checkoutDir = checkout
         tasks.configureEach {
             val task = this
             // As the event of its finish names it, in a build this one includes too
             val path = project.buildTreePath.trimEnd(':') + ":" + task.name
             usesService(locks)
-            // The one hook before Gradle reads a task's inputs to see whether it is up to date
-            onlyIf("holds its output locks") {
-                val service = locks.get()
-                fun modules(files: () -> Iterable<File>) = files().mapNotNullTo(sortedSetOf(), service::moduleOf)
-                val writes = modules { task.outputs.files.files + ((task as? Delete)?.targetFiles?.files ?: emptySet()) }
-                service.acquire(path, writes, modules { roots(task.inputs.files) } - writes)
-                true
-            }
+            onlyIf("holds its output locks", HoldsLocks(locks, path))
             // Released by the finish event, not a doLast: after the actions Gradle still reads the outputs, to
             // fingerprint them and, with the build cache on, to pack them
             if (task is JavaExec) task.doFirst("hold nothing while it runs") { locks.get().release(path) }
             if (task is Test) task.doFirst("run from copies") {
                 val service = locks.get()
-                val copies = File(checkout, "build/run-copies")
+                val copies = File(checkoutDir, "build/run-copies")
                 // Folders left by test runs whose daemon is gone
                 copies.listFiles { f -> f.name.startsWith("test-") }?.forEach { old ->
                     val pid = old.name.split('-')[1].toLongOrNull()
@@ -166,7 +174,7 @@ if (!providers.gradleProperty("cgNoOutputLocks").isPresent) {
                 into.deleteRecursively()
                 fun place(file: File): File {
                     if (service.moduleOf(file) == null || !file.exists()) return file
-                    val copy = into.resolve(file.absoluteFile.relativeTo(checkout))
+                    val copy = into.resolve(file.absoluteFile.relativeTo(checkoutDir))
                     if (!copy.exists()) file.copyRecursively(copy)
                     return copy
                 }

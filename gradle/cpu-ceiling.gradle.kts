@@ -35,41 +35,62 @@ object Windows {
     fun priority(normal: Boolean): Boolean = (setPriority.invoke(self, if (normal) 0x20 else 0x4000) as Int) != 0
 }
 
-fun viaPowerShell(mask: Long?, priority: String?): Boolean {
-    val command = "\$p = Get-Process -Id ${ProcessHandle.current().pid()}; " + listOfNotNull(
-        mask?.let { "\$p.ProcessorAffinity = $it" }, priority?.let { "\$p.PriorityClass = '$it'" }).joinToString("; ")
-    return ProcessBuilder("powershell", "-NoProfile", "-NonInteractive", "-Command", command).inheritIO().start().waitFor() == 0
+/** What a build says to Windows about its threads and priority. A class of its own, so a task's action can hold one. */
+class Ceiling(val threads: Int, val waiting: Boolean, val raisedPath: String) {
+    private fun viaPowerShell(mask: Long?, priority: String?): Boolean {
+        val command = "\$p = Get-Process -Id ${ProcessHandle.current().pid()}; " + listOfNotNull(
+            mask?.let { "\$p.ProcessorAffinity = $it" }, priority?.let { "\$p.PriorityClass = '$it'" }).joinToString("; ")
+        return ProcessBuilder("powershell", "-NoProfile", "-NonInteractive", "-Command", command).inheritIO().start().waitFor() == 0
+    }
+
+    // The daemon outlives the build, so each build says again what it wants. The JVM counts what its affinity allows.
+    fun pin(count: Int) {
+        val raised = File(raisedPath)
+        val log = org.gradle.api.logging.Logging.getLogger("cpu-ceiling")
+        val affinity = count != Runtime.getRuntime().availableProcessors()
+        val priority = when {
+            waiting && !raised.exists() -> "Normal"
+            !waiting && raised.exists() -> "BelowNormal"
+            else -> null
+        }
+        if (!affinity && priority == null) return
+        val mask = (1L shl count) - 1
+        val done = try {
+            (!affinity || Windows.affinity(mask)) && (priority == null || Windows.priority(priority == "Normal"))
+        } catch (failed: Throwable) {
+            viaPowerShell(if (affinity) mask else null, priority)
+        }
+        if (!done) log.warn("[cpu] could not limit this build to $count threads")
+        else {
+            log.info("[cpu] this build runs on $count of $threads threads${priority?.let { " at $it priority" } ?: ""}")
+            if (priority == "Normal") raised.createNewFile() else if (priority != null) raised.delete()
+        }
+    }
 }
 
-// The daemon outlives the build, so each build says again what it wants. The JVM counts what its affinity allows.
-fun pin(count: Int) {
-    val affinity = count != Runtime.getRuntime().availableProcessors()
-    val priority = when {
-        waiting && !raised.exists() -> "Normal"
-        !waiting && raised.exists() -> "BelowNormal"
-        else -> null
-    }
-    if (!affinity && priority == null) return
-    val mask = (1L shl count) - 1
-    val done = try {
-        (!affinity || Windows.affinity(mask)) && (priority == null || Windows.priority(priority == "Normal"))
-    } catch (failed: Throwable) {
-        viaPowerShell(if (affinity) mask else null, priority)
-    }
-    if (!done) logger.warn("[cpu] could not limit this build to $count threads")
-    else {
-        logger.info("[cpu] this build runs on $count of $threads threads${priority?.let { " at $it priority" } ?: ""}")
-        if (priority == "Normal") raised.createNewFile() else if (priority != null) raised.delete()
-    }
+/** The action that hands a game every thread; holds no script reference, so the configuration cache can store it. */
+class GameThreads(val ceiling: Ceiling, val every: Int) : Action<Task> {
+    override fun execute(task: Task) = ceiling.pin(every)
+}
+
+/** Says the ceiling again before each task: a build that reuses the configuration cache never ran the script's own call. */
+class Pinned(val ceiling: Ceiling, val count: Int) : Spec<Task> {
+    override fun isSatisfiedBy(task: Task): Boolean { ceiling.pin(count); return true }
 }
 
 if (gradle.parent == null && System.getProperty("os.name").startsWith("Windows") && System.getenv("CI") == null && threads in 2..63) {
-    pin(if (asked in 1 until threads) asked else threads)
+    val ceiling = Ceiling(threads, waiting, raised.path)
+    val count = if (asked in 1 until threads) asked else threads
+    ceiling.pin(count)
 
     // A game, and the installed clients a smoke run opens, inherit what the daemon has as they start
     allprojects {
         tasks.configureEach {
-            if (name.startsWith("run") && this is JavaExec || name.startsWith("prodSmoke")) doFirst("every thread for the game") { pin(threads) }
+            onlyIf("on its threads", Pinned(ceiling, count))
+            if (name.startsWith("run") && this is JavaExec || name.startsWith("prodSmoke")) {
+                val every = threads
+                doFirst("every thread for the game", GameThreads(ceiling, every))
+            }
         }
     }
 }
