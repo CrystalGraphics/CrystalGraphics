@@ -165,7 +165,7 @@ public final class CgAlphaDistanceField {
         boolean[] any = new boolean[n], notFull = new boolean[n];
         for (int i = 0; i < n; i++) {
             any[i] = cover[i] > INSIDE_EPS;
-            notFull[i] = cover[i] < 1f - INSIDE_EPS;
+            notFull[i] = cover[i] < FULL;
         }
         float[] dAny = new float[n], dNotFull = new float[n];
         int[] nearAny = new int[n], nearNotFull = new int[n];
@@ -234,6 +234,8 @@ public final class CgAlphaDistanceField {
 
     /** Coverage above which a texel belongs to the shape: half an 8-bit step, as Photocraft's {@code INSIDE_EPS}. */
     private static final float INSIDE_EPS = 0.5f / 255f;
+    /** Coverage that counts as full: a drawn shape lands a few 8-bit steps under 255 inside. */
+    private static final float FULL = 1f - 8f / 255f;
 
     /** Exact Euclidean distance from every texel to the nearest one where {@code seed} is true (0 on those). */
     static float[] edt(boolean[] seed, int w, int h) {

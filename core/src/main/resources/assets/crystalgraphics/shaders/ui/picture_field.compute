@@ -38,6 +38,9 @@ Images {
 
 // Half an 8-bit step: a texel covered by less belongs to nothing, as CgAlphaDistanceField's INSIDE_EPS.
 const float INSIDE_EPS = 0.5 / 255.0;
+// And one covered by this much is full: a shape drawn into a texture (an SVG's overlapping paths) lands a few steps
+// under 255 inside, and each such texel would be an edge of the field. CgAlphaDistanceField's FULL.
+const float FULL = 1.0 - 8.0 / 255.0;
 const int NONE = 2147483647;
 
 float alpha_at(ivec2 p) {
@@ -108,7 +111,7 @@ void Cover() {
                 : box_mean(vec2(t) * k, vec2(t + 1) * k);
     }
     COVER_WRITE(cover);
-    SEEDS_TO_WRITE(ivec4(cover > INSIDE_EPS ? p : ivec2(-1), cover < 1.0 - INSIDE_EPS ? p : ivec2(-1)));
+    SEEDS_TO_WRITE(ivec4(cover > INSIDE_EPS ? p : ivec2(-1), cover < FULL ? p : ivec2(-1)));
 }
 
 // One jump-flood pass: each set's nearest seed among this texel's and its eight neighbours' a step away.
