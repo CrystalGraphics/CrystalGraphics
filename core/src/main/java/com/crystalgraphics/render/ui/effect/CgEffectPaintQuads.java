@@ -1,5 +1,8 @@
 package com.crystalgraphics.render.ui.effect;
 
+import com.crystalgraphics.api.paint.effect.CgEffect;
+import com.crystalgraphics.api.paint.effect.CgContour;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -35,6 +38,36 @@ public final class CgEffectPaintQuads {
     private CgEffectPaintQuads() {
     }
 
+    private static final Map<Falloff, Integer> FALLOFFS = new HashMap<>();
+
+    private record Falloff(int paint, CgContour contour, boolean smooth, float noise, boolean ends) {
+    }
+
+    /**
+     * The step record for {@code step}'s quads: {@code paint}, its paint's record or 0, with its contour and noise
+     * where it has either.
+     *
+     * <pre>{@code
+     * int record = CgEffectPaintQuads.falloff(0, step);   // 0 still, for a plain coloured step
+     * }</pre>
+     */
+    public static synchronized int falloff(int paint, CgEffect.Step step) {
+        if (step.contour() == null && step.noise() <= 0f) return paint;
+        // An outer one still ends where its falloff ends; an inner one's curve says what its middle is
+        Falloff key = new Falloff(paint, step.contour(), step.contourSmooth(), step.noise(), !step.inset());
+        Integer record = FALLOFFS.get(key);
+        if (record == null) {
+            CgEffectSteps.read(paint, RECORD);
+            RECORD[CgEffectSteps.FALLOFF] = key.contour() == null ? 0f : CgEffectRamps.row(key.contour());
+            RECORD[CgEffectSteps.FALLOFF + 1] = key.noise();
+            RECORD[CgEffectSteps.FALLOFF + 2] = key.smooth() ? 1f : 0f;
+            RECORD[CgEffectSteps.FALLOFF + 3] = key.ends() ? 1f : 0f;
+            record = CgEffectSteps.add(RECORD);
+            FALLOFFS.put(key, record);
+        }
+        return record;
+    }
+
     /** A picture paint's record depends on the file's size, known once its header is read. */
     private record ImageStep(CgEffectPaint paint, int width, int height, boolean premultiplied) {
     }
@@ -43,6 +76,7 @@ public final class CgEffectPaintQuads {
     public static synchronized int gradient(CgEffectPaint paint) {
         Integer step = STEPS.get(paint);
         if (step == null) {
+            Arrays.fill(RECORD, 0f);
             CgGradient g = paint.gradient();
             RECORD[CgEffectSteps.PAINT] = paint.space() == CgEffectPaint.Space.DISTANCE
                     ? CgEffectSteps.PAINT_DISTANCE : CgEffectSteps.PAINT_GRADIENT;
@@ -73,6 +107,7 @@ public final class CgEffectPaintQuads {
         ImageStep key = new ImageStep(paint, width, height, premultiplied);
         Integer step = IMAGE_STEPS.get(key);
         if (step == null) {
+            Arrays.fill(RECORD, 0f);
             CgEffectPaint.Tile tile = paint.tile();
             RECORD[CgEffectSteps.PAINT] = CgEffectSteps.PAINT_IMAGE;
             RECORD[CgEffectSteps.PAINT + 1] = tile == null ? 0f : 1f;
@@ -148,6 +183,7 @@ public final class CgEffectPaintQuads {
     public static synchronized void releaseAll() {
         STEPS.clear();
         IMAGE_STEPS.clear();
+        FALLOFFS.clear();
         CgEffectRamps.releaseAll();
         CgEffectSteps.releaseAll();
     }

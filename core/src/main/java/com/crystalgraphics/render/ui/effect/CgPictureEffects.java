@@ -177,6 +177,8 @@ public final class CgPictureEffects {
                 }
                 stepRecord = CgEffectPaintQuads.image(paint, image);
             }
+            boolean spans = stepRecord > 0;
+            stepRecord = CgEffectPaintQuads.falloff(stepRecord, l);
             float c0x = 0f, c0y = 0f, c0z = 0f, c0w = 0f, c1x = 0f, c1y = 0f, c1z = 0f;
             if (l.paint().kind() == CgEffectPaint.Kind.MATERIAL && !l.isShadow()) {
                 // A material's 0 to 1 across the picture, from the padded quad's corners (cg_text_run_uv)
@@ -250,7 +252,8 @@ public final class CgPictureEffects {
                 record(count * RECORD, pose, clip, node, qx + ox, qy + oy, qw, qh, p, argb, c0x, c0y, c0z, c0w, c1x, c1y,
                         c1z, l.stencil() ? -pxRange : pxRange, texelsPerLocal * h);
             }
-            if (stepRecord > 0) {
+            q[count * RECORD + CgQuadRecord.STEP] = stepRecord;
+            if (spans) {
                 // Every span of a picture is its box; a picture fixed to the canvas is mapped where its quad lands
                 CgEffectPaint.Tile tile = paint.tile();
                 if (tile != null && tile.canvas()) {
@@ -263,7 +266,6 @@ public final class CgPictureEffects {
                             paintMap);
                 }
                 int o = count * RECORD;
-                q[o + CgQuadRecord.STEP] = stepRecord;
                 System.arraycopy(paintMap, 0, q, o + CgQuadRecord.PAINT_RECT, 4);
                 q[o + CgQuadRecord.PAINT_ASPECT] = paintMap[4];
             }

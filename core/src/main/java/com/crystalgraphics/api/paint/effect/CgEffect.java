@@ -1,5 +1,6 @@
 package com.crystalgraphics.api.paint.effect;
 
+import javax.annotation.Nullable;
 import com.crystalgraphics.api.material.CgBlendMode;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -92,12 +93,59 @@ public final class CgEffect {
     /** No steps. */
     public static final CgEffect NONE = new CgEffect(List.of());
 
+    /** The light a new effect has: Photoshop's, from the upper left, 30 degrees up. */
+    public static final float LIGHT_ANGLE = 120f, LIGHT_ALTITUDE = 30f;
+
     private final List<Step> steps;
     private final float reach;
+    private final float lightAngle, lightAltitude;
 
     private CgEffect(List<Step> steps) {
-        this.steps = steps;
-        this.reach = reachOf(steps);
+        this(steps, LIGHT_ANGLE, LIGHT_ALTITUDE);
+    }
+
+    private CgEffect(List<Step> steps, float lightAngle, float lightAltitude) {
+        this.steps = lit(steps, lightAngle);
+        this.reach = reachOf(this.steps);
+        this.lightAngle = lightAngle;
+        this.lightAltitude = lightAltitude;
+    }
+
+    // Each step that follows the light, offset away from it
+    private static List<Step> lit(List<Step> steps, float angle) {
+        List<Step> out = null;
+        double radians = Math.toRadians(angle);
+        for (int i = 0; i < steps.size(); i++) {
+            Step s = steps.get(i);
+            if (Float.isNaN(s.distance())) continue;
+            float x = (float) (-Math.cos(radians) * s.distance()), y = (float) (Math.sin(radians) * s.distance());
+            if (x == s.offsetX() && y == s.offsetY()) continue;
+            if (out == null) out = new ArrayList<>(steps);
+            out.set(i, s.movedTo(x, y));
+        }
+        return out == null ? steps : Collections.unmodifiableList(out);
+    }
+
+    /**
+     * This effect under a light from {@code angle} degrees, counterclockwise from the right, {@code altitude} degrees
+     * up: Photoshop's Global Light. Every step given a {@linkplain Step.Builder#distance distance} turns with it.
+     *
+     * <pre>{@code
+     * CgEffect lifted = CgEffect.of(CgEffect.dropShadow("cast").distance(6f).blur(3f), CgEffect.fill("fill"));
+     * lifted.light(90f, 30f);     // lit from straight above: the shadow falls straight down
+     * }</pre>
+     */
+    public CgEffect light(float angle, float altitude) {
+        if (angle == lightAngle && altitude == lightAltitude) return this;
+        return new CgEffect(steps, angle, altitude);
+    }
+
+    public float lightAngle() {
+        return lightAngle;
+    }
+
+    public float lightAltitude() {
+        return lightAltitude;
     }
 
     private static float reachOf(List<Step> steps) {
@@ -173,7 +221,7 @@ public final class CgEffect {
         if (steps.isEmpty()) return over;
         List<Step> out = new ArrayList<>(steps);
         out.addAll(over.steps);
-        return new CgEffect(Collections.unmodifiableList(out));
+        return new CgEffect(Collections.unmodifiableList(out), lightAngle, lightAltitude);
     }
 
     /** Its steps, bottom to top. */
@@ -203,7 +251,8 @@ public final class CgEffect {
 
     @Override
     public boolean equals(Object o) {
-        return o instanceof CgEffect e && steps.equals(e.steps);
+        return o instanceof CgEffect e && lightAngle == e.lightAngle && lightAltitude == e.lightAltitude
+                && steps.equals(e.steps);
     }
 
     @Override
@@ -232,6 +281,32 @@ public final class CgEffect {
         private final float spread;
         private final float blur;
         private final boolean stencil;
+        @Nullable
+        private final CgContour contour;
+        private final boolean contourSmooth;
+        private final float noise;
+        private final float distance;
+
+        private Step movedTo(float x, float y) {
+            Builder b = new Builder(id, kind);
+            b.paint = paint;
+            b.opacity = opacity;
+            b.blend = blend;
+            b.width = width;
+            b.join = join;
+            b.align = align;
+            b.offsetX = x;
+            b.offsetY = y;
+            b.outlined = outlined;
+            b.spread = spread;
+            b.blur = blur;
+            b.stencil = stencil;
+            b.contour = contour;
+            b.contourSmooth = contourSmooth;
+            b.noise = noise;
+            b.distance = distance;
+            return new Step(b);
+        }
 
         private Step(Builder b) {
             this.id = b.id;
@@ -248,6 +323,10 @@ public final class CgEffect {
             this.spread = b.spread;
             this.blur = b.blur;
             this.stencil = b.stencil;
+            this.contour = b.contour;
+            this.contourSmooth = b.contourSmooth;
+            this.noise = b.noise;
+            this.distance = b.distance;
         }
 
         public String id() {
@@ -327,6 +406,27 @@ public final class CgEffect {
             return stencil;
         }
 
+        /** The curve the falloff is reshaped by, or null for as it is. */
+        @Nullable
+        public CgContour contour() {
+            return contour;
+        }
+
+        /** Whether the contour's sharp turns are antialiased: Photoshop's Anti-aliased. */
+        public boolean contourSmooth() {
+            return contourSmooth;
+        }
+
+        /** How much speckle breaks up the falloff, 0 to 1. */
+        public float noise() {
+            return noise;
+        }
+
+        /** How far the step is cast away from the effect's light, or NaN where its offset is its own. */
+        public float distance() {
+            return distance;
+        }
+
         /** As its file writes it: what differs from the defaults, in the declaration's order. */
         public Map<String, Object> toTree() {
             Map<String, Object> m = new LinkedHashMap<>();
@@ -341,11 +441,17 @@ public final class CgEffect {
                 if (align != Align.OUTSIDE) m.put("align", align.name().toLowerCase(Locale.ROOT));
             }
             if (kind.isShadow()) {
-                if (offsetX != 0f || offsetY != 0f) m.put("offset", List.of((double) offsetX, (double) offsetY));
+                if (Float.isNaN(distance) && (offsetX != 0f || offsetY != 0f)) m.put("offset", List.of((double) offsetX, (double) offsetY));
                 if (outlined) m.put("outlined", true);
                 if (spread != 0f) m.put("spread", (double) spread);
                 if (blur != 0f) m.put("blur", (double) blur);
             }
+            if (contour != null) {
+                m.put("contour", contour.text());
+                if (contourSmooth) m.put("anti_aliased", true);
+            }
+            if (noise != 0f) m.put("noise", (double) noise);
+            if (!Float.isNaN(distance)) m.put("distance", (double) distance);
             if (stencil) m.put("stencil", true);
             return m;
         }
@@ -355,13 +461,15 @@ public final class CgEffect {
             return o instanceof Step l && id.equals(l.id) && kind == l.kind && paint.equals(l.paint)
                     && opacity == l.opacity && blend == l.blend && width == l.width && join == l.join
                     && align == l.align && offsetX == l.offsetX && offsetY == l.offsetY && outlined == l.outlined
-                    && spread == l.spread && blur == l.blur && stencil == l.stencil;
+                    && spread == l.spread && blur == l.blur && stencil == l.stencil && Objects.equals(contour, l.contour)
+                    && contourSmooth == l.contourSmooth && noise == l.noise
+                    && Float.floatToIntBits(distance) == Float.floatToIntBits(l.distance);
         }
 
         @Override
         public int hashCode() {
             return Objects.hash(id, kind, paint, opacity, blend, width, join, align, offsetX, offsetY, outlined, spread,
-                    blur, stencil);
+                    blur, stencil, contour, contourSmooth, noise, distance);
         }
 
         @Override
@@ -384,6 +492,10 @@ public final class CgEffect {
             private float spread;
             private float blur;
             private boolean stencil;
+            private CgContour contour;
+            private boolean contourSmooth;
+            private float noise;
+            private float distance = Float.NaN;
 
             private Builder(String id, Kind kind) {
                 this.id = Objects.requireNonNull(id, "id");
@@ -465,6 +577,36 @@ public final class CgEffect {
             }
 
             /** Whether its material paint decides its shape ({@link Step#stencil}); a material paint only. */
+            /**
+             * The curve a shadow's or glow's falloff is painted through: a ring makes a halo, two rings a neon tube.
+             * Needs a blur to show, since a sharp edge has no falloff.
+             */
+            public Builder contour(@Nullable CgContour contour) {
+                this.contour = contour == null || contour.equals(CgContour.LINEAR) ? null : contour;
+                return this;
+            }
+
+            /** Antialiases the contour's sharp turns. */
+            public Builder contourSmooth(boolean smooth) {
+                this.contourSmooth = smooth;
+                return this;
+            }
+
+            /** Speckle in a shadow's or glow's falloff, 0 none to 1: Photoshop's Noise, still from frame to frame. */
+            public Builder noise(float amount) {
+                this.noise = amount;
+                return this;
+            }
+
+            /**
+             * Casts a shadow this far away from {@linkplain CgEffect#light the effect's light}, in place of an offset of
+             * its own, so every such step turns with the light.
+             */
+            public Builder distance(float distance) {
+                this.distance = distance;
+                return this;
+            }
+
             public Builder stencil(boolean stencil) {
                 this.stencil = stencil;
                 return this;
@@ -495,6 +637,18 @@ public final class CgEffect {
                     throw new IllegalArgumentException(at + "a glow has no offset: a shadow does");
                 }
                 if (!(blur >= 0f)) throw new IllegalArgumentException(at + "blur " + blur + " is negative");
+                if (!kind.isShadow() && (contour != null || noise != 0f || !Float.isNaN(distance))) {
+                    throw new IllegalArgumentException(at + "contour, noise and distance are a shadow's or glow's");
+                }
+                if (!(noise >= 0f && noise <= 1f)) throw new IllegalArgumentException(at + "noise " + noise + " is not 0 to 1");
+                if (!Float.isNaN(distance)) {
+                    if (kind == Kind.OUTER_GLOW || kind == Kind.INNER_GLOW) {
+                        throw new IllegalArgumentException(at + "a glow is not cast: a shadow is");
+                    }
+                    if (offsetX != 0f || offsetY != 0f) {
+                        throw new IllegalArgumentException(at + "an offset or a distance from the light, not both");
+                    }
+                }
                 if (stencil && paint.kind() != CgEffectPaint.Kind.MATERIAL) {
                     throw new IllegalArgumentException(at + "stencil leaves the shape to a material: its paint is "
                             + paint);

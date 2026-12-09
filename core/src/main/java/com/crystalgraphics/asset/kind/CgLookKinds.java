@@ -226,11 +226,16 @@ public final class CgLookKinds {
             .property("spread", FLOAT).forms(CgValueForm.CONSTANT)
             .property("blur", FLOAT).forms(CgValueForm.CONSTANT).range(0, null)
             .property("stencil", BOOL)
+            .property("contour", STRING)
+            .property("anti_aliased", BOOL)
+            .property("noise", FLOAT).forms(CgValueForm.CONSTANT).range(0, 1)
+            .property("distance", FLOAT).forms(CgValueForm.CONSTANT)
             .register();
 
     /** {@code ui/effects/}: a shape's fill, strokes, shadows and glows ({@code CgEffect}), bottom to top. */
     public static final CgType EFFECT = CgTypes.kind("crystalgraphics:effect").folder("ui/effects").version(1)
             .property("effects", CgValueType.idList(EFFECT_STEP))
+            .property("light", CgValueType.VEC2)
             .register();
 
     /** {@code ui/text_styles/}: a face and its effect ({@code FTextBlockStyle} with its {@code FSlateFontInfo}). */

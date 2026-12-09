@@ -868,7 +868,8 @@ public final class CgTextBatch {
         for (int i = 0; i < n; i++) {
             CgEffect.Step l = layers.get(i);
             layerShadow[i] = -1;
-            layerStep[i] = stepRecordOf(l.paint());
+            int paintStep = stepRecordOf(l.paint());
+            layerStep[i] = paintStep < 0 ? paintStep : CgEffectPaintQuads.falloff(paintStep, l);
             if (l.isShadow()) {
                 // A distance gradient reads the field, which a blurred cell has none of: planned sharp, blurred below
                 shadowList.set(s, l.offsetX() * unit, l.offsetY() * unit, overDistance(l) ? 0f : l.blur() * unit,
@@ -1234,7 +1235,8 @@ public final class CgTextBatch {
                 q[o + R_CLIP] = draw.clip;
                 q[o + R_NODE] = node;
                 q[o + R_STEP] = stepRecord;
-                if (stepRecord > 0) {
+                if (stepRecord > 0 && (layer.paint().kind() == CgEffectPaint.Kind.GRADIENT
+                        || layer.paint().kind() == CgEffectPaint.Kind.IMAGE)) {
                     CgEffectPaint painted = layer.paint();
                     CgEffectPaint.Tile tile = painted.tile();
                     if (tile != null && tile.canvas()) {

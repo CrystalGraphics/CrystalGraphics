@@ -1,5 +1,6 @@
 package com.crystalgraphics.render.ui.effect;
 
+import com.crystalgraphics.api.paint.effect.CgContour;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.HashMap;
@@ -32,7 +33,8 @@ public final class CgEffectRamps {
     static final int WIDTH = 256;
     static final int ROWS = 256;
 
-    private static final Map<CgGradient, Integer> ROW_OF = new HashMap<>();
+    // A gradient's colours or a contour's curve, a row each
+    private static final Map<Object, Integer> ROW_OF = new HashMap<>();
     @Nullable
     private static CgTexture2D texture;
     private static final ByteBuffer ROW = ByteBuffer.allocateDirect(WIDTH * 4).order(ByteOrder.nativeOrder());
@@ -56,21 +58,41 @@ public final class CgEffectRamps {
      */
     static synchronized float row(CgGradient gradient) {
         Integer row = ROW_OF.get(gradient);
+        return row != null ? at(row) : put(gradient, ramp(gradient));
+    }
+
+    /** The row holding {@code contour}, its value in every channel. */
+    static synchronized float row(CgContour contour) {
+        Integer row = ROW_OF.get(contour);
+        if (row != null) return at(row);
+        int[] argb = new int[WIDTH];
+        for (int x = 0; x < WIDTH; x++) {
+            argb[x] = Math.round(contour.at(x / (float) (WIDTH - 1)) * 255f) * 0x01010101;
+        }
+        return put(contour, argb);
+    }
+
+    private static float at(int row) {
+        return (row + 0.5f) / ROWS;
+    }
+
+    private static float put(Object key, int[] colours) {
+        Integer row = null;
         if (row == null) {
             if (ROW_OF.size() >= ROWS && !full) {
                 full = true;
-                LOGGER.warning("more than " + ROWS + " effect gradients drawn: they share the last ramp row from here");
+                LOGGER.warning("more than " + ROWS + " effect gradients and contours drawn: they share the last ramp row from here");
             }
             row = Math.min(ROW_OF.size(), ROWS - 1);
             ROW.clear();
-            for (int argb : ramp(gradient)) {
+            for (int argb : colours) {
                 ROW.put((byte) (argb >>> 16)).put((byte) (argb >>> 8)).put((byte) argb).put((byte) (argb >>> 24));
             }
             ROW.flip();
             texture().uploadRegion(0, 0, row, WIDTH, 1, ROW);
-            ROW_OF.put(gradient, row);
+            ROW_OF.put(key, row);
         }
-        return (row + 0.5f) / ROWS;
+        return at(row);
     }
 
     /**

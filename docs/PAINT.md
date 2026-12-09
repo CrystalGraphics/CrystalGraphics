@@ -308,6 +308,21 @@ effects:
 
 ---
 
+### Contours, noise and the light
+
+A shadow or glow can fade by a curve, break up with speckle, and be cast from one light that every such step shares:
+
+```java
+CgEffect.outerGlow("halo").blur(6f).contour(CgContour.RING).paint(0xFF40E0FF);          // a halo off the shape
+CgEffect.dropShadow("dust").offset(4f, 6f).blur(5f).noise(0.6f).paint(0xFF000000);      // smoke
+CgEffect lifted = CgEffect.of(CgEffect.dropShadow("cast").distance(6f).blur(3f), CgEffect.fill("fill"));
+lifted.light(90f, 30f);                                                                   // the light moved overhead
+```
+
+- `CgContour` has Photoshop's presets by name, or points of your own; a corner breaks the curve.
+- A contour needs a blur: a sharp edge has no falloff to reshape.
+- `distance` is instead of an `offset`. An effect asset writes `light: [angle, altitude]`.
+
 ## Filters
 
 A filter changes a group's pixels after it is drawn: blurs, colour changes, a shadow of its shape. It goes on a canvas

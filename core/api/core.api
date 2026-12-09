@@ -4429,13 +4429,49 @@ com/crystalgraphics/api/paint/effect/CgBackdropFilter$Stage
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/api/paint/effect/CgContour
+  access public,final
+  extends java/lang/Object
+  field public,static,final CONE Lcom/crystalgraphics/api/paint/effect/CgContour;
+  field public,static,final CONE_INVERTED Lcom/crystalgraphics/api/paint/effect/CgContour;
+  field public,static,final COVE_DEEP Lcom/crystalgraphics/api/paint/effect/CgContour;
+  field public,static,final COVE_SHALLOW Lcom/crystalgraphics/api/paint/effect/CgContour;
+  field public,static,final GAUSSIAN Lcom/crystalgraphics/api/paint/effect/CgContour;
+  field public,static,final HALF_ROUND Lcom/crystalgraphics/api/paint/effect/CgContour;
+  field public,static,final LINEAR Lcom/crystalgraphics/api/paint/effect/CgContour;
+  field public,static,final RING Lcom/crystalgraphics/api/paint/effect/CgContour;
+  field public,static,final RING_DOUBLE Lcom/crystalgraphics/api/paint/effect/CgContour;
+  field public,static,final ROLLING_SLOPE Lcom/crystalgraphics/api/paint/effect/CgContour;
+  field public,static,final ROUNDED_STEPS Lcom/crystalgraphics/api/paint/effect/CgContour;
+  field public,static,final SAMPLES I
+  field public,static,final SAWTOOTH Lcom/crystalgraphics/api/paint/effect/CgContour;
+  method public at (F)F
+  method public corners ([I)Lcom/crystalgraphics/api/paint/effect/CgContour;
+  method public equals (Ljava/lang/Object;)Z
+  method public hashCode ()I
+  method public in (I)F
+  method public isCorner (I)Z
+  method public name ()Ljava/lang/String;
+  method public out (I)F
+  method public size ()I
+  method public table ()[F
+  method public text ()Ljava/lang/String;
+  method public toString ()Ljava/lang/String;
+  method public,static named (Ljava/lang/String;)Lcom/crystalgraphics/api/paint/effect/CgContour;
+  method public,static of ([F)Lcom/crystalgraphics/api/paint/effect/CgContour;
+  method public,static parse (Ljava/lang/String;)Lcom/crystalgraphics/api/paint/effect/CgContour;
 com/crystalgraphics/api/paint/effect/CgEffect
   access public,final
   extends java/lang/Object
+  field public,static,final LIGHT_ALTITUDE F
+  field public,static,final LIGHT_ANGLE F
   field public,static,final NONE Lcom/crystalgraphics/api/paint/effect/CgEffect;
   method public equals (Ljava/lang/Object;)Z
   method public hashCode ()I
   method public isEmpty ()Z
+  method public light (FF)Lcom/crystalgraphics/api/paint/effect/CgEffect;
+  method public lightAltitude ()F
+  method public lightAngle ()F
   method public reach ()F
   method public steps ()Ljava/util/List;
   method public then (Lcom/crystalgraphics/api/paint/effect/CgEffect;)Lcom/crystalgraphics/api/paint/effect/CgEffect;
@@ -4483,6 +4519,9 @@ com/crystalgraphics/api/paint/effect/CgEffect$Step
   method public align ()Lcom/crystalgraphics/api/paint/effect/CgEffect$Align;
   method public blend ()Lcom/crystalgraphics/api/material/CgBlendMode;
   method public blur ()F
+  method public contour ()Lcom/crystalgraphics/api/paint/effect/CgContour;
+  method public contourSmooth ()Z
+  method public distance ()F
   method public equals (Ljava/lang/Object;)Z
   method public hashCode ()I
   method public id ()Ljava/lang/String;
@@ -4490,6 +4529,7 @@ com/crystalgraphics/api/paint/effect/CgEffect$Step
   method public isShadow ()Z
   method public join ()Lcom/crystalgraphics/api/paint/effect/CgEffect$Join;
   method public kind ()Lcom/crystalgraphics/api/paint/effect/CgEffect$Kind;
+  method public noise ()F
   method public offsetX ()F
   method public offsetY ()F
   method public opacity ()F
@@ -4507,7 +4547,11 @@ com/crystalgraphics/api/paint/effect/CgEffect$Step$Builder
   method public blend (Lcom/crystalgraphics/api/material/CgBlendMode;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public blur (F)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public build ()Lcom/crystalgraphics/api/paint/effect/CgEffect$Step;
+  method public contour (Lcom/crystalgraphics/api/paint/effect/CgContour;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
+  method public contourSmooth (Z)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
+  method public distance (F)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public join (Lcom/crystalgraphics/api/paint/effect/CgEffect$Join;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
+  method public noise (F)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public offset (FF)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public opacity (F)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public outlined (Z)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
@@ -16863,6 +16907,7 @@ com/crystalgraphics/render/ui/effect/CgAlphaDistanceField$Size
 com/crystalgraphics/render/ui/effect/CgEffectPaintQuads
   access public,final
   extends java/lang/Object
+  method public,static falloff (ILcom/crystalgraphics/api/paint/effect/CgEffect$Step;)I
   method public,static gradient (Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;)I
   method public,static image (Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;IIZ)I
   method public,static image (Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;Lcom/crystalgraphics/image/CgImage;)I
@@ -16895,6 +16940,7 @@ com/crystalgraphics/render/ui/effect/CgEffectSteps
   access public,final
   extends java/lang/Object
   field public,static,final EXTRA I
+  field public,static,final FALLOFF I
   field public,static,final FLOATS I
   field public,static,final GEOMETRY I
   field public,static,final MACRO_NAME Ljava/lang/String;
@@ -16906,6 +16952,7 @@ com/crystalgraphics/render/ui/effect/CgEffectSteps
   field public,static,final SLOT Lcom/crystalgraphics/render/shader/CgBindingModel$Slot;
   method public,static add ([F)I
   method public,static buffer ()Lcom/crystalgraphics/gpu/resource/CgShaderBuffer;
+  method public,static read (I[F)V
   method public,static releaseAll ()V
 com/crystalgraphics/render/ui/effect/CgPictureEffects
   access public,final

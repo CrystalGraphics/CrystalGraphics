@@ -39,7 +39,7 @@ public final class CgEffectSteps {
     public static final CgBindingModel.Slot SLOT = CgBindingModel.token("effect_step");
 
     private static final CgBufferLayout FORMAT = CgBufferLayout.builder("EffectStep",
-            CgBufferLayout.MemoryLayout.STD430).vec4("paint").vec4("geometry").vec4("extra").build();
+            CgBufferLayout.MemoryLayout.STD430).vec4("paint").vec4("geometry").vec4("extra").vec4("falloff").build();
 
     public static final int FLOATS = FORMAT.getFloatCount();
     /** {@code paint.x}: how the step is painted, one of the {@code PAINT_} values. */
@@ -52,6 +52,8 @@ public final class CgEffectSteps {
      */
     public static final int GEOMETRY = FORMAT.getField("geometry").getFloatOffset();
     public static final int EXTRA = FORMAT.getField("extra").getFloatOffset();
+    /** (contour's ramp row or 0, noise, antialiased, whether the falloff still ends where it ended). */
+    public static final int FALLOFF = FORMAT.getField("falloff").getFloatOffset();
 
     /** The quad's colour alone, or a material's own. */
     public static final float PAINT_COLOUR = 0f;
@@ -91,6 +93,11 @@ public final class CgEffectSteps {
     }
 
     /** Forgets every record and the buffer: the context is going. */
+    /** Record {@code step} copied into {@code out}: one to build another from. */
+    public static synchronized void read(int step, float[] out) {
+        System.arraycopy(records, step * FLOATS, out, 0, FLOATS);
+    }
+
     public static synchronized void releaseAll() {
         count = 1;
         Arrays.fill(records, 0f);
@@ -105,7 +112,8 @@ public final class CgEffectSteps {
             w.beginRecord()
                     .vec4("paint", records[o], records[o + 1], records[o + 2], records[o + 3])
                     .vec4("geometry", records[o + 4], records[o + 5], records[o + 6], records[o + 7])
-                    .vec4("extra", records[o + 8], records[o + 9], records[o + 10], records[o + 11]);
+                    .vec4("extra", records[o + 8], records[o + 9], records[o + 10], records[o + 11])
+                    .vec4("falloff", records[o + 12], records[o + 13], records[o + 14], records[o + 15]);
             buffer.endRecord();
         }
         buffer.endWrite();

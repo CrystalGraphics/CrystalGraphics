@@ -55,13 +55,49 @@ bool cg_text_stencil() {
     return CG_QUAD_CUSTOM1.w < 0.0 && CG_QUAD_CUSTOM0.w > -3.5;
 }
 
+// A shadow's or glow's falloff v through its step's contour and noise (CgContour, CgEffect.Step.noise); param is the
+// quad's corner. Called where every shadow kind ends, before an inner one's clip.
+float cg_text_falloff(float v, vec2 param, sampler2D ramps) {
+    if (CG_QUAD_STEP <= 0) return v;
+    vec4 f = EFFECT_STEP_DATA(CG_QUAD_STEP).falloff;
+    if (f.x > 0.0) {
+        vec2 row = vec2(255.0 / 256.0, 0.5 / 256.0);
+        float c;
+        if (f.z > 0.5) {
+            float w = fwidth(v) * 0.25;
+            c = 0.25 * (texture(ramps, vec2(clamp(v - 1.5 * w, 0.0, 1.0) * row.x + row.y, f.x)).r
+                    + texture(ramps, vec2(clamp(v - 0.5 * w, 0.0, 1.0) * row.x + row.y, f.x)).r
+                    + texture(ramps, vec2(clamp(v + 0.5 * w, 0.0, 1.0) * row.x + row.y, f.x)).r
+                    + texture(ramps, vec2(clamp(v + 1.5 * w, 0.0, 1.0) * row.x + row.y, f.x)).r);
+        } else {
+            c = texture(ramps, vec2(clamp(v, 0.0, 1.0) * row.x + row.y, f.x)).r;
+        }
+        // An outer one ends where its falloff did, whatever the curve says at 0: Photocraft's glow_reach_edge, full at
+        // 0.12 of the coverage
+        v = f.w > 0.5 ? min(c, max(clamp(v / 0.12, 0.0, 1.0), v)) : c;
+    }
+    if (f.y > 0.0 && v > 0.0) {
+        // Photocraft's effect noise (paint.rs, MIT/Apache-2.0) and its hash, on a pixel grid fixed to the quad
+        uvec2 at = uvec2(ivec2(floor(param / max(fwidth(param), vec2(1.0e-6)))));
+        uint h = at.x * 0x8da6b343u ^ at.y * 0xd8163841u ^ 0x9e3779b9u;
+        h ^= h >> 15;
+        h *= 0x2c1b3c6du;
+        h ^= h >> 12;
+        float n = float(h & 0xffffu) / 65536.0;
+        if (v >= 0.95) v = clamp(v * (1.0 + (n - 0.5) * 2.0 * f.y), 0.0, 1.0);
+        else if (n < min(1.0, f.y * (1.0 - v) * (0.22 + 0.024 / v))) v = 0.0;
+        else v = clamp(v * (1.0 + 2.0 * f.y * n), 0.0, 1.0);
+    }
+    return v;
+}
+
 /**
  * The step's coverage on this fragment, and in distance the shape's for a material (CgUiInput.distance: signed and
  * true distance in units, screen pixels per unit, this coverage), as Slate's GetFontSignedDistanceData. No discard:
  * it runs before the material, which may take derivatives.
  */
 float cg_text_coverage(sampler2DArray atlas, vec2 uv, float atlasLayer, vec2 param, vec4 gammaSmall,
-                       vec4 gammaLarge, out vec4 distance, out float paintDistance) {
+                       vec4 gammaLarge, sampler2D ramps, out vec4 distance, out float paintDistance) {
     vec3 uvw = vec3(uv, atlasLayer);
     distance = vec4(0.0, 0.0, 0.0, 1.0);
     paintDistance = 0.0;
@@ -77,6 +113,7 @@ float cg_text_coverage(sampler2DArray atlas, vec2 uv, float atlasLayer, vec2 par
                 ? rect_shadow_outer(param, CG_QUAD_CUSTOM0.xy, CG_QUAD_CUSTOM1)
                 : rect_shadow_inset(param, CG_QUAD_CUSTOM0.xy, vec2(CG_QUAD_CUSTOM0.z, CG_QUAD_CUSTOM1.x),
                                     CG_QUAD_CUSTOM1.yz);
+        coverage = cg_text_falloff(coverage, param, ramps);
         distance.w = coverage;
         return coverage;
     }
@@ -142,6 +179,7 @@ float cg_text_coverage(sampler2DArray atlas, vec2 uv, float atlasLayer, vec2 par
                 coverage = max(coverage, clamp(screenPxRange * (fieldSample.a - 0.5) + grown * screenPxRange + 0.5,
                                                0.0, 1.0));
             }
+            coverage = cg_text_falloff(coverage, param, ramps);
         } else {
             // Inset: inside the glyph (less its outline's inner part), the canvas outside a hole of the glyph shrunk
             // by the outline and spread, seen through the offset.
@@ -166,7 +204,7 @@ float cg_text_coverage(sampler2DArray atlas, vec2 uv, float atlasLayer, vec2 par
                     holeCoverage = clamp(screenPxRange * (holeDistance - 0.5) - shrink * screenPxRange + 0.5, 0.0, 1.0);
                 }
             }
-            coverage = clipCoverage * (1.0 - holeCoverage);
+            coverage = clipCoverage * cg_text_falloff(1.0 - holeCoverage, param, ramps);
         }
     } else if (strokeParams.x > 0.0) {
         // An outline: the grown glyph, or the ring alone over a fill, as a difference of coverages so a sub-pixel ring
@@ -201,7 +239,7 @@ float cg_text_coverage(sampler2DArray atlas, vec2 uv, float atlasLayer, vec2 par
         float c10 = texture(atlas, vec3((base + vec2(1.5, 0.5)) / cellSize, atlasLayer)).r;
         float c01 = texture(atlas, vec3((base + vec2(0.5, 1.5)) / cellSize, atlasLayer)).r;
         float c11 = texture(atlas, vec3((base + vec2(1.5, 1.5)) / cellSize, atlasLayer)).r;
-        coverage = mix(mix(c00, c10, weight.x), mix(c01, c11, weight.x), weight.y);
+        coverage = cg_text_falloff(mix(mix(c00, c10, weight.x), mix(c01, c11, weight.x), weight.y), param, ramps);
     } else {
         // Rotated, a nearest-sampled bitmap glyph takes the texel filter rather than a staircase (canvas/primitives/texel.glsl).
         float bitmap = CG_QUAD_EDGE_ROTATED

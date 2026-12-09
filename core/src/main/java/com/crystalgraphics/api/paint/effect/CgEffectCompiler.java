@@ -54,7 +54,10 @@ public final class CgEffectCompiler {
 
     /** {@code asset}'s effect: its steps resolved over its parent, each material paint compiled. */
     public static CgEffect compile(CgAssetData asset, CgAssetCompiler.Dependencies deps) {
-        return CgEffect.of(steps(asset.resolved().get("effects"), asset.id(), deps));
+        CgEffect effect = CgEffect.of(steps(asset.resolved().get("effects"), asset.id(), deps));
+        // (angle, altitude)
+        if (!(asset.resolved().get("light") instanceof List<?> light)) return effect;
+        return effect.light(number(light.get(0), CgEffect.LIGHT_ANGLE), number(light.get(1), CgEffect.LIGHT_ALTITUDE));
     }
 
     /**
@@ -103,6 +106,14 @@ public final class CgEffectCompiler {
         if (m.get("spread") instanceof Number n) s.spread(n.floatValue());
         if (m.get("blur") instanceof Number n) s.blur(n.floatValue());
         if (m.get("stencil") instanceof Boolean v) s.stencil(v);
+        if (m.get("contour") instanceof String v) {
+            CgContour contour = CgContour.parse(v);
+            if (contour == null) throw new CgAssetException(at + ".contour: " + v + " is no preset and no list of points");
+            s.contour(contour);
+        }
+        if (m.get("anti_aliased") instanceof Boolean v) s.contourSmooth(v);
+        if (m.get("noise") instanceof Number n) s.noise(n.floatValue());
+        if (m.get("distance") instanceof Number n) s.distance(n.floatValue());
         return s.build();
     }
 

@@ -62,7 +62,7 @@ void fragment(in v2f i, out vec4 fragColor) {
     float boxClip = CG_CLIP_QUAD_COVERAGE;
     float paintDistance;
     float coverage = cg_text_coverage(_MainTex, _cg_ui.uv, i._cg_in_layer, _cg_ui.param, i._cg_in_gammaSmall,
-            i._cg_in_gammaLarge, _cg_ui.distance, paintDistance);
+            i._cg_in_gammaLarge, _Gradients, _cg_ui.distance, paintDistance);
     CgUiSurface s;
     s.color = _cg_ui.color;
     // A picture in its own colours (text.glsl's -6); the colour keeps only its alpha
