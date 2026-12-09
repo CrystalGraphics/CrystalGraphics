@@ -346,6 +346,7 @@ public final class CgEffect {
         // A bevel's light, the effect's, which the draw shades it by
         private final float lightAngle, lightAltitude;
         private final boolean ownLight;
+        private int hash;
         private final boolean invert;
         private final float range, jitter;
         private final boolean precise, fromCentre, knockout;
@@ -640,8 +641,34 @@ public final class CgEffect {
 
         @Override
         public int hashCode() {
-            return Objects.hash(id, kind, paint, opacity, blend, width, join, align, offsetX, offsetY, outlined, spread,
-                    blur, stencil, contour, contourSmooth, noise, distance, bevel, lightAngle, lightAltitude, invert, range, jitter, precise, fromCentre, knockout);
+            // Kept, and without Objects.hash, which boxes each number: effects are hashed as styles are rebuilt
+            int h = hash;
+            if (h == 0) {
+                h = Objects.hashCode(id);
+                h = 31 * h + kind.hashCode();
+                h = 31 * h + Objects.hashCode(paint);
+                h = 31 * h + Float.hashCode(opacity);
+                h = 31 * h + Objects.hashCode(blend);
+                h = 31 * h + Float.hashCode(width);
+                h = 31 * h + Objects.hashCode(join);
+                h = 31 * h + Objects.hashCode(align);
+                h = 31 * h + Float.hashCode(offsetX);
+                h = 31 * h + Float.hashCode(offsetY);
+                h = 31 * h + Float.hashCode(spread);
+                h = 31 * h + Float.hashCode(blur);
+                h = 31 * h + Objects.hashCode(contour);
+                h = 31 * h + Float.hashCode(noise);
+                h = 31 * h + Float.hashCode(distance);
+                h = 31 * h + Objects.hashCode(bevel);
+                h = 31 * h + Float.hashCode(lightAngle);
+                h = 31 * h + Float.hashCode(lightAltitude);
+                h = 31 * h + Float.hashCode(range);
+                h = 31 * h + Float.hashCode(jitter);
+                h = 31 * h + (outlined ? 1 : 0) + (stencil ? 2 : 0) + (contourSmooth ? 4 : 0) + (invert ? 8 : 0)
+                        + (precise ? 16 : 0) + (fromCentre ? 32 : 0) + (knockout ? 64 : 0);
+                hash = h;
+            }
+            return h;
         }
 
         @Override
@@ -840,6 +867,11 @@ public final class CgEffect {
                 return this;
             }
 
+            // A failed check's prefix, made only for one that fails
+            private String at() {
+                return kind.id() + " " + id + ": ";
+            }
+
             /**
              * The step.
              *
@@ -848,58 +880,57 @@ public final class CgEffect {
              *                                  stencil without a material paint
              */
             public Step build() {
-                String at = kind.id() + " " + id + ": ";
                 if (!(opacity >= 0f && opacity <= 1f)) {
-                    throw new IllegalArgumentException(at + "opacity " + opacity + " is not 0 to 1");
+                    throw new IllegalArgumentException(at() + "opacity " + opacity + " is not 0 to 1");
                 }
                 if (kind != Kind.STROKE && (width != 0f || join != Join.ROUND || align != Align.OUTSIDE)) {
-                    throw new IllegalArgumentException(at + "width, join and align are a stroke's");
+                    throw new IllegalArgumentException(at() + "width, join and align are a stroke's");
                 }
                 if (kind == Kind.STROKE && !(width >= 0f)) {
-                    throw new IllegalArgumentException(at + "width " + width + " is negative");
+                    throw new IllegalArgumentException(at() + "width " + width + " is negative");
                 }
-                if (!(range > 0f && range <= 1f)) throw new IllegalArgumentException(at + "range " + range + " is not over 0 to 1");
-                if (!(jitter >= 0f && jitter <= 1f)) throw new IllegalArgumentException(at + "jitter " + jitter + " is not 0 to 1");
+                if (!(range > 0f && range <= 1f)) throw new IllegalArgumentException(at() + "range " + range + " is not over 0 to 1");
+                if (!(jitter >= 0f && jitter <= 1f)) throw new IllegalArgumentException(at() + "jitter " + jitter + " is not 0 to 1");
                 if (!kind.isShadow() && (range != 1f || jitter != 0f || precise)) {
-                    throw new IllegalArgumentException(at + "range, jitter and precise are a shadow's or glow's");
+                    throw new IllegalArgumentException(at() + "range, jitter and precise are a shadow's or glow's");
                 }
-                if (fromCentre && !kind.isInner()) throw new IllegalArgumentException(at + "from the centre is an inner one's");
+                if (fromCentre && !kind.isInner()) throw new IllegalArgumentException(at() + "from the centre is an inner one's");
                 if (knockout && (!kind.isShadow() || kind.isInner())) {
-                    throw new IllegalArgumentException(at + "knockout is an outer shadow's or glow's");
+                    throw new IllegalArgumentException(at() + "knockout is an outer shadow's or glow's");
                 }
-                if (invert && kind != Kind.SATIN) throw new IllegalArgumentException(at + "invert is a satin's");
+                if (invert && kind != Kind.SATIN) throw new IllegalArgumentException(at() + "invert is a satin's");
                 if (kind == Kind.SATIN && (outlined || spread != 0f)) {
-                    throw new IllegalArgumentException(at + "a satin has no outline or spread");
+                    throw new IllegalArgumentException(at() + "a satin has no outline or spread");
                 }
                 if (!kind.isShadow() && kind != Kind.SATIN
                         && (offsetX != 0f || offsetY != 0f || outlined || spread != 0f || blur != 0f)) {
-                    throw new IllegalArgumentException(at + "offset, outlined, spread and blur are a shadow's or glow's");
+                    throw new IllegalArgumentException(at() + "offset, outlined, spread and blur are a shadow's or glow's");
                 }
                 if ((kind == Kind.OUTER_GLOW || kind == Kind.INNER_GLOW) && (offsetX != 0f || offsetY != 0f)) {
-                    throw new IllegalArgumentException(at + "a glow has no offset: a shadow does");
+                    throw new IllegalArgumentException(at() + "a glow has no offset: a shadow does");
                 }
-                if (!(blur >= 0f)) throw new IllegalArgumentException(at + "blur " + blur + " is negative");
+                if (!(blur >= 0f)) throw new IllegalArgumentException(at() + "blur " + blur + " is negative");
                 if (kind.isBevel() != (bevel != null)) {
-                    throw new IllegalArgumentException(at + (bevel == null ? "a bevel step needs its bevel"
+                    throw new IllegalArgumentException(at() + (bevel == null ? "a bevel step needs its bevel"
                             : "a bevel is a bevel step's"));
                 }
                 if (kind == Kind.SATIN && (noise != 0f || !Float.isNaN(distance))) {
-                    throw new IllegalArgumentException(at + "a satin takes no noise and no distance");
+                    throw new IllegalArgumentException(at() + "a satin takes no noise and no distance");
                 }
                 if (!kind.isShadow() && kind != Kind.SATIN && (contour != null || noise != 0f || !Float.isNaN(distance))) {
-                    throw new IllegalArgumentException(at + "contour, noise and distance are a shadow's or glow's");
+                    throw new IllegalArgumentException(at() + "contour, noise and distance are a shadow's or glow's");
                 }
-                if (!(noise >= 0f && noise <= 1f)) throw new IllegalArgumentException(at + "noise " + noise + " is not 0 to 1");
+                if (!(noise >= 0f && noise <= 1f)) throw new IllegalArgumentException(at() + "noise " + noise + " is not 0 to 1");
                 if (!Float.isNaN(distance)) {
                     if (kind == Kind.OUTER_GLOW || kind == Kind.INNER_GLOW) {
-                        throw new IllegalArgumentException(at + "a glow is not cast: a shadow is");
+                        throw new IllegalArgumentException(at() + "a glow is not cast: a shadow is");
                     }
                     if (offsetX != 0f || offsetY != 0f) {
-                        throw new IllegalArgumentException(at + "an offset or a distance from the light, not both");
+                        throw new IllegalArgumentException(at() + "an offset or a distance from the light, not both");
                     }
                 }
                 if (stencil && paint.kind() != CgEffectPaint.Kind.MATERIAL) {
-                    throw new IllegalArgumentException(at + "stencil leaves the shape to a material: its paint is "
+                    throw new IllegalArgumentException(at() + "stencil leaves the shape to a material: its paint is "
                             + paint);
                 }
                 return new Step(this);
