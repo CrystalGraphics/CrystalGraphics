@@ -39,7 +39,7 @@ public final class CgEffectSteps {
     public static final CgBindingModel.Slot SLOT = CgBindingModel.token("effect_step");
 
     private static final CgBufferLayout FORMAT = CgBufferLayout.builder("EffectStep",
-            CgBufferLayout.MemoryLayout.STD430).vec4("paint").vec4("geometry").vec4("extra").vec4("falloff").build();
+            CgBufferLayout.MemoryLayout.STD430).vec4("paint").vec4("geometry").vec4("extra").vec4("falloff").vec4("light").vec4("bevel").build();
 
     public static final int FLOATS = FORMAT.getFloatCount();
     /** {@code paint.x}: how the step is painted, one of the {@code PAINT_} values. */
@@ -54,6 +54,10 @@ public final class CgEffectSteps {
     public static final int EXTRA = FORMAT.getField("extra").getFloatOffset();
     /** (contour's ramp row or 0, noise, antialiased, whether the falloff still ends where it ended). */
     public static final int FALLOFF = FORMAT.getField("falloff").getFloatOffset();
+    /** A bevel's light, x right and y down, z toward the eye, and its depth, negative when sunk. */
+    public static final int LIGHT = FORMAT.getField("light").getFloatOffset();
+    /** A bevel's (style, 1 for smooth, gloss's ramp row or 0, profile's ramp row or 0). */
+    public static final int BEVEL = FORMAT.getField("bevel").getFloatOffset();
 
     /** The quad's colour alone, or a material's own. */
     public static final float PAINT_COLOUR = 0f;
@@ -113,7 +117,9 @@ public final class CgEffectSteps {
                     .vec4("paint", records[o], records[o + 1], records[o + 2], records[o + 3])
                     .vec4("geometry", records[o + 4], records[o + 5], records[o + 6], records[o + 7])
                     .vec4("extra", records[o + 8], records[o + 9], records[o + 10], records[o + 11])
-                    .vec4("falloff", records[o + 12], records[o + 13], records[o + 14], records[o + 15]);
+                    .vec4("falloff", records[o + 12], records[o + 13], records[o + 14], records[o + 15])
+                    .vec4("light", records[o + 16], records[o + 17], records[o + 18], records[o + 19])
+                    .vec4("bevel", records[o + 20], records[o + 21], records[o + 22], records[o + 23]);
             buffer.endRecord();
         }
         buffer.endWrite();

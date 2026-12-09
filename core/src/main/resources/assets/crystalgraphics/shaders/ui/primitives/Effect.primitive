@@ -66,7 +66,7 @@ void fragment(in v2f i, out vec4 fragColor) {
     CgUiSurface s;
     s.color = _cg_ui.color;
     // A picture in its own colours (text.glsl's -6); the colour keeps only its alpha
-    if (CG_QUAD_CUSTOM0.w < -5.5 && CG_QUAD_CUSTOM1.x > 0.5) {
+    if (CG_QUAD_CUSTOM0.w < -5.5 && CG_QUAD_CUSTOM0.w > -6.5 && CG_QUAD_CUSTOM1.x > 0.5) {
         vec4 t = texture(_MainTex, vec3(_cg_ui.uv, i._cg_in_layer));
         s.color.rgb = t.rgb / max(t.a, 1e-4);
     }

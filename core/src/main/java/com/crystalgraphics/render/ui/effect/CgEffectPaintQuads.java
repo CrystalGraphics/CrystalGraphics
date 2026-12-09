@@ -1,5 +1,6 @@
 package com.crystalgraphics.render.ui.effect;
 
+import com.crystalgraphics.api.paint.effect.CgBevel;
 import com.crystalgraphics.api.paint.effect.CgEffect;
 import com.crystalgraphics.api.paint.effect.CgContour;
 import java.util.Arrays;
@@ -52,6 +53,7 @@ public final class CgEffectPaintQuads {
      * }</pre>
      */
     public static synchronized int falloff(int paint, CgEffect.Step step) {
+        if (step.bevel() != null) return bevel(paint, step);
         if (step.contour() == null && step.noise() <= 0f) return paint;
         // An outer one still ends where its falloff ends; an inner one's curve says what its middle is
         Falloff key = new Falloff(paint, step.contour(), step.contourSmooth(), step.noise(), !step.inset());
@@ -64,6 +66,32 @@ public final class CgEffectPaintQuads {
             RECORD[CgEffectSteps.FALLOFF + 3] = key.ends() ? 1f : 0f;
             record = CgEffectSteps.add(RECORD);
             FALLOFFS.put(key, record);
+        }
+        return record;
+    }
+
+    private static final Map<Bevel, Integer> BEVELS = new HashMap<>();
+
+    private record Bevel(int paint, CgBevel bevel, float angle, float altitude) {
+    }
+
+    private static int bevel(int paint, CgEffect.Step step) {
+        Bevel key = new Bevel(paint, step.bevel(), step.lightAngle(), step.lightAltitude());
+        Integer record = BEVELS.get(key);
+        if (record == null) {
+            CgBevel bevel = key.bevel();
+            CgEffectSteps.read(paint, RECORD);
+            double angle = Math.toRadians(key.angle()), altitude = Math.toRadians(key.altitude());
+            RECORD[CgEffectSteps.LIGHT] = (float) (Math.cos(angle) * Math.cos(altitude));
+            RECORD[CgEffectSteps.LIGHT + 1] = (float) (-Math.sin(angle) * Math.cos(altitude));
+            RECORD[CgEffectSteps.LIGHT + 2] = (float) Math.sin(altitude);
+            RECORD[CgEffectSteps.LIGHT + 3] = bevel.up() ? bevel.depth() : -bevel.depth();
+            RECORD[CgEffectSteps.BEVEL] = bevel.style().ordinal();
+            RECORD[CgEffectSteps.BEVEL + 1] = bevel.smooth() ? 1f : 0f;
+            RECORD[CgEffectSteps.BEVEL + 2] = bevel.gloss() == null ? 0f : CgEffectRamps.row(bevel.gloss());
+            RECORD[CgEffectSteps.BEVEL + 3] = bevel.profile() == null ? 0f : CgEffectRamps.row(bevel.profile());
+            record = CgEffectSteps.add(RECORD);
+            BEVELS.put(key, record);
         }
         return record;
     }
@@ -184,6 +212,7 @@ public final class CgEffectPaintQuads {
         STEPS.clear();
         IMAGE_STEPS.clear();
         FALLOFFS.clear();
+        BEVELS.clear();
         CgEffectRamps.releaseAll();
         CgEffectSteps.releaseAll();
     }

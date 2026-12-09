@@ -209,7 +209,7 @@ public final class CgLookKinds {
     /** One step of an effect: what it draws of the shape, its paint, and what its kind takes. */
     static final CgType EFFECT_STEP = CgTypes.element("crystalgraphics:effect.step")
             .property("kind", CgValueType.enumOf("fill", "stroke", "drop_shadow", "inner_shadow", "outer_glow",
-                    "inner_glow"))
+                    "inner_glow", "bevel_highlight", "bevel_shadow"))
             .property("paint", CgValueType.oneOf(CgValueType.ARGB, CgValueType.struct(EFFECT_GRADIENT_PAINT),
                     CgValueType.struct(EFFECT_IMAGE_PAINT), CgValueType.struct(EFFECT_MATERIAL_PAINT)))
             .property("opacity", FLOAT).forms(CgValueForm.CONSTANT).range(0, 1)
@@ -230,6 +230,16 @@ public final class CgLookKinds {
             .property("anti_aliased", BOOL)
             .property("noise", FLOAT).forms(CgValueForm.CONSTANT).range(0, 1)
             .property("distance", FLOAT).forms(CgValueForm.CONSTANT)
+            // A bevel step's (CgBevel)
+            .property("style", CgValueType.enumOf("inner", "outer", "emboss", "pillow", "stroke"))
+            .property("chisel", BOOL)
+            .property("depth", FLOAT).forms(CgValueForm.CONSTANT).range(0, 10)
+            .property("size", FLOAT).forms(CgValueForm.CONSTANT).range(0, null)
+            .property("down", BOOL)
+            .property("soften", FLOAT).forms(CgValueForm.CONSTANT).range(0, null)
+            .property("gloss", STRING)
+            .property("profile", STRING)
+            .property("light", CgValueType.VEC2)
             .register();
 
     /** {@code ui/effects/}: a shape's fill, strokes, shadows and glows ({@code CgEffect}), bottom to top. */

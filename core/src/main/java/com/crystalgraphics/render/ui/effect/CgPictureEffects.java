@@ -1,5 +1,6 @@
 package com.crystalgraphics.render.ui.effect;
 
+import com.crystalgraphics.api.paint.effect.CgBevel;
 import com.crystalgraphics.api.vector.svg.CgSvg;
 import com.crystalgraphics.api.material.CgBlendMode;
 import com.crystalgraphics.image.CgImage;
@@ -191,6 +192,20 @@ public final class CgPictureEffects {
             CgPictureShadow blurred = null;
             switch (l.kind()) {
                 case FILL -> { }
+                case BEVEL_HIGHLIGHT, BEVEL_SHADOW -> {
+                    CgBevel bevel = l.bevel();
+                    c0w = CgEffectQuads.KIND_BEVEL;
+                    c0x = l.kind() == CgEffect.Kind.BEVEL_HIGHLIGHT ? 1f : 0f;
+                    c0y = mtsdf ? 1f : 0f;
+                    c0z = bevel.soften() * texelsPerLocal;
+                    c1x = bevel.size() * texelsPerLocal;
+                    // A stroke emboss: the shape grown by the first stroke, shading that stroke alone
+                    if (bevel.style() == CgBevel.Style.STROKE) {
+                        if (outline == null) continue;
+                        c1y = outward(outline) * texelsPerLocal;
+                        c1z = outline.width() * texelsPerLocal;
+                    }
+                }
                 case STROKE -> {
                     c1x = l.width() * texelsPerLocal;
                     c1y = CgEffectQuads.alignCode(CgEffectQuads.alignOf(l), l.join() == CgEffect.Join.ROUND && mtsdf);

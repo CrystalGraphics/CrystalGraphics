@@ -4429,6 +4429,44 @@ com/crystalgraphics/api/paint/effect/CgBackdropFilter$Stage
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/api/paint/effect/CgBevel
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Lcom/crystalgraphics/api/paint/effect/CgBevel$Style;ZFFZFLcom/crystalgraphics/api/paint/effect/CgContour;Lcom/crystalgraphics/api/paint/effect/CgContour;)V
+  method public chisel ()Lcom/crystalgraphics/api/paint/effect/CgBevel;
+  method public depth ()F
+  method public depth (F)Lcom/crystalgraphics/api/paint/effect/CgBevel;
+  method public down ()Lcom/crystalgraphics/api/paint/effect/CgBevel;
+  method public gloss ()Lcom/crystalgraphics/api/paint/effect/CgContour;
+  method public gloss (Lcom/crystalgraphics/api/paint/effect/CgContour;)Lcom/crystalgraphics/api/paint/effect/CgBevel;
+  method public outward ()F
+  method public profile ()Lcom/crystalgraphics/api/paint/effect/CgContour;
+  method public profile (Lcom/crystalgraphics/api/paint/effect/CgContour;)Lcom/crystalgraphics/api/paint/effect/CgBevel;
+  method public size ()F
+  method public smooth ()Z
+  method public soften ()F
+  method public soften (F)Lcom/crystalgraphics/api/paint/effect/CgBevel;
+  method public style ()Lcom/crystalgraphics/api/paint/effect/CgBevel$Style;
+  method public up ()Z
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+  method public,static emboss (F)Lcom/crystalgraphics/api/paint/effect/CgBevel;
+  method public,static inner (F)Lcom/crystalgraphics/api/paint/effect/CgBevel;
+  method public,static outer (F)Lcom/crystalgraphics/api/paint/effect/CgBevel;
+  method public,static pillow (F)Lcom/crystalgraphics/api/paint/effect/CgBevel;
+  method public,static strokeEmboss (F)Lcom/crystalgraphics/api/paint/effect/CgBevel;
+com/crystalgraphics/api/paint/effect/CgBevel$Style
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final EMBOSS Lcom/crystalgraphics/api/paint/effect/CgBevel$Style;
+  field public,static,final INNER Lcom/crystalgraphics/api/paint/effect/CgBevel$Style;
+  field public,static,final OUTER Lcom/crystalgraphics/api/paint/effect/CgBevel$Style;
+  field public,static,final PILLOW Lcom/crystalgraphics/api/paint/effect/CgBevel$Style;
+  field public,static,final STROKE Lcom/crystalgraphics/api/paint/effect/CgBevel$Style;
+  method public id ()Ljava/lang/String;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/api/paint/effect/CgBevel$Style;
+  method public,static values ()[Lcom/crystalgraphics/api/paint/effect/CgBevel$Style;
 com/crystalgraphics/api/paint/effect/CgContour
   access public,final
   extends java/lang/Object
@@ -4476,6 +4514,9 @@ com/crystalgraphics/api/paint/effect/CgEffect
   method public steps ()Ljava/util/List;
   method public then (Lcom/crystalgraphics/api/paint/effect/CgEffect;)Lcom/crystalgraphics/api/paint/effect/CgEffect;
   method public toString ()Ljava/lang/String;
+  method public,static bevel (Lcom/crystalgraphics/api/paint/effect/CgBevel;)Lcom/crystalgraphics/api/paint/effect/CgEffect;
+  method public,static bevelHighlight (Ljava/lang/String;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
+  method public,static bevelShadow (Ljava/lang/String;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public,static dropShadow (Ljava/lang/String;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public,static fill (Ljava/lang/String;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public,static innerGlow (Ljava/lang/String;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
@@ -4502,6 +4543,8 @@ com/crystalgraphics/api/paint/effect/CgEffect$Join
 com/crystalgraphics/api/paint/effect/CgEffect$Kind
   access public,final,enum
   extends java/lang/Enum
+  field public,static,final BEVEL_HIGHLIGHT Lcom/crystalgraphics/api/paint/effect/CgEffect$Kind;
+  field public,static,final BEVEL_SHADOW Lcom/crystalgraphics/api/paint/effect/CgEffect$Kind;
   field public,static,final DROP_SHADOW Lcom/crystalgraphics/api/paint/effect/CgEffect$Kind;
   field public,static,final FILL Lcom/crystalgraphics/api/paint/effect/CgEffect$Kind;
   field public,static,final INNER_GLOW Lcom/crystalgraphics/api/paint/effect/CgEffect$Kind;
@@ -4509,6 +4552,7 @@ com/crystalgraphics/api/paint/effect/CgEffect$Kind
   field public,static,final OUTER_GLOW Lcom/crystalgraphics/api/paint/effect/CgEffect$Kind;
   field public,static,final STROKE Lcom/crystalgraphics/api/paint/effect/CgEffect$Kind;
   method public id ()Ljava/lang/String;
+  method public isBevel ()Z
   method public isInner ()Z
   method public isShadow ()Z
   method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Kind;
@@ -4517,6 +4561,7 @@ com/crystalgraphics/api/paint/effect/CgEffect$Step
   access public,final
   extends java/lang/Object
   method public align ()Lcom/crystalgraphics/api/paint/effect/CgEffect$Align;
+  method public bevel ()Lcom/crystalgraphics/api/paint/effect/CgBevel;
   method public blend ()Lcom/crystalgraphics/api/material/CgBlendMode;
   method public blur ()F
   method public contour ()Lcom/crystalgraphics/api/paint/effect/CgContour;
@@ -4529,11 +4574,14 @@ com/crystalgraphics/api/paint/effect/CgEffect$Step
   method public isShadow ()Z
   method public join ()Lcom/crystalgraphics/api/paint/effect/CgEffect$Join;
   method public kind ()Lcom/crystalgraphics/api/paint/effect/CgEffect$Kind;
+  method public lightAltitude ()F
+  method public lightAngle ()F
   method public noise ()F
   method public offsetX ()F
   method public offsetY ()F
   method public opacity ()F
   method public outlined ()Z
+  method public ownLight ()Z
   method public paint ()Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;
   method public spread ()F
   method public stencil ()Z
@@ -4544,6 +4592,7 @@ com/crystalgraphics/api/paint/effect/CgEffect$Step$Builder
   access public,final
   extends java/lang/Object
   method public align (Lcom/crystalgraphics/api/paint/effect/CgEffect$Align;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
+  method public bevel (Lcom/crystalgraphics/api/paint/effect/CgBevel;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public blend (Lcom/crystalgraphics/api/material/CgBlendMode;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public blur (F)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public build ()Lcom/crystalgraphics/api/paint/effect/CgEffect$Step;
@@ -4551,6 +4600,7 @@ com/crystalgraphics/api/paint/effect/CgEffect$Step$Builder
   method public contourSmooth (Z)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public distance (F)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public join (Lcom/crystalgraphics/api/paint/effect/CgEffect$Join;)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
+  method public light (FF)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public noise (F)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public offset (FF)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
   method public opacity (F)Lcom/crystalgraphics/api/paint/effect/CgEffect$Step$Builder;
@@ -16919,6 +16969,7 @@ com/crystalgraphics/render/ui/effect/CgEffectQuads
   field public,static,final ALIGN_CENTER F
   field public,static,final ALIGN_INSET F
   field public,static,final ALIGN_OUTSET F
+  field public,static,final KIND_BEVEL F
   field public,static,final KIND_CELL F
   field public,static,final KIND_FIELD_INSET F
   field public,static,final KIND_FIELD_OUTER F
@@ -16939,10 +16990,12 @@ com/crystalgraphics/render/ui/effect/CgEffectRamps
 com/crystalgraphics/render/ui/effect/CgEffectSteps
   access public,final
   extends java/lang/Object
+  field public,static,final BEVEL I
   field public,static,final EXTRA I
   field public,static,final FALLOFF I
   field public,static,final FLOATS I
   field public,static,final GEOMETRY I
+  field public,static,final LIGHT I
   field public,static,final MACRO_NAME Ljava/lang/String;
   field public,static,final PAINT I
   field public,static,final PAINT_COLOUR F

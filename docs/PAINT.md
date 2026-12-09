@@ -323,6 +323,21 @@ lifted.light(90f, 30f);                                                         
 - A contour needs a blur: a sharp edge has no falloff to reshape.
 - `distance` is instead of an `offset`. An effect asset writes `light: [angle, altitude]`.
 
+### Bevel and emboss
+
+`CgEffect.bevel` raises a shape and lights it: a highlight and a shadow step, lit by the effect's light.
+
+```java
+CgEffect gold = CgEffect.of(CgEffect.fill("fill").paint(0xFFD9A020))
+        .then(CgEffect.bevel(CgBevel.inner(6f).chisel().gloss(CgContour.RING)));
+CgEffect pressed = CgEffect.of(CgEffect.fill("fill")).then(CgEffect.bevel(CgBevel.emboss(8f).down().soften(2f)));
+```
+
+- Five styles (inner, outer, emboss, pillow, stroke), smooth or chiselled; `stroke` raises the effect's first stroke.
+- A bevel reaches no further than the shape's distance field: thin on text, up to a quarter of a picture's size.
+- Each side is a step with its own colour, blend and opacity (`bevelHighlight`, `bevelShadow`), and may keep a light of
+  its own (`light(angle, altitude)`).
+
 ## Filters
 
 A filter changes a group's pixels after it is drawn: blurs, colour changes, a shadow of its shape. It goes on a canvas

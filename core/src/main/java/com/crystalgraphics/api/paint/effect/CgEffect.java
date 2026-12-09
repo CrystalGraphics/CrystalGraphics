@@ -66,11 +66,19 @@ public final class CgEffect {
         /** Light round the shape: a drop shadow with no offset. */
         OUTER_GLOW,
         /** Light inside the shape from its edge: an inner shadow with no offset. */
-        INNER_GLOW;
+        INNER_GLOW,
+        /** A bevel's lit side ({@link CgBevel}). */
+        BEVEL_HIGHLIGHT,
+        /** A bevel's side away from the light. */
+        BEVEL_SHADOW;
 
         /** Whether it is a shadow or a glow: the shape offset, grown and blurred. */
         public boolean isShadow() {
-            return this != FILL && this != STROKE;
+            return this == DROP_SHADOW || this == INNER_SHADOW || this == OUTER_GLOW || this == INNER_GLOW;
+        }
+
+        public boolean isBevel() {
+            return this == BEVEL_HIGHLIGHT || this == BEVEL_SHADOW;
         }
 
         /** Whether it is cast inside the shape. */
@@ -105,18 +113,23 @@ public final class CgEffect {
     }
 
     private CgEffect(List<Step> steps, float lightAngle, float lightAltitude) {
-        this.steps = lit(steps, lightAngle);
+        this.steps = lit(steps, lightAngle, lightAltitude);
         this.reach = reachOf(this.steps);
         this.lightAngle = lightAngle;
         this.lightAltitude = lightAltitude;
     }
 
     // Each step that follows the light, offset away from it
-    private static List<Step> lit(List<Step> steps, float angle) {
+    private static List<Step> lit(List<Step> steps, float angle, float altitude) {
         List<Step> out = null;
         double radians = Math.toRadians(angle);
         for (int i = 0; i < steps.size(); i++) {
             Step s = steps.get(i);
+            if (s.kind().isBevel() && !s.ownLight() && (s.lightAngle() != angle || s.lightAltitude() != altitude)) {
+                if (out == null) out = new ArrayList<>(steps);
+                out.set(i, s.litBy(angle, altitude));
+                continue;
+            }
             if (Float.isNaN(s.distance())) continue;
             float x = (float) (-Math.cos(radians) * s.distance()), y = (float) (Math.sin(radians) * s.distance());
             if (x == s.offsetX() && y == s.offsetY()) continue;
@@ -155,6 +168,7 @@ public final class CgEffect {
         for (Step l : steps) {
             float r = switch (l.kind()) {
                 case FILL, INNER_SHADOW, INNER_GLOW -> 0f;   // an inner shadow or glow stays inside the shape
+                case BEVEL_HIGHLIGHT, BEVEL_SHADOW -> l.bevel().outward();
                 case STROKE -> grows(l);
                 // A Gaussian is drawn to three sigma.
                 case DROP_SHADOW, OUTER_GLOW -> Math.max(Math.abs(l.offsetX()), Math.abs(l.offsetY())) + l.spread()
@@ -216,6 +230,29 @@ public final class CgEffect {
     }
 
     /** This, then {@code over}'s steps on top of it. */
+    /**
+     * {@code bevel} as the two steps that draw it: a white highlight screened and a black shadow multiplied, each at
+     * 75%, Photoshop's defaults. Put it over a fill.
+     *
+     * <pre>{@code
+     * CgEffect raised = CgEffect.of(CgEffect.fill("fill").paint(0xFF3060C0)).then(CgEffect.bevel(CgBevel.inner(5f)));
+     * }</pre>
+     */
+    public static CgEffect bevel(CgBevel bevel) {
+        return of(bevelHighlight("bevel-highlight").bevel(bevel).paint(0xFFFFFFFF).opacity(0.75f).blend(CgBlendMode.SCREEN),
+                bevelShadow("bevel-shadow").bevel(bevel).paint(0xFF000000).opacity(0.75f).blend(CgBlendMode.MULTIPLY));
+    }
+
+    /** A bevel's lit side with a colour, blend and opacity of its own; give it {@link Step.Builder#bevel}. */
+    public static Step.Builder bevelHighlight(String id) {
+        return new Step.Builder(id, Kind.BEVEL_HIGHLIGHT);
+    }
+
+    /** A bevel's side away from the light. */
+    public static Step.Builder bevelShadow(String id) {
+        return new Step.Builder(id, Kind.BEVEL_SHADOW);
+    }
+
     public CgEffect then(CgEffect over) {
         if (over.steps.isEmpty()) return this;
         if (steps.isEmpty()) return over;
@@ -286,8 +323,27 @@ public final class CgEffect {
         private final boolean contourSmooth;
         private final float noise;
         private final float distance;
+        @Nullable
+        private final CgBevel bevel;
+        // A bevel's light, the effect's, which the draw shades it by
+        private final float lightAngle, lightAltitude;
+        private final boolean ownLight;
+
+        private Step litBy(float angle, float altitude) {
+            Builder b = copy();
+            b.lightAngle = angle;
+            b.lightAltitude = altitude;
+            return new Step(b);
+        }
 
         private Step movedTo(float x, float y) {
+            Builder b = copy();
+            b.offsetX = x;
+            b.offsetY = y;
+            return new Step(b);
+        }
+
+        private Builder copy() {
             Builder b = new Builder(id, kind);
             b.paint = paint;
             b.opacity = opacity;
@@ -295,8 +351,8 @@ public final class CgEffect {
             b.width = width;
             b.join = join;
             b.align = align;
-            b.offsetX = x;
-            b.offsetY = y;
+            b.offsetX = offsetX;
+            b.offsetY = offsetY;
             b.outlined = outlined;
             b.spread = spread;
             b.blur = blur;
@@ -305,7 +361,11 @@ public final class CgEffect {
             b.contourSmooth = contourSmooth;
             b.noise = noise;
             b.distance = distance;
-            return new Step(b);
+            b.bevel = bevel;
+            b.lightAngle = lightAngle;
+            b.lightAltitude = lightAltitude;
+            b.ownLight = ownLight;
+            return b;
         }
 
         private Step(Builder b) {
@@ -327,6 +387,10 @@ public final class CgEffect {
             this.contourSmooth = b.contourSmooth;
             this.noise = b.noise;
             this.distance = b.distance;
+            this.bevel = b.bevel;
+            this.lightAngle = b.lightAngle;
+            this.lightAltitude = b.lightAltitude;
+            this.ownLight = b.ownLight;
         }
 
         public String id() {
@@ -406,6 +470,25 @@ public final class CgEffect {
             return stencil;
         }
 
+        /** What a bevel step raises, or null on any other kind. */
+        @Nullable
+        public CgBevel bevel() {
+            return bevel;
+        }
+
+        public float lightAngle() {
+            return lightAngle;
+        }
+
+        public float lightAltitude() {
+            return lightAltitude;
+        }
+
+        /** Whether a bevel keeps a light of its own rather than the effect's. */
+        public boolean ownLight() {
+            return ownLight;
+        }
+
         /** The curve the falloff is reshaped by, or null for as it is. */
         @Nullable
         public CgContour contour() {
@@ -446,6 +529,17 @@ public final class CgEffect {
                 if (spread != 0f) m.put("spread", (double) spread);
                 if (blur != 0f) m.put("blur", (double) blur);
             }
+            if (bevel != null) {
+                m.put("style", bevel.style().id());
+                if (!bevel.smooth()) m.put("chisel", true);
+                if (bevel.depth() != 1f) m.put("depth", (double) bevel.depth());
+                m.put("size", (double) bevel.size());
+                if (!bevel.up()) m.put("down", true);
+                if (bevel.soften() != 0f) m.put("soften", (double) bevel.soften());
+                if (bevel.gloss() != null) m.put("gloss", bevel.gloss().text());
+                if (bevel.profile() != null) m.put("profile", bevel.profile().text());
+            }
+            if (ownLight) m.put("light", List.of((double) lightAngle, (double) lightAltitude));
             if (contour != null) {
                 m.put("contour", contour.text());
                 if (contourSmooth) m.put("anti_aliased", true);
@@ -463,13 +557,15 @@ public final class CgEffect {
                     && align == l.align && offsetX == l.offsetX && offsetY == l.offsetY && outlined == l.outlined
                     && spread == l.spread && blur == l.blur && stencil == l.stencil && Objects.equals(contour, l.contour)
                     && contourSmooth == l.contourSmooth && noise == l.noise
-                    && Float.floatToIntBits(distance) == Float.floatToIntBits(l.distance);
+                    && Float.floatToIntBits(distance) == Float.floatToIntBits(l.distance)
+                    && Objects.equals(bevel, l.bevel) && lightAngle == l.lightAngle && lightAltitude == l.lightAltitude
+                    && ownLight == l.ownLight;
         }
 
         @Override
         public int hashCode() {
             return Objects.hash(id, kind, paint, opacity, blend, width, join, align, offsetX, offsetY, outlined, spread,
-                    blur, stencil, contour, contourSmooth, noise, distance);
+                    blur, stencil, contour, contourSmooth, noise, distance, bevel, lightAngle, lightAltitude);
         }
 
         @Override
@@ -496,6 +592,9 @@ public final class CgEffect {
             private boolean contourSmooth;
             private float noise;
             private float distance = Float.NaN;
+            private CgBevel bevel;
+            private float lightAngle = CgEffect.LIGHT_ANGLE, lightAltitude = CgEffect.LIGHT_ALTITUDE;
+            private boolean ownLight;
 
             private Builder(String id, Kind kind) {
                 this.id = Objects.requireNonNull(id, "id");
@@ -607,6 +706,20 @@ public final class CgEffect {
                 return this;
             }
 
+            /** What a bevel highlight or shadow step raises. */
+            public Builder bevel(CgBevel bevel) {
+                this.bevel = bevel;
+                return this;
+            }
+
+            /** A bevel's own light in place of the effect's: Photoshop's Use Global Light, off. */
+            public Builder light(float angle, float altitude) {
+                this.lightAngle = angle;
+                this.lightAltitude = altitude;
+                this.ownLight = true;
+                return this;
+            }
+
             public Builder stencil(boolean stencil) {
                 this.stencil = stencil;
                 return this;
@@ -637,6 +750,10 @@ public final class CgEffect {
                     throw new IllegalArgumentException(at + "a glow has no offset: a shadow does");
                 }
                 if (!(blur >= 0f)) throw new IllegalArgumentException(at + "blur " + blur + " is negative");
+                if (kind.isBevel() != (bevel != null)) {
+                    throw new IllegalArgumentException(at + (bevel == null ? "a bevel step needs its bevel"
+                            : "a bevel is a bevel step's"));
+                }
                 if (!kind.isShadow() && (contour != null || noise != 0f || !Float.isNaN(distance))) {
                     throw new IllegalArgumentException(at + "contour, noise and distance are a shadow's or glow's");
                 }

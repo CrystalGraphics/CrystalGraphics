@@ -1,5 +1,6 @@
 package com.crystalgraphics.text.render;
 
+import com.crystalgraphics.api.paint.effect.CgBevel;
 import com.crystalgraphics.gpu.resource.CgTexture2DArray;
 import com.crystalgraphics.api.vector.svg.CgSvg;
 import com.crystalgraphics.api.material.CgBlendMode;
@@ -585,7 +586,7 @@ public final class CgTextBatch {
             CgTrace.add(CgChannels.TEXT, "text.msdfForcedByTransform", 1);
         }
         // An outline or a skew needs a distance field, down to the size the field can antialias.
-        if (!wantMsdf && (hasOutline(draw.style) || draw.style.skew() != 0f)
+        if (!wantMsdf && (hasOutline(draw.style) || hasBevel(draw.style) || draw.style.skew() != 0f)
                 && effectiveTargetPx >= registry.getResolvedMsdfConfig(fontKey).minAntialiasablePx()) {
             wantMsdf = true;
             CgTrace.add(CgChannels.TEXT, "text.msdfForcedByStroke", 1);
@@ -825,6 +826,12 @@ public final class CgTextBatch {
     }
 
     /** Whether {@code style} has an outline layer, which needs a distance field. */
+    private static boolean hasBevel(CgTextStyle style) {
+        List<CgEffect.Step> steps = style.effect().steps();
+        for (int i = 0; i < steps.size(); i++) if (steps.get(i).kind().isBevel()) return true;
+        return false;
+    }
+
     private static boolean hasOutline(CgTextStyle style) {
         return firstOutline(style) != null;
     }
@@ -996,8 +1003,9 @@ public final class CgTextBatch {
                         }
                         continue;
                     }
-                    boolean outlineLayer = l.kind() == CgEffect.Kind.STROKE;
-                    if (outlineLayer && !(wantMsdf && l.width() > 0f)) continue;
+                    // A bevel is drawn from the field too, and like a stroke has no business inside an emoji
+                    boolean outlineLayer = l.kind() == CgEffect.Kind.STROKE || l.kind().isBevel();
+                    if (outlineLayer && !(wantMsdf && (l.kind().isBevel() || l.width() > 0f))) continue;
                     int scope = draw.scopeOf(step);
                     // The colour glyph layer last keyed, and its level: its layers paint bottom first
                     int under = -1, level = 0;
@@ -1138,6 +1146,19 @@ public final class CgTextBatch {
                         rgba = (colourLayer[localIndex] & CgBakedGlyphs.OWN_COLOUR) != 0
                                 ? ownArgb(draw.argb(), resolvedGlyphs.argbColor[localIndex], layer)
                                 : fillArgb(draw.argb(), resolvedGlyphs.argbColor[localIndex], layer);
+                    } else if (layer.kind().isBevel()) {
+                        rgba = stepArgb(draw.argb(), layer);
+                        CgBevel bevel = layer.bevel();
+                        c0w = KIND_BEVEL;
+                        c0x = layer.kind() == CgEffect.Kind.BEVEL_HIGHLIGHT ? 1f : 0f;
+                        c0y = p.atlasType() == CgGlyphAtlas.Type.MTSDF ? 1f : 0f;
+                        c0z = bevel.soften() * unit * texelsPerLocal;
+                        c1x = bevel.size() * unit * texelsPerLocal;
+                        if (bevel.style() == CgBevel.Style.STROKE && outline != null) {
+                            float width = outline.width() * unit * texelsPerLocal;
+                            c1y = (outlineAlign == ALIGN_INSET ? 0f : outlineAlign == ALIGN_CENTER ? width / 2f : width);
+                            c1z = width;
+                        }
                     } else {
                         rgba = stepArgb(draw.argb(), layer);
                         c1x = layer.width() * unit * texelsPerLocal;

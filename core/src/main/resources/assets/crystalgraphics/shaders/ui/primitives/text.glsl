@@ -22,6 +22,7 @@
 //   -1    field   (0, 0, sigmaTexels)                (strokeTexels, align, spreadTexels, pxRange) glyph, offset
 //   -2    field   (offsetU, offsetV, sigmaTexels)    (strokeTexels, align, spreadTexels, pxRange) glyph
 //   -3    bitmap  (unused)                           (unused)                                     the cell
+//   -7    field   (1 highlight 0 shadow, 0, softenTexels) (sizeTexels, strokeGrow, strokeWidth, pxRange) glyph
 //   -4    either  (invSixSigmaU, invSixSigmaV, 0)    inset rect (L, T, R, B)                      rect + 3 sigma
 //   -5    either  (offsetU, offsetV, invSixSigmaU)   (invSixSigmaV, spreadU, spreadV, 0)          the rect
 // -4 and -5 sample nothing and are tested first. @see CgTextShadowPlan
@@ -91,6 +92,73 @@ float cg_text_falloff(float v, vec2 param, sampler2D ramps) {
     return v;
 }
 
+// How steep a bevel is where the signed distance is d texels (positive inside), up the way d rises: Photocraft's height
+// profiles (bevel.rs, MIT/Apache-2.0) differentiated. Smooth is the tent-blurred edge, whose slope falls from depth at
+// the edge; a chisel is a flat facet of half the depth.
+float cg_text_bevel_slope(float d, float size, float style, bool smooth_) {
+    bool both = style > 1.5 && style < 3.5;                  // emboss, pillow: half in, half out
+    float width = both ? size * 0.5 : size;
+    float away = style > 0.5 && style < 1.5 ? -d : both ? abs(d) : d;
+    if (away < -0.5 || away >= width) return 0.0;
+    float slope = smooth_ ? 1.0 - max(away, 0.0) / width : 0.5 * clamp(width - away, 0.0, 1.0);
+    return style > 2.5 && style < 3.5 && d < 0.0 ? -slope : slope;
+}
+
+// The distance a bevel shades by: the true one where the field keeps it (MTSDF, custom0.y), else the median
+float cg_text_bevel_field(sampler2DArray atlas, vec2 uv, float atlasLayer) {
+    vec4 f = texture(atlas, vec3(uv, atlasLayer));
+    return CG_QUAD_CUSTOM0.y > 0.5 ? f.a : max(min(f.r, f.g), min(max(f.r, f.g), f.b));
+}
+
+// A bevel's lit or unlit side on this fragment: the field's gradient says which way the slope faces, the profile how
+// steep, the step's light how it shades (Photocraft's bevel_maps). A rotated element turns its light with it.
+float cg_text_bevel(sampler2DArray atlas, vec2 uv, float atlasLayer, vec2 param, float pxRange, float screenPxRange,
+                    float shapeCoverage, sampler2D ramps) {
+    vec4 light = EFFECT_STEP_DATA(CG_QUAD_STEP).light;
+    vec4 bevel = EFFECT_STEP_DATA(CG_QUAD_STEP).bevel;
+    float style = bevel.x, size = max(CG_QUAD_CUSTOM1.x, 1.0e-3), soften = CG_QUAD_CUSTOM0.z;
+    float grow = CG_QUAD_CUSTOM1.y, stroke = CG_QUAD_CUSTOM1.z;
+    float texelsPerPx = pxRange / max(screenPxRange, 1.0e-6);
+    // The gradient is taken over a radius that rounds corners: wider for a smooth bevel, and by soften
+    float r = max(max(texelsPerPx, soften), bevel.y > 0.5 ? size * 0.25 : 0.0);
+    vec2 texel = r / vec2(textureSize(atlas, 0).xy);
+    vec2 way = sign(vec2(dFdx(uv.x) * dFdx(param.x) + dFdy(uv.x) * dFdy(param.x),
+                         dFdx(uv.y) * dFdx(param.y) + dFdy(uv.y) * dFdy(param.y)));
+    float d = (cg_text_bevel_field(atlas, uv, atlasLayer) - 0.5) * pxRange + grow;
+    vec2 g = vec2(cg_text_bevel_field(atlas, uv + vec2(texel.x * way.x, 0.0), atlasLayer)
+                        - cg_text_bevel_field(atlas, uv - vec2(texel.x * way.x, 0.0), atlasLayer),
+                  cg_text_bevel_field(atlas, uv + vec2(0.0, texel.y * way.y), atlasLayer)
+                        - cg_text_bevel_field(atlas, uv - vec2(0.0, texel.y * way.y), atlasLayer));
+    vec4 cell = CG_QUAD_UV_RECT;
+    if (any(lessThan(uv - texel, cell.xy)) || any(greaterThan(uv + texel, cell.zw))) g = vec2(0.0);
+    float len = length(g);
+    float slope = len < 1.0e-5 ? 0.0 : cg_text_bevel_slope(d, size, style, bevel.y > 0.5) * light.w;
+    vec2 row = vec2(255.0 / 256.0, 0.5 / 256.0);
+    if (bevel.w > 0.0 && slope != 0.0) {
+        // The profile's contour bends the height, so the slope is scaled by the curve's own where the height is
+        float h = clamp((style > 0.5 && style < 1.5 ? size + d : d) / size, 0.0, 1.0);
+        slope *= (texture(ramps, vec2(clamp(h + 0.02, 0.0, 1.0) * row.x + row.y, bevel.w)).r
+                - texture(ramps, vec2(clamp(h - 0.02, 0.0, 1.0) * row.x + row.y, bevel.w)).r) * 25.0;
+    }
+    vec3 n = normalize(vec3(-(len < 1.0e-5 ? vec2(0.0) : g / len) * slope, 1.0));
+    float shade = dot(n, light.xyz);
+    if (bevel.z > 0.0) shade = texture(ramps, vec2(clamp(shade, 0.0, 1.0) * row.x + row.y, bevel.z)).r;
+    float k = shade - light.z;
+    float side = CG_QUAD_CUSTOM0.x > 0.5 ? clamp(k / max(1.0 - light.z, 1.0e-3), 0.0, 1.0)
+                                         : clamp(-k / max(light.z, 1.0e-3), 0.0, 1.0);
+    // Where it shows: inside the shape, outside it within the size, both, or the stroke's band
+    float within = clamp((size + d) * screenPxRange / pxRange + 0.5, 0.0, 1.0);
+    float region;
+    if (style < 0.5) region = shapeCoverage;
+    else if (style < 1.5) region = (1.0 - shapeCoverage) * within;
+    else if (style < 3.5) region = max(shapeCoverage, clamp((size * 0.5 + d) * screenPxRange / pxRange + 0.5, 0.0, 1.0));
+    else {
+        float inner = clamp((d - stroke) * screenPxRange / pxRange + 0.5, 0.0, 1.0);
+        region = max(clamp(d * screenPxRange / pxRange + 0.5, 0.0, 1.0) - inner, 0.0);
+    }
+    return side * region;
+}
+
 /**
  * The step's coverage on this fragment, and in distance the shape's for a material (CgUiInput.distance: signed and
  * true distance in units, screen pixels per unit, this coverage), as Slate's GetFontSignedDistanceData. No discard:
@@ -103,12 +171,13 @@ float cg_text_coverage(sampler2DArray atlas, vec2 uv, float atlasLayer, vec2 par
     paintDistance = 0.0;
     float shadowKind = CG_QUAD_CUSTOM0.w;
     float coverage;
-    if (shadowKind < -5.5) {
+    // -7 is a bevel, which the field path below takes
+    if (shadowKind < -5.5 && shadowKind > -6.5) {
         coverage = texture(atlas, uvw).a;
         distance.w = coverage;
         return coverage;
     }
-    if (shadowKind < -3.5) {
+    if (shadowKind < -3.5 && shadowKind > -5.5) {
         coverage = shadowKind > -4.5
                 ? rect_shadow_outer(param, CG_QUAD_CUSTOM0.xy, CG_QUAD_CUSTOM1)
                 : rect_shadow_inset(param, CG_QUAD_CUSTOM0.xy, vec2(CG_QUAD_CUSTOM0.z, CG_QUAD_CUSTOM1.x),
@@ -136,6 +205,12 @@ float cg_text_coverage(sampler2DArray atlas, vec2 uv, float atlasLayer, vec2 par
     float screenPxRange = max(pxRange / max(length(texelStep), 1.0e-6), 1.0);
     float screenPxDist = screenPxRange * (signedDistance - 0.5);
     float opacity = clamp(screenPxDist + 0.5, 0.0, 1.0);
+
+    if (shadowKind < -6.5) {
+        coverage = cg_text_bevel(atlas, uv, atlasLayer, param, pxRange, screenPxRange, opacity, ramps);
+        distance.w = coverage;
+        return coverage;
+    }
 
     // How far past the edge the field reaches, in field units, less a texel of headroom (Skia's SK_DistanceFieldInset)
     // or a screen pixel when minified. @see CgStrokeFieldRangeTest, CgAnisotropicFieldRangeTest

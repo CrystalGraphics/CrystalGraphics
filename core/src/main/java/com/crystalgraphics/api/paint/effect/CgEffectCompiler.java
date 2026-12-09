@@ -93,6 +93,8 @@ public final class CgEffectCompiler {
             case "inner_shadow" -> CgEffect.innerShadow(id);
             case "outer_glow" -> CgEffect.outerGlow(id);
             case "inner_glow" -> CgEffect.innerGlow(id);
+            case "bevel_highlight" -> CgEffect.bevelHighlight(id).bevel(bevel(m, at));
+            case "bevel_shadow" -> CgEffect.bevelShadow(id).bevel(bevel(m, at));
             default -> throw new CgAssetException(at + ".kind: " + kind + " is not a step's kind");
         };
         if (m.containsKey("paint")) s.paint(paint(m.get("paint"), at + ".paint", deps));
@@ -114,7 +116,25 @@ public final class CgEffectCompiler {
         if (m.get("anti_aliased") instanceof Boolean v) s.contourSmooth(v);
         if (m.get("noise") instanceof Number n) s.noise(n.floatValue());
         if (m.get("distance") instanceof Number n) s.distance(n.floatValue());
+        if (m.get("light") instanceof List<?> l) {
+            s.light(number(l.get(0), CgEffect.LIGHT_ANGLE), number(l.get(1), CgEffect.LIGHT_ALTITUDE));
+        }
         return s.build();
+    }
+
+    private static CgBevel bevel(Map<?, ?> m, String at) {
+        CgBevel.Style style = m.get("style") instanceof String v
+                ? CgBevel.Style.valueOf(v.toUpperCase(Locale.ROOT)) : CgBevel.Style.INNER;
+        return new CgBevel(style, !Boolean.TRUE.equals(m.get("chisel")), number(m.get("depth"), 1f),
+                number(m.get("size"), 4f), !Boolean.TRUE.equals(m.get("down")), number(m.get("soften"), 0f),
+                curve(m, "gloss", at), curve(m, "profile", at));
+    }
+
+    private static CgContour curve(Map<?, ?> m, String key, String at) {
+        if (!(m.get(key) instanceof String v)) return null;
+        CgContour contour = CgContour.parse(v);
+        if (contour == null) throw new CgAssetException(at + "." + key + ": " + v + " is no preset and no list of points");
+        return contour;
     }
 
     private static CgEffectPaint.Space space(String name) {
