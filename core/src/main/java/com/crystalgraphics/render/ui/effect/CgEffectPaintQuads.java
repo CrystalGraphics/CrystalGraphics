@@ -40,9 +40,74 @@ public final class CgEffectPaintQuads {
     }
 
     private static final Map<Falloff, Integer> FALLOFFS = new HashMap<>();
+    private static final Map<Bevel, Integer> BEVELS = new HashMap<>();
+    // Looked up with every draw, so one of each is refilled and a copy kept only for a new record
+    private static final Falloff FALLOFF_PROBE = new Falloff();
+    private static final Bevel BEVEL_PROBE = new Bevel();
 
-    private record Falloff(int paint, CgContour contour, boolean smooth, float noise, boolean ends, float range,
-                           float jitter, int flags) {
+    private static final class Falloff {
+        int paint, flags;
+        CgContour contour;
+        boolean smooth, ends;
+        float noise, range, jitter;
+
+        Falloff copy() {
+            Falloff f = new Falloff();
+            f.paint = paint;
+            f.flags = flags;
+            f.contour = contour;
+            f.smooth = smooth;
+            f.ends = ends;
+            f.noise = noise;
+            f.range = range;
+            f.jitter = jitter;
+            return f;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof Falloff f && paint == f.paint && flags == f.flags && smooth == f.smooth && ends == f.ends
+                    && noise == f.noise && range == f.range && jitter == f.jitter
+                    && (contour == null ? f.contour == null : contour.equals(f.contour));
+        }
+
+        @Override
+        public int hashCode() {
+            int h = 31 * paint + flags;
+            h = 31 * h + (contour == null ? 0 : contour.hashCode());
+            h = 31 * h + Float.floatToIntBits(noise);
+            h = 31 * h + Float.floatToIntBits(range);
+            h = 31 * h + Float.floatToIntBits(jitter);
+            return 31 * h + (smooth ? 2 : 0) + (ends ? 1 : 0);
+        }
+    }
+
+    private static final class Bevel {
+        int paint;
+        CgBevel bevel;
+        float angle, altitude;
+
+        Bevel copy() {
+            Bevel b = new Bevel();
+            b.paint = paint;
+            b.bevel = bevel;
+            b.angle = angle;
+            b.altitude = altitude;
+            return b;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof Bevel b && paint == b.paint && angle == b.angle && altitude == b.altitude
+                    && bevel.equals(b.bevel);
+        }
+
+        @Override
+        public int hashCode() {
+            int h = 31 * paint + bevel.hashCode();
+            h = 31 * h + Float.floatToIntBits(angle);
+            return 31 * h + Float.floatToIntBits(altitude);
+        }
     }
 
     /**
@@ -59,38 +124,44 @@ public final class CgEffectPaintQuads {
         if (step.contour() == null && step.noise() <= 0f && step.range() == 1f && step.jitter() <= 0f && flags == 0) {
             return paint;
         }
+        Falloff key = FALLOFF_PROBE;
+        key.paint = paint;
+        key.contour = step.contour();
+        key.smooth = step.contourSmooth();
+        key.noise = step.noise();
         // An outer one still ends where its falloff ends; an inner one's curve says what its middle is
-        Falloff key = new Falloff(paint, step.contour(), step.contourSmooth(), step.noise(), !step.inset(), step.range(),
-                step.jitter(), flags);
+        key.ends = !step.inset();
+        key.range = step.range();
+        key.jitter = step.jitter();
+        key.flags = flags;
         Integer record = FALLOFFS.get(key);
         if (record == null) {
             CgEffectSteps.read(paint, RECORD);
-            RECORD[CgEffectSteps.FALLOFF] = key.contour() == null ? 0f : CgEffectRamps.row(key.contour());
-            RECORD[CgEffectSteps.FALLOFF + 1] = key.noise();
-            RECORD[CgEffectSteps.FALLOFF + 2] = key.smooth() ? 1f : 0f;
-            RECORD[CgEffectSteps.FALLOFF + 3] = key.ends() ? 1f : 0f;
+            RECORD[CgEffectSteps.FALLOFF] = key.contour == null ? 0f : CgEffectRamps.row(key.contour);
+            RECORD[CgEffectSteps.FALLOFF + 1] = key.noise;
+            RECORD[CgEffectSteps.FALLOFF + 2] = key.smooth ? 1f : 0f;
+            RECORD[CgEffectSteps.FALLOFF + 3] = key.ends ? 1f : 0f;
             // A shadow's second vec4, which a bevel's light uses: (range, jitter, 1 precise + 2 centre + 4 knockout)
-            RECORD[CgEffectSteps.LIGHT] = key.range();
-            RECORD[CgEffectSteps.LIGHT + 1] = key.jitter();
-            RECORD[CgEffectSteps.LIGHT + 2] = key.flags();
+            RECORD[CgEffectSteps.LIGHT] = key.range;
+            RECORD[CgEffectSteps.LIGHT + 1] = key.jitter;
+            RECORD[CgEffectSteps.LIGHT + 2] = key.flags;
             record = CgEffectSteps.add(RECORD);
-            FALLOFFS.put(key, record);
+            FALLOFFS.put(key.copy(), record);
         }
         return record;
     }
 
-    private static final Map<Bevel, Integer> BEVELS = new HashMap<>();
-
-    private record Bevel(int paint, CgBevel bevel, float angle, float altitude) {
-    }
-
     private static int bevel(int paint, CgEffect.Step step) {
-        Bevel key = new Bevel(paint, step.bevel(), step.lightAngle(), step.lightAltitude());
+        Bevel key = BEVEL_PROBE;
+        key.paint = paint;
+        key.bevel = step.bevel();
+        key.angle = step.lightAngle();
+        key.altitude = step.lightAltitude();
         Integer record = BEVELS.get(key);
         if (record == null) {
-            CgBevel bevel = key.bevel();
+            CgBevel bevel = key.bevel;
             CgEffectSteps.read(paint, RECORD);
-            double angle = Math.toRadians(key.angle()), altitude = Math.toRadians(key.altitude());
+            double angle = Math.toRadians(key.angle), altitude = Math.toRadians(key.altitude);
             RECORD[CgEffectSteps.LIGHT] = (float) (Math.cos(angle) * Math.cos(altitude));
             RECORD[CgEffectSteps.LIGHT + 1] = (float) (-Math.sin(angle) * Math.cos(altitude));
             RECORD[CgEffectSteps.LIGHT + 2] = (float) Math.sin(altitude);
@@ -100,7 +171,7 @@ public final class CgEffectPaintQuads {
             RECORD[CgEffectSteps.BEVEL + 2] = bevel.gloss() == null ? 0f : CgEffectRamps.row(bevel.gloss());
             RECORD[CgEffectSteps.BEVEL + 3] = bevel.profile() == null ? 0f : CgEffectRamps.row(bevel.profile());
             record = CgEffectSteps.add(RECORD);
-            BEVELS.put(key, record);
+            BEVELS.put(key.copy(), record);
         }
         return record;
     }
