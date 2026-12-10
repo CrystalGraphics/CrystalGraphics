@@ -210,7 +210,7 @@ public record CgColor(float r, float g, float b, float a) {
             String name = v.substring(0, open).trim();
             if (name.equals("hsl") || name.equals("hsla") || name.equals("oklab") || name.equals("oklch")) {
                 String[] t = v.substring(open + 1, v.length() - 1).trim().split("[\\s,/]+");
-                if (t.length < 3) throw new IllegalArgumentException("not a CSS colour: " + value);
+                if (t.length < 3 || t.length > 4) throw new IllegalArgumentException("not a CSS colour: " + value);
                 float alpha = t.length > 3 ? alpha(t[3]) : 1f;
                 return switch (name) {
                     case "oklab" -> oklabArgb(lightness(t[0]), chroma(t[1]), chroma(t[2]), alpha);

@@ -267,6 +267,11 @@ public final class CgCssColors {
         if (!value.endsWith(")")) return null;
         String[] parts = value.substring(open + 1, value.length() - 1).trim().split("[\\s,/]+");
         if (parts.length < 3 || parts.length > 4) return null;
+        // The comma form takes all numbers or all percentages; only the space form may mix them
+        if (value.indexOf(',') >= 0 && (parts[0].endsWith("%") != parts[1].endsWith("%")
+                || parts[1].endsWith("%") != parts[2].endsWith("%"))) {
+            return null;
+        }
         try {
             int r = channel(parts[0]);
             int g = channel(parts[1]);
