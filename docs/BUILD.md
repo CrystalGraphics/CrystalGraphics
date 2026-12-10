@@ -96,6 +96,11 @@ up no toolchain. A node becomes real when you request one of its run tasks (`run
 `-PcgRealNodes=forge:1.20.4,1.21.1`, or when `stubs.zip` has no entry for it. `-PcgStubs=false` makes every
 node real (hours and tens of GB on a clean machine).
 
+**An IntelliJ sync loads only what you edit**: 1.7.10 and each tree's active version. Every other loader node is
+listed with its task names alone, so *Execute Gradle Task* still finds `:runtime:mc:modern:forge:1.19.2:runClient`,
+and running it loads that node. `cgAllNodes=true` in `~/.gradle/gradle.properties` syncs them all. A command-line
+build is unaffected.
+
 ## Commands
 
 ```bash
