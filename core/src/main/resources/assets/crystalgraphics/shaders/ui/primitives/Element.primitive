@@ -163,7 +163,8 @@ void fragment(in v2f i, out vec4 fragColor) {
         float sideWidth;
         vec4 edge = cg_element_side(CG_ELEMENT(n).borderColor, w, p, halfSize, sideWidth);
         // A side with no width paints nothing, its edge's antialiasing included
-        if (sideWidth > 0.0) fill = mix(vec4(edge.rgb * edge.a, edge.a), fill, inner);
+        // The border is laid over the fill, as CSS paints it, so a see-through one shows the background under it
+        if (sideWidth > 0.0) fill = mix(vec4(edge.rgb * edge.a, edge.a) + fill * (1.0 - edge.a), fill, inner);
     }
 
     // A material measures in the canvas's units, whatever the record's are
