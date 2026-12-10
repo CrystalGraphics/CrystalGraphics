@@ -221,7 +221,8 @@ public final class CgCssColors {
     }
 
     private static final Set<String> FUNCTIONS = Set.of(
-            "rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch", "color", "color-mix");
+            "rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch", "color", "color-mix",
+            "contrast-color");
 
     /**
      * {@code #rgb}, {@code #rgba}, {@code #rrggbb}, {@code #rrggbbaa}.

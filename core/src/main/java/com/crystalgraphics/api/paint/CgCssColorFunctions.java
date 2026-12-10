@@ -76,6 +76,7 @@ final class CgCssColorFunctions {
         String name = v.substring(0, open).trim();
         String inside = v.substring(open + 1, v.length() - 1).trim();
         if (name.equals("color-mix")) return mix(inside);
+        if (name.equals("contrast-color")) return contrasting(inside);
         if (name.equals("color")) return color(inside);
         Space space = functionSpace(name);
         if (space == null) return null;
@@ -87,6 +88,12 @@ final class CgCssColorFunctions {
         List<String> parts = split(inside.substring(5));
         if (parts.isEmpty()) throw new IllegalArgumentException("not a CSS colour: " + value);
         return relative(space, parts.get(0), parts.subList(1, parts.size()));
+    }
+
+    /** {@code contrast-color(<colour>)}: black or white, whichever reads better on it, white where they tie. */
+    private static CgColor contrasting(String inside) {
+        CgColor on = CgColor.css(inside);
+        return on.contrast(CgColor.WHITE) >= on.contrast(CgColor.BLACK) ? CgColor.WHITE : CgColor.BLACK;
     }
 
     /** {@code color([from <colour>] <space> c c c [/ alpha])}. */
