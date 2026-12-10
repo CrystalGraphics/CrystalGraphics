@@ -90,14 +90,15 @@ public final class CgTextLayoutEngine {
                         ? new ArrayList<>()
                         : CgShapedRunCache.runs(paragraph, family, direction, tabStop, emoji, variant,
                                 () -> shapeParagraphText(paragraph, family, direction, tabStop, emoji, variant));
-                slices.add(new CgShapedParagraph.Slice(paragraph, spaced(runs, knobs.letterSpacing()),
+                slices.add(new CgShapedParagraph.Slice(paragraph,
+                        spaced(runs, paragraph, knobs.letterSpacing(), knobs.wordSpacing()),
                         new CgReshapeContext(paragraph)));
             }
         }
 
         RunReshaper reshaper;
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "shape.reshaper")) {
-            reshaper = createRunReshaper(knobs.letterSpacing());
+            reshaper = createRunReshaper(knobs.letterSpacing(), knobs.wordSpacing());
         }
         List<CgShapedRun> ellipsisRuns;
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "shape.ellipsis")) {
@@ -139,11 +140,12 @@ public final class CgTextLayoutEngine {
                 runs = splitAndShapeRunsStyled(paragraph, paragraphSpans, group, knobs.direction(), knobs.emoji(),
                         knobs.variantEmoji());
             }
-            slices.add(new CgShapedParagraph.Slice(paragraph, spaced(runs, knobs.letterSpacing()),
+            slices.add(new CgShapedParagraph.Slice(paragraph,
+                    spaced(runs, paragraph, knobs.letterSpacing(), knobs.wordSpacing()),
                     new CgReshapeContext(paragraph)));
         }
 
-        RunReshaper reshaper = createRunReshaper(knobs.letterSpacing());
+        RunReshaper reshaper = createRunReshaper(knobs.letterSpacing(), knobs.wordSpacing());
         List<CgShapedRun> ellipsisRuns = shapeEllipsis(knobs.ellipsisMarker(), regular, knobs.direction(), knobs.emoji(),
                 knobs.variantEmoji());
 
@@ -607,28 +609,42 @@ public final class CgTextLayoutEngine {
         return result;
     }
 
-    /** {@code runs} with {@link #spaced(CgShapedRun, float)} applied; the same list when there is none. */
-    private static List<CgShapedRun> spaced(List<CgShapedRun> runs, float letterSpacing) {
-        if (letterSpacing == 0f) return runs;
+    /** {@code runs} with {@link #spaced(CgShapedRun, String, float, float)} applied; the same list when there is none. */
+    private static List<CgShapedRun> spaced(List<CgShapedRun> runs, String source, float letterSpacing, float wordSpacing) {
+        if (letterSpacing == 0f && wordSpacing == 0f) return runs;
         List<CgShapedRun> out = new ArrayList<>(runs.size());
-        for (CgShapedRun r : runs) out.add(spaced(r, letterSpacing));
+        for (CgShapedRun r : runs) out.add(spaced(r, source, letterSpacing, wordSpacing));
         return out;
     }
 
     /**
      * {@code r} with {@code letterSpacing} added to the advance of each character's last glyph, as Slate adds its
      * {@code LetterSpacing} to each advance it shapes ({@code SlateTextShaper.cpp:436}). A cluster of several glyphs
-     * spaces once. The shared run is never changed: a new one is made.
+     * spaces once. A space or a no-break space takes {@code wordSpacing} too. The shared run is never changed: a new
+     * one is made.
+     *
+     * @param source the text {@code r}'s source range is in, which its clusters are UTF-8 offsets into
      */
-    private static CgShapedRun spaced(CgShapedRun r, float letterSpacing) {
-        if (letterSpacing == 0f || r.glyphIds().length == 0) return r;
+    private static CgShapedRun spaced(CgShapedRun r, String source, float letterSpacing, float wordSpacing) {
+        if (letterSpacing == 0f && wordSpacing == 0f || r.glyphIds().length == 0) return r;
+        String text = null;
+        int[] chars = null;
+        if (wordSpacing != 0f) {
+            text = source.substring(r.sourceStart(), r.sourceEnd());
+            chars = Utf8ClusterMapper.byteOffsetToCharOffset(text);
+        }
         float[] advances = r.advancesX().clone();
         int[] clusters = r.clusterIds();
         float added = 0f;
         for (int i = 0; i < advances.length; i++) {
             if (i == advances.length - 1 || clusters[i + 1] != clusters[i]) {
-                advances[i] += letterSpacing;
-                added += letterSpacing;
+                float more = letterSpacing;
+                if (text != null) {
+                    char c = text.charAt(chars[clusters[i]]);
+                    if (c == ' ' || c == '\u00a0') more += wordSpacing;
+                }
+                advances[i] += more;
+                added += more;
             }
         }
         return new CgShapedRun()
@@ -849,7 +865,7 @@ public final class CgTextLayoutEngine {
      * font, so glyph clusters stay correct and a bold run, or a weight's instance of a variable
      * face, stays in that face.
      */
-    private static RunReshaper createRunReshaper(final float letterSpacing) {
+    private static RunReshaper createRunReshaper(final float letterSpacing, final float wordSpacing) {
         return (context, run, subStart, subEnd) -> {
             // The run's own font: a weight's instance of a variable face is in no family the group holds
             CgFont resolvedFont = run.resolvedFont();
@@ -864,7 +880,7 @@ public final class CgTextLayoutEngine {
             // span the line breaker had to split). Without copying these over, any styled
             // run that genuinely needs splitting across lines silently reverts to
             // plain/unstyled for the split-off fragment(s).
-            return spaced(fragment, letterSpacing)
+            return spaced(fragment, context.sourceText(), letterSpacing, wordSpacing)
                     .argbColor(run.argbColor())
                     .decorations(run.decorations())
                     .decorationArgb(run.decorationArgb())

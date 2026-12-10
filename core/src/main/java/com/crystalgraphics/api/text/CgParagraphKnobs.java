@@ -30,6 +30,7 @@ package com.crystalgraphics.api.text;
  *                          instead of the real per-line max-over-metrics computation
  * @param letterSpacing     logical pixels added after each character, as Slate's {@code LetterSpacing} is added to
  *                          each advance as it shapes; 0 is none, negative tightens
+ * @param wordSpacing       logical pixels added to each space between words, CSS {@code word-spacing}
  * @param emoji             draws a {@code <namespace:name>} naming a loaded emoji as its picture ({@code api.emoji});
  *                          false leaves it as written, as a code editor does
  * @param palette           which palette colour fonts draw in, CSS {@code font-palette}
@@ -50,11 +51,12 @@ public record CgParagraphKnobs(
         CgFontPalette palette,
         CgFontVariantEmoji variantEmoji,
         float underlineThickness,
-        float underlineOffset
+        float underlineOffset,
+        float wordSpacing
 ) {
     public static final CgParagraphKnobs DEFAULT = new CgParagraphKnobs(CgTextDirection.AUTO, 0f, CgTextAlign.LEFT, 0,
             null, 0f, 0f, true, CgFontPalette.NORMAL, CgFontVariantEmoji.NORMAL, 0f,
-            Float.NaN);
+            Float.NaN, 0f);
 
     public CgParagraphKnobs {
         if (direction == null) direction = CgTextDirection.AUTO;

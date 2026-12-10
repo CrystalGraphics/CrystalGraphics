@@ -186,6 +186,10 @@ public record CgTextLayout(List<List<CgShapedRun>> lines, float totalWidth, floa
         @Setter
         @Accessors(fluent = true, chain = true)
         private float underlineOffset = Float.NaN;
+        /** Logical pixels added to each space; see {@link CgParagraphKnobs#wordSpacing()}. */
+        @Setter
+        @Accessors(fluent = true, chain = true)
+        private float wordSpacing;
         /** True (the default) draws {@code <namespace:name>} tokens as pictures; see {@link CgParagraphKnobs#emoji()}. */
         @Setter
         @Accessors(fluent = true, chain = true)
@@ -234,7 +238,7 @@ public record CgTextLayout(List<List<CgShapedRun>> lines, float totalWidth, floa
         /** The "built, not yet wrapped" checkpoint — see {@link CgShapedParagraph}. */
         public CgShapedParagraph shape() {
             CgParagraphKnobs knobs = new CgParagraphKnobs(direction, tabStopWidth, align, maxLines, ellipsis, lineHeightOverride,
-                    letterSpacing, emoji, palette, variantEmoji, underlineThickness, underlineOffset);
+                    letterSpacing, emoji, palette, variantEmoji, underlineThickness, underlineOffset, wordSpacing);
             CgStyledText resolved = styledText != null ? styledText : parser != null ? parser.parse(plainText) : null;
             if (resolved != null) {
                 if (group == null) throw new IllegalStateException("markup(...) needs a CgFontFamilyGroup — use of(text, group), not of(text, family/font)");
@@ -253,7 +257,7 @@ public record CgTextLayout(List<List<CgShapedRun>> lines, float totalWidth, floa
         public CgTextLayout build() {
             if (styledText != null || parser != null || family == null) return shape().layout(maxWidth, maxHeight);
             CgParagraphKnobs knobs = new CgParagraphKnobs(direction, tabStopWidth, align, maxLines, ellipsis, lineHeightOverride,
-                    letterSpacing, emoji, palette, variantEmoji, underlineThickness, underlineOffset);
+                    letterSpacing, emoji, palette, variantEmoji, underlineThickness, underlineOffset, wordSpacing);
             CgTextLayoutCache.Key key = CgTextLayoutCache.key(plainText,
                     new BuildKey(CgShapedRunCache.familyKey(family), knobs), maxWidth, maxHeight);
             CgTextLayout cached = CgTextLayoutCache.get(key);
