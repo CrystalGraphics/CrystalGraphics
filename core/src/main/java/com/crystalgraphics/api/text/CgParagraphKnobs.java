@@ -34,6 +34,9 @@ package com.crystalgraphics.api.text;
  *                          false leaves it as written, as a code editor does
  * @param palette           which palette colour fonts draw in, CSS {@code font-palette}
  * @param variantEmoji      which presentation a character with both takes, CSS {@code font-variant-emoji}
+ * @param underlineThickness logical pixels an underline and an overline are thick; 0 takes the font's
+ * @param underlineOffset   logical pixels from the baseline down to an underline's top; {@code NaN} takes the
+ *                          font's place
  */
 public record CgParagraphKnobs(
         CgTextDirection direction,
@@ -45,10 +48,13 @@ public record CgParagraphKnobs(
         float letterSpacing,
         boolean emoji,
         CgFontPalette palette,
-        CgFontVariantEmoji variantEmoji
+        CgFontVariantEmoji variantEmoji,
+        float underlineThickness,
+        float underlineOffset
 ) {
     public static final CgParagraphKnobs DEFAULT = new CgParagraphKnobs(CgTextDirection.AUTO, 0f, CgTextAlign.LEFT, 0,
-            null, 0f, 0f, true, CgFontPalette.NORMAL, CgFontVariantEmoji.NORMAL);
+            null, 0f, 0f, true, CgFontPalette.NORMAL, CgFontVariantEmoji.NORMAL, 0f,
+            Float.NaN);
 
     public CgParagraphKnobs {
         if (direction == null) direction = CgTextDirection.AUTO;

@@ -239,7 +239,7 @@ public final class CgTextLayoutEngine {
         CgBakedGlyphs baked;
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "wrap.bakeGlyphs")) {
             baked = bakeGlyphs(allLines, justifiableByLine, metrics, knobs.lineHeightOverride(),
-                    knobs.palette());
+                    knobs.palette(), knobs.underlineThickness(), knobs.underlineOffset());
         }
 
         float boxWidth = maxWidth > 0 ? maxWidth : totalWidth;
@@ -890,14 +890,15 @@ public final class CgTextLayoutEngine {
      */
     static CgBakedGlyphs bakeGlyphs(List<List<CgShapedRun>> lines, List<boolean[]> justifiableByLine,
                                     CgFontMetrics fallbackMetrics, float lineHeightOverride) {
-        return bakeGlyphs(lines, justifiableByLine, fallbackMetrics, lineHeightOverride, CgFontPalette.NORMAL);
+        return bakeGlyphs(lines, justifiableByLine, fallbackMetrics, lineHeightOverride, CgFontPalette.NORMAL, 0f,
+                Float.NaN);
     }
 
     static CgBakedGlyphs bakeGlyphs(List<List<CgShapedRun>> lines,
                                      List<boolean[]> justifiableByLine,
                                      CgFontMetrics fallbackMetrics,
                                      float lineHeightOverride,
-                                    CgFontPalette palette) {
+                                    CgFontPalette palette, float lineThickness, float underlineAt) {
         int glyphCount = 0;
         for (List<CgShapedRun> line : lines) {
             for (CgShapedRun run : line) {
@@ -1002,7 +1003,8 @@ public final class CgTextLayoutEngine {
                 if (!run.decorations().isEmpty() && penXCursor > runStartX) {
                     for (CgTextDecoration kind : run.decorations()) {
                         decorationRects.add(buildDecorationSegment(
-                                run, kind, fontKey, font, fallbackMetrics, runStartX, penXCursor, lineBaseline));
+                                run, kind, fontKey, font, fallbackMetrics, runStartX, penXCursor, lineBaseline,
+                                lineThickness, underlineAt));
                     }
                 }
             }
@@ -1025,18 +1027,21 @@ public final class CgTextLayoutEngine {
     private static CgTextDecorationRect buildDecorationSegment(CgShapedRun run, CgTextDecoration kind,
                                                                CgFontKey fontKey, CgFont font,
                                                                CgFontMetrics fallbackMetrics,
-                                                               float x0, float x1, float baseline) {
+                                                               float x0, float x1, float baseline,
+                                                               float asked, float underlineAt) {
         CgFontMetrics metrics = font != null ? font.getMetrics() : fallbackMetrics;
         float fontSizePx = fontKey != null ? fontKey.getTargetPx() : (metrics.getAscender() + metrics.getDescender());
         // THE FONT'S OWN LINES FIRST, as a browser takes them from `post` and `OS/2`; Blink's fallbacks only for a
         // face that states none. An overline has no metric of its own anywhere, so it takes the underline's weight.
         float fallback = Math.max(1f, fontSizePx / 10f);
-        float underlineThickness = metrics.hasUnderline() ? Math.max(1f, metrics.getUnderlineThickness()) : fallback;
+        float underlineThickness = asked > 0f ? asked
+                : metrics.hasUnderline() ? Math.max(1f, metrics.getUnderlineThickness()) : fallback;
         float thickness;
         float y;
         switch (kind) {
             case STRIKETHROUGH -> {
-                thickness = metrics.hasStrikeout() ? Math.max(1f, metrics.getStrikeoutThickness()) : fallback;
+                thickness = asked > 0f ? asked
+                        : metrics.hasStrikeout() ? Math.max(1f, metrics.getStrikeoutThickness()) : fallback;
                 // Centered on half of x-height — the visual middle of lowercase letters, not a
                 // fraction of the full ascent (which overshoots into cap-height/ascender territory
                 // for fonts with generous ascent headroom, confirmed visually too high in the demo).
@@ -1048,7 +1053,9 @@ public final class CgTextLayoutEngine {
             }
             default -> {
                 thickness = underlineThickness;
-                if (metrics.hasUnderline()) {
+                if (!Float.isNaN(underlineAt)) {
+                    y = baseline + underlineAt + thickness / 2f;
+                } else if (metrics.hasUnderline()) {
                     y = baseline + metrics.getUnderlineOffset();
                 } else {
                     float gap = Math.max(1f, (float) Math.ceil(thickness / 2f));

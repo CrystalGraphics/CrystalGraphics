@@ -5145,7 +5145,7 @@ com/crystalgraphics/api/text/CgParagraphKnobs
   access public,final,record
   extends java/lang/Record
   field public,static,final DEFAULT Lcom/crystalgraphics/api/text/CgParagraphKnobs;
-  method public <init> (Lcom/crystalgraphics/api/text/CgTextDirection;FLcom/crystalgraphics/api/text/CgTextAlign;ILjava/lang/String;FFZLcom/crystalgraphics/api/text/CgFontPalette;Lcom/crystalgraphics/api/text/CgFontVariantEmoji;)V
+  method public <init> (Lcom/crystalgraphics/api/text/CgTextDirection;FLcom/crystalgraphics/api/text/CgTextAlign;ILjava/lang/String;FFZLcom/crystalgraphics/api/text/CgFontPalette;Lcom/crystalgraphics/api/text/CgFontVariantEmoji;FF)V
   method public align ()Lcom/crystalgraphics/api/text/CgTextAlign;
   method public direction ()Lcom/crystalgraphics/api/text/CgTextDirection;
   method public ellipsisMarker ()Ljava/lang/String;
@@ -5155,6 +5155,8 @@ com/crystalgraphics/api/text/CgParagraphKnobs
   method public maxLines ()I
   method public palette ()Lcom/crystalgraphics/api/text/CgFontPalette;
   method public tabStopWidth ()F
+  method public underlineOffset ()F
+  method public underlineThickness ()F
   method public variantEmoji ()Lcom/crystalgraphics/api/text/CgFontVariantEmoji;
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
@@ -5375,6 +5377,8 @@ com/crystalgraphics/api/text/CgTextLayout$Request
   method public palette (Lcom/crystalgraphics/api/text/CgFontPalette;)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
   method public shape ()Lcom/crystalgraphics/api/text/CgShapedParagraph;
   method public tabStopWidth (F)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
+  method public underlineOffset (F)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
+  method public underlineThickness (F)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
   method public variantEmoji (Lcom/crystalgraphics/api/text/CgFontVariantEmoji;)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
 com/crystalgraphics/api/texture/CgSampler
   access public,final
