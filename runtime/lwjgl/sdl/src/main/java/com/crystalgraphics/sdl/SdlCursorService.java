@@ -39,6 +39,9 @@ public final class SdlCursorService implements CgCursorService {
         STANDARD.put("text-beam",        SDLMouse.SDL_SYSTEM_CURSOR_TEXT);
         STANDARD.put("pointing-hand",    SDLMouse.SDL_SYSTEM_CURSOR_POINTER);
         STANDARD.put("crosshair",        SDLMouse.SDL_SYSTEM_CURSOR_CROSSHAIR);
+        STANDARD.put("wait",             SDLMouse.SDL_SYSTEM_CURSOR_WAIT);
+        STANDARD.put("progress",         SDLMouse.SDL_SYSTEM_CURSOR_PROGRESS);
+        STANDARD.put("not-allowed",      SDLMouse.SDL_SYSTEM_CURSOR_NOT_ALLOWED);
     }
 
     private final Map<String, Long> cache = new HashMap<>();
