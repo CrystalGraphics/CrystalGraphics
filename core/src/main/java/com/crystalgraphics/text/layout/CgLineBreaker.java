@@ -651,7 +651,11 @@ public class CgLineBreaker {
         while (lo <= hi) {
             int mid = (lo + hi) >>> 1;
             int breakPos = boundaries[mid] - offset;
-            float width = measurePrefixWidth(context, run, runStart, breakPos, reshaper, byteToChar);
+            // The space a line breaks after hangs past the edge, as in CSS: counted, a word that just fits didn't, and
+            // the next line began with the space
+            int inked = breakPos;
+            while (inked > 0 && context.sourceText().charAt(runStart + inked - 1) == ' ') inked--;
+            float width = measurePrefixWidth(context, run, runStart, inked, reshaper, byteToChar);
             if (width <= availableWidth) {
                 best = breakPos;
                 lo = mid + 1;
