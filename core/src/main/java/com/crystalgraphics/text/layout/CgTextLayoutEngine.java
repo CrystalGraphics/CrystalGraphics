@@ -166,6 +166,8 @@ public final class CgTextLayoutEngine {
         List<List<CgShapedRun>> allLines = new ArrayList<>();
         List<boolean[]> justifiableByLine = new ArrayList<>();
         List<Float> lineWidths = new ArrayList<>();
+        // what alignment measures a line by: the spaces it ends with hang past the edge, as in CSS
+        List<Float> inkedWidths = new ArrayList<>();
         float totalHeight = 0.0f;
         float lineHeight = metrics.getLineHeight();
 
@@ -179,6 +181,7 @@ public final class CgTextLayoutEngine {
                 allLines.add(new ArrayList<>());
                 justifiableByLine.add(new boolean[0]);
                 lineWidths.add(0f);
+                inkedWidths.add(0f);
                 totalHeight += lineHeight;
                 continue;
             }
@@ -199,6 +202,7 @@ public final class CgTextLayoutEngine {
                     allLines.add(line);
                     justifiableByLine.add(computeJustifiable(paragraph, lineBreakBoundaries, line));
                     lineWidths.add(lineWidth(line));
+                    inkedWidths.add(lineWidth(line) - hanging(line, slice.context()));
                 }
             }
             totalHeight += paraLines.size() * lineHeight;
@@ -211,12 +215,14 @@ public final class CgTextLayoutEngine {
                 allLines.remove(last);
                 justifiableByLine.remove(last);
                 lineWidths.remove(last);
+                inkedWidths.remove(last);
             }
             if (knobs.ellipsisMarker() != null && !ellipsisRuns.isEmpty() && !allLines.isEmpty()) {
                 int lastIdx = allLines.size() - 1;
                 List<CgShapedRun> withEllipsis = applyEllipsis(allLines.get(lastIdx), ellipsisRuns, maxWidth);
                 allLines.set(lastIdx, withEllipsis);
                 lineWidths.set(lastIdx, lineWidth(withEllipsis));
+                inkedWidths.set(lastIdx, lineWidth(withEllipsis));
                 justifiableByLine.set(lastIdx, new boolean[countGlyphs(withEllipsis)]);
             }
         }
@@ -233,7 +239,7 @@ public final class CgTextLayoutEngine {
         }
 
         float boxWidth = maxWidth > 0 ? maxWidth : totalWidth;
-        applyAlignment(baked, lineWidths, knobs.align(), boxWidth);
+        applyAlignment(baked, inkedWidths, knobs.align(), boxWidth);
 
         float finalTotalHeight = 0f;
         for (float h : baked.lineHeight()) {
@@ -247,6 +253,20 @@ public final class CgTextLayoutEngine {
         float width = 0;
         for (CgShapedRun run : line) {
             width += run.totalAdvance();
+        }
+        return width;
+    }
+
+    /** The advance of the spaces a line ends with. */
+    private static float hanging(List<CgShapedRun> line, CgReshapeContext context) {
+        if (line.isEmpty() || context == null) return 0f;
+        CgShapedRun last = line.get(line.size() - 1);
+        float[] advances = last.advancesX();
+        if (last.rtl() || advances == null) return 0f;
+        float width = 0f;
+        for (int at = last.sourceEnd() - 1, glyph = advances.length - 1;
+             at >= last.sourceStart() && glyph >= 0 && context.sourceText().charAt(at) == ' '; at--, glyph--) {
+            width += advances[glyph];
         }
         return width;
     }
