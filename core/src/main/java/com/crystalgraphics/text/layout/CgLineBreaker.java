@@ -7,6 +7,7 @@ import com.crystalgraphics.trace.CgTrace;
 import com.crystalgraphics.util.trace.CgChannels;
 
 import java.text.Bidi;
+import com.crystalgraphics.api.text.CgWordBreak;
 import java.text.BreakIterator;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -52,6 +53,19 @@ import java.util.Locale;
  * @see CgTextLayout
  */
 public class CgLineBreaker {
+
+    private final CgWordBreak wordBreak;
+    private final boolean breakLongWords;
+
+    public CgLineBreaker() {
+        this(CgWordBreak.NORMAL, true);
+    }
+
+    /** @param breakLongWords whether a word wider than a whole line is split, or left to overflow */
+    public CgLineBreaker(CgWordBreak wordBreak, boolean breakLongWords) {
+        this.wordBreak = wordBreak;
+        this.breakLongWords = breakLongWords;
+    }
 
     /**
      * Break shaped runs into visual lines with optional intra-run word wrapping.
@@ -230,8 +244,15 @@ public class CgLineBreaker {
             // CORRECTED, because the JDK's line iterator is a legacy ruleset rather than the
             // annex it is named after -- it breaks `a.b` and `a:b` and never breaks `a/b`.
             // @see CgBreakOpportunities
-            boundaries = CgBreakOpportunities.correct(
-                    segment, collectBoundaries(LINE_ITERATOR.get(), segment));
+            boundaries = switch (wordBreak) {
+                case NORMAL -> CgBreakOpportunities.correct(segment, collectBoundaries(LINE_ITERATOR.get(), segment));
+                case KEEP_ALL -> Arrays.stream(CgBreakOpportunities.correct(segment,
+                                collectBoundaries(LINE_ITERATOR.get(), segment)))
+                        .filter(at -> !(isCjk(segment.codePointBefore(at)) && isCjk(segment.codePointAt(at)))).toArray();
+                // Any character, but a space stays at the end of its line
+                case BREAK_ALL -> Arrays.stream(collectBoundaries(BreakIterator.getCharacterInstance(), segment))
+                        .filter(at -> segment.charAt(at) != ' ').toArray();
+            };
         }
         CgTrace.add(CgChannels.TEXT, "lineBreak.splitCalls", 1);
         CgTrace.add(CgChannels.TEXT, "lineBreak.segmentChars", segment.length());
@@ -245,6 +266,13 @@ public class CgLineBreaker {
             // is genuinely a last resort (see allowGraphemeFallback's doc) — otherwise defer
             // to the whole-run relocation path, which moves the token to a fresh line intact.
             if (!allowGraphemeFallback) return null;
+            if (!breakLongWords) {
+                // The word overflows its line whole; what follows it still wraps
+                if (boundaries.length == 0 || boundaries[0] >= segment.length()) return null;
+                List<CgShapedRun> kept = buildFragments(context, run, runStart, runEnd, boundaries[0], maxLineWidth,
+                        reshaper);
+                return kept.size() > 1 ? kept : null;
+            }
             // Counted, deliberately NOT scoped: this path recurses back through buildFragments into
             // splitAtLineBreaks, so a scope here re-enters itself and its total double-counts
             // (measured 154.9 ms against a 30.4 ms parent). The count is the diagnostic that
@@ -585,6 +613,13 @@ public class CgLineBreaker {
      * @return the largest fitting boundary, or {@code -1} if even the first one doesn't fit
      */
     /** Sums {@code advances[from, to)}. */
+    private static boolean isCjk(int codePoint) {
+        return switch (Character.UnicodeScript.of(codePoint)) {
+            case HAN, HIRAGANA, KATAKANA, HANGUL, BOPOMOFO -> true;
+            default -> false;
+        };
+    }
+
     private static float sumAdvances(float[] advances, int from, int to) {
         float sum = 0f;
         for (int i = from; i < to; i++) sum += advances[i];

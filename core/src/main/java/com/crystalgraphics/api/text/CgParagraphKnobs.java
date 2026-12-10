@@ -38,6 +38,8 @@ package com.crystalgraphics.api.text;
  * @param underlineThickness logical pixels an underline and an overline are thick; 0 takes the font's
  * @param underlineOffset   logical pixels from the baseline down to an underline's top; {@code NaN} takes the
  *                          font's place
+ * @param wordBreak         where a line may break, CSS {@code word-break}
+ * @param breakLongWords    whether a word wider than a whole line is split, or left to overflow
  */
 public record CgParagraphKnobs(
         CgTextDirection direction,
@@ -52,16 +54,19 @@ public record CgParagraphKnobs(
         CgFontVariantEmoji variantEmoji,
         float underlineThickness,
         float underlineOffset,
-        float wordSpacing
+        float wordSpacing,
+        CgWordBreak wordBreak,
+        boolean breakLongWords
 ) {
     public static final CgParagraphKnobs DEFAULT = new CgParagraphKnobs(CgTextDirection.AUTO, 0f, CgTextAlign.LEFT, 0,
             null, 0f, 0f, true, CgFontPalette.NORMAL, CgFontVariantEmoji.NORMAL, 0f,
-            Float.NaN, 0f);
+            Float.NaN, 0f, CgWordBreak.NORMAL, true);
 
     public CgParagraphKnobs {
         if (direction == null) direction = CgTextDirection.AUTO;
         if (align == null) align = CgTextAlign.LEFT;
         if (palette == null) palette = CgFontPalette.NORMAL;
         if (variantEmoji == null) variantEmoji = CgFontVariantEmoji.NORMAL;
+        if (wordBreak == null) wordBreak = CgWordBreak.NORMAL;
     }
 }

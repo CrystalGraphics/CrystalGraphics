@@ -28,6 +28,7 @@ import com.crystalgraphics.api.text.CgTextDirection;
 import com.crystalgraphics.api.text.CgTextLayout;
 
 import java.text.Bidi;
+import com.crystalgraphics.api.text.CgWordBreak;
 import java.text.BreakIterator;
 import java.util.ArrayList;
 import java.util.BitSet;
@@ -174,6 +175,8 @@ public final class CgTextLayoutEngine {
         float totalHeight = 0.0f;
         float lineHeight = metrics.getLineHeight();
 
+        CgLineBreaker breaker = knobs.wordBreak() == CgWordBreak.NORMAL && knobs.breakLongWords() ? LINE_BREAKER
+                : new CgLineBreaker(knobs.wordBreak(), knobs.breakLongWords());
         for (CgShapedParagraph.Slice slice : slices) {
             if (maxHeight > 0 && totalHeight + lineHeight > maxHeight) {
                 break;
@@ -193,7 +196,7 @@ public final class CgTextLayoutEngine {
             float remainingHeight = maxHeight > 0 ? maxHeight - totalHeight : 0;
             List<List<CgShapedRun>> paraLines;
             try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "wrap.breakLines")) {
-                paraLines = LINE_BREAKER.breakLines(
+                paraLines = breaker.breakLines(
                         slice.runs(), maxWidth, remainingHeight, metrics, slice.context(), reshaper);
             }
 
