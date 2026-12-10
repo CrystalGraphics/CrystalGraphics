@@ -141,20 +141,20 @@ val reobfThinJar = tasks.register<com.gtnewhorizons.retrofuturagradle.mcp.Reobfu
     description = "This loader's own classes at SRG names -- the merge's input."
     archiveClassifier.set("thin")
 
-    // Every mapping input is TAKEN FROM `reobfJar` rather than re-derived: the two must reobfuscate
-    // against the same SRG, the same CSVs and the same reference classpath, and a second spelling of
-    // that configuration is a second thing to keep in step. Providers, so nothing resolves early.
-    val fat = tasks.named<com.gtnewhorizons.retrofuturagradle.mcp.ReobfuscatedJar>("reobfJar")
+    // The mappings are `reobfJar`'s, taken as its PROPERTIES: a provider mapped off the task carries a
+    // dependency on it, and singleJar then ran this module's whole fat chain. The reference classpath,
+    // what the renamer reads supertypes from, is the compile classpath over Minecraft.
+    val fat = tasks.named<com.gtnewhorizons.retrofuturagradle.mcp.ReobfuscatedJar>("reobfJar").get()
     inputJar.set(tasks.named<Jar>("jar").flatMap { it.archiveFile })
-    mcVersion.set(fat.flatMap { it.mcVersion })
-    srg.set(fat.flatMap { it.srg })
-    fieldCsv.set(fat.flatMap { it.fieldCsv })
-    methodCsv.set(fat.flatMap { it.methodCsv })
-    exceptorCfg.set(fat.flatMap { it.exceptorCfg })
-    recompMcJar.set(fat.flatMap { it.recompMcJar })
-    extraSrgEntries.set(fat.flatMap { it.extraSrgEntries })
-    extraSrgFiles.from(fat.map { it.extraSrgFiles })
-    referenceClasspath.from(fat.map { it.referenceClasspath })
+    mcVersion.set(fat.mcVersion)
+    srg.set(fat.srg)
+    fieldCsv.set(fat.fieldCsv)
+    methodCsv.set(fat.methodCsv)
+    exceptorCfg.set(fat.exceptorCfg)
+    recompMcJar.set(fat.recompMcJar)
+    extraSrgEntries.set(fat.extraSrgEntries)
+    extraSrgFiles.from(fat.extraSrgFiles)
+    referenceClasspath.from(tasks.named("packagePatchedMc"), tasks.named("packageMcLauncher"), sourceSets["main"].compileClasspath)
 }
 
 // Written out here rather than reusing `cgbuildlogic.CheckThinJar`, which the three 1.20.x loaders

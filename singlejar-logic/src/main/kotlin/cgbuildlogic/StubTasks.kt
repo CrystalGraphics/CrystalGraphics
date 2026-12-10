@@ -63,6 +63,7 @@ abstract class TinyRemapJar @Inject constructor(private val exec: ExecOperations
         val mappings = File(temporaryDir, "names.tiny").apply { writeText(StubDatabase.names(stubDatabase.get().asFile, stubNode.get())) }
         File(temporaryDir, "remapper.log").outputStream().use { log ->
             exec.javaexec {
+                shortToolJvm()
                 standardOutput = log
                 classpath(remapper)
                 mainClass.set("net.fabricmc.tinyremapper.Main")

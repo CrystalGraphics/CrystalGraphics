@@ -130,6 +130,7 @@ abstract class SrgReobfJar @Inject constructor(private val exec: ExecOperations)
 
     private fun renameTo(official: File, jar: File, names: File, log: OutputStream) {
         exec.javaexec {
+            shortToolJvm()
             standardOutput = log
             classpath(renamer)
             mainClass.set("net.neoforged.art.Main")
