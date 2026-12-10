@@ -168,6 +168,7 @@ public final class CgTextLayoutEngine {
         List<Float> lineWidths = new ArrayList<>();
         // what alignment measures a line by: the spaces it ends with hang past the edge, as in CSS
         List<Float> inkedWidths = new ArrayList<>();
+        List<CgReshapeContext> contexts = new ArrayList<>();
         float totalHeight = 0.0f;
         float lineHeight = metrics.getLineHeight();
 
@@ -182,6 +183,7 @@ public final class CgTextLayoutEngine {
                 justifiableByLine.add(new boolean[0]);
                 lineWidths.add(0f);
                 inkedWidths.add(0f);
+                contexts.add(slice.context());
                 totalHeight += lineHeight;
                 continue;
             }
@@ -203,6 +205,7 @@ public final class CgTextLayoutEngine {
                     justifiableByLine.add(computeJustifiable(paragraph, lineBreakBoundaries, line));
                     lineWidths.add(lineWidth(line));
                     inkedWidths.add(lineWidth(line) - hanging(line, slice.context()));
+                    contexts.add(slice.context());
                 }
             }
             totalHeight += paraLines.size() * lineHeight;
@@ -219,7 +222,8 @@ public final class CgTextLayoutEngine {
             }
             if (knobs.ellipsisMarker() != null && !ellipsisRuns.isEmpty() && !allLines.isEmpty()) {
                 int lastIdx = allLines.size() - 1;
-                List<CgShapedRun> withEllipsis = applyEllipsis(allLines.get(lastIdx), ellipsisRuns, maxWidth);
+                List<CgShapedRun> withEllipsis = applyEllipsis(allLines.get(lastIdx), ellipsisRuns, maxWidth,
+                        contexts.get(lastIdx), reshaper);
                 allLines.set(lastIdx, withEllipsis);
                 lineWidths.set(lastIdx, lineWidth(withEllipsis));
                 inkedWidths.set(lastIdx, lineWidth(withEllipsis));
@@ -288,19 +292,34 @@ public final class CgTextLayoutEngine {
      * doesn't do here to avoid needing to track which paragraph's reshape context the
      * (possibly truncated) last line belongs to.
      */
-    private static List<CgShapedRun> applyEllipsis(List<CgShapedRun> lastLine, List<CgShapedRun> ellipsisRuns, float maxWidth) {
+    /**
+     * {@code lastLine} with the ellipsis after as much of it as fits: its last run reshaped shorter a character at a
+     * time, and a run with nothing left dropped. No space is left before the ellipsis, as CSS has it.
+     */
+    private static List<CgShapedRun> applyEllipsis(List<CgShapedRun> lastLine, List<CgShapedRun> ellipsisRuns,
+                                                   float maxWidth, CgReshapeContext context, RunReshaper reshaper) {
         float ellipsisWidth = 0;
         for (CgShapedRun r : ellipsisRuns) {
             ellipsisWidth += r.totalAdvance();
         }
 
         List<CgShapedRun> trimmed = new ArrayList<>(lastLine);
-        if (maxWidth > 0) {
-            float width = lineWidth(trimmed);
-            while (!trimmed.isEmpty() && width + ellipsisWidth > maxWidth) {
-                CgShapedRun removed = trimmed.remove(trimmed.size() - 1);
-                width -= removed.totalAdvance();
+        BreakIterator characters = BreakIterator.getCharacterInstance();
+        characters.setText(context.sourceText());
+        while (!trimmed.isEmpty()) {
+            CgShapedRun last = trimmed.get(trimmed.size() - 1);
+            float before = lineWidth(trimmed) - last.totalAdvance();
+            int start = last.sourceStart(), end = last.sourceEnd();
+            while (end > start && context.sourceText().charAt(end - 1) == ' ') end--;
+            for (; end > start; end = characters.preceding(end)) {
+                CgShapedRun cut = end == last.sourceEnd() ? last : reshaper.reshape(context, last, start, end);
+                if (maxWidth <= 0 || before + cut.totalAdvance() + ellipsisWidth <= maxWidth) {
+                    trimmed.set(trimmed.size() - 1, cut);
+                    trimmed.addAll(ellipsisRuns);
+                    return trimmed;
+                }
             }
+            trimmed.remove(trimmed.size() - 1);
         }
         trimmed.addAll(ellipsisRuns);
         return trimmed;
