@@ -142,10 +142,13 @@ shadows' shape, size, stroke and evictions match: `text-3d`'s 8,066 cells went f
 
 ### Gradient and picture paints
 
-Shared with picture effects, in `render/ui/effect`: `CgEffectRamps` is one 256 × 256 texture, a gradient a row;
+Shared with picture effects, in `render/ui/effect`: `CgEffectRamps` is one 256 × 1024 texture, a gradient a row;
 `CgEffectSteps` the records a quad names (`CG_QUAD_STEP`); `CgEffectPaintQuads` makes a paint's record and maps each
 quad onto what it spans (`CG_QUAD_PAINT_RECT`, `_ASPECT`). `Effect.primitive`'s `cg_text_step_paint` reads them.
 
+- **Rows and records are cleared between frames** once most are taken (`CgEffectPaintQuads.generation()`), since an
+  animated gradient takes one of each a frame. Anything keeping quads across frames checks it (`CgTextCapture.current()`,
+  `CgPaintChunk`).
 - A picture paint draws under its own material instance (`CgTextMaterials.pattern`), so it breaks the batch. Until it
   decodes its step is skipped and the draw is incomplete; an animated one counts as playback, so nothing replays it.
 - A distance gradient reads the field, so its shadow is planned sharp and blurred from the field, no wider than the

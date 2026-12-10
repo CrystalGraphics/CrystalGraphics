@@ -1,5 +1,6 @@
 package com.crystalgraphics.api.canvas;
 
+import com.crystalgraphics.render.ui.effect.CgEffectPaintQuads;
 import com.crystalgraphics.image.CgImagePlayback;
 import com.crystalgraphics.render.ui.CgCanvasTables;
 import com.crystalgraphics.render.ui.path.CgCurveRecords;
@@ -74,6 +75,8 @@ public final class CgPaintChunk {
         STALE_PATHS,
         /** Replayed after a picture's playback was changed: its animated pictures may show another frame. */
         STALE_PICTURES,
+        /** Replayed after the effect gradients and step records were cleared: its effect quads name others'. */
+        STALE_EFFECTS,
         /** A draw of a kind a chunk does not keep. */
         KIND
     }
@@ -113,6 +116,8 @@ public final class CgPaintChunk {
     private long evictions;
     /** The playback epoch an animated picture in it was drawn at; -1 with none. */
     private int pictureEpoch = -1;
+    /** {@code CgEffectPaintQuads.generation()} when it was kept. */
+    private long effects;
     /** For a chunk drawing cached paths: the path atlas's resets then; else -1. */
     private int pathResets = -1;
 
@@ -184,6 +189,7 @@ public final class CgPaintChunk {
         System.arraycopy(effectIndices, 0, newEffects, 0, effectCount);
         this.textGamma = textGamma;
         if (textGamma != null) evictions = CgFontRegistry.get().getAtlasEvictionGeneration();
+        effects = CgEffectPaintQuads.generation();
         pathResets = paths ? CgPathCache.SHARED.resets() : -1;
         x0 = bx0;
         y0 = by0;
@@ -277,6 +283,11 @@ public final class CgPaintChunk {
         if (textGamma != null && (!textGamma.equals(gamma) || CgFontRegistry.get().getAtlasEvictionGeneration() != evictions)) {
             clear();
             refusal = Refusal.STALE_TEXT;
+            return false;
+        }
+        if (effects != CgEffectPaintQuads.generation()) {
+            clear();
+            refusal = Refusal.STALE_EFFECTS;
             return false;
         }
         if (pathResets >= 0 && CgPathCache.SHARED.resets() != pathResets) {

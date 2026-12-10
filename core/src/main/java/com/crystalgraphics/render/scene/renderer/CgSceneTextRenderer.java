@@ -15,7 +15,6 @@ import com.crystalgraphics.render.graph.CgRasterPass;
 import com.crystalgraphics.render.graph.CgRecording;
 import com.crystalgraphics.camera.CgCamera;
 import com.crystalgraphics.render.scene.component.CgTextComponent;
-import com.crystalgraphics.text.atlas.CgGlyphAtlas;
 import com.crystalgraphics.text.render.CgTextBatch;
 import com.crystalgraphics.text.render.CgTextCapture;
 import com.crystalgraphics.text.render.CgTextDraw;
@@ -151,7 +150,7 @@ public final class CgSceneTextRenderer {
         if (capturer == null) capturer = new CgTextBatch(null);
         capturer.camera(view.projection(), NO_VIEW, width, height);
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.WORLD, "world.text.content")) {
-            evictions = CgGlyphAtlas.evictions();
+            evictions = CgTextCapture.current();
             captured = 0;
             int first = held.size();
             for (int i = 0; i < first; i++) {

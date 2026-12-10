@@ -1,5 +1,7 @@
 package com.crystalgraphics.text.render;
 
+import com.crystalgraphics.render.ui.effect.CgEffectPaintQuads;
+import com.crystalgraphics.text.atlas.CgGlyphAtlas;
 import com.crystalgraphics.api.material.CgBlendMode;
 import com.crystalgraphics.api.paint.effect.CgEffectPaint;
 import com.crystalgraphics.api.material.CgMaterialDefinition;
@@ -28,7 +30,7 @@ import java.util.Arrays;
  *   <li>Batches are in paint order. Captures merged into one buffer per batch keep their layering if their batches
  *       are drawn by {@link #rank} first: every capture's shadows, then every capture's text.</li>
  *   <li>A record's {@code node} is the caller's: {@code drawCaptured} reads it as the record's label.</li>
- *   <li>Records name atlas places: capture again once {@code CgGlyphAtlas.evictions()} moves past
+ *   <li>Records name atlas places and effect paints: capture again once {@link #current()} moves past
  *       {@link #evictions()}.</li>
  * </ul>
  */
@@ -99,7 +101,14 @@ public final class CgTextCapture {
         return layout;
     }
 
-    /** {@code CgGlyphAtlas.evictions()} when it was captured. */
+    /**
+     * Moves when kept text records go stale: a glyph atlas evicted a page, or the effect paints they name were cleared.
+     */
+    public static long current() {
+        return CgGlyphAtlas.evictions() + CgEffectPaintQuads.generation();
+    }
+
+    /** {@link #current()} when it was captured. */
     public long evictions() {
         return evictions;
     }

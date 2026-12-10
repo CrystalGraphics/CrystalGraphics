@@ -25,8 +25,8 @@ import javax.annotation.Nullable;
  *
  * <ul>
  *   <li>Index 0 is a step with nothing of its own, the zero record: what a plain colour's quad names.</li>
- *   <li>Records are kept until the context goes, so a kept quad stays valid. Add one per distinct settings and keep its
- *       index; never one a frame.</li>
+ *   <li>Records are kept until {@link CgEffectPaintQuads#generation()} moves or the context goes: a holder of quads
+ *       across frames checks that. Add one per distinct settings and keep its index.</li>
  *   <li>What depends on the glyph (widths and offsets in its texels) stays on the quad, not here.</li>
  *   <li>The record has two mirrors: this class's offsets and {@code text.glsl}'s reads.</li>
  * </ul>
@@ -96,12 +96,24 @@ public final class CgEffectSteps {
         return index;
     }
 
-    /** Forgets every record and the buffer: the context is going. */
+    /** Records made, the zero one included. */
+    static synchronized int count() {
+        return count;
+    }
+
+    /** Forgets every record, keeping the buffer. */
+    static synchronized void clear() {
+        count = 1;
+        Arrays.fill(records, 0f);
+        if (buffer != null) upload();
+    }
+
     /** Record {@code step} copied into {@code out}: one to build another from. */
     public static synchronized void read(int step, float[] out) {
         System.arraycopy(records, step * FLOATS, out, 0, FLOATS);
     }
 
+    /** Forgets every record and the buffer: the context is going. */
     public static synchronized void releaseAll() {
         count = 1;
         Arrays.fill(records, 0f);

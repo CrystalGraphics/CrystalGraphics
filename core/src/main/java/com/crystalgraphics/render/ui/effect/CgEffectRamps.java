@@ -21,9 +21,9 @@ import com.crystalgraphics.platform.rhi.format.CgFormat;
  * {@code _Gradients}; a step's {@link CgEffectSteps} record names its row.
  *
  * <ul>
- *   <li>A gradient gets its row the first time it draws, and keeps it for the session: rows are never freed.</li>
- *   <li>{@value #ROWS} distinct gradients: past them the last row is written over, and said once. A gradient animated
- *       frame by frame uses a row a frame.</li>
+ *   <li>A gradient gets its row the first time it draws, and keeps it until {@link CgEffectPaintQuads} clears every
+ *       row and record, between frames, once most are taken. A gradient animated frame by frame uses a row a frame.</li>
+ *   <li>{@value #ROWS} distinct gradients in one frame: past them the last row is written over, and said once.</li>
  *   <li>A row holds the stops over 0 to 1; the shader applies the gradient's spread to t before reading it.</li>
  * </ul>
  */
@@ -31,7 +31,7 @@ public final class CgEffectRamps {
 
     /** Texels along a row: a stop falls within half a texel of where it is written. */
     static final int WIDTH = 256;
-    static final int ROWS = 256;
+    static final int ROWS = 1024;
 
     // A gradient's colours or a contour's curve, a row each
     private static final Map<Object, Integer> ROW_OF = new HashMap<>();
@@ -114,6 +114,16 @@ public final class CgEffectRamps {
         // colorAt answers 0 for a clear texel, so one before the first visible one takes that one's colour above
         if (last >= 0) for (int y = last + 1; y < WIDTH; y++) row[y] = row[last] & 0xFFFFFF;
         return row;
+    }
+
+    /** Rows taken. */
+    static synchronized int used() {
+        return ROW_OF.size();
+    }
+
+    /** Forgets every row, keeping the texture. */
+    static synchronized void clear() {
+        ROW_OF.clear();
     }
 
     /** Forgets every row and the texture: the context is going. */

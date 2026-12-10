@@ -343,7 +343,7 @@ public final class CgTextBatch {
         draw.validate("capture");
         List<CgEffect.Step> layers = draw.style.effect().steps();
         long before = degradedDraws;
-        into.begin(CgGlyphAtlas.evictions());
+        into.begin(CgTextCapture.current());
         capturing = into;
         try {
             drawInternal(draw, IDENTITY);
@@ -1520,7 +1520,7 @@ public final class CgTextBatch {
     //  Replays
     // ══════════════════════════════════════════════════════════════════════════════════════════
     // A draw the same as one before it (its layout object, every field, pose, camera, the tier it resolved to, no
-    // atlas eviction since) lands the records that one recorded, skipping glyph resolve, the shadow plan, the sort and
+    // atlas eviction or cleared effect paint since) lands the records that one recorded, skipping glyph resolve, the shadow plan, the sort and
     // the quad loop. Kept REPLAY_FRAMES at most: resolving stamps each glyph's use, which the atlas evicts by.
 
     private static final class Replay {
@@ -1534,7 +1534,7 @@ public final class CgTextBatch {
         boolean[] distanceField = new boolean[0];
 
         boolean matches(CgTextDraw d, Matrix4f p, Matrix4f cam, int px, boolean df, long now) {
-            return now - frame < REPLAY_FRAMES && evictions == CgGlyphAtlas.evictions() && targetPx == px
+            return now - frame < REPLAY_FRAMES && evictions == CgTextCapture.current() && targetPx == px
                     && msdf == df && pose.equals(p) && camera.equals(cam) && draw.sameAs(d);
         }
     }
@@ -1553,7 +1553,7 @@ public final class CgTextBatch {
         replay.camera.set(camera);
         replay.targetPx = resolved.effectiveTargetPx();
         replay.msdf = resolved.wantMsdf();
-        replay.evictions = CgGlyphAtlas.evictions();
+        replay.evictions = CgTextCapture.current();
         replay.frame = frame;
         int floats = recordCount * RECORD;
         if (replay.records.length < floats) replay.records = new float[floats];

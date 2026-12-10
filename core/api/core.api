@@ -2724,6 +2724,7 @@ com/crystalgraphics/api/canvas/CgPaintChunk$Refusal
   field public,static,final OUTER_CLIP Lcom/crystalgraphics/api/canvas/CgPaintChunk$Refusal;
   field public,static,final OUTER_NODE Lcom/crystalgraphics/api/canvas/CgPaintChunk$Refusal;
   field public,static,final PASS Lcom/crystalgraphics/api/canvas/CgPaintChunk$Refusal;
+  field public,static,final STALE_EFFECTS Lcom/crystalgraphics/api/canvas/CgPaintChunk$Refusal;
   field public,static,final STALE_PATHS Lcom/crystalgraphics/api/canvas/CgPaintChunk$Refusal;
   field public,static,final STALE_PICTURES Lcom/crystalgraphics/api/canvas/CgPaintChunk$Refusal;
   field public,static,final STALE_TEXT Lcom/crystalgraphics/api/canvas/CgPaintChunk$Refusal;
@@ -16975,6 +16976,7 @@ com/crystalgraphics/render/ui/effect/CgEffectPaintQuads
   access public,final
   extends java/lang/Object
   method public,static falloff (ILcom/crystalgraphics/api/paint/effect/CgEffect$Step;)I
+  method public,static generation ()J
   method public,static gradient (Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;)I
   method public,static image (Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;IIZ)I
   method public,static image (Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;Lcom/crystalgraphics/image/CgImage;)I
@@ -21599,6 +21601,7 @@ com/crystalgraphics/text/render/CgTextCapture
   method public look (I)Lcom/crystalgraphics/text/render/CgTextCapture$Look;
   method public rank (I)I
   method public records (I)[F
+  method public,static current ()J
 com/crystalgraphics/text/render/CgTextCapture$Look
   access public,final,record
   extends java/lang/Record

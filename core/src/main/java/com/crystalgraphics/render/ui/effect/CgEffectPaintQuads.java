@@ -10,6 +10,7 @@ import java.util.Map;
 import com.crystalgraphics.api.paint.effect.CgEffectPaint;
 import com.crystalgraphics.api.paint.gradient.CgGradient;
 import com.crystalgraphics.image.CgImage;
+import com.crystalgraphics.render.CgFrameClock;
 
 /**
  * What a glyph or picture quad carries for a gradient or picture paint: the step record it names, and how its corners
@@ -28,6 +29,8 @@ import com.crystalgraphics.image.CgImage;
  *   <li>A gradient along a line (linear, reflected, two points) maps to t = a + b*u + c*v over the quad; any other, and
  *       a stretched picture, to the quad's rect in fractions of the box; a tiled picture to its rect in units.</li>
  *   <li>Over the distance from the edge nothing is mapped: the shader reads the field.</li>
+ *   <li>A step's record lasts only while {@link #generation()} holds. Quads kept across frames are built again when it
+ *       moves.</li>
  * </ul>
  */
 public final class CgEffectPaintQuads {
@@ -37,6 +40,44 @@ public final class CgEffectPaintQuads {
     private static final float[] RECORD = new float[CgEffectSteps.FLOATS];
 
     private CgEffectPaintQuads() {
+    }
+
+    // Cleared once this full, so one frame still has a quarter of the rows for gradients it has not drawn before
+    static final int ROW_LIMIT = CgEffectRamps.ROWS * 3 / 4, STEP_LIMIT = 2048;
+    private static long generation;
+    private static long checked = -1;
+
+    /**
+     * Moves when every step record and ramp row was forgotten, so quads kept from before name others' paints.
+     *
+     * <pre>{@code
+     * long kept = CgEffectPaintQuads.generation();          // as the quads are built
+     * if (kept != CgEffectPaintQuads.generation()) build(); // before they are drawn again
+     * }</pre>
+     */
+    public static synchronized long generation() {
+        maintain();
+        return generation;
+    }
+
+    // At a frame's first ask only: never while this frame's quads already name records
+    private static void maintain() {
+        long frame = CgFrameClock.frameIndex();
+        if (frame == checked) return;
+        checked = frame;
+        if (CgEffectRamps.used() >= ROW_LIMIT || CgEffectSteps.count() >= STEP_LIMIT) {
+            forget();
+            CgEffectRamps.clear();
+            CgEffectSteps.clear();
+        }
+    }
+
+    private static void forget() {
+        STEPS.clear();
+        IMAGE_STEPS.clear();
+        FALLOFFS.clear();
+        BEVELS.clear();
+        generation++;
     }
 
     private static final Map<Falloff, Integer> FALLOFFS = new HashMap<>();
@@ -119,6 +160,7 @@ public final class CgEffectPaintQuads {
      * }</pre>
      */
     public static synchronized int falloff(int paint, CgEffect.Step step) {
+        maintain();
         if (step.bevel() != null) return bevel(paint, step);
         int flags = (step.precise() ? 1 : 0) | (step.fromCentre() ? 2 : 0) | (step.knockout() ? 4 : 0);
         if (step.contour() == null && step.noise() <= 0f && step.range() == 1f && step.jitter() <= 0f && flags == 0) {
@@ -182,6 +224,7 @@ public final class CgEffectPaintQuads {
 
     /** The step record of gradient {@code paint}, made the first time. */
     public static synchronized int gradient(CgEffectPaint paint) {
+        maintain();
         Integer step = STEPS.get(paint);
         if (step == null) {
             Arrays.fill(RECORD, 0f);
@@ -212,6 +255,7 @@ public final class CgEffectPaintQuads {
      * not: a vector tile's are ({@code CgVectorTiles}).
      */
     public static synchronized int image(CgEffectPaint paint, int width, int height, boolean premultiplied) {
+        maintain();
         ImageStep key = new ImageStep(paint, width, height, premultiplied);
         Integer step = IMAGE_STEPS.get(key);
         if (step == null) {
@@ -289,10 +333,7 @@ public final class CgEffectPaintQuads {
 
     /** Forgets every record and ramp: the context is going. */
     public static synchronized void releaseAll() {
-        STEPS.clear();
-        IMAGE_STEPS.clear();
-        FALLOFFS.clear();
-        BEVELS.clear();
+        forget();
         CgEffectRamps.releaseAll();
         CgEffectSteps.releaseAll();
     }
