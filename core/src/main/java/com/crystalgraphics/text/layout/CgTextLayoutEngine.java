@@ -1,5 +1,6 @@
 package com.crystalgraphics.text.layout;
 
+import com.crystalgraphics.api.text.CgDecorationStyle;
 import com.crystalgraphics.text.color.CgColorFont;
 import com.crystalgraphics.api.text.CgFontPalette;
 import com.crystalgraphics.api.text.CgFontVariantEmoji;
@@ -244,7 +245,7 @@ public final class CgTextLayoutEngine {
         CgBakedGlyphs baked;
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "wrap.bakeGlyphs")) {
             baked = bakeGlyphs(allLines, justifiableByLine, metrics, knobs.lineHeightOverride(),
-                    knobs.palette(), knobs.underlineThickness(), knobs.underlineOffset());
+                    knobs.palette(), knobs.underlineThickness(), knobs.underlineOffset(), knobs.decorationStyle());
         }
 
         float boxWidth = maxWidth > 0 ? maxWidth : totalWidth;
@@ -910,14 +911,15 @@ public final class CgTextLayoutEngine {
     static CgBakedGlyphs bakeGlyphs(List<List<CgShapedRun>> lines, List<boolean[]> justifiableByLine,
                                     CgFontMetrics fallbackMetrics, float lineHeightOverride) {
         return bakeGlyphs(lines, justifiableByLine, fallbackMetrics, lineHeightOverride, CgFontPalette.NORMAL, 0f,
-                Float.NaN);
+                Float.NaN, CgDecorationStyle.SOLID);
     }
 
     static CgBakedGlyphs bakeGlyphs(List<List<CgShapedRun>> lines,
                                      List<boolean[]> justifiableByLine,
                                      CgFontMetrics fallbackMetrics,
                                      float lineHeightOverride,
-                                    CgFontPalette palette, float lineThickness, float underlineAt) {
+                                    CgFontPalette palette, float lineThickness, float underlineAt,
+                                    CgDecorationStyle decorationStyle) {
         int glyphCount = 0;
         for (List<CgShapedRun> line : lines) {
             for (CgShapedRun run : line) {
@@ -1021,9 +1023,9 @@ public final class CgTextLayoutEngine {
                 }
                 if (!run.decorations().isEmpty() && penXCursor > runStartX) {
                     for (CgTextDecoration kind : run.decorations()) {
-                        decorationRects.add(buildDecorationSegment(
+                        styled(decorationRects, buildDecorationSegment(
                                 run, kind, fontKey, font, fallbackMetrics, runStartX, penXCursor, lineBaseline,
-                                lineThickness, underlineAt));
+                                lineThickness, underlineAt), kind, decorationStyle);
                     }
                 }
             }
@@ -1034,6 +1036,41 @@ public final class CgTextLayoutEngine {
         return new CgBakedGlyphs(glyphCount, fontKeys, fonts, glyphIds, penX, penY, offsetX, argbColor, justifiable,
                 lineHeights, lineStart, decorationRects.toArray(CgTextDecorationRect.NONE), syntheticBold, syntheticSkew,
                 colourLayer, emoji);
+    }
+
+    /** {@code line}, a solid decoration, as the rectangles that draw it in {@code style}. */
+    private static void styled(List<CgTextDecorationRect> out, CgTextDecorationRect line, CgTextDecoration kind,
+                               CgDecorationStyle style) {
+        float x0 = line.x0(), x1 = line.x1(), y = line.y(), t = line.thickness();
+        switch (style) {
+            case SOLID -> out.add(line);
+            case DOUBLE -> {
+                // Below an underline, above an overline, either side of a line-through's middle
+                float first = kind == CgTextDecoration.STRIKETHROUGH ? y - t : y;
+                float second = first + (kind == CgTextDecoration.OVERLINE ? -2f * t : 2f * t);
+                out.add(piece(line, x0, x1, first));
+                out.add(piece(line, x0, x1, second));
+            }
+            case DOTTED, DASHED -> {
+                float on = style == CgDecorationStyle.DOTTED ? t : 3f * t, off = style == CgDecorationStyle.DOTTED ? t : 2f * t;
+                for (float x = x0; x < x1; x += on + off) out.add(piece(line, x, Math.min(x1, x + on), y));
+            }
+            case WAVY -> {
+                // A sine of half-pixel columns, fine enough to read as a curve; an underline's crests start where the line would
+                float wavelength = 6f * t, amplitude = 1.25f * t, step = 0.5f;
+                float middle = kind == CgTextDecoration.UNDERLINE ? y + amplitude
+                        : kind == CgTextDecoration.OVERLINE ? y - amplitude : y;
+                for (float x = x0; x < x1; x += step) {
+                    float to = Math.min(x1, x + step);
+                    double phase = ((x + to) / 2f - x0) / wavelength * 2 * Math.PI;
+                    out.add(piece(line, x, to, middle + amplitude * (float) Math.sin(phase)));
+                }
+            }
+        }
+    }
+
+    private static CgTextDecorationRect piece(CgTextDecorationRect of, float x0, float x1, float y) {
+        return new CgTextDecorationRect(x0, x1, y, of.thickness(), of.argbColor(), of.fontKey(), of.underText());
     }
 
     /**

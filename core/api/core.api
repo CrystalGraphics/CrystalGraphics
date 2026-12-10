@@ -5089,6 +5089,16 @@ com/crystalgraphics/api/text/CgBakedGlyphs
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/api/text/CgDecorationStyle
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final DASHED Lcom/crystalgraphics/api/text/CgDecorationStyle;
+  field public,static,final DOTTED Lcom/crystalgraphics/api/text/CgDecorationStyle;
+  field public,static,final DOUBLE Lcom/crystalgraphics/api/text/CgDecorationStyle;
+  field public,static,final SOLID Lcom/crystalgraphics/api/text/CgDecorationStyle;
+  field public,static,final WAVY Lcom/crystalgraphics/api/text/CgDecorationStyle;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/api/text/CgDecorationStyle;
+  method public,static values ()[Lcom/crystalgraphics/api/text/CgDecorationStyle;
 com/crystalgraphics/api/text/CgFontFeature
   access public,final,record
   extends java/lang/Record
@@ -5145,9 +5155,10 @@ com/crystalgraphics/api/text/CgParagraphKnobs
   access public,final,record
   extends java/lang/Record
   field public,static,final DEFAULT Lcom/crystalgraphics/api/text/CgParagraphKnobs;
-  method public <init> (Lcom/crystalgraphics/api/text/CgTextDirection;FLcom/crystalgraphics/api/text/CgTextAlign;ILjava/lang/String;FFZLcom/crystalgraphics/api/text/CgFontPalette;Lcom/crystalgraphics/api/text/CgFontVariantEmoji;FFFLcom/crystalgraphics/api/text/CgWordBreak;Z)V
+  method public <init> (Lcom/crystalgraphics/api/text/CgTextDirection;FLcom/crystalgraphics/api/text/CgTextAlign;ILjava/lang/String;FFZLcom/crystalgraphics/api/text/CgFontPalette;Lcom/crystalgraphics/api/text/CgFontVariantEmoji;FFFLcom/crystalgraphics/api/text/CgWordBreak;ZLcom/crystalgraphics/api/text/CgDecorationStyle;)V
   method public align ()Lcom/crystalgraphics/api/text/CgTextAlign;
   method public breakLongWords ()Z
+  method public decorationStyle ()Lcom/crystalgraphics/api/text/CgDecorationStyle;
   method public direction ()Lcom/crystalgraphics/api/text/CgTextDirection;
   method public ellipsisMarker ()Ljava/lang/String;
   method public emoji ()Z
@@ -5368,6 +5379,7 @@ com/crystalgraphics/api/text/CgTextLayout$Request
   method public align (Lcom/crystalgraphics/api/text/CgTextAlign;)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
   method public breakLongWords (Z)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
   method public build ()Lcom/crystalgraphics/api/text/CgTextLayout;
+  method public decorationStyle (Lcom/crystalgraphics/api/text/CgDecorationStyle;)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
   method public direction (Lcom/crystalgraphics/api/text/CgTextDirection;)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
   method public ellipsis (Ljava/lang/String;)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
   method public emoji (Z)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
