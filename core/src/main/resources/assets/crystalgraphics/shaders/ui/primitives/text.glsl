@@ -127,7 +127,7 @@ float cg_text_bevel(sampler2DArray atlas, vec2 uv, float atlasLayer, vec2 param,
     // The gradient is taken over a radius that rounds corners: wider for a smooth bevel, and by soften
     // And never under a couple of the field's 8-bit steps, or a chisel's flat face is streaked by them
     float r = max(max(texelsPerPx, soften), bevel.y > 0.5 ? size * 0.25 : 0.0);
-    r = max(r, pxRange / 32.0);
+    r = max(r, max(pxRange / 16.0, 1.0));
     vec2 texel = r / vec2(textureSize(atlas, 0).xy);
     vec2 way = sign(vec2(dFdx(uv.x) * dFdx(param.x) + dFdy(uv.x) * dFdy(param.x),
                          dFdx(uv.y) * dFdx(param.y) + dFdy(uv.y) * dFdy(param.y)));
@@ -147,7 +147,10 @@ float cg_text_bevel(sampler2DArray atlas, vec2 uv, float atlasLayer, vec2 param,
         slope *= (texture(ramps, vec2(clamp(h + 0.02, 0.0, 1.0) * row.x + row.y, bevel.w)).r
                 - texture(ramps, vec2(clamp(h - 0.02, 0.0, 1.0) * row.x + row.y, bevel.w)).r) * 25.0;
     }
-    vec3 n = normalize(vec3(-(len < 1.0e-5 ? vec2(0.0) : g / len) * slope, 1.0));
+    // Across a face the distance rises by the whole 2r between the taps. On a ridge, where two sides meet, it barely
+    // rises and its direction is noise: the slope flattens there instead
+    float face = smoothstep(0.7 * r / pxRange, 1.3 * r / pxRange, len);
+    vec3 n = normalize(vec3(-(len < 1.0e-5 ? vec2(0.0) : g / len) * slope * face, 1.0));
     float shade = dot(n, light.xyz);
     if (bevel.z > 0.0) shade = texture(ramps, vec2(clamp(shade, 0.0, 1.0) * row.x + row.y, bevel.z)).r;
     float k = shade - light.z;

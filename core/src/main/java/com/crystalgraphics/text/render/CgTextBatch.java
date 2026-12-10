@@ -885,6 +885,7 @@ public final class CgTextBatch {
                 shadowList.set(s, l.offsetX() * unit, l.offsetY() * unit, overDistance(l) ? 0f : l.blur() * unit,
                         l.spread() * unit,
                         stepArgb(draw.argb(), l), l.inset(), l.outlined());
+                if (l.knockout()) shadowList.knockout(s);
             } else if (grownPastField(l, layerRing[i], unit, fieldReach)) {
                 shadowList.set(s, 0f, 0f, 0f, l.width() * unit, stepArgb(draw.argb(), l), false, false);
             } else {

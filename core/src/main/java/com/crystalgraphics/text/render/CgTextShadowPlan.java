@@ -280,7 +280,7 @@ final class CgTextShadowPlan {
                     float wantTexels = inset
                             ? inwardShadow * texelsPerLocal + spreadTexels[s]
                             : outwardShadow * texelsPerLocal + spreadTexels[s];
-                    if (!inset && spreadLocal == 0f && !shadowStroked) {
+                    if (!inset && spreadLocal == 0f && !shadowStroked && !shadows.knocksOut(s)) {
                         kind = PLAIN;
                     } else if (p.isDistanceField() && wantTexels <= reachTexels
                             // A spread reads the true distance, which only MTSDF's alpha carries.

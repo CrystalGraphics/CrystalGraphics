@@ -19,6 +19,7 @@ final class CgTextShadowList {
     private int[] argb = new int[0];
     private boolean[] inset = new boolean[0];
     private boolean[] outlined = new boolean[0];
+    private boolean[] cut = new boolean[0];
     /** Per shadow: the glyph scope it applies to, or -1 for every glyph. */
     private int[] scope = new int[0];
     /** Per glyph of the layout: its scope, or null when no shadow is scoped. Held, not copied. */
@@ -45,6 +46,7 @@ final class CgTextShadowList {
             argb = Arrays.copyOf(argb, capacity);
             inset = Arrays.copyOf(inset, capacity);
             outlined = Arrays.copyOf(outlined, capacity);
+            cut = Arrays.copyOf(cut, capacity);
             scope = Arrays.copyOf(scope, capacity);
         }
         this.count = count;
@@ -61,7 +63,18 @@ final class CgTextShadowList {
         this.argb[index] = argb;
         this.inset[index] = inset;
         this.outlined[index] = outlined;
+        this.cut[index] = false;
         this.scope[index] = -1;
+    }
+
+    /** Shadow {@code index} is cut by the glyph itself, so it is never drawn as the glyph again. */
+    void knockout(int index) {
+        checkIndex(index);
+        this.cut[index] = true;
+    }
+
+    boolean knocksOut(int index) {
+        return cut[index];
     }
 
     void scope(int index, int scope) {
