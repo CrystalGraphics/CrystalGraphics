@@ -175,12 +175,9 @@ if (!stubMode) {
         into(layout.buildDirectory.dir("mc-src"))
     }
 
-    // Wire into ideaSyncTask only — NOT classes.
-    // genSourcesWithVineflower (which extractMcSources depends on) is an optional dev task; forcing
-    // it on classes would add 2-5 minutes of Vineflower decompilation to every fresh-clone build.
-    // ideaSyncTask is Loom's dedicated IDE sync hook — the right moment for one-time source gen.
-    // CLI users who want sources without IDE sync: ./gradlew :runtime:mc:modern:fabric:1.20.1:extractMcSources
-    tasks.named("ideaSyncTask") { dependsOn(extractMcSources) }
+    // The sync decompiles, for the IDE to attach; unzipping into build/mc-src is by hand (extractMcSources).
+    // Neither is on `classes`: the first decompile takes minutes.
+    tasks.named("ideaSyncTask") { dependsOn("genSourcesWithVineflower") }
 }
 
 // -- The thin jar, remapped (J1) -------------------------------------------------------------------

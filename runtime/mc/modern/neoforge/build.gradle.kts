@@ -144,9 +144,8 @@ if (!stubMode) {
         }
     }
 
-    // extractMcSources is cheap (unzips an already-present jar — createMinecraftArtifacts ran first).
-    // Wire it into classes so build/mc-src/ is always populated after a normal compile.
-    tasks.named("classes") { dependsOn(extractMcSources) }
+    // By hand only, never on `classes` or the IDE sync: any change to this script re-runs it, and it unzips
+    // every Minecraft source.
 }
 
 // -- The thin jar (J1) ----------------------------------------------------------------------------
