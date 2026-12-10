@@ -37,6 +37,7 @@ const val LEGACY_TREE = ":runtime:mc:legacy"
 /** Every legacy node, oldest Minecraft first. Empty when the tree is absent. */
 fun legacyNodes(project: Project): List<Project> =
     project.rootProject.findProject("$LEGACY_TREE:forge")?.childProjects?.values
+        ?.filterNot { it.buildFile.name == IDE_SHELL }
         ?.sortedWith(compareBy(MinecraftVersionOrder) { it.name })
         .orEmpty()
 

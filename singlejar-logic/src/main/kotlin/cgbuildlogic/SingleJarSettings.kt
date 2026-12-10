@@ -11,6 +11,12 @@ import org.gradle.plugins.ide.idea.model.IdeaModel
 import java.io.File
 import javax.inject.Inject
 
+/** Stonecutter's committed active modern version, which a build of one node keeps beside it. */
+private const val ACTIVE_MODERN = "1.20.1"
+
+/** The build file of a node an IntelliJ sync only lists. @see SingleJarSettings */
+internal const val IDE_SHELL = "ide-shell.gradle"
+
 /** Where a consumer names the ONE target it includes this build for: `loader:minecraft`, e.g. `forge:1.20.1`. */
 const val CHECKOUT_TARGET = "singlejar.checkout.target"
 
@@ -57,6 +63,11 @@ class SingleJarSettingsPlugin : Plugin<Settings> {
  *   costs a third of its time. `./gradlew :gl-debug-harness:runHarness` is the one task named that way.
  * - So is it for [onlyNode]: every task named belongs to one modern node (`:runtime:mc:modern:forge:1.20.1:runClient`),
  *   a run is of one version, and loading the other hundred projects and the 1.7.10 host costs most of its set-up.
+ * - An IntelliJ sync selects only what the IDE edits: the hosts whose sources it compiles as written, 1.7.10 and
+ *   each tree's active version. IntelliJ reads every source set and dependency it is shown, minutes of it for
+ *   versions nobody opens. Every other node is LISTED: a project with its task names and nothing else, so
+ *   "Execute Gradle Task" still finds `:runtime:mc:modern:forge:1.19.2:runClient`, and running it loads that node.
+ *   `cgAllNodes=true` in `~/.gradle/gradle.properties` syncs them all.
  * - Declared once, before anything reads the nodes -- [modernNodes] is empty until then.
  * - Nodes compile against the stub database shipped beside this build logic (@see stubMode), so a build
  *   holding no copy of singlejar-logic still needs no Minecraft toolchain to build its jar.
@@ -104,11 +115,16 @@ abstract class SingleJarSettings @Inject constructor(private val settings: Setti
 
     private fun select(declared: List<CatalogNode>): List<CatalogNode> {
         if (invokedHere() && !enginesOnly) {
+            if (System.getProperty("idea.sync.active") == "true" && !settings.providers.gradleProperty("cgAllNodes").isPresent) {
+                val (edited, others) = declared.partition(::edited)
+                listed = others
+                return edited
+            }
             val only = onlyNode ?: return declared
             val node = declared.firstOrNull { it.tree == Catalog.MODERN && it.branch == only.substringBefore(':') &&
                 it.claims?.contains(only.substringAfter(':')) == true }
             // Stonecutter's active version, 1.20.1, stays registered: the tree compiles it from its sources
-            val active = declared.firstOrNull { it.tree == Catalog.MODERN && it.branch == "forge" && it.claims?.contains("1.20.1") == true }
+            val active = declared.firstOrNull { it.tree == Catalog.MODERN && it.branch == "forge" && it.claims?.contains(ACTIVE_MODERN) == true }
             return if (node != null) listOfNotNull(node, active).distinct() else declared
         }
         val target = System.getProperty(CHECKOUT_TARGET)
@@ -121,7 +137,21 @@ abstract class SingleJarSettings @Inject constructor(private val settings: Setti
             settings.gradle.extensions.extraProperties.set(CONSUMER_CHECKOUT, true)
             return listOf(node)
         }
-        return declared.filter { it.tree == Catalog.MODERN && it.branch == "forge" && it.claims?.contains("1.20.1") == true }
+        return declared.filter { it.tree == Catalog.MODERN && it.branch == "forge" && it.claims?.contains(ACTIVE_MODERN) == true }
+    }
+
+    /** The loader nodes an IDE sync lists without loading. */
+    private var listed: List<CatalogNode> = emptyList()
+
+    /** Whether the IDE compiles [node]'s sources as written: the 1.7.10 host, and its tree's active version. */
+    private fun edited(node: CatalogNode): Boolean =
+        node.tree == Catalog.HOST_1710 || node.claims?.contains(active(node.tree)) == true
+
+    /** [tree]'s active version, as its `stonecutter.gradle.kts` says: Stonecutter's switch rewrites that line. */
+    private fun active(tree: String): String {
+        val script = File(settings.settingsDir, "runtime/mc/$tree/stonecutter.gradle.kts")
+        return script.takeIf { it.isFile }?.let { Regex("stonecutter active \"([^\"]+)\"").find(it.readText())?.groupValues?.get(1) }
+            ?: ACTIVE_MODERN
     }
 
     /**
@@ -165,6 +195,7 @@ abstract class SingleJarSettings @Inject constructor(private val settings: Setti
             branch("forge") { versions(legacy) }
         }
         if (selected.any { it.tree == Catalog.HOST_1710 }) settings.include(HOST_1710.removePrefix(":"))
+        list(listed)
 
         val pins = nodes.associate { (tree, branch, version) ->
             ":runtime:mc:$tree:$branch:$version" to Catalog.nodes.single {
@@ -182,7 +213,41 @@ abstract class SingleJarSettings @Inject constructor(private val settings: Setti
             }
         }
     }
+
+    /** A project for each of [nodes] holding its task names alone. */
+    private fun list(nodes: List<CatalogNode>) {
+        if (nodes.isEmpty()) return
+        val shells = File(settings.settingsDir, ".gradle/ide-shells").apply { mkdirs() }
+        val node = File(shells, IDE_SHELL).apply { writeText(SHELL) }
+        val branch = File(shells, "ide-shell-branch.gradle").apply { writeText("") }
+        val loaded = modernNodes.keys
+        nodes.forEach { listing ->
+            val tree = "runtime:mc:${listing.tree}"
+            val dir = File(settings.settingsDir, "runtime/mc/${listing.tree}/${listing.branch}/versions/${listing.version}").apply { mkdirs() }
+            settings.include("$tree:${listing.branch}:${listing.version}")
+            settings.project(":$tree:${listing.branch}:${listing.version}").apply {
+                projectDir = dir
+                buildFileName = node.relativeTo(dir).invariantSeparatorsPath
+            }
+            // A branch with no loaded node is this include's own project, and its folder's script is a NODE's
+            if (listing.tree == Catalog.MODERN && listing.branch !in loaded) settings.project(":$tree:${listing.branch}").apply {
+                buildFileName = branch.relativeTo(projectDir).invariantSeparatorsPath
+            }
+        }
+    }
 }
+
+private val SHELL = """
+    // Written by SingleJarSettings for an IDE sync: this node's task names, so they can be found and run.
+    apply plugin: 'idea'
+    idea.module.excludeDirs += ['build', '.gradle', 'runs', 'run'].collect { file(it) }
+    ['runClient', 'runServer', 'serverSmoke', 'compileJava', 'jar', 'extractMcSources'].each { name ->
+        tasks.register(name) {
+            group = 'minecraft versions'
+            description = 'Runs this version, which loads then.'
+        }
+    }
+""".trimIndent()
 
 /**
  * The versions a build targets, by loader. Each call adds; the nodes are the union.

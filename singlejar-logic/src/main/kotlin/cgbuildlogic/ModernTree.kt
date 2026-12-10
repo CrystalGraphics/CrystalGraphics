@@ -54,6 +54,7 @@ val Project.commonNode: Project
 /** Every node of one branch, oldest Minecraft first. Empty when the branch is absent (embedded builds). */
 fun modernNodes(project: Project, branch: String): List<Project> =
     project.rootProject.findProject("$MODERN_TREE:$branch")?.childProjects?.values
+        ?.filterNot { it.buildFile.name == IDE_SHELL }
         ?.sortedWith(compareBy(MinecraftVersionOrder) { it.name })
         .orEmpty()
 
