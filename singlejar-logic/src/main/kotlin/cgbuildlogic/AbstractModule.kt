@@ -13,7 +13,6 @@ import org.gradle.api.file.FileCollection
 import org.gradle.api.plugins.JavaPluginExtension
 import org.gradle.api.tasks.SourceSet
 import org.gradle.api.tasks.SourceSetContainer
-import org.gradle.api.tasks.Sync
 import org.gradle.jvm.tasks.Jar
 import org.gradle.jvm.toolchain.JavaLanguageVersion
 import org.gradle.kotlin.dsl.get
@@ -67,7 +66,7 @@ fun Project.abstractModule(shadePackage: String) {
         defaultTask.configure { enabled = false }
         defaultShadeTask.configure { enabled = false }
     }
-    val downgradedJar = tasks.register<DowngradeShadeJar>("downgradedJar") {
+    val downgradedJar = tasks.register<DowngradeShadeJar>(DOWNGRADED_JAR) {
         group = "build"
         description = "This module's jar, downgraded to Java $DOWNGRADED_JAVA for consumers below Java $java."
         val jar = tasks.named<Jar>("jar")
@@ -79,6 +78,9 @@ fun Project.abstractModule(shadePackage: String) {
         archiveBaseName.set(jar.flatMap { it.archiveBaseName })
         archiveVersion.set(jar.flatMap { it.archiveVersion })
         archiveClassifier.set("java$DOWNGRADED_JAVA")
+        // The copy's CLASSES as a directory, beside main's resources: a dev run stages resources from
+        // `main`, and a second root offering the same paths is a collision there.
+        classesDirectory.set(layout.buildDirectory.dir(DOWNGRADED_CLASSES))
     }
 
     fun downgradedVariant(name: String, like: String, usage: String) = configurations.create(name) {
@@ -105,21 +107,15 @@ fun Project.abstractModule(shadePackage: String) {
             objects.named(TargetJvmEnvironment::class.java, TargetJvmEnvironment.STANDARD_JVM))
     }
 
-    // The copy's CLASSES as a directory, beside main's resources: a dev run stages resources from
-    // `main`, and a second root offering the same paths is a collision there.
-    val unpack = tasks.register<Sync>(UNPACK_TASK) {
-        from(downgradedJar.map { zipTree(it.archiveFile) }) { include("**/*.class") }
-        into(layout.buildDirectory.dir(DOWNGRADED_CLASSES))
-    }
     val sourceSets = extensions.getByType<SourceSetContainer>()
     val main = sourceSets["main"]
     sourceSets.create(DOWNGRADED_SOURCE_SET) {
-        output.dir(mapOf("builtBy" to unpack), layout.buildDirectory.dir(DOWNGRADED_CLASSES))
+        output.dir(mapOf("builtBy" to downgradedJar), layout.buildDirectory.dir(DOWNGRADED_CLASSES))
         output.dir(mapOf("builtBy" to main.processResourcesTaskName), main.output.resourcesDir!!)
     }
 }
 
-private const val UNPACK_TASK = "unpackDowngraded"
+private const val DOWNGRADED_JAR = "downgradedJar"
 private const val DOWNGRADED_CLASSES = "downgraded/classes"
 
 /** What this project's dev run loads of [module]: the downgraded copy for an [abstractModule], else `main`. */
@@ -132,8 +128,8 @@ fun Project.devRunSourceSet(module: Project): SourceSet {
 /** [devRunSourceSet]'s classes alone, built by whatever writes them -- a dev run's class roots. */
 fun Project.devRunClasses(module: Project): FileCollection {
     evaluationDependsOn(module.path)
-    return if (module.tasks.names.contains(UNPACK_TASK)) {
-        module.files(module.layout.buildDirectory.dir(DOWNGRADED_CLASSES)).builtBy(module.tasks.named(UNPACK_TASK))
+    return if (module.tasks.names.contains(DOWNGRADED_JAR)) {
+        module.files(module.layout.buildDirectory.dir(DOWNGRADED_CLASSES)).builtBy(module.tasks.named(DOWNGRADED_JAR))
     } else {
         module.extensions.getByType<SourceSetContainer>()["main"].output.classesDirs
     }

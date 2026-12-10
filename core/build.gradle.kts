@@ -247,7 +247,7 @@ examplesRoot.walkTopDown()
             val platform = project(":platform").layout.buildDirectory
             val platformBuild = platform.get().asFile.toPath()
             val coreMain = sourceSets["main"].output
-            dependsOn(":platform:unpackDowngraded", "unpackDowngraded")
+            dependsOn(":platform:downgradedJar", "downgradedJar")
             source = fileTree(src)
             classpath = sourceSets["downgraded"].output + files(platform.dir("downgraded/classes")) +
                     headlessTest.compileClasspath.filter { f -> f !in coreMain.files && !f.toPath().startsWith(platformBuild) }
@@ -269,7 +269,7 @@ fun onJava8Copy(name: String, about: String, pattern: String) = tasks.register<T
     val platform = project(":platform").layout.buildDirectory
     val platformBuild = platform.get().asFile.toPath()
     val coreMain = sourceSets["main"].output
-    dependsOn(":platform:unpackDowngraded", "unpackDowngraded")
+    dependsOn(":platform:downgradedJar", "downgradedJar")
     testClassesDirs = test.output.classesDirs
     classpath = test.output + sourceSets["downgraded"].output +
             files(platform.dir("downgraded/classes"), platform.dir("resources/main")) +
