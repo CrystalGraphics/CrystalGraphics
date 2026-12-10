@@ -1,5 +1,6 @@
 package com.crystalgraphics.api.canvas;
 
+import org.joml.Matrix3fc;
 import com.crystalgraphics.api.paint.effect.CgEffect;
 import java.util.Arrays;
 import java.util.Objects;
@@ -735,6 +736,30 @@ public final class CgCanvas {
     public CgCanvasLayer flatLayer(float x, float y, float w, float h) {
         if (!(w >= 0f && h >= 0f)) throw new IllegalArgumentException("a layer of " + w + " x " + h);
         return layers.openFlat(x, y, w, h);
+    }
+
+    /**
+     * A layer drawn flat and shown through a perspective: CSS's 3D {@code transform} on a group. What is drawn in it is
+     * in the units now; {@code placement} says where each of those points shows, as {@code (X, Y, W) = placement (x, y,
+     * 1)}, at {@code (X / W, Y / W)} under the transform now.
+     *
+     * <pre>{@code
+     * Matrix3f turned = new Matrix3f();           // a card turned about its middle, seen from 600 units away
+     * ...
+     * try (CgCanvasLayer card = canvas.projectedLayer(0, 0, w, h, turned)) {
+     *     drawCard(canvas);
+     * }
+     * }</pre>
+     *
+     * <ul>
+     *   <li>Only the rect is kept: draw nothing outside it that should show.</li>
+     *   <li>Where {@code W} is not positive the picture is behind the eye, and not shown.</li>
+     *   <li>The picture is drawn at the resolution its largest side shows at, up to four times the transform's.</li>
+     * </ul>
+     */
+    public CgCanvasLayer projectedLayer(float x, float y, float w, float h, Matrix3fc placement) {
+        if (!(w >= 0f && h >= 0f)) throw new IllegalArgumentException("a layer of " + w + " x " + h);
+        return layers.openProjected(x, y, w, h, placement);
     }
 
     // ── Kept layers ────────────────────────────────────────────────────

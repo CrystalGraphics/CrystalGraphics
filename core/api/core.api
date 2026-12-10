@@ -2516,6 +2516,7 @@ com/crystalgraphics/api/canvas/CgCanvas
   method public pieces (Lcom/crystalgraphics/api/paint/brush/CgBrush;FFFFLjava/util/function/Consumer;)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public pixelSnap (Z)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public playbackDraws ()J
+  method public projectedLayer (FFFFLorg/joml/Matrix3fc;)Lcom/crystalgraphics/api/canvas/CgCanvasLayer;
   method public recording ()Z
   method public rectilinear ()Z
   method public replay (Lcom/crystalgraphics/api/canvas/CgPaintChunk;)Z

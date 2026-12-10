@@ -1,5 +1,6 @@
 package com.crystalgraphics.api.canvas;
 
+import org.joml.Matrix3f;
 import java.util.Arrays;
 import java.util.Objects;
 
@@ -114,9 +115,14 @@ public final class CgCanvasLayer implements AutoCloseable {
     /** A {@link CgCanvas#flatLayer} under a turn: the affine its flat picture composites by. */
     boolean flat;
     float placeA, placeB, placeC, placeD, placeX, placeY;
+    /** A {@link CgCanvas#projectedLayer}: its flat picture, {@code density} texels a unit, composites by {@code placement}. */
+    boolean projected;
+    float density;
+    final Matrix3f placement = new Matrix3f();
 
     void reset() {
         flat = false;
+        projected = false;
         opacity = 1f;
         filter = CgFilter.NONE;
         Arrays.fill(reach, 0f);

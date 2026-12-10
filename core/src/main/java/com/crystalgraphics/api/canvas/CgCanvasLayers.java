@@ -1,5 +1,8 @@
 package com.crystalgraphics.api.canvas;
 
+import org.joml.Matrix3f;
+import org.joml.Matrix3fc;
+import org.joml.Vector3f;
 import com.crystalgraphics.api.vector.CgCornerRadii;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -120,6 +123,50 @@ final class CgCanvasLayers {
         l.placeX = tx;
         l.placeY = ty;
         return l;
+    }
+
+    /** {@link CgCanvas#projectedLayer}: the picture flat at one density, the transform and placement left for later. */
+    CgCanvasLayer openProjected(float x, float y, float w, float h, Matrix3fc placement) {
+        CgCanvas cv = canvas;
+        float a = cv.a, b = cv.b, c = cv.c, d = cv.d, tx = cv.tx, ty = cv.ty;
+        float scale = Math.max((float) Math.hypot(a, b), (float) Math.hypot(c, d));
+        float density = scale * magnification(placement, x, y, w, h);
+        // A picture past the largest side is drawn smaller
+        density = Math.max(1e-3f, Math.min(density, MAX_SIDE / Math.max(1f, Math.max(w, h))));
+        cv.save();
+        cv.setTransform(density, 0f, 0f, density, 0f, 0f);
+        cv.clipX0 = cv.clipY0 = cv.cullX0 = cv.cullY0 = -Float.MAX_VALUE;
+        cv.clipX1 = cv.clipY1 = cv.cullX1 = cv.cullY1 = Float.MAX_VALUE;
+        CgCanvasLayer l = open(x, y, w, h);
+        l.flat = true;
+        l.projected = true;
+        l.density = density;
+        l.placement.set(placement);
+        l.placeA = a;
+        l.placeB = b;
+        l.placeC = c;
+        l.placeD = d;
+        l.placeX = tx;
+        l.placeY = ty;
+        return l;
+    }
+
+    /** How much longer the rect's longest-growing edge shows than it is, between one and four. */
+    private static float magnification(Matrix3fc placement, float x, float y, float w, float h) {
+        float most = 1f;
+        float[] xs = {x, x + w, x + w, x}, ys = {y, y, y + h, y + h};
+        Vector3f from = new Vector3f(), to = new Vector3f();
+        for (int i = 0; i < 4; i++) {
+            int next = (i + 1) % 4;
+            placement.transform(from.set(xs[i], ys[i], 1f));
+            placement.transform(to.set(xs[next], ys[next], 1f));
+            float length = (float) Math.hypot(xs[next] - xs[i], ys[next] - ys[i]);
+            if (from.z <= 0f || to.z <= 0f) return 4f;
+            if (length > 0f) {
+                most = Math.max(most, (float) Math.hypot(to.x / to.z - from.x / from.z, to.y / to.z - from.y / from.z) / length);
+            }
+        }
+        return Math.min(4f, most);
     }
 
     CgCanvasLayer open(float x, float y, float w, float h) {
@@ -434,7 +481,8 @@ final class CgCanvasLayers {
             return;
         }
         if (!l.opened || l.opacity <= 0f || cv.opacity <= 0f) return;
-        composite(l, l.change != null ? changed(l) : filtered(l));
+        if (l.projected) project(l, filtered(l));
+        else composite(l, l.change != null ? changed(l) : filtered(l));
     }
 
     /** The mask drawn into the layer, keeping what it covers: a path's coverage, or a paint over the picture. */
@@ -830,6 +878,58 @@ final class CgCanvasLayers {
         cv.finish(at, 1f);
         cv.element(CgUiMaterials.element(l.blend),
                 picture, null, at, ex0, ey0, ex1, ey1);
+    }
+
+    /** A projected layer's picture over the bounds of where it shows, each pixel taken back into it. */
+    private void project(CgCanvasLayer l, CgGraphTexture picture) {
+        CgCanvas cv = canvas;
+        // Texels of the picture, from the layer's units: what was drawn at density
+        float width = l.w / l.density, height = l.h / l.density;
+        float left = l.x0 / l.density, top = l.y0 / l.density;
+        float x0 = Float.MAX_VALUE, y0 = Float.MAX_VALUE, x1 = -Float.MAX_VALUE, y1 = -Float.MAX_VALUE;
+        boolean behind = false;
+        Vector3f at = new Vector3f();
+        for (int i = 0; i < 4; i++) {
+            l.placement.transform(at.set(left + (i == 1 || i == 2 ? width : 0f), top + (i >= 2 ? height : 0f), 1f));
+            if (at.z <= 1e-4f) {
+                behind = true;
+                continue;
+            }
+            float u = at.x / at.z, v = at.y / at.z;
+            float px = l.placeA * u + l.placeC * v + l.placeX, py = l.placeB * u + l.placeD * v + l.placeY;
+            x0 = Math.min(x0, px);
+            y0 = Math.min(y0, py);
+            x1 = Math.max(x1, px);
+            y1 = Math.max(y1, py);
+        }
+        // A corner behind the eye: the picture runs off any bounds, so the whole target is asked
+        if (behind) {
+            x0 = y0 = -MAX_SIDE;
+            x1 = y1 = MAX_SIDE;
+        }
+        x0 = Math.max((float) Math.floor(x0) - 1f, cv.clipX0);
+        y0 = Math.max((float) Math.floor(y0) - 1f, cv.clipY0);
+        x1 = Math.min((float) Math.ceil(x1) + 1f, cv.clipX1);
+        y1 = Math.min((float) Math.ceil(y1) + 1f, cv.clipY1);
+        if (!(x1 > x0 && y1 > y0)) return;
+
+        // Pixel -> the layer's units (transform undone) -> before the placement -> the picture's 0..1
+        Matrix3f back = new Matrix3f(l.placeA, l.placeB, 0f, l.placeC, l.placeD, 0f, l.placeX, l.placeY, 1f).invert();
+        new Matrix3f(l.placement).invert().mul(back, back);
+        new Matrix3f(1f / width, 0f, 0f, 0f, 1f / height, 0f, -left / width, -top / height, 1f).mul(back, back);
+
+        CgMaterialInstance instance = filterInstance(CgUiMaterials.project());
+        instance.vec4("_Row0", back.m00(), back.m10(), back.m20(), 0f);
+        instance.vec4("_Row1", back.m01(), back.m11(), back.m21(), 0f);
+        instance.vec4("_Row2", back.m02(), back.m12(), back.m22(), l.opacity);
+        cv.pass();
+        float[] record = cv.clear();
+        CgUiElements.fill(record, 0, CgUiElements.FILL_TEXTURE, 0xFFFFFFFF, 0f);
+        CgUiElements.flag(record, 0, CgUiElements.FLAG_PREMULTIPLIED, true);
+        CgUiElements.uv(record, 0, x0, y0, x1, y1);
+        CgUiElements.rect(record, 0, x0, y0, x1, y1);
+        cv.finish(cv.base, 1f);
+        cv.element(instance, picture, null, cv.base, x0, y0, x1, y1);
     }
 
     /**

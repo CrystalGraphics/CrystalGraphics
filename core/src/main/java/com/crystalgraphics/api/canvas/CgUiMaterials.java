@@ -55,7 +55,10 @@ public final class CgUiMaterials {
     private static final Map<CgBlendMode, CgMaterial> ELEMENTS = new EnumMap<>(CgBlendMode.class);
     private static final Map<CgBlendMode, CgMaterial> IMAGES = new EnumMap<>(CgBlendMode.class);
 
-    private static CgMaterial bend;
+    /** {@code CgCanvas.projectedLayer}'s. */
+    private static final String PROJECT = "crystalgraphics:shaders/ui/project.shader";
+
+    private static CgMaterial bend, project;
 
     private CgUiMaterials() {
     }
@@ -91,13 +94,20 @@ public final class CgUiMaterials {
         return bend;
     }
 
-    /** Every blend of the element, the bend and the image over: what a canvas draws ahead of its first frame. */
+    /** The material a projected layer composites through. */
+    static synchronized CgMaterial project() {
+        if (project == null) project = load(PROJECT, CgBlendMode.PREMULTIPLIED);
+        return project;
+    }
+
+    /** Every blend of the element, the bend, the projection and the image over: what a canvas draws ahead of its first frame. */
     static void precache(CgPipelineList list) {
         for (CgBlendMode b : BLENDS) list.addPass(element(b), CgInstanceKind.ELEMENT);
         // One program serves every mode that reads what is behind
         list.addPass(element(CgBlendMode.MULTIPLY), CgInstanceKind.ELEMENT);
         list.addPass(image(CgBlendMode.PREMULTIPLIED), CgInstanceKind.ELEMENT);
         list.addPass(bend(), CgInstanceKind.ELEMENT);
+        list.addPass(project(), CgInstanceKind.ELEMENT);
     }
 
     /** Forgets them at a context's teardown: the material registry frees them. */
@@ -105,6 +115,7 @@ public final class CgUiMaterials {
         ELEMENTS.clear();
         IMAGES.clear();
         bend = null;
+        project = null;
     }
 
     /** {@code blend}, refused where a premultiplied writer has no form. */
