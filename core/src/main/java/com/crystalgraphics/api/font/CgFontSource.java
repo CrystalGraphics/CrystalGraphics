@@ -1,5 +1,6 @@
 package com.crystalgraphics.api.font;
 
+import com.crystalgraphics.api.text.CgFontFeature;
 import com.crystalgraphics.text.font.CodePointCoverage;
 import lombok.Getter;
 import lombok.ToString;
@@ -57,6 +58,10 @@ public final class CgFontSource {
     @Getter(lombok.AccessLevel.NONE)
     @ToString.Exclude
     private final Map<String, float[]> axisLimits;
+    /** OpenType features this face is shaped with unless the text says otherwise: {@code @font-face}'s descriptors. */
+    @Getter(lombok.AccessLevel.NONE)
+    @ToString.Exclude
+    private final List<CgFontFeature> defaultFeatures;
     /** Axis values a deferred face takes when it loads. */
     @Getter(lombok.AccessLevel.NONE)
     private final Map<String, Float> axes;
@@ -66,11 +71,12 @@ public final class CgFontSource {
     }
 
     public CgFontSource(CgFont font, String sourceLabel) {
-        this(font, sourceLabel, null, null, Map.of());
+        this(font, sourceLabel, null, null, Map.of(), List.of());
     }
 
     private CgFontSource(CgFont font, String sourceLabel, @Nullable CodePointCoverage range,
-                         @Nullable float[] lineOverride, Map<String, float[]> axisLimits) {
+                         @Nullable float[] lineOverride, Map<String, float[]> axisLimits,
+                         List<CgFontFeature> defaultFeatures) {
         if (font == null || font.isDisposed()) {
             throw new IllegalArgumentException("font must not be null or disposed");
         }
@@ -81,6 +87,7 @@ public final class CgFontSource {
         this.key = font.getKey();
         this.lineOverride = lineOverride;
         this.axisLimits = axisLimits;
+        this.defaultFeatures = defaultFeatures;
         this.metrics = overridden(font.getMetrics(), lineOverride);
         this.sourceLabel = sourceLabel != null ? sourceLabel : font.getLogicalName();
         this.range = range;
@@ -96,6 +103,7 @@ public final class CgFontSource {
         this.metrics = null;
         this.lineOverride = null;
         this.axisLimits = Map.of();
+        this.defaultFeatures = List.of();
         this.sourceLabel = sourceLabel;
         this.range = range;
         this.loader = loader;
@@ -124,6 +132,7 @@ public final class CgFontSource {
         this.metrics = metrics;
         this.lineOverride = null;
         this.axisLimits = Map.of();
+        this.defaultFeatures = List.of();
         this.sourceLabel = sourceLabel != null ? sourceLabel : key.getFontPath();
         this.coverageProbe = coverageProbe;
         this.range = null;
@@ -139,7 +148,7 @@ public final class CgFontSource {
 
     /** This loaded face for the code points of {@code range} only; itself for a null range. */
     public CgFontSource limitedTo(@Nullable CodePointCoverage range) {
-        return range == null ? this : new CgFontSource(requireFont(), sourceLabel, range, lineOverride, axisLimits);
+        return range == null ? this : new CgFontSource(requireFont(), sourceLabel, range, lineOverride, axisLimits, defaultFeatures);
     }
 
     public boolean isDeferred() {
@@ -165,7 +174,7 @@ public final class CgFontSource {
      */
     public CgFontSource withLineMetrics(float ascent, float descent, float lineGap) {
         if (isDeferred() || Float.isNaN(ascent) && Float.isNaN(descent) && Float.isNaN(lineGap)) return this;
-        return new CgFontSource(requireFont(), sourceLabel, range, new float[] {ascent, descent, lineGap}, axisLimits);
+        return new CgFontSource(requireFont(), sourceLabel, range, new float[] {ascent, descent, lineGap}, axisLimits, defaultFeatures);
     }
 
     private static CgFontMetrics overridden(CgFontMetrics own, @Nullable float[] by) {
@@ -175,6 +184,25 @@ public final class CgFontSource {
         float gap = Float.isNaN(by[2]) ? own.getLineGap() : by[2];
         return new CgFontMetrics(ascent, descent, gap, ascent + descent + gap, own.getXHeight(), own.getCapHeight(),
                 own.getUnderlineOffset(), own.getUnderlineThickness(), own.getStrikeoutOffset(), own.getStrikeoutThickness());
+    }
+
+    /**
+     * This face shaped with {@code features} unless the text asks for others: {@code @font-face}'s
+     * {@code font-feature-settings} and {@code font-variant}. A deferred face is itself.
+     */
+    public CgFontSource withDefaultFeatures(List<CgFontFeature> features) {
+        if (isDeferred() || features.isEmpty()) return this;
+        return new CgFontSource(requireFont(), sourceLabel, range, lineOverride, axisLimits, List.copyOf(features));
+    }
+
+    /** The features this face is shaped with before the text's own; none for most. */
+    public List<CgFontFeature> defaultFeatures() {
+        return defaultFeatures;
+    }
+
+    /** This face with {@code values} on the axes it has, as a declaration of the face sets them: the text's own override. */
+    public CgFontSource withAxisDefaults(Map<String, Float> values) {
+        return withAxes(values);
     }
 
     /** False for a deferred face: its family asks it. */
@@ -190,7 +218,7 @@ public final class CgFontSource {
     CgFontSource load(int targetPx) {
         CgFont loaded = loader.apply(targetPx);
         if (loaded == null || loaded.isDisposed()) return null;
-        return new CgFontSource(varied(loaded, axes, Map.of()), sourceLabel, range, null, Map.of());
+        return new CgFontSource(varied(loaded, axes, Map.of()), sourceLabel, range, null, Map.of(), List.of());
     }
 
     /** This face with {@code values} set on whichever axes it has; itself when it has none of them. */
@@ -201,12 +229,12 @@ public final class CgFontSource {
             return merged.equals(axes) ? this : new CgFontSource(range, sourceLabel, loader, Map.copyOf(merged));
         }
         CgFont instance = varied(requireFont(), values, axisLimits);
-        return instance == font ? this : new CgFontSource(instance, sourceLabel, range, lineOverride, axisLimits);
+        return instance == font ? this : new CgFontSource(instance, sourceLabel, range, lineOverride, axisLimits, defaultFeatures);
     }
 
     /** This face at {@code targetPx}; a deferred one takes its size when it loads. */
     CgFontSource atSize(int targetPx) {
-        return isDeferred() ? this : new CgFontSource(requireFont().atSize(targetPx), sourceLabel, range, lineOverride, axisLimits);
+        return isDeferred() ? this : new CgFontSource(requireFont().atSize(targetPx), sourceLabel, range, lineOverride, axisLimits, defaultFeatures);
     }
 
     /**
@@ -217,7 +245,7 @@ public final class CgFontSource {
         if (isDeferred()) return this;
         Map<String, float[]> merged = new LinkedHashMap<>(axisLimits);
         merged.put(tag, new float[] {min, max});
-        return new CgFontSource(requireFont(), sourceLabel, range, lineOverride, Map.copyOf(merged));
+        return new CgFontSource(requireFont(), sourceLabel, range, lineOverride, Map.copyOf(merged), defaultFeatures);
     }
 
     private static CgFont varied(CgFont font, Map<String, Float> values, Map<String, float[]> limits) {

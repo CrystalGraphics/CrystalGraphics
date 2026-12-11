@@ -994,7 +994,14 @@ public final class CgTextLayoutEngine {
                 all.addAll(features);
             }
             for (CgFontFamily.ResolvedFontRun resolvedRun : resolvedRuns) {
-                CgFontSynthesis.shape(SHAPER, text, resolvedRun, rtl, settings, all, out);
+                List<CgFontFeature> own = resolvedRun.getSource().defaultFeatures();
+                List<CgFontFeature> forRun = all;
+                if (!own.isEmpty()) {
+                    // The face's declared features come first, so the text's own win
+                    forRun = new ArrayList<>(own);
+                    forRun.addAll(all);
+                }
+                CgFontSynthesis.shape(SHAPER, text, resolvedRun, rtl, settings, forRun, out);
             }
         }
     }
