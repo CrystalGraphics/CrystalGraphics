@@ -21,14 +21,13 @@ import org.apache.logging.log4j.Logger;
 
 import javax.annotation.Nullable;
 import java.io.IOException;
-import java.nio.ByteBuffer;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * A font's colour glyphs as pictures, read through HarfBuzz's paint call: {@code CBDT} and {@code sbix} strikes, and
- * {@code COLR} version 1 paintings and {@code SVG} documents, rasterised at the size drawn. {@code COLR} version 0 stays layers
+ * {@code COLR} version 1 paintings and {@code SVG} documents, painted by the GPU at the size drawn. {@code COLR} version 0 stays layers
  * ({@code CgColorGlyphs}), which draw sharp at any size.
  *
  * <pre>{@code
@@ -319,7 +318,7 @@ public final class CgColorFont {
         }
     }
 
-    /** A picture drawn for the size asked: its pixels cover the box rounded outward to whole pixels. */
+    /** A painting or document: compiled for the size asked, and painted by the atlas on the GPU. */
     private abstract class Vector extends Picture implements CgPaintedPicture {
 
         private Vector(Key key, float left, float top, float width, float height) {
@@ -336,19 +335,11 @@ public final class CgColorFont {
             return true;
         }
 
+        /** Null: it has no pixels but what the GPU paints from {@link #program}. */
         @Override
         public CgImageData pixels(int emPx) {
-            int left = (int) Math.floor(boxLeft() * emPx), top = (int) Math.ceil(boxTop() * emPx);
-            int width = (int) Math.ceil((boxLeft() + boxWidth()) * emPx) - left;
-            int height = top - (int) Math.floor((boxTop() - boxHeight()) * emPx);
-            byte[] rgba;
-            try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.ASYNC, zone())) {
-                rgba = draw(emPx, left, top, width, height);
-            }
-            return rgba == null ? null : new CgImageData(ByteBuffer.wrap(rgba), width, height, 4);
+            return null;
         }
-
-        abstract String zone();
 
         @Override
         public CgPaintProgram program(int emPx) {
@@ -362,26 +353,12 @@ public final class CgColorFont {
 
         @Nullable
         abstract CgPaintProgram compile(int emPx, int left, int top, int width, int height);
-
-        @Nullable
-        abstract byte[] draw(int emPx, int left, int top, int width, int height);
     }
 
     private final class Painting extends Vector {
 
         private Painting(Key key, float left, float top, float width, float height) {
             super(key, left, top, width, height);
-        }
-
-        @Override
-        String zone() {
-            return "color.paint";
-        }
-
-        @Override
-        byte[] draw(int emPx, int left, int top, int width, int height) {
-            HBPaintList paint = paint(key, emPx);
-            return new CgPaintRaster(font, width, height, emPx / upem, left, top).draw(paint);
         }
 
         @Override
@@ -397,29 +374,9 @@ public final class CgColorFont {
         }
 
         @Override
-        String zone() {
-            return "color.svg";
-        }
-
-        @Override
-        byte[] draw(int emPx, int left, int top, int width, int height) {
-            int glyphId = key.glyphId();
-            // Curves in more segments the larger it draws
-            int steps = Math.max(4, Math.min(32, emPx / 12));
-            try {
-                CgSvgScene scene = svg.glyph(CgSvgGlyphs.document(svgRanges, glyphId), () -> document(key), glyphId,
-                        (int) upem, steps, key.palette().colours(palettes));
-                return scene == null ? null
-                        : CgSvgGlyphs.draw(scene, (int) upem, emPx, left, top, width, height, FOREGROUND);
-            } catch (IOException | RuntimeException e) {
-                LOGGER.warn("[crystalgraphics] SVG glyph {} would not read: {}", glyphId, e.toString());
-                return null;
-            }
-        }
-
-        @Override
         CgPaintProgram compile(int emPx, int left, int top, int width, int height) {
             int glyphId = key.glyphId();
+            // Curves in more segments the larger it draws
             int steps = Math.max(4, Math.min(32, emPx / 12));
             try {
                 CgSvgScene scene = svg.glyph(CgSvgGlyphs.document(svgRanges, glyphId), () -> document(key), glyphId,

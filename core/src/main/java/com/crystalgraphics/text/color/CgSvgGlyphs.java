@@ -4,7 +4,6 @@ import com.crystalgraphics.api.font.CgFontData;
 import com.crystalgraphics.harfbuzz.HBPaintList;
 import com.crystalgraphics.render.ui.svg.CgSvgGradient;
 import com.crystalgraphics.render.ui.svg.CgSvgPath;
-import com.crystalgraphics.render.ui.svg.CgSvgRaster;
 import com.crystalgraphics.render.ui.svg.CgSvgResolver;
 import com.crystalgraphics.render.ui.svg.CgSvgScanner;
 import com.crystalgraphics.render.ui.svg.CgSvgScene;
@@ -268,11 +267,5 @@ final class CgSvgGlyphs {
             out.gradient(CgPaintProgram.LINEAR, extend, inverse, new float[] {axis[0], axis[1], dx, dy},
                     ramp.offsets(), colours);
         }
-    }
-
-    /** Draws {@code scene} (font units, y down) for an em of {@code emPx}, its top-left at {@code left, top} pixels. */
-    static byte[] draw(CgSvgScene scene, int upem, int emPx, int left, int top, int width, int height, int foreground) {
-        float scale = emPx / (float) upem;
-        return CgSvgRaster.draw(scene, new CgSvgTransform(scale, 0f, 0f, scale, -left, top), width, height, foreground);
     }
 }

@@ -26,6 +26,7 @@ import com.crystalgraphics.api.vector.CgVectorPath;
 import com.crystalgraphics.api.vector.svg.CgSvg;
 import com.crystalgraphics.camera.CgCamera;
 import com.crystalgraphics.compute.ops.CgGpuOps;
+import com.crystalgraphics.text.color.CgPaintKernel;
 import com.crystalgraphics.platform.rhi.format.CgFormat;
 import com.crystalgraphics.render.CgFrameClock;
 import com.crystalgraphics.render.CgRenderer;
@@ -175,6 +176,7 @@ public final class CgCanvas {
             CgGpuOps.precacheDilate();
             CgGpuOps.precacheShrink(CgFormat.RGBA16_FLOAT);
             CgPictureFieldKernels.precache();
+            CgPaintKernel.precache();
         });
     }
 

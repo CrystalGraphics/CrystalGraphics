@@ -3,7 +3,8 @@ package com.crystalgraphics.api.text;
 import com.crystalgraphics.util.io.CgTextureIO.CgImageData;
 
 /**
- * A glyph that is a picture of its own colours: a pack's emoji, or a colour font's stored or painted glyph. A layout's
+ * A glyph that is a picture of its own colours: a pack's emoji, or a colour font's stored or painted glyph (which has
+ * no pixels of its own: the atlas paints it). A layout's
  * {@link CgBakedGlyphs#emoji} names one per glyph; the glyph atlas draws it.
  *
  * <pre>{@code

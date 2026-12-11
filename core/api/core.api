@@ -17489,16 +17489,6 @@ com/crystalgraphics/render/ui/path/CgPathCells
   method public <init> ()V
   method public fill (Ljava/util/List;ZFF)I
   method public records ()[F
-com/crystalgraphics/render/ui/path/CgPathCoverage
-  access public,final
-  extends java/lang/Object
-  method public <init> (II)V
-  method public close ()V
-  method public cubicTo (FFFFFF)V
-  method public lineTo (FF)V
-  method public moveTo (FF)V
-  method public quadTo (FFFF)V
-  method public resolve ([F[IZ)V
 com/crystalgraphics/render/ui/path/CgPathDash
   access public,final
   extends java/lang/Object
@@ -17711,10 +17701,6 @@ com/crystalgraphics/render/ui/svg/CgSvgPath$Polyline
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
-com/crystalgraphics/render/ui/svg/CgSvgRaster
-  access public,final
-  extends java/lang/Object
-  method public,static draw (Lcom/crystalgraphics/render/ui/svg/CgSvgScene;Lcom/crystalgraphics/render/ui/svg/CgSvgTransform;III)[B
 com/crystalgraphics/render/ui/svg/CgSvgResolver
   access public,final
   extends java/lang/Object
@@ -17831,6 +17817,10 @@ com/crystalgraphics/render/ui/svg/CgSvgScene$Stroke
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/render/ui/svg/CgSvgStroker
+  access public,final
+  extends java/lang/Object
+  method public,static outline (Ljava/util/List;FII)Ljava/util/List;
 com/crystalgraphics/render/ui/svg/CgSvgStyle
   access public,final,record
   extends java/lang/Record
@@ -21388,6 +21378,51 @@ com/crystalgraphics/text/color/CgColorFont
   method public,static of (Lcom/crystalgraphics/api/font/CgFont;)Lcom/crystalgraphics/text/color/CgColorFont;
   method public,static open (Lcom/crystalgraphics/api/font/CgFontData;)Lcom/crystalgraphics/harfbuzz/HBFont;
   method public,static storesPictures (Lcom/crystalgraphics/api/font/CgFontData;)Z
+com/crystalgraphics/text/color/CgPaintKernel
+  access public,final
+  extends java/lang/Object
+  method public,static dispatch (Lcom/crystalgraphics/render/graph/CgComputePass;Lcom/crystalgraphics/text/color/CgPaintKernel$Upload;Lcom/crystalgraphics/render/graph/CgGraphTexture;III)V
+  method public,static precache ()V
+  method public,static ready ()Z
+  method public,static upload (Lcom/crystalgraphics/render/graph/CgRecording;Lcom/crystalgraphics/text/color/CgPaintProgram;)Lcom/crystalgraphics/text/color/CgPaintKernel$Upload;
+com/crystalgraphics/text/color/CgPaintKernel$Upload
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Lcom/crystalgraphics/text/color/CgPaintProgram;Lcom/crystalgraphics/render/graph/CgGraphBuffer;Lcom/crystalgraphics/render/graph/CgGraphBuffer;Lcom/crystalgraphics/render/graph/CgGraphBuffer;Lcom/crystalgraphics/render/graph/CgGraphBuffer;)V
+  method public bands ()Lcom/crystalgraphics/render/graph/CgGraphBuffer;
+  method public ops ()Lcom/crystalgraphics/render/graph/CgGraphBuffer;
+  method public program ()Lcom/crystalgraphics/text/color/CgPaintProgram;
+  method public segments ()Lcom/crystalgraphics/render/graph/CgGraphBuffer;
+  method public stops ()Lcom/crystalgraphics/render/graph/CgGraphBuffer;
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/text/color/CgPaintProgram
+  access public,final
+  extends java/lang/Object
+  method public height ()I
+  method public width ()I
+  method public words ()I
+com/crystalgraphics/text/color/CgPaintProgram$Builder
+  access public,final
+  extends java/lang/Object
+  method public <init> (II)V
+  method public build ()Lcom/crystalgraphics/text/color/CgPaintProgram;
+  method public close ()V
+  method public cubicTo (FFFFFF)V
+  method public lineTo (FF)V
+  method public moveTo (FF)V
+  method public popClip ()V
+  method public popGroup (I)V
+  method public pushClip (Z)V
+  method public pushGroup ()V
+  method public quadTo (FFFF)V
+  method public solid (I)V
+com/crystalgraphics/text/color/CgPaintedPicture
+  access public,abstract,interface
+  extends java/lang/Object
+  implements com/crystalgraphics/api/text/CgGlyphPicture
+  method public,abstract program (I)Lcom/crystalgraphics/text/color/CgPaintProgram;
 com/crystalgraphics/text/font/CgColorGlyphs
   access public,final
   extends java/lang/Object

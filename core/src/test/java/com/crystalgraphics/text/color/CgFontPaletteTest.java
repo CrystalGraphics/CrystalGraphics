@@ -8,7 +8,6 @@ import com.crystalgraphics.api.text.CgFontPalette;
 import com.crystalgraphics.api.text.CgFontVariantEmoji;
 import com.crystalgraphics.api.text.CgTextLayout;
 import com.crystalgraphics.text.font.CgColourFontPaintTest;
-import com.crystalgraphics.util.io.CgTextureIO.CgImageData;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -60,22 +59,26 @@ public class CgFontPaletteTest {
 
     @Test
     public void overriddenColoursReachPaintings() {
-        CgImageData normal = painting(CgFontPalette.NORMAL), green = painting(allGreen());
-        int greens = 0, before = 0;
-        for (int i = 0; i < green.width() * green.height(); i++) {
-            if (isGreen(green, i)) greens++;
-            if (isGreen(normal, i)) before++;
+        int green = greens(painting(CgFontPalette.NORMAL)), after = greens(painting(allGreen()));
+        assertTrue(after + " green fills, " + green + " before", after > 0 && green == 0);
+    }
+
+    private static CgPaintProgram painting(CgFontPalette palette) {
+        return ((CgPaintedPicture) CgTextLayout.of("❤", CgFontFamily.of(painted)).palette(palette).build().baked()
+                .emoji()[0]).program(64);
+    }
+
+    /** Solid fills and gradient stops of pure green. */
+    private static int greens(CgPaintProgram program) {
+        int found = 0;
+        for (int at = 0; at < program.ops.length; at += CgPaintProgram.OP_WORDS) {
+            if (program.ops[at] == CgPaintProgram.OP_SOLID && program.ops[at + 1] == 0xFF00FF00) found++;
         }
-        assertTrue(greens + " green pixels, " + before + " before", greens > 100 && before < greens / 10);
-    }
-
-    private static CgImageData painting(CgFontPalette palette) {
-        return CgTextLayout.of("❤", CgFontFamily.of(painted)).palette(palette).build().baked().emoji()[0].pixels(64);
-    }
-
-    private static boolean isGreen(CgImageData data, int pixel) {
-        return (data.pixels().get(pixel * 4) & 255) < 40 && (data.pixels().get(pixel * 4 + 1) & 255) > 200
-                && (data.pixels().get(pixel * 4 + 3) & 255) > 200;
+        for (int at = 0; at < program.stops.length; at += CgPaintProgram.STOP_WORDS) {
+            if (Float.intBitsToFloat(program.stops[at]) == 0f && Float.intBitsToFloat(program.stops[at + 1]) == 1f
+                    && Float.intBitsToFloat(program.stops[at + 2]) == 0f) found++;
+        }
+        return found;
     }
 
     @Test

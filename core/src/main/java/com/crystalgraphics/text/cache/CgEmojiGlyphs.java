@@ -5,10 +5,21 @@ import com.crystalgraphics.api.font.CgFontKey;
 import com.crystalgraphics.api.font.CgFontStyle;
 import com.crystalgraphics.api.font.CgGlyphKey;
 import com.crystalgraphics.api.font.CgGlyphPlacement;
+import com.crystalgraphics.api.texture.CgTextures;
+import com.crystalgraphics.gpu.resource.CgTexture2DArray;
+import com.crystalgraphics.gpu.resource.CgTextureDesc;
 import com.crystalgraphics.job.CgJob;
 import com.crystalgraphics.job.CgJobLane;
+import com.crystalgraphics.platform.rhi.format.CgFormat;
 import com.crystalgraphics.render.CgFrameClock;
+import com.crystalgraphics.render.CgRenderer;
+import com.crystalgraphics.render.graph.CgComputePass;
+import com.crystalgraphics.render.graph.CgGraphTexture;
+import com.crystalgraphics.render.graph.CgRecording;
 import com.crystalgraphics.text.atlas.CgGlyphAtlas;
+import com.crystalgraphics.text.color.CgPaintKernel;
+import com.crystalgraphics.text.color.CgPaintProgram;
+import com.crystalgraphics.text.color.CgPaintedPicture;
 import com.crystalgraphics.text.shadow.CgShadowCell;
 import com.crystalgraphics.text.shadow.CgShadowCoverage;
 import com.crystalgraphics.trace.CgTrace;
@@ -19,6 +30,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import javax.annotation.Nullable;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -36,6 +48,10 @@ import java.util.concurrent.atomic.AtomicInteger;
  * atlas, and its shadow cells into the bitmap atlas. An animated one is a cell per frame, made together, and a draw
  * gets the cell of the frame showing; its shadow is its first frame's. While a size is being made, a draw gets the
  * nearest size already made. The registry's, under its monitor; only the finished queue is touched off it.
+ *
+ * <p>A painted glyph ({@link CgPaintedPicture}) is only compiled on the worker: {@link #commit} places an empty cell
+ * and the GPU paints it, {@value #PAINT_PIXELS_PER_FRAME} pixels a frame. Its shadow is built from that painting read
+ * back.</p>
  */
 final class CgEmojiGlyphs {
 
@@ -43,10 +59,21 @@ final class CgEmojiGlyphs {
 
     private static final String FONT = "crystalgraphics:emoji";
 
-    /** A finished cell for the atlas {@code key} belongs to; no texels where there is nothing to place. */
-    private record Cell(CgGlyphKey key, byte[] texels, int width, int height, float left, float top, float planeWidth,
-                        float planeHeight) {
+    private static final int PAINT_PIXELS_PER_FRAME = 128 * 1024;
+
+    /**
+     * A finished cell for the atlas {@code key} belongs to: {@code texels}, or a {@code program} the GPU paints into it
+     * (a shadow's, into a texture to read back); neither where there is nothing to place.
+     */
+    private record Cell(CgGlyphKey key, byte[] texels, CgPaintProgram program, int width, int height, float left,
+                        float top, float planeWidth, float planeHeight) {
     }
+
+    /** What one commit paints. */
+    private record Paint(Cell cell, CgPaintKernel.Upload data, @Nullable CgGlyphPlacement place) {
+    }
+
+    private CgRecording recording;
 
     private final Queue<Cell> done = new ConcurrentLinkedQueue<>();
     private final Set<CgGlyphKey> pending = new HashSet<>();
@@ -131,9 +158,26 @@ final class CgEmojiGlyphs {
         return !done.isEmpty();
     }
 
-    /** Places what workers have finished. */
+    /** Places what workers have finished, and paints what is the GPU's. The render thread's. */
     void commit(long frame, CgGlyphAtlas bitmaps) {
+        List<Cell> paint = null;
+        int painted = 0;
+        List<Cell> later = null;
         for (Cell c; (c = done.poll()) != null; ) {
+            if (c.program() != null) {
+                boolean ready = CgPaintKernel.ready();
+                if (!ready) CgPaintKernel.precache();   // the canvas's collector names it; a run that skipped it waits
+                int pixels = (c.program().width() + 2) * (c.program().height() + 2);
+                if (!ready || (painted > 0 && painted + pixels > PAINT_PIXELS_PER_FRAME)) {
+                    if (later == null) later = new ArrayList<>();
+                    later.add(c);
+                    continue;
+                }
+                painted += pixels;
+                if (paint == null) paint = new ArrayList<>();
+                paint.add(c);
+                continue;
+            }
             pending.remove(c.key());
             CgGlyphAtlas into = c.key().getShadowCell() != null ? bitmaps : atlas;
             // A moving picture remade for one lost frame brings every frame: those still held stay
@@ -145,11 +189,77 @@ final class CgEmojiGlyphs {
                 into.allocateBitmap(c.key(), c.texels(), c.width(), c.height(), c.left(), c.top(), c.planeWidth(),
                         c.planeHeight(), frame);
             } else {
-                into.allocateMsdf(c.key(), c.texels(), c.width(), c.height(), c.left(), c.top(), c.left(),
-                        c.top() - c.planeHeight(), c.left() + c.planeWidth(), c.top(), c.planeWidth(),
-                        c.planeHeight(), 0f, frame);
+                place(c, c.texels(), frame);
             }
         }
+        if (later != null) done.addAll(later);
+        if (paint != null) paint(paint, frame);
+    }
+
+    private CgGlyphPlacement place(Cell c, @Nullable byte[] texels, long frame) {
+        return atlas.allocateMsdf(c.key(), texels, c.width(), c.height(), c.left(), c.top(), c.left(),
+                c.top() - c.planeHeight(), c.left() + c.planeWidth(), c.top(), c.planeWidth(), c.planeHeight(), 0f,
+                frame);
+    }
+
+    private void paint(List<Cell> cells, long frame) {
+        if (recording == null) recording = new CgRecording();
+        CgRecording rec = recording;
+        rec.reset();
+        List<Paint> paints = new ArrayList<>(cells.size());
+        for (Cell c : cells) {
+            CgGlyphPlacement place = null;
+            if (c.key().getShadowCell() == null) {
+                pending.remove(c.key());
+                if (atlas.get(c.key(), frame) != null) continue;
+                place = place(c, null, frame);
+                if (place == null) continue;
+            }
+            paints.add(new Paint(c, CgPaintKernel.upload(rec, c.program()), place));
+        }
+        if (paints.isEmpty()) return;
+        // Every cell is placed before its page is imported: a placement that grows the atlas replaces its texture
+        CgGraphTexture page = null;
+        List<CgGraphTexture> targets = new ArrayList<>(paints.size());
+        for (Paint p : paints) {
+            if (p.place() == null) {
+                targets.add(CgGraphTexture.transientTexture("emoji.shadow",
+                        CgTextureDesc.of(p.cell().width(), p.cell().height(), CgFormat.RGBA8_UNORM)));
+                continue;
+            }
+            CgTexture2DArray texture = CgGlyphAtlas.texture(p.place().atlasId());
+            if (texture != null && page == null) {
+                page = CgGraphTexture.imported("emoji", CgTextures.target("emoji", texture, null));
+            }
+            targets.add(page);
+        }
+        CgComputePass pass = rec.compute("crystalgraphics.colorGlyphs");
+        for (int i = 0; i < paints.size(); i++) {
+            Paint p = paints.get(i);
+            if (targets.get(i) == null) continue;   // an atlas with no texture: a test's
+            if (p.place() == null) CgPaintKernel.dispatch(pass, p.data(), targets.get(i), -1, 0, 0);
+            else CgPaintKernel.dispatch(pass, p.data(), targets.get(i), p.place().atlasPageIndex(),
+                    p.place().atlasLeft(), p.place().atlasTop());
+        }
+        pass.end();
+        for (int i = 0; i < paints.size(); i++) {
+            if (paints.get(i).place() != null) continue;
+            Cell c = paints.get(i).cell();
+            rec.readback(targets.get(i), 0, 0, 0, c.width(), c.height(), data -> blur(c, data));
+        }
+        CgRenderer.executeNow(rec);
+    }
+
+    /** A painted shadow's alpha, read back, blurred on a worker. */
+    private void blur(Cell c, ByteBuffer data) {
+        int width = c.width() - 2, height = c.height() - 2;
+        byte[] alpha = new byte[width * height];
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) alpha[y * width + x] = data.get(((y + 1) * c.width() + x + 1) * 4 + 3);
+        }
+        pending.remove(c.key());
+        submit(c.key(), () -> Collections.singletonList(
+                shadow(c.key(), alpha, width, height, c.left() + 1f, c.top() - 1f)));
     }
 
     /** How many cells are asked for and not yet finished. */
@@ -195,7 +305,7 @@ final class CgEmojiGlyphs {
     }
 
     private static Cell empty(CgGlyphKey key) {
-        return new Cell(key, null, 0, 0, 0f, 0f, 0f, 0f);
+        return new Cell(key, null, null, 0, 0, 0f, 0f, 0f, 0f);
     }
 
     /** Every frame's cell; one that will not scale is empty. */
@@ -212,8 +322,18 @@ final class CgEmojiGlyphs {
 
     /** The picture contained in an {@code px} square, premultiplied, inside a transparent texel border. */
     private static Cell picture(CgGlyphPicture emoji, CgGlyphKey key, int px) {
+        if (emoji instanceof CgPaintedPicture painted) return painting(painted, key, px);
         Scaled s = scale(emoji, px);
         return s == null ? null : cell(s, key);
+    }
+
+    /** A cell for the GPU to paint: the picture inside a transparent texel border. */
+    private static Cell painting(CgPaintedPicture painted, CgGlyphKey key, int px) {
+        CgPaintProgram program = painted.program(px);
+        if (program == null) return null;
+        int width = program.width() + 2, height = program.height() + 2;
+        return new Cell(key, null, program, width, height, (float) Math.floor(painted.boxLeft() * px) - 1f,
+                (float) Math.ceil(painted.boxTop() * px) + 1f, width, height);
     }
 
     private static Cell cell(Scaled s, CgGlyphKey key) {
@@ -224,17 +344,21 @@ final class CgEmojiGlyphs {
         }
         float left = s.left - 1f;
         float top = s.top + 1f;
-        return new Cell(key, texels, width, height, left, top, width, height);
+        return new Cell(key, texels, null, width, height, left, top, width, height);
     }
 
     /** As a glyph's shadow cell, from the picture's alpha. It has no outline to grow. */
     private static Cell shadow(CgGlyphPicture emoji, CgGlyphKey key, int px) {
+        if (emoji instanceof CgPaintedPicture painted) return painting(painted, key, px);
         Scaled s = scale(emoji, px);
         if (s == null) return null;
         byte[] alpha = new byte[s.width * s.height];
         for (int i = 0; i < alpha.length; i++) alpha[i] = s.rgba[i * 4 + 3];
-        CgShadowCoverage shape = new CgShadowCoverage(alpha, s.width, s.height,
-                Math.round(s.left), Math.round(s.top), 1);
+        return shadow(key, alpha, s.width, s.height, s.left, s.top);
+    }
+
+    private static Cell shadow(CgGlyphKey key, byte[] alpha, int width, int height, float left, float top) {
+        CgShadowCoverage shape = new CgShadowCoverage(alpha, width, height, Math.round(left), Math.round(top), 1);
         CgShadowCoverage built = key.getShadowCell().build(new CgShadowCell.GlyphSource() {
             @Override
             public CgShadowCoverage coverage() {
@@ -247,7 +371,7 @@ final class CgEmojiGlyphs {
             }
         });
         if (built == null) return null;
-        return new Cell(key, built.data(), built.width(), built.height(), built.left(), built.top(),
+        return new Cell(key, built.data(), null, built.width(), built.height(), built.left(), built.top(),
                 built.width() * (float) built.texel(), built.height() * (float) built.texel());
     }
 

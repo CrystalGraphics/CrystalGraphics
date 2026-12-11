@@ -70,9 +70,10 @@ CgStyleSpan leaning  = CgStyleSpan.builder().start(5).end(9).oblique(20f).build(
   rounds to steps of 25 while a transition runs.
 - **Colour fonts draw in their own colours**, in every format: `COLR` version 0 layers (Segoe UI Emoji, the Twemoji
   this jar ships), `COLR` version 1 paintings (Noto), `SVG` documents, and stored pictures (`CBDT`, `sbix`: Noto's,
-  Apple's). Layers are ordinary outline glyphs, sharp at any size; the rest are made on a worker for the size drawn and
-  appear a few frames after the text first does. The draw's colour does not tint them. An outline skips them; a shadow
-  is cast from them. A font whose every glyph is a picture loads like any other.
+  Apple's). Layers are ordinary outline glyphs, sharp at any size; the rest are made for the size drawn (paintings and
+  documents painted by the GPU, stored pictures scaled on a worker) and appear a few frames after the text first does.
+  The draw's colour does not tint them. An outline skips them; a shadow is cast from them. A font whose every glyph is
+  a picture loads like any other.
 - **Palettes** are CSS's `font-palette`, and **presentation** its `font-variant-emoji`; `U+FE0F` and `U+FE0E` in the text
   win over the second:
 
