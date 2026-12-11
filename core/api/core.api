@@ -4844,6 +4844,7 @@ com/crystalgraphics/api/paint/effect/CgFilter$Step
 com/crystalgraphics/api/paint/effect/CgFilterGraph
   access public,final
   extends java/lang/Object
+  field public,static,final SHADER_VALUES I
   field public,static,final SOURCE_ALPHA I
   field public,static,final SOURCE_GRAPHIC I
   method public equals (Ljava/lang/Object;)Z
@@ -4855,30 +4856,50 @@ com/crystalgraphics/api/paint/effect/CgFilterGraph$Builder
   access public,final
   extends java/lang/Object
   method public <init> ()V
+  method public arithmetic (IIFFFF)I
   method public blend (IILcom/crystalgraphics/api/material/CgBlendMode;)I
   method public blur (IFF)I
   method public build ()Lcom/crystalgraphics/api/paint/effect/CgFilterGraph;
   method public composite (IILcom/crystalgraphics/api/paint/effect/CgFilterGraph$Operator;)I
+  method public convolve (III[FFFIIIZ)I
+  method public displace (IIFII)I
   method public dropShadow (IFFFFFI)I
   method public flood (I)I
+  method public light (IZFFFILcom/crystalgraphics/api/paint/effect/CgFilterGraph$LightType;[F)I
   method public matrix (I[F)I
   method public merge ([I)I
   method public morphology (IFF)I
   method public offset (IFF)I
+  method public transfer (ILcom/crystalgraphics/api/paint/effect/CgFilterGraph$Transfer;Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$Transfer;Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$Transfer;Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$Transfer;)I
+  method public turbulence (FFIFZ)I
 com/crystalgraphics/api/paint/effect/CgFilterGraph$Kind
   access public,final,enum
   extends java/lang/Enum
+  field public,static,final ARITHMETIC Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$Kind;
   field public,static,final BLEND Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$Kind;
   field public,static,final BLUR Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$Kind;
   field public,static,final COMPOSITE Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$Kind;
+  field public,static,final CONVOLVE Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$Kind;
+  field public,static,final DISPLACE Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$Kind;
   field public,static,final DROP_SHADOW Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$Kind;
   field public,static,final FLOOD Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$Kind;
+  field public,static,final LIGHT Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$Kind;
   field public,static,final MATRIX Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$Kind;
   field public,static,final MERGE Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$Kind;
   field public,static,final MORPHOLOGY Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$Kind;
   field public,static,final OFFSET Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$Kind;
+  field public,static,final TRANSFER Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$Kind;
+  field public,static,final TURBULENCE Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$Kind;
   method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$Kind;
   method public,static values ()[Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$Kind;
+com/crystalgraphics/api/paint/effect/CgFilterGraph$LightType
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final DISTANT Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$LightType;
+  field public,static,final POINT Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$LightType;
+  field public,static,final SPOT Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$LightType;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$LightType;
+  method public,static values ()[Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$LightType;
 com/crystalgraphics/api/paint/effect/CgFilterGraph$Node
   access public,final,record
   extends java/lang/Record
@@ -4903,6 +4924,29 @@ com/crystalgraphics/api/paint/effect/CgFilterGraph$Operator
   field public,static,final XOR Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$Operator;
   method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$Operator;
   method public,static values ()[Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$Operator;
+com/crystalgraphics/api/paint/effect/CgFilterGraph$Transfer
+  access public,final,record
+  extends java/lang/Record
+  field public,static,final IDENTITY Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$Transfer;
+  method public <init> (Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$TransferType;[FFFF)V
+  method public a ()F
+  method public b ()F
+  method public c ()F
+  method public table ()[F
+  method public type ()Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$TransferType;
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/api/paint/effect/CgFilterGraph$TransferType
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final DISCRETE Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$TransferType;
+  field public,static,final GAMMA Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$TransferType;
+  field public,static,final IDENTITY Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$TransferType;
+  field public,static,final LINEAR Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$TransferType;
+  field public,static,final TABLE Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$TransferType;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$TransferType;
+  method public,static values ()[Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$TransferType;
 com/crystalgraphics/api/paint/effect/CgShadow
   access public,final,record
   extends java/lang/Record

@@ -56,9 +56,10 @@ public final class CgUiMaterials {
     private static final Map<CgBlendMode, CgMaterial> IMAGES = new EnumMap<>(CgBlendMode.class);
 
     /** {@code CgCanvas.projectedLayer}'s. */
+    private static final String SVG_FILTER = "crystalgraphics:shaders/ui/svg_filter.shader";
     private static final String PROJECT = "crystalgraphics:shaders/ui/project.shader";
 
-    private static CgMaterial bend, project;
+    private static CgMaterial bend, project, svgFilter;
 
     private CgUiMaterials() {
     }
@@ -94,6 +95,12 @@ public final class CgUiMaterials {
         return bend;
     }
 
+    /** The material a filter graph's shader primitives draw through. */
+    static synchronized CgMaterial svgFilter() {
+        if (svgFilter == null) svgFilter = load(SVG_FILTER, CgBlendMode.PREMULTIPLIED);
+        return svgFilter;
+    }
+
     /** The material a projected layer composites through. */
     static synchronized CgMaterial project() {
         if (project == null) project = load(PROJECT, CgBlendMode.PREMULTIPLIED);
@@ -107,6 +114,7 @@ public final class CgUiMaterials {
         list.addPass(element(CgBlendMode.MULTIPLY), CgInstanceKind.ELEMENT);
         list.addPass(image(CgBlendMode.PREMULTIPLIED), CgInstanceKind.ELEMENT);
         list.addPass(bend(), CgInstanceKind.ELEMENT);
+        list.addPass(svgFilter(), CgInstanceKind.ELEMENT);
         list.addPass(project(), CgInstanceKind.ELEMENT);
     }
 
@@ -115,6 +123,7 @@ public final class CgUiMaterials {
         ELEMENTS.clear();
         IMAGES.clear();
         bend = null;
+        svgFilter = null;
         project = null;
     }
 

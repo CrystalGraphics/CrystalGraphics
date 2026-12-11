@@ -647,6 +647,8 @@ final class CgCanvasLayers {
                     pass.end();
                     yield out;
                 }
+                case TURBULENCE, CONVOLVE, DISPLACE, TRANSFER, ARITHMETIC, LIGHT ->
+                        shaded(l, n, in.length > 0 ? in[0] : picture, in.length > 1 ? in[1] : null, pw, ph);
                 case DROP_SHADOW -> {
                     CgGraphTexture shadow = blurred(l, spread(l, in[0], v[5], kx, ky), v[2], v[3], kx, ky);
                     yield composed(in[0], shadow, (l.fa * v[0] + l.fc * v[1]) * kx, (l.fb * v[0] + l.fd * v[1]) * ky,
@@ -655,6 +657,44 @@ final class CgCanvasLayers {
             };
         }
         return results[results.length - 1];
+    }
+
+    /**
+     * A shader primitive on {@code picture}: {@code svg_filter.shader} with the node's numbers and the texel-to-unit map
+     * {@link #bent} uses, so a frequency or a scale is in the filter's own units.
+     */
+    private CgGraphTexture shaded(CgCanvasLayer l, CgFilterGraph.Node n, CgGraphTexture picture,
+                                  @Nullable CgGraphTexture second, int pw, int ph) {
+        float det = l.ta * l.td - l.tb * l.tc;
+        if (Math.abs(det) < 1e-9f) return picture;
+        float ia = l.td / det, ib = -l.tb / det, ic = -l.tc / det, id = l.ta / det;
+        float sx = l.w / (float) pw, sy = l.h / (float) ph;
+        float dx = l.x0 - l.tx, dy = l.y0 - l.ty;
+        float[] v = n.values();
+        CgGraphTexture out = layerTexture(pw, ph);
+        filters.begin(canvas.recording, out, CgLoad.CLEAR, filterLens.screenLens(pw, ph).time(canvas.camera.time()));
+        CgMaterialInstance instance = filterInstance(CgUiMaterials.svgFilter());
+        instance.set1f("_Mode", switch (n.kind()) {
+            case TURBULENCE -> 0f;
+            case CONVOLVE -> 1f;
+            case DISPLACE -> 2f;
+            case TRANSFER -> 3f;
+            case ARITHMETIC -> 4f;
+            default -> v[0] > 0.5f ? 6f : 5f;
+        });
+        instance.vec4("_Units", ia * sx, ib * sx, ic * sy, id * sy);
+        instance.vec4("_Origin", ia * dx + ic * dy, ib * dx + id * dy, 0f, 0f);
+        String[] names = {"_A", "_B", "_C0", "_C1", "_C2", "_K0", "_K1", "_K2", "_K3", "_K4", "_K5", "_K6", "_K7"};
+        for (int k = 0; k < names.length; k++) {
+            int at = k * 4;
+            instance.vec4(names[k], at < v.length ? v[at] : 0f, at + 1 < v.length ? v[at + 1] : 0f,
+                    at + 2 < v.length ? v[at + 2] : 0f, at + 3 < v.length ? v[at + 3] : 0f);
+        }
+        instance.sampler("_Map", 0, second != null ? second : picture);
+        filterElement(CgUiElements.FILL_TEXTURE, 0xFFFFFFFF, true, 0f, 0f, pw, ph);
+        filters.draw(CgInstanceKind.ELEMENT, instance, null, picture, null, 0, filterRecord, 0, 1, 0f, 0f, pw, ph);
+        filters.end();
+        return out;
     }
 
     /** One texture drawn into a node's result: where, and how it lands on what is under it. */
