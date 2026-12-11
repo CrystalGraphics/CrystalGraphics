@@ -195,6 +195,14 @@ public record CgTextLayout(List<List<CgShapedRun>> lines, float totalWidth, floa
         private CgDecorationStyle decorationStyle = CgDecorationStyle.SOLID;
 
         /** CSS {@code text-decoration-style}. */
+        private CgTextFlow flow = CgTextFlow.DEFAULT;
+
+        /** Indent and justification. */
+        public Request flow(CgTextFlow flow) {
+            this.flow = flow;
+            return this;
+        }
+
         public Request decorationStyle(CgDecorationStyle decorationStyle) {
             this.decorationStyle = decorationStyle;
             return this;
@@ -260,7 +268,7 @@ public record CgTextLayout(List<List<CgShapedRun>> lines, float totalWidth, floa
         public CgShapedParagraph shape() {
             CgParagraphKnobs knobs = new CgParagraphKnobs(direction, tabStopWidth, align, maxLines, ellipsis, lineHeightOverride,
                     letterSpacing, emoji, palette, variantEmoji, underlineThickness, underlineOffset, wordSpacing, wordBreak,
-                    breakLongWords, decorationStyle);
+                    breakLongWords, decorationStyle, flow);
             CgStyledText resolved = styledText != null ? styledText : parser != null ? parser.parse(plainText) : null;
             if (resolved != null) {
                 if (group == null) throw new IllegalStateException("markup(...) needs a CgFontFamilyGroup — use of(text, group), not of(text, family/font)");
@@ -280,7 +288,7 @@ public record CgTextLayout(List<List<CgShapedRun>> lines, float totalWidth, floa
             if (styledText != null || parser != null || family == null) return shape().layout(maxWidth, maxHeight);
             CgParagraphKnobs knobs = new CgParagraphKnobs(direction, tabStopWidth, align, maxLines, ellipsis, lineHeightOverride,
                     letterSpacing, emoji, palette, variantEmoji, underlineThickness, underlineOffset, wordSpacing, wordBreak,
-                    breakLongWords, decorationStyle);
+                    breakLongWords, decorationStyle, flow);
             CgTextLayoutCache.Key key = CgTextLayoutCache.key(plainText,
                     new BuildKey(CgShapedRunCache.familyKey(family), knobs), maxWidth, maxHeight);
             CgTextLayout cached = CgTextLayoutCache.get(key);

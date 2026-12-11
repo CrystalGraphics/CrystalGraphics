@@ -1,5 +1,10 @@
 package com.crystalgraphics.text.layout;
 
+import com.crystalgraphics.api.text.CgDecorationRules;
+import com.crystalgraphics.api.text.CgCjkRules;
+import com.crystalgraphics.api.text.CgHyphens;
+import com.crystalgraphics.api.text.CgJustify;
+import com.crystalgraphics.api.text.CgTextFlow;
 import com.crystalgraphics.api.text.CgDecorationStyle;
 import com.crystalgraphics.text.color.CgColorFont;
 import com.crystalgraphics.api.text.CgFontPalette;
@@ -12,12 +17,12 @@ import com.crystalgraphics.harfbuzz.HBFont;
 import com.crystalgraphics.api.font.CgFont;
 import com.crystalgraphics.api.font.CgFontFamily;
 import com.crystalgraphics.api.font.CgFontFamilyGroup;
+import com.crystalgraphics.api.font.CgFontSettings;
 import com.crystalgraphics.api.font.CgFontKey;
 import com.crystalgraphics.text.font.CgColorGlyphs;
 import com.crystalgraphics.api.font.CgFontMetrics;
 import com.crystalgraphics.api.font.CgFontStyle;
 import com.crystalgraphics.api.text.CgBakedGlyphs;
-import com.crystalgraphics.api.font.CgFontSettings;
 import com.crystalgraphics.api.text.CgTextDecorationRect;
 import com.crystalgraphics.api.text.CgParagraphKnobs;
 import com.crystalgraphics.api.text.CgShapedParagraph;
@@ -94,14 +99,14 @@ public final class CgTextLayoutEngine {
                         : CgShapedRunCache.runs(paragraph, family, direction, tabStop, emoji, variant,
                                 () -> shapeParagraphText(paragraph, family, direction, tabStop, emoji, variant));
                 slices.add(new CgShapedParagraph.Slice(paragraph,
-                        spaced(runs, paragraph, knobs.letterSpacing(), knobs.wordSpacing()),
+                        spaced(runs, paragraph, knobs),
                         new CgReshapeContext(paragraph)));
             }
         }
 
         RunReshaper reshaper;
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "shape.reshaper")) {
-            reshaper = createRunReshaper(knobs.letterSpacing(), knobs.wordSpacing());
+            reshaper = createRunReshaper(knobs);
         }
         List<CgShapedRun> ellipsisRuns;
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "shape.ellipsis")) {
@@ -140,15 +145,17 @@ public final class CgTextLayoutEngine {
                 runs = new ArrayList<>();
             } else {
                 List<CgStyleSpan> paragraphSpans = rebaseSpans(text.spans(), range[0], range[1]);
-                runs = splitAndShapeRunsStyled(paragraph, paragraphSpans, group, knobs.direction(), knobs.emoji(),
-                        knobs.variantEmoji());
+                CgParagraphKnobs set = knobs;
+                runs = tabbed(paragraph, regular, knobs.tabStopWidth(), (from, to) ->
+                        splitAndShapeRunsStyled(paragraph.substring(from, to), rebaseSpans(paragraphSpans, from, to),
+                                group, set.direction(), set.emoji(), set.variantEmoji()));
             }
             slices.add(new CgShapedParagraph.Slice(paragraph,
-                    spaced(runs, paragraph, knobs.letterSpacing(), knobs.wordSpacing()),
+                    spaced(runs, paragraph, knobs),
                     new CgReshapeContext(paragraph)));
         }
 
-        RunReshaper reshaper = createRunReshaper(knobs.letterSpacing(), knobs.wordSpacing());
+        RunReshaper reshaper = createRunReshaper(knobs);
         List<CgShapedRun> ellipsisRuns = shapeEllipsis(knobs.ellipsisMarker(), regular, knobs.direction(), knobs.emoji(),
                 knobs.variantEmoji());
 
@@ -174,12 +181,26 @@ public final class CgTextLayoutEngine {
         // what alignment measures a line by: the spaces it ends with hang past the edge, as in CSS
         List<Float> inkedWidths = new ArrayList<>();
         List<CgReshapeContext> contexts = new ArrayList<>();
+        List<CgTextAlign> aligns = new ArrayList<>();
+        CgTextFlow flow = knobs.flow();
+        float indent = flow.indent() + (maxWidth > 0 ? flow.indentFraction() * maxWidth : 0f);
+        CgTextAlign lastAlign = flow.alignLast() != null ? flow.alignLast()
+                : knobs.align() == CgTextAlign.JUSTIFY ? CgTextAlign.START : knobs.align();
         float totalHeight = 0.0f;
         float lineHeight = metrics.getLineHeight();
 
-        CgLineBreaker breaker = knobs.wordBreak() == CgWordBreak.NORMAL && knobs.breakLongWords() ? LINE_BREAKER
-                : new CgLineBreaker(knobs.wordBreak(), knobs.breakLongWords());
-        for (CgShapedParagraph.Slice slice : slices) {
+        CgHyphens hyphens = knobs.flow().hyphens();
+        CgCjkRules cjk = knobs.flow().cjk();
+        CgLineBreaker breaker = knobs.wordBreak() == CgWordBreak.NORMAL && knobs.breakLongWords()
+                && hyphens.equals(CgHyphens.MANUAL) && cjk.equals(CgCjkRules.DEFAULT) ? LINE_BREAKER
+                : new CgLineBreaker(knobs.wordBreak(), knobs.breakLongWords(), hyphens, cjk);
+        for (int p = 0; p < slices.size(); p++) {
+            CgShapedParagraph.Slice slice = slices.get(p);
+            // The lines indented are the first of all, or of each paragraph; `hanging` indents all the others
+            boolean opens = p == 0 || flow.indentEachLine();
+            float firstIndent = opens != flow.indentHanging() ? indent : 0f;
+            float laterIndent = flow.indentHanging() ? indent : 0f;
+            if (p == 0) firstIndent -= hangingStart(slice, flow.cjk());
             if (maxHeight > 0 && totalHeight + lineHeight > maxHeight) {
                 break;
             }
@@ -191,6 +212,7 @@ public final class CgTextLayoutEngine {
                 lineWidths.add(0f);
                 inkedWidths.add(0f);
                 contexts.add(slice.context());
+                aligns.add(lastAlign);
                 totalHeight += lineHeight;
                 continue;
             }
@@ -198,8 +220,8 @@ public final class CgTextLayoutEngine {
             float remainingHeight = maxHeight > 0 ? maxHeight - totalHeight : 0;
             List<List<CgShapedRun>> paraLines;
             try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "wrap.breakLines")) {
-                paraLines = breaker.breakLines(
-                        slice.runs(), maxWidth, remainingHeight, metrics, slice.context(), reshaper);
+                paraLines = breaker.breakLines(slice.runs(), maxWidth, remainingHeight, metrics, slice.context(),
+                        reshaper, firstIndent, laterIndent);
             }
 
             BitSet lineBreakBoundaries;
@@ -207,12 +229,24 @@ public final class CgTextLayoutEngine {
                 lineBreakBoundaries = collectLineBreakBoundaries(paragraph);
             }
             try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "wrap.justify")) {
-                for (List<CgShapedRun> line : paraLines) {
+                for (int i = 0; i < paraLines.size(); i++) {
+                    float room = i == 0 ? firstIndent : laterIndent;
+                    if (cjk.trimStart() || cjk.spaceFirst() && i > 0) room -= trimmedStart(paraLines.get(i), slice.context());
+                    List<CgShapedRun> line = indented(paraLines.get(i), room);
+                    CgTextAlign align = i == paraLines.size() - 1 ? lastAlign : knobs.align();
+                    if (align == CgTextAlign.JUSTIFY && maxWidth > 0 && flow.justify() != CgJustify.NONE) {
+                        float ink = lineWidth(line) - hanging(line, slice.context())
+                                - hangingEnd(line, slice.context(), cjk, p == slices.size() - 1 && i == paraLines.size() - 1,
+                                maxWidth);
+                        line = justified(line, slice.context(), flow.justify(), maxWidth - ink);
+                    }
                     allLines.add(line);
                     justifiableByLine.add(computeJustifiable(paragraph, lineBreakBoundaries, line));
                     lineWidths.add(lineWidth(line));
-                    inkedWidths.add(lineWidth(line) - hanging(line, slice.context()));
+                    inkedWidths.add(lineWidth(line) - hanging(line, slice.context()) - hangingEnd(line, slice.context(),
+                            cjk, p == slices.size() - 1 && i == paraLines.size() - 1, maxWidth));
                     contexts.add(slice.context());
+                    aligns.add(align);
                 }
             }
             totalHeight += paraLines.size() * lineHeight;
@@ -246,11 +280,12 @@ public final class CgTextLayoutEngine {
         CgBakedGlyphs baked;
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "wrap.bakeGlyphs")) {
             baked = bakeGlyphs(allLines, justifiableByLine, metrics, knobs.lineHeightOverride(),
-                    knobs.palette(), knobs.underlineThickness(), knobs.underlineOffset(), knobs.decorationStyle());
+                    knobs.palette(), knobs.underlineThickness(), knobs.underlineOffset(), knobs.decorationStyle(),
+                    knobs.flow().decorations(), contexts.stream().map(c -> c == null ? null : c.sourceText()).toList());
         }
 
         float boxWidth = maxWidth > 0 ? maxWidth : totalWidth;
-        applyAlignment(baked, inkedWidths, knobs.align(), boxWidth);
+        applyAlignment(baked, inkedWidths, aligns, boxWidth);
 
         float finalTotalHeight = 0f;
         for (float h : baked.lineHeight()) {
@@ -266,6 +301,118 @@ public final class CgTextLayoutEngine {
             width += run.totalAdvance();
         }
         return width;
+    }
+
+    /** {@code line} with {@code indent} of room before it, as a run of no glyphs; the same list for none. */
+    private static List<CgShapedRun> indented(List<CgShapedRun> line, float indent) {
+        if (indent == 0f || line.isEmpty()) return line;
+        CgShapedRun first = line.get(0);
+        List<CgShapedRun> out = new ArrayList<>(line.size() + 1);
+        out.add(new CgShapedRun()
+                .fontKey(first.fontKey()).resolvedFont(first.resolvedFont()).rtl(false)
+                .glyphIds(new int[0]).clusterIds(new int[0])
+                .advancesX(new float[0]).offsetsX(new float[0]).offsetsY(new float[0])
+                .totalAdvance(indent).sourceStart(first.sourceStart()).sourceEnd(first.sourceStart()));
+        out.addAll(line);
+        return out;
+    }
+
+    /**
+     * {@code line} with {@code spare} shared among the places {@code justify} stretches, as extra advance after each.
+     * The spaces it ends with hang past the edge and take none.
+     */
+    private static List<CgShapedRun> justified(List<CgShapedRun> line, CgReshapeContext context, CgJustify justify,
+                                               float spare) {
+        if (spare <= 0f || context == null) return line;
+        String text = context.sourceText();
+        int end = 0;
+        for (CgShapedRun run : line) end = Math.max(end, run.sourceEnd());
+        while (end > 0 && text.charAt(end - 1) == ' ') end--;
+        List<int[]> places = new ArrayList<>();     // run, glyph
+        for (int r = 0; r < line.size(); r++) {
+            CgShapedRun run = line.get(r);
+            if (run.glyphIds().length == 0 || run.sourceStart() == run.sourceEnd()) continue;
+            int[] chars = Utf8ClusterMapper.byteOffsetToCharOffset(text.substring(run.sourceStart(), run.sourceEnd()));
+            int[] clusters = run.clusterIds();
+            for (int i = 0; i < clusters.length; i++) {
+                // A cluster is stretched once, after its last glyph
+                if (i < clusters.length - 1 && clusters[i + 1] == clusters[i]) continue;
+                int at = run.sourceStart() + chars[clusters[i]];
+                int after = at + Character.charCount(text.codePointAt(at));
+                if (after >= end) continue;
+                boolean space = text.charAt(at) == ' ' || text.charAt(at) == '\u00a0';
+                if (justify == CgJustify.INTER_CHARACTER || space
+                        || justify == CgJustify.AUTO && CgLineBreaker.isCjk(text.codePointAt(at))
+                        && CgLineBreaker.isCjk(text.codePointAt(after))) {
+                    places.add(new int[]{r, i});
+                }
+            }
+        }
+        if (places.isEmpty()) return line;
+        float each = spare / places.size();
+        List<CgShapedRun> out = new ArrayList<>(line);
+        for (int i = 0; i < places.size(); ) {
+            int r = places.get(i)[0];
+            CgShapedRun run = out.get(r);
+            float[] advances = run.advancesX().clone();
+            float added = 0f;
+            for (; i < places.size() && places.get(i)[0] == r; i++) {
+                advances[places.get(i)[1]] += each;
+                added += each;
+            }
+            out.set(r, withAdvances(run, advances, added));
+        }
+        return out;
+    }
+
+    /** {@code r} under new advances, {@code added} wider in all. The shared run is never changed. */
+    private static CgShapedRun withAdvances(CgShapedRun r, float[] advances, float added) {
+        return new CgShapedRun()
+                .fontKey(r.fontKey()).resolvedFont(r.resolvedFont()).rtl(r.rtl())
+                .glyphIds(r.glyphIds()).clusterIds(r.clusterIds())
+                .advancesX(advances).offsetsX(r.offsetsX()).offsetsY(r.offsetsY())
+                .totalAdvance(r.totalAdvance() + added)
+                .sourceStart(r.sourceStart()).sourceEnd(r.sourceEnd())
+                .argbColor(r.argbColor()).decorations(r.decorations()).decorationArgb(r.decorationArgb())
+                .shapedAs(r).baselineShift(r.baselineShift())
+                .safeToBreakBefore(r.safeToBreakBefore())
+                .syntheticBold(r.syntheticBold()).syntheticSkew(r.syntheticSkew()).emoji(r.emoji());
+    }
+
+    /** The half of an opening bracket's blank trimmed from the start of a line. */
+    private static float trimmedStart(List<CgShapedRun> line, CgReshapeContext context) {
+        if (line.isEmpty() || context == null) return 0f;
+        CgShapedRun first = line.get(0);
+        if (first.rtl() || first.advancesX().length == 0 || first.sourceStart() >= first.sourceEnd()) return 0f;
+        return CgCjk.opensFullwidth(context.sourceText().charAt(first.sourceStart())) ? first.advancesX()[0] / 2f : 0f;
+    }
+
+    /** How far the text's first character sits outside the margin: a hanging quote. */
+    private static float hangingStart(CgShapedParagraph.Slice slice, CgCjkRules cjk) {
+        if (!cjk.hangFirst() || slice.runs().isEmpty() || slice.text().isEmpty()) return 0f;
+        CgShapedRun first = slice.runs().get(0);
+        if (first.rtl() || first.advancesX().length == 0) return 0f;
+        return CgCjk.opens(slice.text().codePointAt(0)) ? first.advancesX()[0] : 0f;
+    }
+
+    /** How much of a line's last mark hangs past its end, beyond the spaces after it. */
+    private static float hangingEnd(List<CgShapedRun> line, CgReshapeContext context, CgCjkRules cjk, boolean last,
+                                    float maxWidth) {
+        if (line.isEmpty() || context == null || !cjk.hangsEnd() && !(cjk.hangLast() && last)) return 0f;
+        CgShapedRun run = line.get(line.size() - 1);
+        float[] advances = run.advancesX();
+        if (run.rtl() || advances.length == 0) return 0f;
+        String text = context.sourceText();
+        int at = run.sourceEnd() - 1, glyph = advances.length - 1;
+        while (at >= run.sourceStart() && glyph >= 0 && text.charAt(at) == ' ') {
+            at--;
+            glyph--;
+        }
+        if (at < run.sourceStart() || glyph < 0) return 0f;
+        if (cjk.hangLast() && last && CgCjk.closes(text.charAt(at))) return advances[glyph];
+        if (!CgCjk.stop(text.charAt(at))) return 0f;
+        // allow-end hangs only what would not fit
+        return cjk.forceEnd() || cjk.allowEnd() && maxWidth > 0 && lineWidth(line) > maxWidth ? advances[glyph] : 0f;
     }
 
     /** The advance of the spaces a line ends with. */
@@ -339,15 +486,12 @@ public final class CgTextLayoutEngine {
      * {@code END} are treated as {@code LEFT}/{@code RIGHT} (see {@link CgTextAlign}'s
      * javadoc — no direction-aware swap yet).
      */
-    private static void applyAlignment(CgBakedGlyphs baked, List<Float> lineWidths, CgTextAlign align, float boxWidth) {
-        if (align == CgTextAlign.LEFT || align == CgTextAlign.START) {
-            return;
-        }
-
+    private static void applyAlignment(CgBakedGlyphs baked, List<Float> lineWidths, List<CgTextAlign> aligns,
+                                       float boxWidth) {
         int[] lineStart = baked.lineStart();
         float[] penX = baked.penX();
         for (int lineIndex = 0; lineIndex < lineWidths.size(); lineIndex++) {
-            float offset = alignmentOffset(align, boxWidth, lineWidths.get(lineIndex));
+            float offset = alignmentOffset(aligns.get(lineIndex), boxWidth, lineWidths.get(lineIndex));
             if (offset == 0f) continue;
             for (int i = lineStart[lineIndex]; i < lineStart[lineIndex + 1]; i++) {
                 penX[i] += offset;
@@ -576,92 +720,90 @@ public final class CgTextLayoutEngine {
     private static List<CgShapedRun> shapeParagraphText(String paragraph, CgFontFamily family, CgTextDirection direction,
                                                         float tabStopWidth, boolean emoji,
                                                         CgFontVariantEmoji variant) {
-        if (tabStopWidth <= 0 || paragraph.indexOf('\t') < 0) {
-            return splitAndShapeRuns(paragraph, family, direction, emoji, variant);
-        }
+        return tabbed(paragraph, family, tabStopWidth, (from, to) ->
+                splitAndShapeRuns(paragraph.substring(from, to), family, direction, emoji, variant));
+    }
 
+    /** A paragraph's shaped text between two tabs, its runs counting from {@code from}. */
+    private interface Segment {
+        List<CgShapedRun> shape(int from, int to);
+    }
+
+    /** {@code paragraph} shaped between its tabs, each tab an advance to the next stop; whole where there is no stop. */
+    private static List<CgShapedRun> tabbed(String paragraph, CgFontFamily family, float tabStopWidth, Segment segment) {
+        int length = paragraph.length();
+        if (tabStopWidth <= 0 || paragraph.indexOf('\t') < 0) return segment.shape(0, length);
         List<CgShapedRun> result = new ArrayList<>();
         float column = 0f;
-        int segmentStart = 0;
-        int len = paragraph.length();
-
-        for (int i = 0; i < len; i++) {
-            if (paragraph.charAt(i) != '\t') continue;
-
-            if (i > segmentStart) {
-                String segment = paragraph.substring(segmentStart, i);
-                for (CgShapedRun r : splitAndShapeRuns(segment, family, direction, emoji, variant)) {
-                    CgShapedRun offset = offsetRunSource(r, segmentStart);
-                    result.add(offset);
-                    column += offset.totalAdvance();
+        int from = 0;
+        for (int i = 0; i <= length; i++) {
+            if (i < length && paragraph.charAt(i) != '\t') continue;
+            if (i > from) {
+                for (CgShapedRun run : segment.shape(from, i)) {
+                    CgShapedRun placed = offsetRunSource(run, from);
+                    result.add(placed);
+                    column += placed.totalAdvance();
                 }
             }
-
+            if (i == length) break;
             float advance = tabStopWidth - (column % tabStopWidth);
             if (advance <= 0.0001f) advance = tabStopWidth;
             result.add(makeTabRun(family, i, advance));
             column += advance;
-            segmentStart = i + 1;
+            from = i + 1;
         }
-
-        if (segmentStart < len) {
-            String segment = paragraph.substring(segmentStart, len);
-            for (CgShapedRun r : splitAndShapeRuns(segment, family, direction, emoji, variant)) {
-                result.add(offsetRunSource(r, segmentStart));
-            }
-        }
-
         return result;
     }
 
-    /** {@code runs} with {@link #spaced(CgShapedRun, String, float, float)} applied; the same list when there is none. */
-    private static List<CgShapedRun> spaced(List<CgShapedRun> runs, String source, float letterSpacing, float wordSpacing) {
-        if (letterSpacing == 0f && wordSpacing == 0f) return runs;
+    /** {@code runs} with {@link #spaced(CgShapedRun, String, CgParagraphKnobs)} applied. */
+    private static List<CgShapedRun> spaced(List<CgShapedRun> runs, String source, CgParagraphKnobs knobs) {
+        if (unspaced(knobs)) return runs;
         List<CgShapedRun> out = new ArrayList<>(runs.size());
-        for (CgShapedRun r : runs) out.add(spaced(r, source, letterSpacing, wordSpacing));
+        for (CgShapedRun r : runs) out.add(spaced(r, source, knobs));
         return out;
     }
 
+    private static boolean unspaced(CgParagraphKnobs knobs) {
+        CgCjkRules cjk = knobs.flow().cjk();
+        return knobs.letterSpacing() == 0f && knobs.wordSpacing() == 0f && !cjk.trim() && !cjk.autospaceAlpha()
+                && !cjk.autospaceNumeric();
+    }
+
     /**
-     * {@code r} with {@code letterSpacing} added to the advance of each character's last glyph, as Slate adds its
-     * {@code LetterSpacing} to each advance it shapes ({@code SlateTextShaper.cpp:436}). A cluster of several glyphs
-     * spaces once. A space or a no-break space takes {@code wordSpacing} too. The shared run is never changed: a new
-     * one is made.
+     * {@code r} with the room the knobs add after each character's last glyph: {@code letterSpacing}, as Slate adds it
+     * to each advance it shapes ({@code SlateTextShaper.cpp:436}); {@code wordSpacing} on a space or a no-break space;
+     * ideograph autospacing; and less between adjacent fullwidth punctuation. A cluster of several glyphs spaces once.
+     * The shared run is never changed: a new one is made.
      *
-     * @param source the text {@code r}'s source range is in, which its clusters are UTF-8 offsets into
+     * @param source the paragraph {@code r}'s source range is in, which its clusters are UTF-8 offsets into
      */
-    private static CgShapedRun spaced(CgShapedRun r, String source, float letterSpacing, float wordSpacing) {
-        if (letterSpacing == 0f && wordSpacing == 0f || r.glyphIds().length == 0) return r;
-        String text = null;
-        int[] chars = null;
-        if (wordSpacing != 0f) {
-            text = source.substring(r.sourceStart(), r.sourceEnd());
-            chars = Utf8ClusterMapper.byteOffsetToCharOffset(text);
-        }
+    private static CgShapedRun spaced(CgShapedRun r, String source, CgParagraphKnobs knobs) {
+        if (unspaced(knobs) || r.glyphIds().length == 0) return r;
+        float letterSpacing = knobs.letterSpacing(), wordSpacing = knobs.wordSpacing();
+        CgCjkRules cjk = knobs.flow().cjk();
+        float em = r.fontKey() == null ? 0f : r.fontKey().getTargetPx();
+        int[] chars = Utf8ClusterMapper.byteOffsetToCharOffset(source.substring(r.sourceStart(), r.sourceEnd()));
         float[] advances = r.advancesX().clone();
         int[] clusters = r.clusterIds();
         float added = 0f;
         for (int i = 0; i < advances.length; i++) {
-            if (i == advances.length - 1 || clusters[i + 1] != clusters[i]) {
-                float more = letterSpacing;
-                if (text != null) {
-                    char c = text.charAt(chars[clusters[i]]);
-                    if (c == ' ' || c == '\u00a0') more += wordSpacing;
+            if (i < advances.length - 1 && clusters[i + 1] == clusters[i]) continue;
+            int at = r.sourceStart() + chars[clusters[i]];
+            float more = letterSpacing;
+            if (at < r.sourceEnd()) {
+                int c = source.codePointAt(at), next = at + Character.charCount(c);
+                if (c == ' ' || c == '\u00a0') more += wordSpacing;
+                if (next < source.length()) {
+                    int d = source.codePointAt(next);
+                    if (CgCjk.spaced(c, d, cjk)) more += 0.125f * em;
+                    // Only a mark drawn fullwidth has the blank to give up
+                    else if (cjk.trim() && CgCjk.trims(c, d) && advances[i] >= 0.9f * em) more -= 0.5f * em;
                 }
-                advances[i] += more;
-                added += more;
             }
+            advances[i] += more;
+            added += more;
         }
-        return new CgShapedRun()
-                .fontKey(r.fontKey()).resolvedFont(r.resolvedFont()).rtl(r.rtl())
-                .glyphIds(r.glyphIds()).clusterIds(clusters)
-                .advancesX(advances).offsetsX(r.offsetsX()).offsetsY(r.offsetsY())
-                .totalAdvance(r.totalAdvance() + added)
-                .sourceStart(r.sourceStart()).sourceEnd(r.sourceEnd())
-                .argbColor(r.argbColor()).decorations(r.decorations()).decorationArgb(r.decorationArgb())
-                .fontFeatures(r.fontFeatures()).baselineShift(r.baselineShift())
-                .safeToBreakBefore(r.safeToBreakBefore())
-                .syntheticBold(r.syntheticBold()).syntheticSkew(r.syntheticSkew()).emoji(r.emoji());
+        return withAdvances(r, advances, added);
     }
 
     /** Rebuilds {@code r} with its source position shifted by {@code offset} — same shape data. */
@@ -845,6 +987,12 @@ public final class CgTextLayoutEngine {
             resolvedRuns = family.resolveRuns(text, start, end, variant);
         }
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "shape.harfbuzz")) {
+            CgFontSettings settings = family.settings();
+            List<CgFontFeature> all = settings.features();
+            if (features != null && !features.isEmpty()) {
+                all = new ArrayList<>(all);
+                all.addAll(features);
+            }
             for (CgFontFamily.ResolvedFontRun resolvedRun : resolvedRuns) {
                 CgFontSynthesis.shape(SHAPER, text, resolvedRun, rtl, settings, all, out);
             }
@@ -857,7 +1005,7 @@ public final class CgTextLayoutEngine {
      * font, so glyph clusters stay correct and a bold run, or a weight's instance of a variable
      * face, stays in that face.
      */
-    private static RunReshaper createRunReshaper(final float letterSpacing, final float wordSpacing) {
+    private static RunReshaper createRunReshaper(final CgParagraphKnobs knobs) {
         return (context, run, subStart, subEnd) -> {
             // The run's own font: a weight's instance of a variable face is in no family the group holds
             CgFont resolvedFont = run.resolvedFont();
@@ -872,7 +1020,7 @@ public final class CgTextLayoutEngine {
             // span the line breaker had to split). Without copying these over, any styled
             // run that genuinely needs splitting across lines silently reverts to
             // plain/unstyled for the split-off fragment(s).
-            return spaced(fragment, context.sourceText(), letterSpacing, wordSpacing)
+            return spaced(fragment, context.sourceText(), knobs)
                     .argbColor(run.argbColor())
                     .decorations(run.decorations())
                     .decorationArgb(run.decorationArgb())
@@ -898,7 +1046,7 @@ public final class CgTextLayoutEngine {
     static CgBakedGlyphs bakeGlyphs(List<List<CgShapedRun>> lines, List<boolean[]> justifiableByLine,
                                     CgFontMetrics fallbackMetrics, float lineHeightOverride) {
         return bakeGlyphs(lines, justifiableByLine, fallbackMetrics, lineHeightOverride, CgFontPalette.NORMAL, 0f,
-                Float.NaN, CgDecorationStyle.SOLID);
+                Float.NaN, CgDecorationStyle.SOLID, CgDecorationRules.DEFAULT, null);
     }
 
     static CgBakedGlyphs bakeGlyphs(List<List<CgShapedRun>> lines,
@@ -906,7 +1054,8 @@ public final class CgTextLayoutEngine {
                                      CgFontMetrics fallbackMetrics,
                                      float lineHeightOverride,
                                     CgFontPalette palette, float lineThickness, float underlineAt,
-                                    CgDecorationStyle decorationStyle) {
+                                    CgDecorationStyle decorationStyle, CgDecorationRules rules,
+                                    List<String> sources) {
         int glyphCount = 0;
         for (List<CgShapedRun> line : lines) {
             for (CgShapedRun run : line) {
@@ -944,7 +1093,8 @@ public final class CgTextLayoutEngine {
             float lineBaseline = cumulativeY + lineMetrics.getAscender();
             float penXCursor = 0;
             int glyphInLine = 0;
-            for (CgShapedRun run : line) {
+            for (int r = 0; r < line.size(); r++) {
+                CgShapedRun run = line.get(r);
                 CgFontKey fontKey = run.fontKey();
                 CgFont font = run.resolvedFont();
                 int[] ids = run.glyphIds();
@@ -973,12 +1123,6 @@ public final class CgTextLayoutEngine {
                     CgGlyphPicture picture = token != null || strikes == null ? token : strikes.picture(ids[i], palette);
                     int colourGlyph = picture != null || colour.isEmpty() ? -1 : colour.find(ids[i]);
                     int layers = colourGlyph < 0 ? 1 : colour.layerCount(colourGlyph);
-            CgFontSettings settings = family.settings();
-            List<CgFontFeature> all = settings.features();
-            if (features != null && !features.isEmpty()) {
-                all = new ArrayList<>(all);
-                all.addAll(features);
-            }
                     if (picture == null && font != null && font.isPictureOnly()) picture = CgColorFont.BLANK;
                     for (int layer = 0; layer < layers; layer++) {
                         fontKeys[index] = fontKey;
@@ -1016,9 +1160,10 @@ public final class CgTextLayoutEngine {
                 }
                 if (!run.decorations().isEmpty() && penXCursor > runStartX) {
                     for (CgTextDecoration kind : run.decorations()) {
-                        styled(decorationRects, buildDecorationSegment(
-                                run, kind, fontKey, font, fallbackMetrics, runStartX, penXCursor, lineBaseline,
-                                lineThickness, underlineAt), kind, decorationStyle);
+                        CgTextDecorationRect whole = buildDecorationSegment(run, kind, fontKey, font, fallbackMetrics,
+                                runStartX, penXCursor, lineBaseline, lineThickness, underlineAt);
+                        decorate(decorationRects, whole, kind, decorationStyle, rules, line, r,
+                                sources == null ? null : sources.get(lineIndex), lineBaseline + run.baselineShift());
                     }
                 }
             }
@@ -1029,6 +1174,59 @@ public final class CgTextLayoutEngine {
         return new CgBakedGlyphs(glyphCount, fontKeys, fonts, glyphIds, penX, penY, offsetX, argbColor, justifiable,
                 lineHeights, lineStart, decorationRects.toArray(CgTextDecorationRect.NONE), syntheticBold, syntheticSkew,
                 colourLayer, emoji);
+    }
+
+    /**
+     * {@code whole}, run {@code r}'s decoration, as drawn: not under the spaces its line ends with, short of the ends
+     * by the insets, and broken round the ink it would cross.
+     */
+    private static void decorate(List<CgTextDecorationRect> out, CgTextDecorationRect whole, CgTextDecoration kind,
+                                 CgDecorationStyle style, CgDecorationRules rules, List<CgShapedRun> line, int r,
+                                 String source, float baseline) {
+        CgShapedRun run = line.get(r);
+        float x0 = whole.x0(), x1 = whole.x1();
+        float[] advances = run.advancesX();
+        if (source != null && !run.rtl() && ends(line, r)) {
+            for (int at = run.sourceEnd() - 1, glyph = advances.length - 1;
+                 at >= run.sourceStart() && glyph >= 0 && source.charAt(at) == ' '; at--, glyph--) {
+                x1 -= advances[glyph];
+            }
+        }
+        if (r == 0 || !line.get(r - 1).decorations().contains(kind)) x0 += rules.insetStart();
+        if (ends(line, r) || !line.get(r + 1).decorations().contains(kind)) x1 -= rules.insetEnd();
+        if (x1 <= x0) return;
+        CgFont font = run.resolvedFont();
+        if (rules.skipInk() != CgDecorationRules.SkipInk.NONE && kind != CgTextDecoration.STRIKETHROUGH && font != null
+                && run.emoji() == null && (rules.skipInk() == CgDecorationRules.SkipInk.ALL || source == null
+                || !hasIdeograph(source, run))) {
+            float t = whole.thickness(), top = whole.y() - baseline - t / 2f;
+            float pen = whole.x0();
+            int[] ids = run.glyphIds();
+            for (int i = 0; i < ids.length; i++) {
+                float[] ink = CgSkipInk.crossing(font, ids[i], top, top + t);
+                if (ink != null) {
+                    // The gap clears the ink by the line's own thickness
+                    float from = pen + run.offsetsX()[i] + ink[0] - t, to = pen + run.offsetsX()[i] + ink[1] + t;
+                    if (from > x0) styled(out, piece(whole, x0, Math.min(from, x1), whole.y()), kind, style);
+                    x0 = Math.max(x0, to);
+                    if (x0 >= x1) return;
+                }
+                pen += advances[i];
+            }
+        }
+        styled(out, piece(whole, x0, x1, whole.y()), kind, style);
+    }
+
+    /** Whether run {@code r} is the last of its line with glyphs of the text. */
+    private static boolean ends(List<CgShapedRun> line, int r) {
+        return r == line.size() - 1;
+    }
+
+    private static boolean hasIdeograph(String source, CgShapedRun run) {
+        for (int i = run.sourceStart(); i < run.sourceEnd(); i++) {
+            if (CgCjk.ideograph(source.charAt(i))) return true;
+        }
+        return false;
     }
 
     /** {@code line}, a solid decoration, as the rectangles that draw it in {@code style}. */
@@ -1179,6 +1377,11 @@ public final class CgTextLayoutEngine {
         int lastJustifiableIndex = -1;
         for (CgShapedRun run : line) {
             int runStart = run.sourceStart();
+            // A hyphen a break added stands for no text
+            if (runStart == run.sourceEnd()) {
+                index += run.glyphIds().length;
+                continue;
+            }
             int[] byteToChar = Utf8ClusterMapper.byteOffsetToCharOffset(
                     paragraphText.substring(runStart, run.sourceEnd()));
             for (int cluster : run.clusterIds()) {

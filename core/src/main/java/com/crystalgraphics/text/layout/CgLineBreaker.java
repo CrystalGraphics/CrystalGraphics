@@ -1,5 +1,8 @@
 package com.crystalgraphics.text.layout;
 
+import com.crystalgraphics.api.text.CgCjkRules;
+import com.crystalgraphics.api.text.CgHyphens;
+import java.util.BitSet;
 import com.crystalgraphics.api.font.CgFontMetrics;
 import com.crystalgraphics.api.text.CgShapedRun;
 import com.crystalgraphics.api.text.CgTextLayout;
@@ -54,6 +57,11 @@ import java.util.Locale;
  */
 public class CgLineBreaker {
 
+    private static final char SOFT_HYPHEN = '\u00ad';
+    private static final int[] NO_BREAKS = new int[0];
+
+    private final CgHyphens hyphens;
+    private final CgCjkRules cjk;
     private final CgWordBreak wordBreak;
     private final boolean breakLongWords;
 
@@ -63,6 +71,16 @@ public class CgLineBreaker {
 
     /** @param breakLongWords whether a word wider than a whole line is split, or left to overflow */
     public CgLineBreaker(CgWordBreak wordBreak, boolean breakLongWords) {
+        this(wordBreak, breakLongWords, CgHyphens.MANUAL);
+    }
+
+    CgLineBreaker(CgWordBreak wordBreak, boolean breakLongWords, CgHyphens hyphens) {
+        this(wordBreak, breakLongWords, hyphens, CgCjkRules.DEFAULT);
+    }
+
+    CgLineBreaker(CgWordBreak wordBreak, boolean breakLongWords, CgHyphens hyphens, CgCjkRules cjk) {
+        this.cjk = cjk;
+        this.hyphens = hyphens;
         this.wordBreak = wordBreak;
         this.breakLongWords = breakLongWords;
     }
@@ -90,6 +108,13 @@ public class CgLineBreaker {
                                                CgFontMetrics metrics,
                                                CgReshapeContext context,
                                                RunReshaper reshaper) {
+        return breakLines(runs, maxWidth, maxHeight, metrics, context, reshaper, 0f, 0f);
+    }
+
+    /** As above, the first line starting {@code firstIndent} in and every later one {@code laterIndent}. */
+    List<List<CgShapedRun>> breakLines(List<CgShapedRun> runs, float maxWidth, float maxHeight, CgFontMetrics metrics,
+                                       CgReshapeContext context, RunReshaper reshaper, float firstIndent,
+                                       float laterIndent) {
         if (runs == null || runs.isEmpty()) {
             return Collections.emptyList();
         }
@@ -99,14 +124,14 @@ public class CgLineBreaker {
 
         List<List<CgShapedRun>> lines = new ArrayList<List<CgShapedRun>>();
         List<CgShapedRun> currentLine = new ArrayList<CgShapedRun>();
-        float currentWidth = 0.0f;
+        float currentWidth = firstIndent;
         float totalHeight = 0.0f;
         float lineHeight = metrics.getLineHeight();
 
         for (CgShapedRun run : runs) {
             float remainingWidth = maxWidth > 0 ? maxWidth - currentWidth : Float.MAX_VALUE;
 
-            if (maxWidth > 0 && run.totalAdvance() > remainingWidth) {
+            if (maxWidth > 0 && run.totalAdvance() - hangs(context, run) > remainingWidth) {
                 // Try to split the run against the CURRENT line's remaining space first —
                 // finalizing the line before even attempting a split (the old behavior) threw
                 // away however much of the run would still have fit, leaving the line short of
@@ -121,8 +146,9 @@ public class CgLineBreaker {
                 // (where it likely fits fine on its own) would split a word that didn't need
                 // to be split at all -- that case defers to the fresh-line retry below.
                 boolean allowGraphemeFallback = currentLine.isEmpty();
+                float fullWidth = maxWidth - laterIndent;
                 List<CgShapedRun> fragments = (context != null && reshaper != null)
-                        ? splitAtLineBreaks(context, run, remainingWidth, maxWidth, reshaper, allowGraphemeFallback)
+                        ? splitAtLineBreaks(context, run, remainingWidth, fullWidth, reshaper, allowGraphemeFallback)
                         : null;
 
                 if ((fragments == null || fragments.size() <= 1) && !currentLine.isEmpty()) {
@@ -134,10 +160,10 @@ public class CgLineBreaker {
                         return lines;
                     }
                     currentLine = new ArrayList<CgShapedRun>();
-                    currentWidth = 0.0f;
-                    remainingWidth = maxWidth;
+                    currentWidth = laterIndent;
+                    remainingWidth = fullWidth;
                     if (context != null && reshaper != null && run.totalAdvance() > remainingWidth) {
-                        fragments = splitAtLineBreaks(context, run, remainingWidth, maxWidth, reshaper, true);
+                        fragments = splitAtLineBreaks(context, run, remainingWidth, fullWidth, reshaper, true);
                     }
                 }
 
@@ -152,7 +178,7 @@ public class CgLineBreaker {
                                 return lines;
                             }
                             currentLine = new ArrayList<CgShapedRun>();
-                            currentWidth = 0.0f;
+                            currentWidth = laterIndent;
                         }
                         if (fragment.glyphIds().length > 0) {
                             currentLine.add(fragment);
@@ -254,11 +280,38 @@ public class CgLineBreaker {
                         .filter(at -> segment.charAt(at) != ' ').toArray();
             };
         }
+        if (cjk.lineBreak() == CgCjkRules.LineBreak.ANYWHERE) {
+            boundaries = collectBoundaries(BreakIterator.getCharacterInstance(), segment);
+        } else if (wordBreak == CgWordBreak.NORMAL) {
+            boundaries = CgCjk.apply(segment, boundaries, cjk.lineBreak());
+        }
+        // A break after a soft hyphen shows a hyphen, so it is searched for apart, with the hyphen's width
+        int[] divisions = wordBreak == CgWordBreak.BREAK_ALL ? NO_BREAKS : divisions(sourceText, runStart, runEnd);
+        if (segment.indexOf(SOFT_HYPHEN) >= 0) {
+            boundaries = Arrays.stream(boundaries).filter(at -> segment.charAt(at - 1) != SOFT_HYPHEN).toArray();
+        }
         CgTrace.add(CgChannels.TEXT, "lineBreak.splitCalls", 1);
         CgTrace.add(CgChannels.TEXT, "lineBreak.segmentChars", segment.length());
         int best;
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "lineBreak.findBoundary")) {
             best = findBestFittingBoundary(context, boundaries, run, runStart, availableWidth, reshaper);
+        }
+
+        if (divisions.length > 0 && !run.rtl()) {
+            CgShapedRun mark = hyphen(run, reshaper);
+            int divided = findBestFittingBoundary(context, divisions, run, runStart, availableWidth - mark.totalAdvance(),
+                    reshaper);
+            // The word that overflows whole where even its first division does not fit
+            if (divided <= 0 && best <= 0 && allowGraphemeFallback && !breakLongWords
+                    && (boundaries.length == 0 || divisions[0] < boundaries[0])) {
+                divided = divisions[0];
+            }
+            if (divided > Math.max(best, 0)) {
+                List<CgShapedRun> parts = buildFragments(context, run, runStart, runEnd, divided, maxLineWidth, reshaper);
+                if (parts.size() < 2) return null;
+                parts.add(1, mark.sourceStart(runStart + divided).sourceEnd(runStart + divided));
+                return parts;
+            }
         }
 
         if (best <= 0) {
@@ -612,8 +665,54 @@ public class CgLineBreaker {
      *
      * @return the largest fitting boundary, or {@code -1} if even the first one doesn't fit
      */
+    /** The advance of a comma or stop ending {@code run} that may hang outside its line. */
+    private float hangs(CgReshapeContext context, CgShapedRun run) {
+        if (!cjk.hangsEnd() || context == null || run.rtl() || run.sourceEnd() <= run.sourceStart()) return 0f;
+        float[] advances = run.advancesX();
+        return advances.length > 0 && CgCjk.stop(context.sourceText().charAt(run.sourceEnd() - 1))
+                ? advances[advances.length - 1] : 0f;
+    }
+
+    /** The offsets within the segment a hyphenated break may fall at: after soft hyphens, and where patterns say. */
+    private int[] divisions(String text, int runStart, int runEnd) {
+        if (hyphens.mode() == CgHyphens.Mode.NONE) return NO_BREAKS;
+        CgHyphenator patterns = hyphens.mode() == CgHyphens.Mode.AUTO ? CgHyphenator.of(hyphens.language()) : null;
+        if (patterns == null && text.indexOf(SOFT_HYPHEN) < 0) return NO_BREAKS;
+        BitSet at = new BitSet();
+        for (int i = 0; i < text.length(); ) {
+            if (!Character.isLetter(text.charAt(i))) {
+                i++;
+                continue;
+            }
+            int from = i;
+            boolean soft = false;
+            for (; i < text.length() && (Character.isLetter(text.charAt(i)) || text.charAt(i) == SOFT_HYPHEN); i++) {
+                if (text.charAt(i) != SOFT_HYPHEN) continue;
+                soft = true;
+                if (i + 1 > runStart && i + 1 < runEnd) at.set(i + 1 - runStart);
+            }
+            // A word the author divided is divided there alone
+            if (soft || patterns == null || i - from < hyphens.minWord()) continue;
+            byte[] breaks = patterns.breaks(text.substring(from, i));
+            for (int k = hyphens.minPrefix(); k <= i - from - hyphens.minSuffix(); k++) {
+                if ((breaks[k] & 1) != 0 && from + k > runStart && from + k < runEnd) at.set(from + k - runStart);
+            }
+        }
+        return at.stream().toArray();
+    }
+
+    /** The hyphen a divided word ends its line with, in {@code run}'s own face and style. */
+    private CgShapedRun hyphen(CgShapedRun run, RunReshaper reshaper) {
+        String mark = hyphens.character() != null ? hyphens.character() : "\u2010";
+        CgShapedRun shaped = reshaper.reshape(new CgReshapeContext(mark), run, 0, mark.length());
+        if (hyphens.character() == null && shaped.glyphIds().length > 0 && shaped.glyphIds()[0] == 0) {
+            shaped = reshaper.reshape(new CgReshapeContext("-"), run, 0, 1);
+        }
+        return shaped;
+    }
+
     /** Sums {@code advances[from, to)}. */
-    private static boolean isCjk(int codePoint) {
+    static boolean isCjk(int codePoint) {
         return switch (Character.UnicodeScript.of(codePoint)) {
             case HAN, HIRAGANA, KATAKANA, HANGUL, BOPOMOFO -> true;
             default -> false;
@@ -690,6 +789,7 @@ public class CgLineBreaker {
             // the next line began with the space
             int inked = breakPos;
             while (inked > 0 && context.sourceText().charAt(runStart + inked - 1) == ' ') inked--;
+            if (inked > 0 && cjk.hangsEnd() && CgCjk.stop(context.sourceText().charAt(runStart + inked - 1))) inked--;
             float width = measurePrefixWidth(context, run, runStart, inked, reshaper, byteToChar);
             if (width <= availableWidth) {
                 best = breakPos;

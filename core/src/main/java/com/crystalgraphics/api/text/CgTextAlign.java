@@ -16,5 +16,7 @@ public enum CgTextAlign {
     RIGHT,
     CENTER,
     START,
-    END
+    END,
+    /** Both edges, the spare room shared out. @see CgTextFlow */
+    JUSTIFY
 }
