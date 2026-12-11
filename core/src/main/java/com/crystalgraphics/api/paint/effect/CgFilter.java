@@ -73,7 +73,9 @@ public final class CgFilter {
          * The picture's frame bent round the layer's rect's rounded corners: the radii, x then y, top-left, top-right,
          * bottom-right, bottom-left, then the frame's widths, top, right, bottom, left. A layer's step.
          */
-        BEND
+        BEND,
+        /** A graph of nodes reading the picture and one another: {@link Op#graph()}. */
+        GRAPH
     }
 
     /**
@@ -124,11 +126,17 @@ public final class CgFilter {
      * draw, and the texture parameter that takes the picture; for {@link Kind#MIX} the two chains it mixes.
      */
     public record Op(Kind kind, float[] values, CgMaterialInterface material, String textureParameter, Source source,
-                     CgFilter from, CgFilter to) {
+                     CgFilter from, CgFilter to, CgFilterGraph graph) {
+
+        /** A step without a graph. */
+        public Op(Kind kind, float[] values, CgMaterialInterface material, String textureParameter, Source source,
+                  CgFilter from, CgFilter to) {
+            this(kind, values, material, textureParameter, source, from, to, null);
+        }
 
         /** A step of numbers alone. */
         public Op(Kind kind, float[] values) {
-            this(kind, values, null, null, null, null, null);
+            this(kind, values, null, null, null, null, null, null);
         }
 
         /** How far a material or mix step reads past the element, in the canvas's units. */
@@ -151,20 +159,22 @@ public final class CgFilter {
         public boolean equals(Object o) {
             return o instanceof Op op && kind == op.kind && Arrays.equals(values, op.values)
                     && material == op.material && Objects.equals(textureParameter, op.textureParameter)
-                    && Objects.equals(source, op.source) && Objects.equals(from, op.from) && Objects.equals(to, op.to);
+                    && Objects.equals(source, op.source) && Objects.equals(from, op.from) && Objects.equals(to, op.to)
+                    && Objects.equals(graph, op.graph);
         }
 
         @Override
         public int hashCode() {
             return 31 * (31 * (31 * kind.hashCode() + Arrays.hashCode(values)) + System.identityHashCode(material))
-                    + 31 * Objects.hashCode(source) + 7 * Objects.hashCode(from) + Objects.hashCode(to);
+                    + 31 * Objects.hashCode(source) + 7 * Objects.hashCode(from) + Objects.hashCode(to)
+                    + 13 * Objects.hashCode(graph);
         }
     }
 
     /** The function a step was written as: CSS's, and past CSS a tint, a luminosity, a matrix, a material and a mix. */
     public enum Fn {
         BLUR, DROP_SHADOW, OPACITY, BRIGHTNESS, CONTRAST, SATURATE, GRAYSCALE, SEPIA, INVERT, HUE_ROTATE, TINT,
-        LUMINOSITY, MATRIX, MATERIAL, MIX, BEND
+        LUMINOSITY, MATRIX, MATERIAL, MIX, BEND, GRAPH
     }
 
     /**
@@ -559,6 +569,13 @@ public final class CgFilter {
                 top += y;
                 right += x;
                 bottom += y;
+            } else if (op.kind == Kind.GRAPH) {
+                float[] g = new float[4];
+                op.graph.reach(a, b, c, d, g);
+                left += g[0];
+                top += g[1];
+                right += g[2];
+                bottom += g[3];
             } else if (op.kind == Kind.MIX) {
                 float[] first = new float[4], second = new float[4];
                 op.from.reach(a, b, c, d, first);
@@ -592,6 +609,15 @@ public final class CgFilter {
             if (low < -1e-5f || high > 1f + 1e-5f) return false;
         }
         return true;
+    }
+
+    /**
+     * A graph of nodes as one step: SVG's {@code <filter>} with its {@code in}, {@code in2} and {@code result}. It runs on
+     * the picture so far, which its nodes read as {@link CgFilterGraph#SOURCE_GRAPHIC}.
+     */
+    public static CgFilter graph(CgFilterGraph graph) {
+        Objects.requireNonNull(graph, "graph");
+        return of(Fn.GRAPH, new float[0], 0, new Op(Kind.GRAPH, new float[0], null, null, null, null, null, graph));
     }
 
     private static CgFilter of(Fn fn, float[] args, int color, Op op) {

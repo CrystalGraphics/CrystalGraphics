@@ -22,6 +22,7 @@ import com.crystalgraphics.api.material.CgMaterialInstance;
 import com.crystalgraphics.api.material.CgMaterialInterface;
 import com.crystalgraphics.api.paint.CgPaint;
 import com.crystalgraphics.api.paint.effect.CgFilter;
+import com.crystalgraphics.api.paint.effect.CgFilterGraph;
 import com.crystalgraphics.camera.CgCamera;
 import com.crystalgraphics.compute.ops.CgGpuOps;
 import com.crystalgraphics.material.CgMaterialProxy;
@@ -415,6 +416,16 @@ final class CgCanvasLayers {
             if (op.kind() == CgFilter.Kind.MIX) {
                 most = Math.max(most, Math.max(block(op.from(), a, b, c, d), block(op.to(), a, b, c, d)));
             }
+            if (op.kind() == CgFilter.Kind.GRAPH) {
+                for (CgFilterGraph.Node n : op.graph().nodes()) {
+                    if (n.kind() != CgFilterGraph.Kind.BLUR && n.kind() != CgFilterGraph.Kind.DROP_SHADOW) continue;
+                    int from = n.kind() == CgFilterGraph.Kind.BLUR ? 0 : 2;
+                    float gx = n.values()[from], gy = n.values()[from + 1];
+                    float widest = Math.max(hypot(a * gx, c * gy), hypot(b * gx, d * gy));
+                    most = Math.max(most, Math.max(SCALED, reduction(Math.min(CgFilter.MAX_SIGMA, widest))));
+                }
+                continue;
+            }
             if (op.kind() != CgFilter.Kind.BLUR && op.kind() != CgFilter.Kind.DROP_SHADOW) continue;
             int at = op.kind() == CgFilter.Kind.BLUR ? 0 : 2;
             float sx = op.values()[at], sy = op.values()[at + 1];
@@ -582,9 +593,126 @@ final class CgCanvasLayers {
                         "luminosity is a backdrop filter's step; a layer's filter cannot take it");
                 case MIX -> picture = faded(filtered(l, op.from(), picture), filtered(l, op.to(), picture), v[0]);
                 case BEND -> picture = bent(l, picture, v);
+                case GRAPH -> picture = graphed(l, op.graph(), picture, kx, ky);
             }
         }
         return picture;
+    }
+
+    /**
+     * The graph run on {@code picture}: each node into a texture of its own, reading the picture, its alpha or an
+     * earlier node's result, and the last node's result answers.
+     */
+    private CgGraphTexture graphed(CgCanvasLayer l, CgFilterGraph graph, CgGraphTexture picture, float kx, float ky) {
+        int pw = picture.getWidth(), ph = picture.getHeight();
+        List<CgFilterGraph.Node> nodes = graph.nodes();
+        CgGraphTexture[] results = new CgGraphTexture[nodes.size()];
+        CgGraphTexture alpha = null;
+        for (int i = 0; i < nodes.size(); i++) {
+            CgFilterGraph.Node n = nodes.get(i);
+            float[] v = n.values();
+            CgGraphTexture[] in = new CgGraphTexture[n.inputs().length];
+            for (int k = 0; k < in.length; k++) {
+                int from = n.inputs()[k];
+                if (from == CgFilterGraph.SOURCE_ALPHA) {
+                    if (alpha == null) alpha = alphaOf(picture);
+                    in[k] = alpha;
+                } else {
+                    in[k] = from == CgFilterGraph.SOURCE_GRAPHIC ? picture : results[from];
+                }
+            }
+            results[i] = switch (n.kind()) {
+                case BLUR -> blurred(l, in[0], v[0], v[1], kx, ky);
+                case OFFSET -> layered(pw, ph, new Layer(in[0], CgBlendMode.PREMULTIPLIED, (l.fa * v[0] + l.fc * v[1]) * kx,
+                        (l.fb * v[0] + l.fd * v[1]) * ky));
+                case FLOOD -> flooded(pw, ph, n.color());
+                case MERGE -> {
+                    Layer[] layers = new Layer[in.length];
+                    for (int k = 0; k < in.length; k++) layers[k] = new Layer(in[k], CgBlendMode.PREMULTIPLIED, 0f, 0f);
+                    yield layered(pw, ph, layers);
+                }
+                case BLEND -> layered(pw, ph, new Layer(in[1], CgBlendMode.PREMULTIPLIED, 0f, 0f), new Layer(in[0], n.blend(), 0f, 0f));
+                case COMPOSITE -> composited(pw, ph, in[0], in[1], CgFilterGraph.Operator.values()[n.operator()]);
+                case MORPHOLOGY -> {
+                    CgGraphTexture out = layerTexture(pw, ph);
+                    CgComputePass pass = canvas.recording.compute("canvas.layer.morphology");
+                    CgGpuOps.dilate(pass, in[0], out, v[0] * hypot(l.fa, l.fc) * kx, v[1] * hypot(l.fb, l.fd) * ky);
+                    pass.end();
+                    yield out;
+                }
+                case MATRIX -> {
+                    CgGraphTexture out = layerTexture(pw, ph);
+                    CgComputePass pass = canvas.recording.compute("canvas.layer.matrix");
+                    CgGpuOps.colorMatrix(pass, in[0], 0, 0, pw, ph, out, v);
+                    pass.end();
+                    yield out;
+                }
+                case DROP_SHADOW -> {
+                    CgGraphTexture shadow = blurred(l, spread(l, in[0], v[5], kx, ky), v[2], v[3], kx, ky);
+                    yield composed(in[0], shadow, (l.fa * v[0] + l.fc * v[1]) * kx, (l.fb * v[0] + l.fd * v[1]) * ky,
+                            n.color(), null, null, 1f);
+                }
+            };
+        }
+        return results[results.length - 1];
+    }
+
+    /** One texture drawn into a node's result: where, and how it lands on what is under it. */
+    private record Layer(CgGraphTexture texture, CgBlendMode blend, float dx, float dy) {
+    }
+
+    /** A texture of {@code pw} by {@code ph} the layers drawn into, first at the bottom. */
+    private CgGraphTexture layered(int pw, int ph, Layer... layers) {
+        CgGraphTexture out = layerTexture(pw, ph);
+        filters.begin(canvas.recording, out, CgLoad.CLEAR, filterLens.screenLens(pw, ph).time(canvas.camera.time()));
+        for (Layer layer : layers) {
+            filterElement(CgUiElements.FILL_TEXTURE, 0xFFFFFFFF, true, layer.dx, layer.dy, pw, ph);
+            filters.draw(CgInstanceKind.ELEMENT, CgUiMaterials.element(layer.blend), null, layer.texture, null, 0,
+                    filterRecord, 0, 1, layer.dx, layer.dy, layer.dx + pw, layer.dy + ph);
+        }
+        filters.end();
+        return out;
+    }
+
+    /** The whole of a texture filled with {@code argb}, premultiplied. */
+    private CgGraphTexture flooded(int pw, int ph, int argb) {
+        CgGraphTexture out = layerTexture(pw, ph);
+        filters.begin(canvas.recording, out, CgLoad.CLEAR, filterLens.screenLens(pw, ph).time(canvas.camera.time()));
+        filterElement(CgUiElements.FILL_COLOR, argb, false, 0f, 0f, pw, ph);
+        filters.draw(CgInstanceKind.ELEMENT, CgUiMaterials.element(CgBlendMode.PREMULTIPLIED), null, null, null, 0,
+                filterRecord, 0, 1, 0f, 0f, pw, ph);
+        filters.end();
+        return out;
+    }
+
+    /** {@code picture}'s alpha with black colour: SVG's {@code SourceAlpha}. */
+    private CgGraphTexture alphaOf(CgGraphTexture picture) {
+        int pw = picture.getWidth(), ph = picture.getHeight();
+        CgGraphTexture out = layerTexture(pw, ph);
+        CgComputePass pass = canvas.recording.compute("canvas.layer.matrix");
+        CgGpuOps.colorMatrix(pass, picture, 0, 0, pw, ph, out, new float[] {
+                0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 1f, 0f});
+        pass.end();
+        return out;
+    }
+
+    /** Porter-Duff {@code a} with {@code b}, each by the blend state that makes it. */
+    private CgGraphTexture composited(int pw, int ph, CgGraphTexture a, CgGraphTexture b, CgFilterGraph.Operator operator) {
+        Layer under = new Layer(b, CgBlendMode.PREMULTIPLIED, 0f, 0f);
+        return switch (operator) {
+            case OVER -> layered(pw, ph, under, new Layer(a, CgBlendMode.PREMULTIPLIED, 0f, 0f));
+            case IN -> layered(pw, ph, under, new Layer(a, CgBlendMode.SOURCE_IN, 0f, 0f));
+            case OUT -> layered(pw, ph, under, new Layer(a, CgBlendMode.SOURCE_OUT, 0f, 0f));
+            case XOR -> layered(pw, ph, under, new Layer(a, CgBlendMode.XOR, 0f, 0f));
+            case LIGHTER -> layered(pw, ph, under, new Layer(a, CgBlendMode.PLUS, 0f, 0f));
+            case ATOP -> {
+                // a where b is, and b where a is not: the two halves are disjoint, so they add
+                CgGraphTexture inside = layered(pw, ph, under, new Layer(a, CgBlendMode.SOURCE_IN, 0f, 0f));
+                CgGraphTexture outside = layered(pw, ph, under, new Layer(a, CgBlendMode.ERASE, 0f, 0f));
+                yield layered(pw, ph, new Layer(inside, CgBlendMode.PREMULTIPLIED, 0f, 0f),
+                        new Layer(outside, CgBlendMode.PLUS, 0f, 0f));
+            }
+        };
     }
 
     /** {@code picture}'s shape grown by {@code spread} of the filter's units, or shrunk where negative. */
