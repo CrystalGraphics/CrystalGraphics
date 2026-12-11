@@ -143,6 +143,7 @@ final class CgResolvedGlyphs {
     int resolve(CgTextLayout layout, float x, float y, long frame,
                 boolean world, int effectiveTargetPx, boolean wantMsdf,
                 CgFontKey fontKey, int rgba, float posedOriginX) {
+        basePx = fontKey.getTargetPx();
         hasDeferredGlyphs = false;
         hasPictures = false;
         cached = false;
@@ -300,7 +301,7 @@ final class CgResolvedGlyphs {
         for (int i = 0; i < glyphCount; i++) {
             CgFontKey fontKey = baked.fontKeys()[i];
             int glyphId = baked.glyphIds()[i];
-            int subPixel = resolveSubPixelBucket(world, fontKey, effectiveTargetPx,
+            int subPixel = resolveSubPixelBucket(world, basePx, effectiveTargetPx,
                     posePhase, baked.penX()[i]);
             int overrideColor = baked.argbColor()[i];
             scratchFontKeys[i] = fontKey;
@@ -395,7 +396,8 @@ final class CgResolvedGlyphs {
                     ? scratchGlyphKeys[i]
                     : new CgGlyphKey(scratchFontKeys[i], scratchGlyphIds[i], wantMsdf, scratchSubPixel[i],
                             scratchGlyphKeys[i].isSyntheticBold(), scratchSkew[i]);
-            CgGlyphPlacement placement = registry.resolveGlyph(scratchFonts[i], glyphKey, effectiveTargetPx, scratchSubPixel[i], frame);
+            CgGlyphPlacement placement = registry.resolveGlyph(scratchFonts[i], glyphKey,
+                    rasterPx(scratchFontKeys[i].getTargetPx(), effectiveTargetPx), scratchSubPixel[i], frame);
             scratchPlacements[i] = placement;
             // null means the glyph is being generated on a worker and is not drawable yet. Recorded
             // so resolve() can refuse to cache this array — see hasDeferredGlyphs.
@@ -413,6 +415,18 @@ final class CgResolvedGlyphs {
         CgTrace.add(CgChannels.TEXT, "glyph.resolvePlacements.queried", glyphCount - reused);
         return usedBitmapFallback;
     }
+
+    /**
+     * The size to rasterise a glyph at: the draw's, in proportion for a run of another size than the draw's font, as
+     * synthetic small capitals and superscripts are.
+     */
+    private int rasterPx(int glyphPx, int effectiveTargetPx) {
+        if (glyphPx == basePx || basePx <= 0) return effectiveTargetPx;
+        return Math.max(1, Math.round(effectiveTargetPx * (glyphPx / (float) basePx)));
+    }
+
+    /** The size of the draw's own font. */
+    private int basePx;
 
     private CgGlyphPlacement resolvePicture(CgGlyphPicture picture, int px, long frame) {
         CgGlyphPlacement placement = registry.resolveEmoji(picture, px, frame);
@@ -513,7 +527,7 @@ final class CgResolvedGlyphs {
      * not invariant under sub-pixel translation), the result was text that visibly jumped a pixel at
      * a time while a window resized. Converting the offset instead keeps the buckets.</p>
      */
-    private static int resolveSubPixelBucket(boolean world, CgFontKey fontKey,
+    private static int resolveSubPixelBucket(boolean world, int baseTargetPx,
                                              int effectiveTargetPx, float rawPosePhase, float penX) {
         if (world) return 0;
 
@@ -530,7 +544,6 @@ final class CgResolvedGlyphs {
         // Device space, because a bucket is a quarter of a PHYSICAL pixel of outline translation
         // (CgWorkerFontContext: outlineTranslate(bucket * 16) in 26.6 fixed point, 64 to the pixel),
         // while text is shaped and advanced in logical units. The two only coincide at uiScale 1.
-        int baseTargetPx = fontKey.getTargetPx();
         float toDevice = baseTargetPx > 0 ? effectiveTargetPx / (float) baseTargetPx : 1f;
         // RAW, not the key's quantised phase. Bucketing the quantised value stacks the key's
         // rounding on top of the bucket's own and lands 0.750 device px out at worst, against 0.200

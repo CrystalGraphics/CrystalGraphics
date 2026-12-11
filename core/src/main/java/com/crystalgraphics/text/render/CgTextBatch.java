@@ -946,11 +946,15 @@ public final class CgTextBatch {
      * then atlas and mode
      * ({@link CgTextSortKey}), so its runs are as few as its states. An underline runs with its font's glyphs.
      */
+    /** The font of each glyph of the draw being recorded. */
+    private CgFontKey[] glyphFontKeys;
+
     private void sortAndRecord(int glyphCount, CgTextDecorationRect[] decorations, int baseTargetPx,
                                int effectiveTargetPx, boolean wantMsdf, CgTextDraw draw, Matrix4f pose,
                                CgTextLayout layout, @Nullable CgEffect.Step outline, float outlineTexels,
                                float outlineAlign, float unit, float texelsPerLocal) {
         CgGlyphPlacement[] placements = resolvedGlyphs.placements;
+        glyphFontKeys = layout.baked().fontKeys();
         byte[] colourLayer = layout.baked().colourLayer();
         float[] penX = layout.baked().penX(), penY = layout.baked().penY();
         List<CgEffect.Step> layers = draw.style.effect().steps();
@@ -1485,7 +1489,10 @@ public final class CgTextBatch {
         // A shadow cell or a picture's cell keeps the raster size it was built at, which one standing in for a cell
         // still building at a new size does not share with this draw; nor does a picture too small for the size drawn.
         boolean ownRaster = p.isDistanceField() || p.isPicture() || p.key().getShadowCell() != null;
-        float scale = CgResolvedGlyphs.logicalMetricScale(baseTargetPx, ownRaster ? placementTargetPx : effectiveTargetPx);
+        // A raster of its own is scaled by the glyph's size, which a synthetic small capital's is not the draw's
+        float scale = ownRaster
+                ? CgResolvedGlyphs.logicalMetricScale(glyphFontKeys[localIndex].getTargetPx(), placementTargetPx)
+                : CgResolvedGlyphs.logicalMetricScale(baseTargetPx, effectiveTargetPx);
         // Plane bounds are in raster space: normalised to the layout's. Bearings are from the pen, Y down.
         float bearingX = p.planeLeft() * scale, bearingY = p.planeTop() * scale;
         quadW = p.getPlaneWidth() * scale;

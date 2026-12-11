@@ -33,10 +33,14 @@ final class CgFontSynthesis {
         int from = run.getStart(), to = run.getEnd();
         if (settings.synthesizePosition()) {
             boolean up = enabled(features, "sups");
-            if ((up || enabled(features, "subs")) && !changes(shaper, text, from, to, font, run.getFontKey(), up ? "sups" : "subs")) {
+            String tag = up ? "sups" : "subs";
+            if ((up || enabled(features, tag)) && !covers(shaper, text.substring(from, to), font, run.getFontKey(), tag)) {
+                // Without the feature, or a character the font does have is raised twice
+                List<CgFontFeature> rest = new ArrayList<>(features);
+                rest.removeIf(feature -> feature.tag().equals(tag));
                 CgFont small = sized(font, POSITION);
                 float shift = font.getKey().getTargetPx() * (up ? -SUPER_UP : SUB_DOWN);
-                out.add(one(shaper, text, from, to, small, rtl, features, settings, false).baselineShift(shift));
+                out.add(one(shaper, text, from, to, small, rtl, rest, settings, false).baselineShift(shift));
                 return;
             }
         }
@@ -85,19 +89,33 @@ final class CgFontSynthesis {
         return false;
     }
 
+    /** Whether {@code tag} gives another glyph for every character of the text that shows. */
+    private static boolean covers(CgTextShaper shaper, String text, CgFont font, CgFontKey key, String tag) {
+        String shown = text.replaceAll("\\s+", "");
+        if (shown.isEmpty()) return true;
+        synchronized (font.faceLock()) {
+            int[] off = glyphs(shaper, shown, font, key, tag, 0), on = glyphs(shaper, shown, font, key, tag, 1);
+            if (off.length != on.length) return true;
+            for (int i = 0; i < off.length; i++) {
+                if (off[i] == on[i]) return false;
+            }
+            return true;
+        }
+    }
+
+    private static int[] glyphs(CgTextShaper shaper, String text, CgFont font, CgFontKey key, String tag, int value) {
+        return shaper.shape(text, 0, text.length(), key, font, false, font.getHbFontInternal(),
+                List.of(new CgFontFeature(tag, value))).glyphIds();
+    }
+
     private static boolean hasSmallCaps(CgTextShaper shaper, CgFont font, CgFontKey key) {
-        return HAS_SMALL_CAPS.computeIfAbsent(key, ignored -> changes(shaper, "a", 0, 1, font, key, "smcp"));
+        return HAS_SMALL_CAPS.computeIfAbsent(key, ignored -> changes(shaper, "a", font, key, "smcp"));
     }
 
     /** Whether turning {@code tag} on gives other glyphs for this text. */
-    private static boolean changes(CgTextShaper shaper, String text, int from, int to, CgFont font, CgFontKey key,
-                                   String tag) {
+    private static boolean changes(CgTextShaper shaper, String text, CgFont font, CgFontKey key, String tag) {
         synchronized (font.faceLock()) {
-            CgShapedRun off = shaper.shape(text, from, to, key, font, false, font.getHbFontInternal(),
-                    new ArrayList<>(List.of(new CgFontFeature(tag, 0))));
-            CgShapedRun on = shaper.shape(text, from, to, key, font, false, font.getHbFontInternal(),
-                    List.of(new CgFontFeature(tag, 1)));
-            return !Arrays.equals(off.glyphIds(), on.glyphIds());
+            return !Arrays.equals(glyphs(shaper, text, font, key, tag, 0), glyphs(shaper, text, font, key, tag, 1));
         }
     }
 }
