@@ -250,15 +250,14 @@ final class CgEmojiGlyphs {
         CgRenderer.executeNow(rec);
     }
 
-    /** A painted shadow's alpha, read back, blurred on a worker. */
+    /** A painted shadow's alpha, read back, blurred on a worker. No monitor here: the key stays pending throughout. */
     private void blur(Cell c, ByteBuffer data) {
         int width = c.width() - 2, height = c.height() - 2;
         byte[] alpha = new byte[width * height];
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) alpha[y * width + x] = data.get(((y + 1) * c.width() + x + 1) * 4 + 3);
         }
-        pending.remove(c.key());
-        submit(c.key(), () -> Collections.singletonList(
+        run(c.key(), () -> Collections.singletonList(
                 shadow(c.key(), alpha, width, height, c.left() + 1f, c.top() - 1f)));
     }
 
@@ -283,7 +282,10 @@ final class CgEmojiGlyphs {
 
     /** Runs {@code maker} on a worker, once while {@code asked} is not yet placed. */
     private void submit(CgGlyphKey asked, Maker maker) {
-        if (!pending.add(asked)) return;
+        if (pending.add(asked)) run(asked, maker);
+    }
+
+    private void run(CgGlyphKey asked, Maker maker) {
         working.incrementAndGet();
         CgJob.executor(CgJobLane.INTERACTIVE).execute(() -> {
             List<Cell> cells = null;
