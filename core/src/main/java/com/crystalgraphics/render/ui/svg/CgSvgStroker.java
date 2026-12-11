@@ -18,7 +18,7 @@ import java.util.List;
  * CgSvgTessellator.tessellate(outline, false, gradientPaint);
  * }</pre>
  */
-final class CgSvgStroker {
+public final class CgSvgStroker {
 
     /** Closer than this, two points are one: a zero-length segment has no direction to offset along. */
     private static final float MIN_SEGMENT = 1e-4f;
@@ -32,7 +32,7 @@ final class CgSvgStroker {
      * @param cap       a {@link CgSvgStyle} cap, for an open contour's two ends
      * @param steps     segments per quarter turn of a round join or cap, as {@link CgSvgPath#parse(String, int)}
      */
-    static List<CgSvgPath.Polyline> outline(List<CgSvgPath.Polyline> contours, float halfWidth, int cap, int steps) {
+    public static List<CgSvgPath.Polyline> outline(List<CgSvgPath.Polyline> contours, float halfWidth, int cap, int steps) {
         List<CgSvgPath.Polyline> out = new ArrayList<>();
         if (halfWidth <= 0f) return out;
         for (CgSvgPath.Polyline contour : contours) {

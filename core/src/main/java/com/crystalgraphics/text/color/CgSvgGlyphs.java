@@ -1,11 +1,14 @@
 package com.crystalgraphics.text.color;
 
 import com.crystalgraphics.api.font.CgFontData;
+import com.crystalgraphics.harfbuzz.HBPaintList;
+import com.crystalgraphics.render.ui.svg.CgSvgGradient;
 import com.crystalgraphics.render.ui.svg.CgSvgPath;
 import com.crystalgraphics.render.ui.svg.CgSvgRaster;
 import com.crystalgraphics.render.ui.svg.CgSvgResolver;
 import com.crystalgraphics.render.ui.svg.CgSvgScanner;
 import com.crystalgraphics.render.ui.svg.CgSvgScene;
+import com.crystalgraphics.render.ui.svg.CgSvgStroker;
 import com.crystalgraphics.render.ui.svg.CgSvgTransform;
 
 import com.crystalgraphics.text.font.Sfnt;
@@ -187,6 +190,84 @@ final class CgSvgGlyphs {
             else return mid;
         }
         return -1;
+    }
+
+    /** Segments per quarter turn of a round join or cap. */
+    private static final int ROUND_STEPS = 12;
+
+    /**
+     * {@code scene} (font units, y down) for an em of {@code emPx}, its top-left at {@code left, top} pixels, as what
+     * the GPU draws; {@code foreground} paints what asks for the text's colour. Drop shadows are not drawn.
+     */
+    @Nullable
+    static CgPaintProgram compile(CgSvgScene scene, int upem, int emPx, int left, int top, int width, int height,
+                                  int foreground) {
+        float scale = emPx / (float) upem;
+        CgSvgTransform toPixels = new CgSvgTransform(scale, 0f, 0f, scale, -left, top);
+        CgPaintProgram.Builder out = new CgPaintProgram.Builder(width, height);
+        for (CgSvgScene.Node node : scene.nodes()) {
+            if (node.fill() != null) {
+                trace(out, node.contours(), toPixels);
+                out.pushClip(node.fill().evenOdd());
+                paint(out, node.fill().paint(), toPixels, foreground);
+                out.popClip();
+            }
+            CgSvgScene.Stroke stroke = node.stroke();
+            if (stroke != null) {
+                trace(out, CgSvgStroker.outline(node.contours(), stroke.halfWidth(), stroke.cap(), ROUND_STEPS), toPixels);
+                out.pushClip(false);
+                paint(out, stroke.paint(), toPixels, foreground);
+                out.popClip();
+            }
+        }
+        return out.build();
+    }
+
+    private static void trace(CgPaintProgram.Builder out, List<CgSvgPath.Polyline> contours, CgSvgTransform toPixels) {
+        for (CgSvgPath.Polyline contour : contours) {
+            boolean first = true;
+            for (float[] point : contour.points()) {
+                float x = toPixels.applyX(point[0], point[1]), y = toPixels.applyY(point[0], point[1]);
+                if (first) out.moveTo(x, y);
+                else out.lineTo(x, y);
+                first = false;
+            }
+            out.close();
+        }
+    }
+
+    private static void paint(CgPaintProgram.Builder out, CgSvgScene.Paint paint, CgSvgTransform toPixels,
+                              int foreground) {
+        if (!(paint instanceof CgSvgScene.Gradient gradient)) {
+            out.solid(paint.currentColor() ? foreground : paint instanceof CgSvgScene.Solid s ? s.argb() : 0);
+            return;
+        }
+        CgSvgTransform m = gradient.transform().then(toPixels);
+        float det = m.a() * m.d() - m.b() * m.c();
+        if (Math.abs(det) < 1e-12f) return;
+        CgSvgGradient ramp = gradient.gradient();
+        float[] axis = ramp.effectiveAxis(null);
+        float dx = axis[2] - axis[0], dy = axis[3] - axis[1];
+        if (ramp.colours().length == 0 || (!ramp.radial() && dx * dx + dy * dy < 1e-9f)) {
+            int argb = ramp.colourAt(0f);
+            out.solid(Math.round((argb >>> 24) * gradient.alpha()) << 24 | argb & 0xFFFFFF);
+            return;
+        }
+        float[][] colours = new float[ramp.colours().length][];
+        for (int i = 0; i < colours.length; i++) {
+            colours[i] = CgPaintCompiler.rgba(ramp.colours()[i]);
+            colours[i][3] *= gradient.alpha();
+        }
+        int extend = ramp.spread() == CgSvgGradient.SPREAD_REPEAT ? HBPaintList.EXTEND_REPEAT
+                : ramp.spread() == CgSvgGradient.SPREAD_REFLECT ? HBPaintList.EXTEND_REFLECT : HBPaintList.EXTEND_PAD;
+        float[] inverse = {m.d() / det, -m.b() / det, -m.c() / det, m.a() / det, m.e(), m.f()};
+        if (ramp.radial()) {
+            out.gradient(CgPaintProgram.CIRCLE, extend, inverse,
+                    new float[] {axis[0], axis[1], Math.max(1e-6f, dx)}, ramp.offsets(), colours);
+        } else {
+            out.gradient(CgPaintProgram.LINEAR, extend, inverse, new float[] {axis[0], axis[1], dx, dy},
+                    ramp.offsets(), colours);
+        }
     }
 
     /** Draws {@code scene} (font units, y down) for an em of {@code emPx}, its top-left at {@code left, top} pixels. */

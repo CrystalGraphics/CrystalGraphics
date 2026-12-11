@@ -320,7 +320,7 @@ public final class CgColorFont {
     }
 
     /** A picture drawn for the size asked: its pixels cover the box rounded outward to whole pixels. */
-    private abstract class Vector extends Picture {
+    private abstract class Vector extends Picture implements CgPaintedPicture {
 
         private Vector(Key key, float left, float top, float width, float height) {
             super(key, left, top, width, height);
@@ -350,6 +350,19 @@ public final class CgColorFont {
 
         abstract String zone();
 
+        @Override
+        public CgPaintProgram program(int emPx) {
+            int left = (int) Math.floor(boxLeft() * emPx), top = (int) Math.ceil(boxTop() * emPx);
+            int width = (int) Math.ceil((boxLeft() + boxWidth()) * emPx) - left;
+            int height = top - (int) Math.floor((boxTop() - boxHeight()) * emPx);
+            try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.ASYNC, "color.compile")) {
+                return compile(emPx, left, top, width, height);
+            }
+        }
+
+        @Nullable
+        abstract CgPaintProgram compile(int emPx, int left, int top, int width, int height);
+
         @Nullable
         abstract byte[] draw(int emPx, int left, int top, int width, int height);
     }
@@ -369,6 +382,11 @@ public final class CgColorFont {
         byte[] draw(int emPx, int left, int top, int width, int height) {
             HBPaintList paint = paint(key, emPx);
             return new CgPaintRaster(font, width, height, emPx / upem, left, top).draw(paint);
+        }
+
+        @Override
+        CgPaintProgram compile(int emPx, int left, int top, int width, int height) {
+            return new CgPaintCompiler(font, width, height, emPx / upem, left, top).compile(paint(key, emPx));
         }
     }
 
@@ -393,6 +411,21 @@ public final class CgColorFont {
                         (int) upem, steps, key.palette().colours(palettes));
                 return scene == null ? null
                         : CgSvgGlyphs.draw(scene, (int) upem, emPx, left, top, width, height, FOREGROUND);
+            } catch (IOException | RuntimeException e) {
+                LOGGER.warn("[crystalgraphics] SVG glyph {} would not read: {}", glyphId, e.toString());
+                return null;
+            }
+        }
+
+        @Override
+        CgPaintProgram compile(int emPx, int left, int top, int width, int height) {
+            int glyphId = key.glyphId();
+            int steps = Math.max(4, Math.min(32, emPx / 12));
+            try {
+                CgSvgScene scene = svg.glyph(CgSvgGlyphs.document(svgRanges, glyphId), () -> document(key), glyphId,
+                        (int) upem, steps, key.palette().colours(palettes));
+                return scene == null ? null
+                        : CgSvgGlyphs.compile(scene, (int) upem, emPx, left, top, width, height, FOREGROUND);
             } catch (IOException | RuntimeException e) {
                 LOGGER.warn("[crystalgraphics] SVG glyph {} would not read: {}", glyphId, e.toString());
                 return null;

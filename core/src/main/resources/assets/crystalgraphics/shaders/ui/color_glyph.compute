@@ -1,0 +1,221 @@
+// A colour glyph painted on the GPU: text.color.CgPaintProgram's clips, fills and groups run for each pixel of its
+// cell, into an atlas page. The words are laid out by CgPaintProgram: change both together.
+//
+// Coverage is the signed area each segment sweeps of the pixel, summed: font-rs's accumulation (Raph Levien,
+// Apache-2.0) asked a pixel at a time. Gradients are the COLR table's, stops mixed without premultiplying; composite
+// modes are W3C Compositing and Blending's, by hb_paint_composite_mode_t.
+#pragma kernel Paint 64 general
+
+#include "crystalgraphics:shaders/lib/blend.glsl"
+
+Properties {
+    _Ops  ("Operations", int) = 0
+    _Size ("The picture's width and height, then the cell's top-left texel in the image", vec4) = (1, 1, 0, 0)
+}
+
+struct Op {
+    uvec4 head;
+    vec4 m;
+    vec4 p;
+    vec4 q;
+};
+
+struct Stop {
+    vec4 colour;
+    vec4 at;
+};
+
+Buffers {
+    OPS      ("The program", Op, readonly)
+    SEGMENTS ("Each band's lines, x0 y0 x1 y1 in pixels, y down", vec4, readonly)
+    BANDS    ("Where each band's lines start, and how many", uvec4, readonly)
+    STOPS    ("Gradient stops, straight RGBA and offset", Stop, readonly)
+}
+
+Images {
+    CELLS ("The page the glyph is stored into", rgba8, writeonly)
+}
+
+const int MAX_CLIPS = 16;
+const int MAX_GROUPS = 8;
+const int MAX_OPS = 8192;
+const int MAX_BAND_SEGMENTS = 8192;
+const int MAX_STOPS = 256;
+const int BAND = 8;
+
+// The integral of clamp(1 - u, 0, 1) from 0 to u.
+float inside_right(float u) {
+    if (u <= 0.0) return u;
+    if (u >= 1.0) return 0.5;
+    return u - 0.5 * u * u;
+}
+
+// The signed area of the pixel with its top-left at px that lies right of the segment, within its row.
+float swept(vec4 s, vec2 px) {
+    float ya = clamp(s.y, px.y, px.y + 1.0), yb = clamp(s.w, px.y, px.y + 1.0);
+    float dy = yb - ya;
+    if (dy == 0.0) return 0.0;
+    float slope = (s.z - s.x) / (s.w - s.y);
+    float ua = s.x + (ya - s.y) * slope - px.x, ub = s.x + (yb - s.y) * slope - px.x;
+    float low = min(ua, ub), high = max(ua, ub);
+    if (high <= 0.0) return dy;
+    if (low >= 1.0) return 0.0;
+    float mean = high - low < 1e-4 ? clamp(1.0 - low, 0.0, 1.0)
+            : (inside_right(high) - inside_right(low)) / (high - low);
+    return dy * mean;
+}
+
+float path_coverage(Op op, vec2 px) {
+    if (px.x < op.p.x || px.y < op.p.y || px.x >= op.p.z || px.y >= op.p.w) return 0.0;
+    uvec4 band = BANDS(int(op.head.y) + (int(px.y) - int(op.p.y)) / BAND);
+    int first = int(band.x);
+    float winding = 0.0;
+    for (int i = 0; i < min(int(band.y), MAX_BAND_SEGMENTS); i++) winding += swept(SEGMENTS(first + i), px);
+    winding = abs(winding);
+    if (op.head.w != 0u) {
+        winding = mod(winding, 2.0);
+        if (winding > 1.0) winding = 2.0 - winding;
+    }
+    return min(1.0, winding);
+}
+
+vec4 over(vec4 layer, vec4 straight, float coverage) {
+    float a = straight.a * coverage;
+    return vec4(straight.rgb * a, a) + layer * (1.0 - a);
+}
+
+vec4 argb_colour(uint argb) {
+    return vec4((argb >> 16) & 255u, (argb >> 8) & 255u, argb & 255u, argb >> 24) / 255.0;
+}
+
+// Where a point of paint space falls on the gradient's line; false where it is not painted.
+bool place(int kind, vec2 q, Op op, out float t) {
+    vec2 d = q - op.p.zw;
+    if (kind == 0) {
+        t = dot(d, op.q.xy) / dot(op.q.xy, op.q.xy);
+    } else if (kind == 1) {
+        t = dot(d, op.q.xy) / dot(op.q.xy, op.q.xy) < op.q.z ? -1.0 : 2.0;
+    } else if (kind == 2) {
+        float r0 = op.q.x, dr = op.q.w;
+        vec2 towards = op.q.yz;
+        float a = dot(towards, towards) - dr * dr;
+        float b = dot(d, towards) + r0 * dr;
+        float c = dot(d, d) - r0 * r0;
+        if (abs(a) < 1e-4) {
+            if (b == 0.0) return false;
+            t = c / (2.0 * b);
+            return r0 + t * dr >= 0.0;
+        }
+        float under = b * b - a * c;
+        if (under < 0.0) return false;
+        float root = sqrt(under);
+        float t1 = (b + root) / a, t2 = (b - root) / a;
+        t = max(t1, t2);
+        if (r0 + t * dr >= 0.0) return true;
+        t = min(t1, t2);
+        return r0 + t * dr >= 0.0;
+    } else if (kind == 3) {
+        float angle = atan(d.y, d.x);
+        if (angle < 0.0) angle += 6.28318530718;
+        float from = op.q.x, turn = op.q.y;
+        t = turn == 0.0 ? (angle < from ? -1.0 : 2.0) : (angle - from) / turn;
+    } else {
+        t = length(d) / op.q.x;
+    }
+    return true;
+}
+
+vec4 colour_at(int extend, float t, int first, int count) {
+    if (extend == 1) {
+        t -= floor(t);
+    } else if (extend == 2) {
+        t = abs(t - 2.0 * floor(t * 0.5 + 0.5));
+    }
+    Stop previous = STOPS(first);
+    if (t <= previous.at.x) return previous.colour;
+    for (int i = 1; i < min(count, MAX_STOPS); i++) {
+        Stop next = STOPS(first + i);
+        if (t < next.at.x) {
+            float span = next.at.x - previous.at.x;
+            return mix(previous.colour, next.colour, span > 0.0 ? (t - previous.at.x) / span : 1.0);
+        }
+        previous = next;
+    }
+    return previous.colour;
+}
+
+// source onto backdrop, both premultiplied.
+vec4 composite(int mode, vec4 source, vec4 backdrop) {
+    float sa = source.a, ba = backdrop.a;
+    if (mode >= 13) {
+        vec3 cs = sa > 0.0 ? source.rgb / sa : vec3(0.0);
+        vec3 cb = ba > 0.0 ? backdrop.rgb / ba : vec3(0.0);
+        // OVERLAY to MULTIPLY, then the four HSL modes, as lib/blend.glsl numbers them
+        const int MODES[14] = int[](1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 10, 11, 12, 13);
+        vec3 blended = mode == 13 ? cb + cs - cb * cs : cg_blend_rgb(cb, cs, MODES[mode - 14]);
+        return vec4(source.rgb * (1.0 - ba) + backdrop.rgb * (1.0 - sa) + sa * ba * blended, sa + ba - sa * ba);
+    }
+    float fs = 1.0, fb = 1.0 - sa;
+    switch (mode) {
+        case 0: fs = 0.0; fb = 0.0; break;
+        case 1: fs = 1.0; fb = 0.0; break;
+        case 2: fs = 0.0; fb = 1.0; break;
+        case 4: fs = 1.0 - ba; fb = 1.0; break;
+        case 5: fs = ba; fb = 0.0; break;
+        case 6: fs = 0.0; fb = sa; break;
+        case 7: fs = 1.0 - ba; fb = 0.0; break;
+        case 8: fs = 0.0; fb = 1.0 - sa; break;
+        case 9: fs = ba; fb = 1.0 - sa; break;
+        case 10: fs = 1.0 - ba; fb = sa; break;
+        case 11: fs = 1.0 - ba; fb = 1.0 - sa; break;
+        case 12: fs = 1.0; fb = 1.0; break;
+        default: break;
+    }
+    return min(source * fs + backdrop * fb, vec4(1.0));
+}
+
+vec4 paint(vec2 px) {
+    float clips[MAX_CLIPS + 1];
+    vec4 layers[MAX_GROUPS + 1];
+    int clip = 0, group = 0;
+    clips[0] = 1.0;
+    layers[0] = vec4(0.0);
+    for (int i = 0; i < min(_Ops, MAX_OPS); i++) {
+        Op op = OPS(i);
+        int type = int(op.head.x);
+        if (type == 0) {
+            float coverage = clips[clip];
+            if (coverage > 0.0) coverage *= path_coverage(op, px);
+            clips[++clip] = coverage;
+        } else if (type == 1) {
+            clip--;
+        } else if (type == 2) {
+            layers[group] = over(layers[group], argb_colour(op.head.y), clips[clip]);
+        } else if (type == 3) {
+            if (clips[clip] > 0.0) {
+                vec2 q = mat2(op.m.xy, op.m.zw) * (px + 0.5 - op.p.xy);
+                float t;
+                if (place(int(op.head.y & 255u), q, op, t)) {
+                    vec4 colour = colour_at(int(op.head.y >> 8), t, int(op.head.z), int(op.head.w));
+                    layers[group] = over(layers[group], colour, clips[clip]);
+                }
+            }
+        } else if (type == 4) {
+            layers[++group] = vec4(0.0);
+        } else {
+            vec4 source = layers[group--];
+            layers[group] = composite(int(op.head.y), source, layers[group]);
+        }
+    }
+    return layers[0];
+}
+
+void Paint() {
+    if (!CG_IN_RANGE) return;
+    // The cell is the picture with a clear texel round it
+    int across = int(_Size.x) + 2;
+    ivec2 texel = ivec2(CG_ELEMENT % across, CG_ELEMENT / across);
+    ivec2 px = texel - 1;
+    bool inside = px.x >= 0 && px.y >= 0 && px.x < int(_Size.x) && px.y < int(_Size.y);
+    CELLS_STORE(ivec2(_Size.zw) + texel, inside ? paint(vec2(px)) : vec4(0.0));
+}
