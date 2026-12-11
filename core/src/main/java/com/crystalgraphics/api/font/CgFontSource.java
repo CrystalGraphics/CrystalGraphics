@@ -48,6 +48,15 @@ public final class CgFontSource {
     @ToString.Exclude
     @Nullable
     private final IntFunction<CgFont> loader;
+    /** A line's ascent, descent and gap in pixels where the face's declaration replaces the font's own; NaN keeps it. */
+    @Getter(lombok.AccessLevel.NONE)
+    @ToString.Exclude
+    @Nullable
+    private final float[] lineOverride;
+    /** Ranges a declaration limits axes to, by tag: {@code font-stretch} on the {@code wdth} axis. Empty for none. */
+    @Getter(lombok.AccessLevel.NONE)
+    @ToString.Exclude
+    private final Map<String, float[]> axisLimits;
     /** Axis values a deferred face takes when it loads. */
     @Getter(lombok.AccessLevel.NONE)
     private final Map<String, Float> axes;
@@ -57,10 +66,11 @@ public final class CgFontSource {
     }
 
     public CgFontSource(CgFont font, String sourceLabel) {
-        this(font, sourceLabel, null);
+        this(font, sourceLabel, null, null, Map.of());
     }
 
-    private CgFontSource(CgFont font, String sourceLabel, @Nullable CodePointCoverage range) {
+    private CgFontSource(CgFont font, String sourceLabel, @Nullable CodePointCoverage range,
+                         @Nullable float[] lineOverride, Map<String, float[]> axisLimits) {
         if (font == null || font.isDisposed()) {
             throw new IllegalArgumentException("font must not be null or disposed");
         }
@@ -69,7 +79,9 @@ public final class CgFontSource {
         }
         this.font = font;
         this.key = font.getKey();
-        this.metrics = font.getMetrics();
+        this.lineOverride = lineOverride;
+        this.axisLimits = axisLimits;
+        this.metrics = overridden(font.getMetrics(), lineOverride);
         this.sourceLabel = sourceLabel != null ? sourceLabel : font.getLogicalName();
         this.range = range;
         this.loader = null;
@@ -82,6 +94,8 @@ public final class CgFontSource {
         this.font = null;
         this.key = null;
         this.metrics = null;
+        this.lineOverride = null;
+        this.axisLimits = Map.of();
         this.sourceLabel = sourceLabel;
         this.range = range;
         this.loader = loader;
@@ -108,6 +122,8 @@ public final class CgFontSource {
         this.font = null;
         this.key = key;
         this.metrics = metrics;
+        this.lineOverride = null;
+        this.axisLimits = Map.of();
         this.sourceLabel = sourceLabel != null ? sourceLabel : key.getFontPath();
         this.coverageProbe = coverageProbe;
         this.range = null;
@@ -123,7 +139,7 @@ public final class CgFontSource {
 
     /** This loaded face for the code points of {@code range} only; itself for a null range. */
     public CgFontSource limitedTo(@Nullable CodePointCoverage range) {
-        return range == null ? this : new CgFontSource(requireFont(), sourceLabel, range);
+        return range == null ? this : new CgFontSource(requireFont(), sourceLabel, range, lineOverride, axisLimits);
     }
 
     public boolean isDeferred() {
@@ -141,6 +157,26 @@ public final class CgFontSource {
         return font;
     }
 
+    /**
+     * This face with its line's ascent, descent and gap replaced, as CSS's {@code ascent-override},
+     * {@code descent-override} and {@code line-gap-override} do: pixels, NaN to keep the font's own. A line is as tall
+     * as the three together. Kept by {@link #limitedTo}, {@link #withAxes} and {@link #atSize}, whose pixel values the
+     * caller then gives again. A deferred face takes no part in a line's height, so it is itself.
+     */
+    public CgFontSource withLineMetrics(float ascent, float descent, float lineGap) {
+        if (isDeferred() || Float.isNaN(ascent) && Float.isNaN(descent) && Float.isNaN(lineGap)) return this;
+        return new CgFontSource(requireFont(), sourceLabel, range, new float[] {ascent, descent, lineGap}, axisLimits);
+    }
+
+    private static CgFontMetrics overridden(CgFontMetrics own, @Nullable float[] by) {
+        if (by == null) return own;
+        float ascent = Float.isNaN(by[0]) ? own.getAscender() : by[0];
+        float descent = Float.isNaN(by[1]) ? own.getDescender() : by[1];
+        float gap = Float.isNaN(by[2]) ? own.getLineGap() : by[2];
+        return new CgFontMetrics(ascent, descent, gap, ascent + descent + gap, own.getXHeight(), own.getCapHeight(),
+                own.getUnderlineOffset(), own.getUnderlineThickness(), own.getStrikeoutOffset(), own.getStrikeoutThickness());
+    }
+
     /** False for a deferred face: its family asks it. */
     public boolean canDisplayCodePoint(int codePoint) {
         if (codePoint < 0 || codePoint > Character.MAX_CODE_POINT) {
@@ -154,7 +190,7 @@ public final class CgFontSource {
     CgFontSource load(int targetPx) {
         CgFont loaded = loader.apply(targetPx);
         if (loaded == null || loaded.isDisposed()) return null;
-        return new CgFontSource(varied(loaded, axes), sourceLabel, range);
+        return new CgFontSource(varied(loaded, axes, Map.of()), sourceLabel, range, null, Map.of());
     }
 
     /** This face with {@code values} set on whichever axes it has; itself when it has none of them. */
@@ -164,16 +200,36 @@ public final class CgFontSource {
             merged.putAll(values);
             return merged.equals(axes) ? this : new CgFontSource(range, sourceLabel, loader, Map.copyOf(merged));
         }
-        CgFont instance = varied(requireFont(), values);
-        return instance == font ? this : new CgFontSource(instance, sourceLabel, range);
+        CgFont instance = varied(requireFont(), values, axisLimits);
+        return instance == font ? this : new CgFontSource(instance, sourceLabel, range, lineOverride, axisLimits);
     }
 
     /** This face at {@code targetPx}; a deferred one takes its size when it loads. */
     CgFontSource atSize(int targetPx) {
-        return isDeferred() ? this : new CgFontSource(requireFont().atSize(targetPx), sourceLabel, range);
+        return isDeferred() ? this : new CgFontSource(requireFont().atSize(targetPx), sourceLabel, range, lineOverride, axisLimits);
     }
 
-    private static CgFont varied(CgFont font, Map<String, Float> values) {
+    /**
+     * This face with {@code tag}'s axis held to {@code min..max} however it is asked: a {@code @font-face}'s
+     * {@code font-stretch} range on {@code wdth}. A face with no such axis, or a deferred one, is itself.
+     */
+    public CgFontSource withAxisLimit(String tag, float min, float max) {
+        if (isDeferred()) return this;
+        Map<String, float[]> merged = new LinkedHashMap<>(axisLimits);
+        merged.put(tag, new float[] {min, max});
+        return new CgFontSource(requireFont(), sourceLabel, range, lineOverride, Map.copyOf(merged));
+    }
+
+    private static CgFont varied(CgFont font, Map<String, Float> values, Map<String, float[]> limits) {
+        // A limited axis is held to its range when nothing asks for it, too: the face's default may lie outside it
+        if (!limits.isEmpty() && !values.isEmpty()) {
+            Map<String, Float> withLimited = new LinkedHashMap<>(values);
+            for (String tag : limits.keySet()) {
+                CgFontAxisInfo axis = font.axis(tag);
+                if (axis != null) withLimited.putIfAbsent(tag, axis.getDefaultValue());
+            }
+            values = withLimited;
+        }
         if (values.isEmpty()) return font;
         Map<String, CgFontVariation> merged = new LinkedHashMap<>();
         for (CgFontVariation each : font.getVariations()) merged.put(each.getTag(), each);
@@ -181,7 +237,13 @@ public final class CgFontSource {
         for (Map.Entry<String, Float> entry : values.entrySet()) {
             CgFontAxisInfo axis = font.axis(entry.getKey());
             if (axis == null) continue;
-            float value = Math.max(axis.getMinValue(), Math.min(axis.getMaxValue(), entry.getValue()));
+            float low = axis.getMinValue(), high = axis.getMaxValue();
+            float[] limit = limits.get(entry.getKey());
+            if (limit != null) {
+                low = Math.max(low, limit[0]);
+                high = Math.min(high, limit[1]);
+            }
+            float value = high < low ? low : Math.max(low, Math.min(high, entry.getValue()));
             merged.put(entry.getKey(), new CgFontVariation(entry.getKey(), value));
             any = true;
         }
