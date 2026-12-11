@@ -4,6 +4,7 @@ import com.crystalgraphics.api.emoji.CgEmojiTokens;
 import com.crystalgraphics.api.text.CgFontVariantEmoji;
 import com.crystalgraphics.api.font.CgFontFamily;
 import com.crystalgraphics.api.font.CgFontKey;
+import com.crystalgraphics.api.font.CgFontSettings;
 import com.crystalgraphics.api.font.CgFontSource;
 import com.crystalgraphics.api.text.CgShapedRun;
 import com.crystalgraphics.api.text.CgTextDirection;
@@ -106,19 +107,22 @@ public final class CgShapedRunCache {
                 deferred.add(source);
             }
         }
-        return new FamilyKey(keys, deferred == null ? List.of() : deferred, family.getFallback());
+        return new FamilyKey(keys, deferred == null ? List.of() : deferred, family.getFallback(), family.settings());
     }
 
     /** {@link #familyKey}'s answer: fonts compared by value, deferred faces and the fallback by identity. */
-    public record FamilyKey(List<CgFontKey> fonts, List<CgFontSource> deferred, Object fallback) {
+    public record FamilyKey(List<CgFontKey> fonts, List<CgFontSource> deferred, Object fallback,
+                            CgFontSettings settings) {
         @Override
         public int hashCode() {
-            return 31 * (31 * fonts.hashCode() + deferred.hashCode()) + System.identityHashCode(fallback);
+            return 31 * (31 * (31 * fonts.hashCode() + deferred.hashCode()) + settings.hashCode())
+                    + System.identityHashCode(fallback);
         }
 
         @Override
         public boolean equals(Object o) {
-            return o instanceof FamilyKey k && fallback == k.fallback && fonts.equals(k.fonts) && deferred.equals(k.deferred);
+            return o instanceof FamilyKey k && fallback == k.fallback && fonts.equals(k.fonts) && deferred.equals(k.deferred)
+                    && settings.equals(k.settings);
         }
     }
 

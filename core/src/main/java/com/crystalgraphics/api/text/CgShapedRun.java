@@ -152,6 +152,20 @@ public final class CgShapedRun {
     /** Vertical baseline offset in logical pixels; {@code 0} = none. See {@link CgStyleSpan#baselineShift()}. */
     private float baselineShift;
 
+    /** The language the run was shaped in; null where it was guessed. */
+    private String language;
+
+    /** Whether lowercase letters were shaped as capitals: small capitals made from a smaller size of the font. */
+    private boolean upper;
+
+    /** Takes what shaping this run's text again needs from {@code from}: a run cut or copied from it calls this. */
+    public CgShapedRun shapedAs(CgShapedRun from) {
+        this.fontFeatures = from.fontFeatures;
+        this.language = from.language;
+        this.upper = from.upper;
+        return this;
+    }
+
     /**
      * {@code true} when this run requested {@link CgFontStyle#BOLD}/{@link CgFontStyle#BOLD_ITALIC}
      * but {@link #resolvedFont}'s family had no distinct bold face to shape against (see

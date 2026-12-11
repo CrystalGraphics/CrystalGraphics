@@ -17,6 +17,7 @@ import com.crystalgraphics.text.font.CgColorGlyphs;
 import com.crystalgraphics.api.font.CgFontMetrics;
 import com.crystalgraphics.api.font.CgFontStyle;
 import com.crystalgraphics.api.text.CgBakedGlyphs;
+import com.crystalgraphics.api.font.CgFontSettings;
 import com.crystalgraphics.api.text.CgTextDecorationRect;
 import com.crystalgraphics.api.text.CgParagraphKnobs;
 import com.crystalgraphics.api.text.CgShapedParagraph;
@@ -673,7 +674,7 @@ public final class CgTextLayoutEngine {
                 .totalAdvance(r.totalAdvance())
                 .sourceStart(r.sourceStart() + offset).sourceEnd(r.sourceEnd() + offset)
                 .argbColor(r.argbColor()).decorations(r.decorations()).decorationArgb(r.decorationArgb())
-                .fontFeatures(r.fontFeatures()).baselineShift(r.baselineShift())
+                .shapedAs(r).baselineShift(r.baselineShift())
                 .safeToBreakBefore(r.safeToBreakBefore())
                 .syntheticBold(r.syntheticBold()).syntheticSkew(r.syntheticSkew()).emoji(r.emoji());
     }
@@ -738,7 +739,7 @@ public final class CgTextLayoutEngine {
                 .offsetsX(run.offsetsX()).offsetsY(run.offsetsY()).totalAdvance(run.totalAdvance())
                 .sourceStart(run.sourceStart()).sourceEnd(run.sourceEnd())
                 .argbColor(span.argbColor()).decorations(span.decorations()).decorationArgb(span.decorationArgb())
-                .fontFeatures(span.fontFeatures()).baselineShift(span.baselineShift())
+                .shapedAs(run).baselineShift(span.baselineShift() + run.baselineShift())
                 .safeToBreakBefore(run.safeToBreakBefore())
                 .syntheticBold(face.syntheticBold()).syntheticSkew(face.syntheticSkew()).emoji(run.emoji());
     }
@@ -845,20 +846,7 @@ public final class CgTextLayoutEngine {
         }
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "shape.harfbuzz")) {
             for (CgFontFamily.ResolvedFontRun resolvedRun : resolvedRuns) {
-                HBFont hbFont = resolvedRun.requireHbFont();
-                CgFont resolvedFont = resolvedRun.getSource().requireFont();
-                CgShapedRun run;
-                synchronized (resolvedFont.faceLock()) {
-                    run = SHAPER.shape(text,
-                            resolvedRun.getStart(),
-                            resolvedRun.getEnd(),
-                            resolvedRun.getFontKey(),
-                            resolvedFont,
-                            rtl,
-                            hbFont,
-                            features);
-                }
-                out.add(run);
+                CgFontSynthesis.shape(SHAPER, text, resolvedRun, rtl, settings, all, out);
             }
         }
     }
@@ -877,7 +865,7 @@ public final class CgTextLayoutEngine {
             CgShapedRun fragment;
             synchronized (resolvedFont.faceLock()) {
                 fragment = SHAPER.shape(context.sourceText(), subStart, subEnd,
-                        run.fontKey(), resolvedFont, run.rtl(), hbFont);
+                        run.fontKey(), resolvedFont, run.rtl(), hbFont, run.fontFeatures(), run.language(), run.upper());
             }
             // shaper.shape() only knows glyph/advance/cluster data -- it has no idea this
             // sub-range came from a run carrying rich styling (a colored/decorated/bold
@@ -888,7 +876,6 @@ public final class CgTextLayoutEngine {
                     .argbColor(run.argbColor())
                     .decorations(run.decorations())
                     .decorationArgb(run.decorationArgb())
-                    .fontFeatures(run.fontFeatures())
                     .baselineShift(run.baselineShift())
                     .syntheticBold(run.syntheticBold())
                     .syntheticSkew(run.syntheticSkew());
@@ -986,6 +973,12 @@ public final class CgTextLayoutEngine {
                     CgGlyphPicture picture = token != null || strikes == null ? token : strikes.picture(ids[i], palette);
                     int colourGlyph = picture != null || colour.isEmpty() ? -1 : colour.find(ids[i]);
                     int layers = colourGlyph < 0 ? 1 : colour.layerCount(colourGlyph);
+            CgFontSettings settings = family.settings();
+            List<CgFontFeature> all = settings.features();
+            if (features != null && !features.isEmpty()) {
+                all = new ArrayList<>(all);
+                all.addAll(features);
+            }
                     if (picture == null && font != null && font.isPictureOnly()) picture = CgColorFont.BLANK;
                     for (int layer = 0; layer < layers; layer++) {
                         fontKeys[index] = fontKey;

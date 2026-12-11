@@ -84,6 +84,47 @@ public final class CgFontFamilyGroup {
     private final AtomicReferenceArray<Object> loaded;
     private static final Object MISSING = new Object();
 
+    private CgFontSettings settings = CgFontSettings.NONE;
+    private Map<String, Float> extraAxes = Map.of();
+    private boolean synthesizeWeight = true, synthesizeStyle = true;
+
+    /**
+     * These faces shaping with {@code settings}, with {@code axes} set after the weight and slant a span asks for, and
+     * faking only the bold and the slant allowed here. The faces and what has loaded are shared with this group.
+     *
+     * <pre>{@code
+     * group.with(settings, Map.of("wdth", 75f), true, false);   // condensed, never a fake italic
+     * }</pre>
+     */
+    public CgFontFamilyGroup with(CgFontSettings settings, Map<String, Float> axes, boolean synthesizeWeight,
+                                  boolean synthesizeStyle) {
+        CgFontFamilyGroup made = new CgFontFamilyGroup(this);
+        made.settings = settings;
+        made.extraAxes = Map.copyOf(axes);
+        made.synthesizeWeight = synthesizeWeight;
+        made.synthesizeStyle = synthesizeStyle;
+        return made;
+    }
+
+    /**
+     * One family for text drawn without spans: the face a weight and a slant choose, carrying what it has to fake.
+     *
+     * <pre>{@code
+     * CgFontFamily bold = group.face(700f, false, 0f);   // a real bold face, or the regular one emboldened
+     * }</pre>
+     */
+    public CgFontFamily face(float weight, boolean italic, float oblique) {
+        Resolved face = resolve(weight, italic, oblique);
+        if (!face.syntheticBold() && face.syntheticSkew() == 0f) return face.family();
+        return face.family().withSettings(face.family().settings().toBuilder()
+                .syntheticBold(face.syntheticBold()).syntheticSkew(face.syntheticSkew()).build());
+    }
+
+    private CgFontFamilyGroup(CgFontFamilyGroup from) {
+        this.faces = from.faces;
+        this.loaded = from.loaded;
+    }
+
     private CgFontFamilyGroup(List<Face> faces) {
         if (faces == null || faces.isEmpty()) throw new IllegalArgumentException("a group needs at least one face");
         this.faces = List.copyOf(faces);
@@ -201,7 +242,8 @@ public final class CgFontFamilyGroup {
             }
         }
         boolean syntheticBold = weight >= BOLD_THRESHOLD && caps.maxWeight() < BOLD_THRESHOLD;
-        return new Resolved(family.withAxes(axes), syntheticBold, skew);
+        CgFontFamily made = family.withAxes(axes).withAxes(extraAxes).withSettings(settings);
+        return new Resolved(made, syntheticBold && synthesizeWeight, synthesizeStyle ? skew : 0f);
     }
 
     /**

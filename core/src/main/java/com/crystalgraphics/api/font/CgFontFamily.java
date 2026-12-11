@@ -85,6 +85,12 @@ public final class CgFontFamily {
     @Getter(AccessLevel.NONE)
     @ToString.Exclude
     private final Map<Integer, CgFontFamily> sizes = new ConcurrentHashMap<>();
+    @Getter(AccessLevel.NONE)
+    @ToString.Exclude
+    private final Map<CgFontSettings, CgFontFamily> settingsVariants = new ConcurrentHashMap<>();
+    /** Set once, before the family is handed out. */
+    @Getter(AccessLevel.NONE)
+    private CgFontSettings settings = CgFontSettings.NONE;
 
     public CgFontFamily(CgFontSource primarySource, List<CgFontSource> fallbackSources) {
         this(null, primarySource, fallbackSources, null);
@@ -199,7 +205,7 @@ public final class CgFontFamily {
 
     /** These sources, asking {@code fallback} for any character none of them covers. */
     public CgFontFamily withFallback(CgFontFallback fallback) {
-        return new CgFontFamily(familyId, primarySource, allSources, fallback, true);
+        return new CgFontFamily(familyId, primarySource, allSources, fallback, true).keeping(settings);
     }
 
     /**
@@ -225,7 +231,7 @@ public final class CgFontFamily {
             if (source == primarySource) primary = each;
             sized.add(each);
         }
-        CgFontFamily made = new CgFontFamily(familyId, primary, sized, fallback, true);
+        CgFontFamily made = new CgFontFamily(familyId, primary, sized, fallback, true).keeping(settings);
         sizes.put(targetPx, made);
         return made;
     }
@@ -259,8 +265,27 @@ public final class CgFontFamily {
                 if (source == primarySource) primary = each;
                 varied.add(each);
             }
-            return changed ? new CgFontFamily(familyId, primary, varied, fallback, true) : this;
+            return changed ? new CgFontFamily(familyId, primary, varied, fallback, true).keeping(settings) : this;
         });
+    }
+
+    /**
+     * This family shaping with {@code settings}, in place of its own. Made once per settings and kept, so the same
+     * settings answer the same family.
+     */
+    public CgFontFamily withSettings(CgFontSettings settings) {
+        if (settings.equals(this.settings)) return this;
+        return settingsVariants.computeIfAbsent(settings,
+                wanted -> new CgFontFamily(familyId, primarySource, allSources, fallback, true).keeping(wanted));
+    }
+
+    public CgFontSettings settings() {
+        return settings;
+    }
+
+    private CgFontFamily keeping(CgFontSettings kept) {
+        settings = kept;
+        return this;
     }
 
     /** What {@link #getFallback()} has supplied so far, in the order it was found. */

@@ -129,6 +129,20 @@ public class CgTextShaper {
         return out;
     }
 
+    /** {@code text} in capitals, a letter whose capital takes other bytes left alone: clusters count bytes. */
+    private static String capitals(String text) {
+        StringBuilder out = new StringBuilder(text.length());
+        text.codePoints().forEach(c -> {
+            int capital = Character.toUpperCase(c);
+            out.appendCodePoint(utf8Length(capital) == utf8Length(c) ? capital : c);
+        });
+        return out.toString();
+    }
+
+    private static int utf8Length(int codePoint) {
+        return codePoint < 0x80 ? 1 : codePoint < 0x800 ? 2 : codePoint < 0x10000 ? 3 : 4;
+    }
+
     /**
      * @param features OpenType features to enable for this run, or {@code null} for none.
      *                 Passed to HarfBuzz at shape time, which is the only point they can take
@@ -137,6 +151,17 @@ public class CgTextShaper {
     public CgShapedRun shape(String text, int start, int end,
                              CgFontKey fontKey, CgFont resolvedFont, boolean rtl, HBFont hbFont,
                              List<CgFontFeature> features) {
+        return shape(text, start, end, fontKey, resolvedFont, rtl, hbFont, features, null, false);
+    }
+
+    /**
+     * @param language a BCP 47 tag to shape in, or null to guess
+     * @param upper    shape lowercase letters as their capitals, for synthetic small capitals. Clusters stay the
+     *                 text's own
+     */
+    public CgShapedRun shape(String text, int start, int end,
+                             CgFontKey fontKey, CgFont resolvedFont, boolean rtl, HBFont hbFont,
+                             List<CgFontFeature> features, String language, boolean upper) {
         if (text == null) {
             throw new IllegalArgumentException("text must not be null");
         }
@@ -157,7 +182,8 @@ public class CgTextShaper {
                     .fontKey(fontKey).resolvedFont(resolvedFont).rtl(rtl)
                     .glyphIds(new int[0]).clusterIds(new int[0])
                     .advancesX(new float[0]).offsetsX(new float[0]).offsetsY(new float[0])
-                    .totalAdvance(0.0f).sourceStart(start).sourceEnd(end);
+                    .totalAdvance(0.0f).sourceStart(start).sourceEnd(end)
+                    .fontFeatures(features == null ? List.of() : features).language(language).upper(upper);
         }
 
         Scratch scratch = SCRATCH.get();
@@ -167,8 +193,9 @@ public class CgTextShaper {
         }
 
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "hb.bufferFill")) {
-            buf.addUTF8(substring);
+            buf.addUTF8(upper ? capitals(substring) : substring);
             buf.setDirection(rtl ? HBDirection.HB_DIRECTION_RTL : HBDirection.HB_DIRECTION_LTR);
+            if (language != null) buf.setLanguage(language);
             buf.guessSegmentProperties();
         }
 
@@ -236,7 +263,8 @@ public class CgTextShaper {
                 .glyphIds(glyphIds).clusterIds(clusterIds)
                 .advancesX(advancesX).offsetsX(offsetsX).offsetsY(offsetsY)
                 .totalAdvance(totalAdvance).sourceStart(start).sourceEnd(end)
-                .safeToBreakBefore(safeToBreakBefore);
+                .safeToBreakBefore(safeToBreakBefore)
+                .fontFeatures(features == null ? List.of() : features).language(language).upper(upper);
         // No try/finally + destroy any more: the buffer belongs to the thread-local Scratch and is
         // reset on next use. Destroying it per call is what made this a native allocation per run.
     }
