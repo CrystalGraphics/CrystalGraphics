@@ -214,8 +214,11 @@ public class CgWebImageTest {
         await("decoded", picture::loaded);
         picture.release();
         // Clearing keeps what is held, and nothing holds it
-        CgWeb.clearCache();
-        await("cleared", () -> CgWeb.cachedPicture(url("e.gif")) == null);
+        // Asked on every poll: the decode's own job may hold it a moment past the release
+        await("cleared", () -> {
+            CgWeb.clearCache();
+            return CgWeb.cachedPicture(url("e.gif")) == null;
+        });
     }
 
     @Test

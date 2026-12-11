@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
@@ -28,8 +29,14 @@ public class CgShadingModelsTest {
 
     private static final String DECAL = "test:shaders/decal.shader", FX = "test:shaders/fx.shader";
 
+    @AfterClass
+    public static void forget() {
+        CgShadingModels.resetForTesting();
+    }
+
     @BeforeClass
     public static void kit() {
+        CgShadingModels.resetForTesting();   // a shipped kit may hold these numbers already
         CgAssetKinds.register();
         // Kakarot's kit declares its models at its game's numbers, carried by the archetypes' CELL_TONE keyword.
         Map<String, Object> declared = new LinkedHashMap<>();

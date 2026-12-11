@@ -5,6 +5,7 @@ import java.util.Map;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
+import com.crystalgraphics.render.CgFrameClock;
 import com.crystalgraphics.asset.kind.CgAssetKinds;
 
 import static org.junit.Assert.*;
@@ -40,11 +41,12 @@ public class CgMaterialDeriveForUseTest {
         assertSame("held: one child a set", child, CgMaterialDefinitions.deriveForUse(p, speed(2)));
         CgMaterial drawn = CgMaterial.of(child);
         CgMaterial renderers = CgMaterial.of(kept);
+        long now = CgFrameClock.frameIndex();   // asked at the clock's frame, which other classes move
 
-        tick(IDLE);
+        tick(now + IDLE);
         assertSame("not idle long enough", drawn, CgMaterial.of(child));
 
-        tick(IDLE + 1);
+        tick(now + IDLE + 1);
         assertNotSame("interned no longer", child, CgMaterialDefinitions.deriveForUse(p, speed(2)));
         assertSame("a derive child stays", kept, CgMaterialDefinitions.derive(p, speed(3)));
         assertSame("with its material", renderers, CgMaterial.of(kept));
@@ -54,10 +56,11 @@ public class CgMaterialDeriveForUseTest {
     public void aDroppedChildDrawnAgainIsMadeAndDroppedAgain() {
         CgMaterialDefinition child = CgMaterialDefinitions.deriveForUse(parent("again"), speed(2));
         CgMaterial first = CgMaterial.of(child);
-        tick(IDLE + 1);
+        long now = CgFrameClock.frameIndex();
+        tick(now + IDLE + 1);
         CgMaterial second = CgMaterial.of(child);
         assertNotSame(first, second);
-        assertTrue(CgMaterialDefinitions.dropIdle(2 * IDLE + 2).contains(child));
+        assertTrue(CgMaterialDefinitions.dropIdle(now + 2 * IDLE + 2).contains(child));
     }
 
     @Test

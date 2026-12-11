@@ -89,6 +89,7 @@ public class CgVfxModuleWordsTest {
             {0.0f, 1.0f, 0.0f, 2.0f, 1.0f, 0.0f, 0.0f, 0.0f},   // kill
             {0.5f, 1.0f, 0.0f, 0.0f},   // sprite_rotation
             {1.0f, 0.0f, 0.5f, 0.0f},   // source_movement
+            {1.0f, 0.0f, 2.0f, 0.0f},   // physics_field: its group, target and scale
     };
 
     /** Example configurations: every kind at least once, every shape on the shape kinds. */
@@ -143,7 +144,8 @@ public class CgVfxModuleWordsTest {
                 new CgVfxModule.Kill(CgBox.of(4, 1, 4), false),
                 new CgVfxModule.Kill(CgPlane.of(0, 1, 0), true),
                 new CgVfxModule.SpriteRotation(0.5f, true),
-                new CgVfxModule.SourceMovement(1f, 0f, 0.5f)));
+                new CgVfxModule.SourceMovement(1f, 0f, 0.5f),
+                new CgVfxModule.PhysicsField(1, 0, 2f)));
     }
 
     @Test

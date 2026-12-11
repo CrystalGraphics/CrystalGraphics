@@ -102,10 +102,9 @@ public class CgSequenceLightTest {
     @Test
     public void aPointLightFailsAsItSpawns_namingIt() {
         CgSequencer sequencer = new CgWorld().add(new CgSequencer());
-        CgAssetException e = assertThrows(CgAssetException.class, () -> {
-            sequencer.play(compile("point"), Map.of("caster", new Caster()));
-            sequencer.evaluate(0.05f);
-        });
-        assertTrue(e.getMessage(), e.getMessage().contains("spawnables.s1.light"));
+        CgSequencePlayer play = sequencer.play(compile("point"), Map.of("caster", new Caster()));
+        sequencer.evaluate(0.05f);
+        RuntimeException e = play.failure();   // the sequencer stops a play that throws and keeps why
+        assertTrue(String.valueOf(e), e instanceof CgAssetException && e.getMessage().contains("spawnables.s1.light"));
     }
 }

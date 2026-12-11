@@ -190,6 +190,10 @@ public class CgNetStressTest {
         int players = 20;
         rig = CgNetTestRig.of(players);
         long baseline = 0;
+        // what the engine itself keeps while the server runs (its tag table)
+        for (int i = 0; i < players; i++) rig.client(i).disconnect();
+        rig.tick(5);
+        String idle = CgNetObjects.footprint();
         for (int cycle = 0; cycle < 40; cycle++) {
             for (int i = 0; i < players; i++) rig.client(i).connect().moveTo(random.nextDouble() * 128, 64, random.nextDouble() * 128);
             rig.tick(3);
@@ -209,7 +213,7 @@ public class CgNetStressTest {
             for (CgNetObject obj : all) obj.despawn();
             for (int i = 0; i < players; i++) rig.client(i).disconnect();
             rig.tick(5);
-            assertEquals("cycle " + cycle, "viewers 0, by id 0, slots 0, live 0, indexed 0, fired 0", CgNetObjects.footprint());
+            assertEquals("cycle " + cycle, idle, CgNetObjects.footprint());
             assertEquals(0, CgNetwork.openConnections());
             assertEquals(0, MANA.holders.size());
             if (cycle == 4) baseline = settledHeap();
@@ -234,6 +238,8 @@ public class CgNetStressTest {
         rig.tick(3000);
         long sent = bytesToAll();
         CgNetwork.measureAllocation(true);
+        // measuring is a path of its own: let it compile before it is counted
+        rig.tick(200);
         long allocated = 0, network = 0;
         int allocating = 0;
         long[] server = new long[500];

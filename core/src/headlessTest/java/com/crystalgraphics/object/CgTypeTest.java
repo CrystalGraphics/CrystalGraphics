@@ -27,7 +27,7 @@ public class CgTypeTest {
                 .property("duration", CgValueType.FLOAT)
                 .property("scale", CgValueType.FLOAT)
                 .register();
-        assertEquals(Arrays.asList("_v", "parent", "units", "duration", "scale", "unsupported", "editor", "remove"),
+        assertEquals(Arrays.asList("_v", "parent", "units", "duration", "scale", "children", "unsupported", "editor", "remove"),
                 names(shake));
         assertTrue(shake.property("_v").required());
         assertTrue(shake.property("editor").has(CgPropertyFlag.EDITOR_ONLY));

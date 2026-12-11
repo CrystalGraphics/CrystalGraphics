@@ -11,6 +11,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 
+import org.junit.After;
+import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
@@ -18,6 +20,8 @@ import com.crystalgraphics.api.material.CgBlendMode;
 import com.crystalgraphics.api.material.CgMaterial;
 import com.crystalgraphics.api.material.CgMaterialManifest;
 import com.crystalgraphics.api.material.CgMaterialPermutation;
+import com.crystalgraphics.platform.rhi.CgRHI;
+import com.crystalgraphics.platform.rhi.nulldrv.CgNullRHI;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -45,6 +49,21 @@ public class CgPipelineListTest {
             asked.add(settings);
             return !never && !seen.add(Arrays.asList(material, settings));
         }
+    }
+
+    private CgNullRHI rhi;
+
+    /** A frame asks the device what it can do. */
+    @Before
+    public void install() {
+        rhi = new CgNullRHI(64, 64).withoutLog();
+        CgRHI.install(rhi);
+    }
+
+    @After
+    public void uninstall() {
+        rhi.close();
+        CgRHI.install(null);
     }
 
     @BeforeClass
@@ -126,6 +145,8 @@ public class CgPipelineListTest {
 
     @Test
     public void anEmptyListAppliesAtOnce() {
+        // collectors earlier classes queued go to a list thrown away, or this one is not empty
+        CgPipelinePrecache.collect(list(new Fake()));
         assertTrue(list(new Fake()).frame(FULL, HALF));
     }
 }

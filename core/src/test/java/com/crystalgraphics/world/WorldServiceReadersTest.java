@@ -42,8 +42,8 @@ public class WorldServiceReadersTest {
         READERS.put("CgCameraManager", Arrays.asList("world/CgCameraManager.java"));
         READERS.put("CgModelSpace", Arrays.asList("world/CgEntityAttachments.java"));
         READERS.put("CgHostDebug", Arrays.asList("collision/debug/CgCollisionShow.java"));
-        READERS.put("CgWorldStimulus", Arrays.asList("probe/CgWorldProbe.java", "probe/CgCollisionProbe.java",
-                "net/object/CgNetProbe.java"));
+        // The probes' own tool: any probe reads it (see below)
+        READERS.put("CgWorldStimulus", Collections.emptyList());
     }
 
     @Test
@@ -56,7 +56,8 @@ public class WorldServiceReadersTest {
                 Matcher m = GET.matcher(new String(Files.readAllBytes(file), StandardCharsets.UTF_8));
                 while (m.find()) {
                     List<String> allowed = READERS.get(m.group(1));
-                    if (allowed != null && !allowed.contains(name)) bad.add(name + ": " + m.group(1) + " -> " + allowed);
+                    boolean probe = m.group(1).equals("CgWorldStimulus") && name.endsWith("Probe.java");
+                    if (allowed != null && !probe && !allowed.contains(name)) bad.add(name + ": " + m.group(1) + " -> " + allowed);
                 }
             }
         }

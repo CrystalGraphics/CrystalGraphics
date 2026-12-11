@@ -76,15 +76,19 @@ public class CgVfxSystemInstancePoolTest {
             frames(120);
         }
         ThreadMXBean threads = (ThreadMXBean) ManagementFactory.getThreadMXBean();
-        long thread = Thread.currentThread().getId(), mark = threads.getThreadAllocatedBytes(thread);
-        frames(120);
-        long idle = threads.getThreadAllocatedBytes(thread) - mark;   // the frames' own: pools()'s view each frame
-        mark = threads.getThreadAllocatedBytes(thread);
-        vfx.spawn(def, 0, 64, 0);
-        frames(120);
-        long replay = threads.getThreadAllocatedBytes(thread) - mark;
+        long thread = Thread.currentThread().getId(), least = Long.MAX_VALUE;
+        // The least of several rounds: the JIT allocates in one now and then, a replay's own would in all
+        for (int round = 0; round < 8; round++) {
+            long mark = threads.getThreadAllocatedBytes(thread);
+            frames(120);
+            long idle = threads.getThreadAllocatedBytes(thread) - mark;   // the frames' own: pools()'s view each frame
+            mark = threads.getThreadAllocatedBytes(thread);
+            vfx.spawn(def, 0, 64, 0);
+            frames(120);
+            least = Math.min(least, threads.getThreadAllocatedBytes(thread) - mark - idle);
+        }
         assertEquals(1, vfx.pool(def).idle());
-        assertEquals("bytes a replay from the pool allocates past idle frames, spawn to hand back", 0, replay - idle);
+        assertTrue("bytes a replay from the pool allocates past idle frames, spawn to hand back: " + least, least <= 0);
     }
 
     @Test

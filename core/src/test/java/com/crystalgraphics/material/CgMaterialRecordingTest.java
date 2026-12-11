@@ -33,7 +33,7 @@ public class CgMaterialRecordingTest {
             Properties {
                 _Color    ("Color", color)    = (1, 1, 1, 1)
                 _Alpha    ("Alpha", float)    = 1
-                _MainTex  ("Main", sampler2D)  = "white"
+                _BaseTex  ("Base", sampler2D)  = "white"
                 _SharpTex ("Sharp", sampler2D) = "white"
             }
             void surface(in CgUiInput i, inout CgUiSurface s) { s.color = _Color * _Alpha; }
@@ -109,7 +109,7 @@ public class CgMaterialRecordingTest {
         material.sampler("_SharpTex", 5, atlas);
         CgMaterialBindings bindings = CgMaterialProxy.of(material).bindings();
         assertEquals(1, bindings.textures());
-        assertEquals("the slot is the declaration index's, whatever the caller passed", CgBindingModel.packedTexture(1),
+        assertEquals("the slot is the declaration index's (after the ui domain's two), whatever the caller passed", CgBindingModel.packedTexture(3),
                 bindings.textureSlot(0));
         assertEquals(7, ((CgTextureAbstract) bindings.texture(0)).getId());
 

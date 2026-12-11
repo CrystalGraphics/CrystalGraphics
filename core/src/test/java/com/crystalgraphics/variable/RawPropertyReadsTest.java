@@ -33,7 +33,8 @@ public class RawPropertyReadsTest {
      */
     private static final List<String> ALLOWED = Arrays.asList("crystalgraphics.hotswap.", "crystalgraphics.integration.",
             "crystalgraphics.kits", "crystalgraphics.spec");
-    private static final Set<String> SKIPPED_DIRS = new HashSet<>(Arrays.asList("build", ".gradle", "run", "runs", "out"));
+    private static final Set<String> SKIPPED_DIRS = new HashSet<>(Arrays.asList("build", ".gradle", "run", "runs", "out",
+            "test", "headlessTest", "trackedTest"));   // a test's inputs are not engine flags
 
     @Test
     public void everyEngineFlagIsAVariable() throws IOException {

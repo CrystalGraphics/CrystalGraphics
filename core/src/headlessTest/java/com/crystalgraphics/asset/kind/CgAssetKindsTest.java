@@ -19,10 +19,10 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
-/** The format's 20 kinds and their structs are declared, each in its folder. */
+/** The format's 30 kinds and their structs are declared, each in its folder. */
 public class CgAssetKindsTest {
 
-    /** Each kind and its folder, in order. */
+    /** Each kind of the format and its folder. */
     private static final Map<String, String> README = new LinkedHashMap<>();
 
     static {
@@ -42,24 +42,33 @@ public class CgAssetKindsTest {
         README.put("springs", "springs");
         README.put("rig", "rigs");
         README.put("retargeter", "retargeters");
+        README.put("clip", "clips");
+        README.put("anim_graph", "anim_graphs");
+        README.put("actor", "actors");
+        README.put("net_type", "net_types");
+        README.put("blend_space", "blend_spaces");
         README.put("sequence", "sequences");
         README.put("camera_rig", "cameras/rigs");
         README.put("shake", "cameras/shakes");
+        README.put("text_style", "ui/text_styles");
+        README.put("effect", "ui/effects");
+        README.put("emoji_pack", "ui/emoji");
+        README.put("widget", "widgets");
+        README.put("figure", "figures");
         README.put("cue", "cues");
     }
 
     @Test
-    public void theTwentyKindsAreDeclaredInTheirFoldersInTheReadmesOrder() {
+    public void theKindsAreDeclaredInTheirFolders() {
         List<CgType> kinds = CgAssetKinds.all();
-        assertEquals(20, kinds.size());
-        int i = 0;
+        assertEquals("the format's, and stage", README.size() + 1, kinds.size());
         for (Map.Entry<String, String> e : README.entrySet()) {
-            CgType kind = kinds.get(i++);
+            CgType kind = CgAssetKinds.byFolder(e.getValue());
+            assertNotNull(e.getValue(), kind);
             assertEquals("crystalgraphics:" + e.getKey(), kind.id());
             assertEquals(CgTypeKind.KIND, kind.kind());
-            assertEquals(e.getValue(), kind.folder());
-            assertEquals(1, kind.version());
-            assertSame(kind, CgAssetKinds.byFolder(e.getValue()));
+            assertTrue(kind.id() + " has no version", kind.version() >= 1);
+            assertTrue(kind.id(), kinds.contains(kind));
         }
     }
 
@@ -70,8 +79,10 @@ public class CgAssetKindsTest {
             assertEquals(kind.id(), Arrays.asList("_v", "parent", "units"),
                     Arrays.asList(p.get(0).name(), p.get(1).name(), p.get(2).name()));
             int n = p.size();
-            assertEquals(kind.id(), Arrays.asList("unsupported", "editor", "remove"),
-                    Arrays.asList(p.get(n - 3).name(), p.get(n - 2).name(), p.get(n - 1).name()));
+            assertEquals(kind.id(), Arrays.asList("editor", "remove"), Arrays.asList(p.get(n - 2).name(), p.get(n - 1).name()));
+            // last of the kind's own, but where its schema orders a key after it (the cue's look)
+            int unsupported = n - (kind.id().equals("crystalgraphics:cue") ? 4 : 3);
+            assertEquals(kind.id(), "unsupported", p.get(unsupported).name());
             assertTrue(kind.id() + " declares nothing of its own", n > 6);
         }
     }
@@ -82,7 +93,7 @@ public class CgAssetKindsTest {
         assertEquals(Arrays.asList("sprite", "mesh", "ribbon", "beam", "light", "system", "sequence", "anim_trail", "arc"),
                 Arrays.asList(CgParticleKinds.RENDERERS.members().keySet().toArray()));
         assertEquals(24, CgSequenceKinds.TRACKS.members().size());
-        assertEquals(20, CgCameraKinds.NODES.members().size());
+        assertEquals(21, CgCameraKinds.NODES.members().size());
         assertEquals(Arrays.asList("perlin", "wave", "composite", "sequence", "trauma", "sample_hold"),
                 Arrays.asList(CgCameraKinds.PATTERNS.members().keySet().toArray()));
         assertEquals(12, CgFieldKinds.NODES.members().size());

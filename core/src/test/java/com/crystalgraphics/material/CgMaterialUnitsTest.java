@@ -46,7 +46,6 @@ public class CgMaterialUnitsTest {
                 _T24 ("t", sampler2D) = "white"
                 _T25 ("t", sampler2D) = "white"
                 _T26 ("t", sampler2D) = "white"
-                _T27 ("t", sampler2D) = "white"
             }
             void vertex(out v2f o) { }
             void fragment(in v2f i, out vec4 fragColor) { fragColor = vec4(1.0); }
@@ -74,7 +73,7 @@ public class CgMaterialUnitsTest {
     @Test
     public void aMaterialPastTheUnitsIsRefusedWhereTexturesAreBound() {
         CgMaterialShader shader = load(new CgNullRHI(64, 64).withoutBindless());
-        assertEquals("the fixture is one past the room", 28,
+        assertEquals("the fixture is one past the room", 27,
                 rhi.globals().limits().maxTextureUnits() - CgBindingModel.VIEW_TEXTURES + 1);
         assertNull("refused at its parse", shader.ensureParsed());
     }
