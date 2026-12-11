@@ -1,5 +1,6 @@
 package com.crystalgraphics.demo;
 
+import com.crystalgraphics.variable.CgVar;
 import com.crystalgraphics.render.scene.CgScene;
 import com.crystalgraphics.render.scene.component.CgHazeComponent;
 import com.crystalgraphics.trace.CgTrace;
@@ -80,7 +81,8 @@ public final class CgLightsDemo {
      * The haze's extinction a block (-Dcrystalgraphics.demo.lightsHaze): thin, since the show's lights are bright enough
      * to light a floor several times its colour, and a thicker haze glows white round them.
      */
-    private static final float HAZE = Float.parseFloat(System.getProperty("crystalgraphics.demo.lightsHaze", "0.003"));
+    private static final float HAZE = CgVar.number("crystalgraphics.demo.lightsHaze", 0.003f, 0f, 1f,
+            CgVar.DEV | CgVar.RESTART, "The lights demo's haze: extinction a block.").get();
     /**
      * How strongly the beams (the mirror ball's spots and the searchlights) shine in the haze, over their intensity:
      * Unreal's VolumetricScatteringIntensity, raised as an artist raises it on a light meant to show its beam. At 1
@@ -93,8 +95,10 @@ public final class CgLightsDemo {
      * {@code exact} a particle light's defaults (no shadow, not sampled, not in the air), {@code shadowed} MegaLights'
      * rays, {@code scatter} glowing in the haze.
      */
-    private static final int SWEEP = Integer.getInteger("crystalgraphics.demo.lightsSweep", 0);
-    private static final String SWEEP_KIND = System.getProperty("crystalgraphics.demo.lightsSweepKind", "exact");
+    private static final int SWEEP = CgVar.integer("crystalgraphics.demo.lightsSweep", 0, 0, 100_000,
+            CgVar.DEV | CgVar.RESTART, "The lights demo's sweep: that many lights of one kind.").get();
+    private static final String SWEEP_KIND = CgVar.text("crystalgraphics.demo.lightsSweepKind", "exact",
+            CgVar.DEV | CgVar.RESTART, "The kind of light the lights demo's sweep places.").get();
     /** The haze over the arena, spawned while the show plays. */
     @Nullable
     private CgHazeComponent haze;

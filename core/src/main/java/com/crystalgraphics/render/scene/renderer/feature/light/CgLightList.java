@@ -118,7 +118,7 @@ final class CgLightList {
         collected = now;
         frame.open();
         components.collect(view, frame);
-        for (CgDynamicLights d : dynamic) d.collect(view, frame);
+        for (int i = 0; i < dynamic.size(); i++) dynamic.get(i).collect(view, frame);   // no iterator a frame
     }
 
     /**

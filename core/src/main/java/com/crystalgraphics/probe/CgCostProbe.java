@@ -1,5 +1,6 @@
 package com.crystalgraphics.probe;
 
+import com.crystalgraphics.variable.CgVar;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -70,7 +71,8 @@ public final class CgCostProbe {
     /** The grid of objects ahead of the player: columns, spacing in blocks, and the nearest row's distance. */
     private static final int COLUMNS = 20;
     private static final double SPACING = 1.5, AHEAD = 6, CLEAR = 48;
-    private static final String ONLY = System.getProperty("crystalgraphics.cost", "");
+    private static final String ONLY = CgVar.text("crystalgraphics.cost", "",
+            CgVar.DEV | CgVar.RESTART, "The cost probe's runs to measure, by name; empty measures every one.").get();
 
     private static Phase phase = Phase.WAITING;
     private static int ticks, run, side, spawned;

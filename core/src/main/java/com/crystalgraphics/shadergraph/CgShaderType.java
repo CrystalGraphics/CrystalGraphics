@@ -55,7 +55,8 @@ public enum CgShaderType {
     SAMPLER2D("sampler2D", 0),
     SAMPLER2D_ARRAY("sampler2DArray", 0),
     SAMPLER3D("sampler3D", 0),
-    SAMPLER_CUBE("samplerCube", 0);
+    SAMPLER_CUBE("samplerCube", 0),
+    USAMPLER2D("usampler2D", 0);
 
     /** The GLSL keyword. Empty for {@link #DYNAMIC}, which has none by definition. */
     private final String glsl;
@@ -85,7 +86,7 @@ public enum CgShaderType {
     }
 
     public boolean isSampler() {
-        return this == SAMPLER2D || this == SAMPLER2D_ARRAY || this == SAMPLER3D || this == SAMPLER_CUBE;
+        return this == SAMPLER2D || this == SAMPLER2D_ARRAY || this == SAMPLER3D || this == SAMPLER_CUBE || this == USAMPLER2D;
     }
 
     public boolean isMatrix() {

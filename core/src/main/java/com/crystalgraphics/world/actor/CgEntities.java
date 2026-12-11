@@ -7,6 +7,7 @@ import java.util.WeakHashMap;
 
 import javax.annotation.Nullable;
 
+import com.crystalgraphics.net.CgNetwork;
 import com.crystalgraphics.net.object.CgNetEntities;
 import com.crystalgraphics.net.object.CgPredictionKey;
 import com.crystalgraphics.world.CgEntityQueries;
@@ -77,7 +78,8 @@ public final class CgEntities {
         int id = CgEntityQueries.idOf(entity);
         if (id < 0) throw new IllegalArgumentException(entity + " is no entity");
         // A singleplayer game has both sides' objects under one id: the client level's is the client's
-        if (CgEntityQueries.client().entity(id) == entity) return of(id);
+        // never on the server's thread: a test rig holds one object for both
+        if (!CgNetwork.onServerThread() && CgEntityQueries.client().entity(id) == entity) return of(id);
         return SERVER.computeIfAbsent(entity, e -> {
             CgEntity bare = new CgEntity(id, "entity");
             bare.serverHost = e;

@@ -483,6 +483,8 @@ public final class CgShaderEmitter {
             out.append("    o.").append(varying.field()).append(" = ")
                     .append(varying.vertexVariable()).append(";\n");
         }
+        // The padding is a field like any other: unwritten, the loader refuses the shader
+        if (varyings.isEmpty() && !lit) out.append("    o.unused = 0.0;\n");
         if (lit) {
             // The mesh's own normal, in world space. Deliberately NOT the master's Vertex block: there is
             // no Normal port, and giving one a consumer that exists only in the preview is exactly the

@@ -627,9 +627,18 @@ public final class CgServerMounts {
             }
         }
         LOGGER.info("[cg-net] {} mounted from the server: {} files", namespace, taken.size());
-        for (BiConsumer<String, Path> listener : ON_MOUNTED) listener.accept(namespace, folder);
+        for (BiConsumer<String, Path> listener : ON_MOUNTED) tell(namespace, () -> listener.accept(namespace, folder));
         settled(connection, namespace);
-        for (Mounts listener : ON_MOUNTS) listener.mounted(connection, namespace, folder);
+        for (Mounts listener : ON_MOUNTS) tell(namespace, () -> listener.mounted(connection, namespace, folder));
+    }
+
+    // A listener that throws must not take the connection's tick with it: other namespaces' answers are in it
+    private static void tell(String namespace, Runnable listener) {
+        try {
+            listener.run();
+        } catch (RuntimeException failed) {
+            LOGGER.error("[cg-net] a listener of {}'s mount failed", namespace, failed);
+        }
     }
 
     private static void unmountAll(CgProtocolConnection<Object> connection) {

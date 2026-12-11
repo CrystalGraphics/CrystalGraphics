@@ -72,6 +72,7 @@ public final class CgTraceRun {
     /** The first frame of play: {@value #HITCH_FRAMES} past the first world frame. -1 until a world draws. */
     private static volatile long playFrom = -1L;
     private static int hitchDumps;
+    private static volatile Path testRoot;
     /** Writes dumps off the render thread: a snapshot of the ring and its reports cost 100 ms and more. */
     private static ExecutorService dumper;
 
@@ -100,8 +101,14 @@ public final class CgTraceRun {
         }
     }
 
+    /** Puts the runs under {@code dir} until {@link #resetForTesting}: the flag is read at startup alone. */
+    public static void useRootForTesting(Path dir) {
+        testRoot = dir;
+    }
+
     /** Where the runs go: {@code -Dcrystalgraphics.trace.dir}, else the engine's cache; null for nowhere. */
     public static Path root() {
+        if (testRoot != null) return testRoot;
         String dir = DIR.get();
         if (!dir.isEmpty()) return Paths.get(dir);
         return CgCacheDirectory.of("trace");
@@ -318,6 +325,7 @@ public final class CgTraceRun {
 
     /** Forgets that it was opened or wrote its exit files, so a test opens a run of its own. Tests only. */
     public static synchronized void resetForTesting() {
+        testRoot = null;
         opened = false;
         exitWritten = false;
         lastFrameNanos = 0L;

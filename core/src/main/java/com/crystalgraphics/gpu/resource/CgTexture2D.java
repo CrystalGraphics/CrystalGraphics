@@ -341,9 +341,16 @@ public final class CgTexture2D extends CgTextureAbstract {
         gpu.run(lease.into(landing, level, x, y, 0, width, height, 1, pixelFormat, pixelType));
     }
 
+    /** The last region a lease landed in, kept: a texture written every frame lands in the same one. */
+    private CgTextureRegion landed;
+
     private void land(CgUploadLease lease) {
-        CgDeviceTextures.write(storage(), CgTextureRegion.of2D(lease.level(), lease.x(), lease.y(), lease.width(),
-                lease.height()), lease, 0, lease.size());
+        CgTextureRegion r = landed;
+        if (r == null || r.mip() != lease.level() || r.x() != lease.x() || r.y() != lease.y()
+                || r.width() != lease.width() || r.height() != lease.height()) {
+            landed = r = CgTextureRegion.of2D(lease.level(), lease.x(), lease.y(), lease.width(), lease.height());
+        }
+        CgDeviceTextures.write(storage(), r, lease, 0, lease.size());
     }
 
     private void landWhole(CgUploadLease lease) {

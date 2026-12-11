@@ -185,7 +185,7 @@ public final class CgSceneMedia {
 
     /** Whether any injector holds anything: the air may hold something to dim or to light. */
     public boolean holdsAny() {
-        for (Injector injector : injectors) if (injector.holds()) return true;
+        for (int i = 0; i < injectors.size(); i++) if (injectors.get(i).holds()) return true;   // no iterator a frame
         return false;
     }
 
@@ -293,10 +293,10 @@ public final class CgSceneMedia {
             }
             current = null;
             first = true;
-            for (Injector injector : injectors) injector.upload(recording, this);
+            for (int i = 0; i < injectors.size(); i++) injectors.get(i).upload(recording, this);
             CgComputePass pass = recording.compute("world.media", stage).timed(GPU_INJECT);
             boolean added = false;
-            for (Injector injector : injectors) added |= injector.inject(pass, this);
+            for (int i = 0; i < injectors.size(); i++) added |= injectors.get(i).inject(pass, this);
             pass.end();
             if (added && current != null) {
                 CgComputePass scatter = recording.compute("world.mediaScatter", stage).timed(GPU_SCATTER);

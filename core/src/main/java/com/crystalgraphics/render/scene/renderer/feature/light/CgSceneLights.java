@@ -1,5 +1,6 @@
 package com.crystalgraphics.render.scene.renderer.feature.light;
 
+import com.crystalgraphics.variable.CgVar;
 import java.util.function.BooleanSupplier;
 import com.crystalgraphics.api.material.CgMaterial;
 import com.crystalgraphics.api.material.CgMaterialInstance;
@@ -101,7 +102,8 @@ import javax.annotation.Nullable;
 public final class CgSceneLights {
 
     /** The most lights a frame, the CPU's and the kernels' together: {@code -Dcrystalgraphics.world.lights}. */
-    public static final int CAPACITY = Integer.getInteger("crystalgraphics.world.lights", 65536);
+    public static final int CAPACITY = CgVar.integer("crystalgraphics.world.lights", 65536, 1,
+            1 << 22, CgVar.DEV | CgVar.RESTART, "The most lights a world holds at once.").get();
     /** The append buffer {@link #into} binds, of {@code lights.glsl}'s {@code CgLight}. */
     public static final String BUFFER = "LIGHTS";
     /**

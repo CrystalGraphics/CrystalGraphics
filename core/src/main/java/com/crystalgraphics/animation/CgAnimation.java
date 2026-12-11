@@ -1,5 +1,6 @@
 package com.crystalgraphics.animation;
 
+import com.crystalgraphics.variable.CgVar;
 import com.crystalgraphics.frame.CgTickFunction;
 import com.crystalgraphics.frame.CgTickGroup;
 import com.crystalgraphics.frame.CgWorld;
@@ -46,7 +47,8 @@ import java.util.function.IntConsumer;
 public final class CgAnimation extends CgWorldSubsystem {
 
     /** Instances from which a frame's evaluation is split across workers. */
-    public static final int PARALLEL_AT = Integer.getInteger("crystalgraphics.animation.parallelAt", 8);
+    public static final int PARALLEL_AT = CgVar.integer("crystalgraphics.animation.parallelAt", 8, 1,
+            1 << 20, CgVar.DEV | CgVar.RESTART, "The instances from which animation evaluation fans out to workers.").get();
     private static final int EVALUATE = CgTrace.name("animation.evaluate"), CURVES = CgTrace.name("animation.curves");
 
     private final List<CgAnimInstance> instances = new ArrayList<>();

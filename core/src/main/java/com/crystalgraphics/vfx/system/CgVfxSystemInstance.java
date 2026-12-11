@@ -63,6 +63,9 @@ public final class CgVfxSystemInstance<B extends CgVfxBehaviour> extends CgVfxEf
     }
 
     private CgVfxSystemDefinition definition;
+    /** Its name's, cut once: a replay allocates nothing. */
+    @Nullable
+    private final String namespace;
     private CgVfxEmitterInstance[] emitters;
     @Nullable
     private B behaviour;
@@ -97,11 +100,12 @@ public final class CgVfxSystemInstance<B extends CgVfxBehaviour> extends CgVfxEf
                                 double x, double y, double z) {
         super(definition.look(), x, y, z);
         this.definition = definition;
+        this.namespace = namespace(definition.name());
         this.follower = follower;
         if (definition.randomSeed() != null) seed = CgRandom.unit(definition.randomSeed());
         emitters = emittersOf(definition);
         behaviour = definition.behaviour() == null ? null : (B) definition.behaviour().make(this);
-        kitLook(CgVfxKitLook.of(namespace(definition.name())));
+        kitLook(CgVfxKitLook.of(namespace));
     }
 
     /**
@@ -162,7 +166,7 @@ public final class CgVfxSystemInstance<B extends CgVfxBehaviour> extends CgVfxEf
         requested = CgVfxExecutionState.ACTIVE;
         source = CgVfxExecutionSource.SCALABILITY;
         grounded = false;
-        kitLook(CgVfxKitLook.of(namespace(definition.name())));
+        kitLook(CgVfxKitLook.of(namespace));
         if (definition.randomSeed() != null) seed = CgRandom.unit(definition.randomSeed());
         for (int i = 0; i < emitters.length; i++) {
             emitters[i].reuse(emitterSeed(definition.emitters().get(i), i));

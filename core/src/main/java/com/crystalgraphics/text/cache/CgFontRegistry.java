@@ -1,5 +1,6 @@
 package com.crystalgraphics.text.cache;
 
+import com.crystalgraphics.variable.CgVar;
 import com.crystalgraphics.api.text.CgGlyphPicture;
 import com.crystalgraphics.api.emoji.CgEmoji;
 import com.crystalgraphics.freetype.FTBitmap;
@@ -214,7 +215,8 @@ public class CgFontRegistry {
      * {@code -Dcrystalgraphics.text.inlineGlyphMs=<ms>} sets it; 0 sends every miss to the workers.
      */
     private static final long INLINE_NANOS_PER_FRAME =
-            (long) (Float.parseFloat(System.getProperty("crystalgraphics.text.inlineGlyphMs", "2")) * 1_000_000f);
+            (long) (CgVar.number("crystalgraphics.text.inlineGlyphMs", 2f, 0f, 100f,
+            CgVar.DEV | CgVar.RESTART, "Milliseconds a frame spends generating missing glyphs itself; 0 sends every miss to the workers.").get() * 1_000_000f);
 
     /** Time spent inline this frame. @see #INLINE_NANOS_PER_FRAME */
     private long inlineNanos;

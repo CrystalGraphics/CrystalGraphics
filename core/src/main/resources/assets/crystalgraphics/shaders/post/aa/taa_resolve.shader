@@ -117,13 +117,13 @@ void fragment(in v2f i, out vec4 fragColor) {
         vec2 from = (vec2(at) + 0.5) / size - motion;
         if (all(greaterThanEqual(from, vec2(0.0))) && all(lessThanEqual(from, vec2(1.0)))) {
             vec3 history = taa_ycocg(taa_history(from, size));
-            float packed = texelFetch(_History, clamp(ivec2(from * size), ivec2(0), last), 0).a;
-            float cuts = floor(packed / TAA_AGES);
+            float stored = texelFetch(_History, clamp(ivec2(from * size), ivec2(0), last), 0).a;
+            float cuts = floor(stored / TAA_AGES);
             float speed = length(motion * size);
             float still = taa_still(speed, length(farMotion * size));
             // Frames blended into the history there: a still texel's run to TAA_AGES - 1, a moving one's to the least
             // share's; no more than smear it a texel, nor fewer than the ambiguous share
-            float kept = min(packed - cuts * TAA_AGES, mix(1.0 / _Resolve.x, TAA_AGES - 1.0, still));
+            float kept = min(stored - cuts * TAA_AGES, mix(1.0 / _Resolve.x, TAA_AGES - 1.0, still));
             kept = min(kept, max(1.0 / _Resolve.w - 1.0, 1.0 / max(parted, 1.0e-4)));
             // Clip toward the mean, inside the spread a standard deviation and a quarter out, and the box itself
             mean /= 9.0;

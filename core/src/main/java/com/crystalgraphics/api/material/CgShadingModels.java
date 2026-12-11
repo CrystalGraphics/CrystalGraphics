@@ -57,6 +57,10 @@ public final class CgShadingModels {
     private static final Map<Integer, CgShadingModel> BY_INDEX = new ConcurrentHashMap<>();
 
     static {
+        builtIns();
+    }
+
+    private static void builtIns() {
         for (CgShadingModel m : new CgShadingModel[] {UNLIT, LIT, SUBSURFACE}) {
             BY_ID.put(m.id(), m);
             BY_INDEX.put(m.index(), m);
@@ -64,6 +68,13 @@ public final class CgShadingModels {
     }
 
     private CgShadingModels() {
+    }
+
+    /** Forgets every registered model but the engine's: for a test registering a kit of its own. */
+    public static synchronized void resetForTesting() {
+        BY_ID.clear();
+        BY_INDEX.clear();
+        builtIns();
     }
 
     /**

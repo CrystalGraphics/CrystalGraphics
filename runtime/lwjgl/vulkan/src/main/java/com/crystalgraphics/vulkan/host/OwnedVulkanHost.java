@@ -1,5 +1,6 @@
 package com.crystalgraphics.vulkan.host;
 
+import com.crystalgraphics.variable.CgVar;
 import com.crystalgraphics.platform.rhi.CgRHI;
 import com.crystalgraphics.trace.CgTrace;
 import com.crystalgraphics.trace.CgTraceChannel;
@@ -127,7 +128,8 @@ public final class OwnedVulkanHost implements CgVulkanHost, AutoCloseable {
     private static final boolean SYNC_VALIDATION = CgRHI.SYNC_VALIDATION.get();
     private static final boolean GPU_VALIDATION = CgRHI.GPU_VALIDATION.get();
     /** {@code -Dcrystalgraphics.vulkan.validationStacks=true}: a Java stack under each validation error. */
-    private static final boolean VALIDATION_STACKS = Boolean.getBoolean("crystalgraphics.vulkan.validationStacks");
+    private static final boolean VALIDATION_STACKS = CgVar.bool("crystalgraphics.vulkan.validationStacks", false,
+            CgVar.DEV | CgVar.RESTART, "A Java stack under each Vulkan validation error.").get();
 
     private final long window;
     private final VkInstance instance;

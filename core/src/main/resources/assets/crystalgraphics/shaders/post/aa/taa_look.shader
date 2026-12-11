@@ -52,8 +52,8 @@ void fragment(in v2f i, out vec4 fragColor) {
     }
     vec4 current = clamp(filtered / filterWeight, 0.0, 1.0);
     // The frames the resolve kept here, this one counted: 1 where it began again, 0 where it took the frame as it came
-    float packed = texelFetch(_History, at, 0).a;
-    float age = packed - floor(packed / TAA_AGES) * TAA_AGES;
+    float stored = texelFetch(_History, at, 0).a;
+    float age = stored - floor(stored / TAA_AGES) * TAA_AGES;
     if (_Resolve.z < 0.5 || age < 1.5) {
         fragColor = current;
         return;

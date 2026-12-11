@@ -1,5 +1,6 @@
 package com.crystalgraphics.probe;
 
+import com.crystalgraphics.variable.CgVar;
 import com.crystalgraphics.api.canvas.CgCanvas;
 import com.crystalgraphics.api.canvas.CgPicture;
 import com.crystalgraphics.api.texture.CgTexture;
@@ -269,12 +270,14 @@ public final class CgPicturesProbe {
             new CostRun("tooltips1", Kind.TOOLTIP, COST_TOOLTIPS, 1, true, 1),
             new CostRun("tooltips10", Kind.TOOLTIP, COST_TOOLTIPS, 1, true, 10));
     /** The runs to measure, by name ({@code -Dcrystalgraphics.pictures.cost=entities50}); empty measures every one. */
-    private static final String ONLY = System.getProperty("crystalgraphics.pictures.cost", "");
+    private static final String ONLY = CgVar.text("crystalgraphics.pictures.cost", "",
+            CgVar.DEV | CgVar.RESTART, "The pictures probe's cost runs to measure, by name; empty measures every one.").get();
     /**
      * Each run's sides traced apart ({@code -Dcrystalgraphics.pictures.cost.trace=true}): the ring's frames of the
      * side, {@code pictures-cost-<run>-ours} and {@code -vanilla} in the trace's run folder.
      */
-    private static final boolean TRACE_SIDES = Boolean.getBoolean("crystalgraphics.pictures.cost.trace");
+    private static final boolean TRACE_SIDES = CgVar.bool("crystalgraphics.pictures.cost.trace", false,
+            CgVar.DEV | CgVar.RESTART, "Trace each side of the pictures probe's cost runs apart.").get();
     private static long sideFromFrame;
 
     /** The run measured, -1 the empty frame; its side, 0 the engine's pictures, 1 vanilla's drawing. */
@@ -885,9 +888,14 @@ public final class CgPicturesProbe {
         return out;
     }
 
+    private static final CgVar.Text ITEMS = CgVar.text("crystalgraphics.pictures.items", "",
+            CgVar.DEV | CgVar.RESTART, "More items the pictures probe compares with vanilla, by id, joined by + or commas.");
+    private static final CgVar.Text ENTITY = CgVar.text("crystalgraphics.pictures.entity", "minecraft:sheep{Color:2b}",
+            CgVar.DEV | CgVar.RESTART, "The mob the pictures probe draws from its data.");
+
     private static List<Cell> parityCells(Test test, Host host) {
         List<String> items = new ArrayList<>();
-        String wanted = VANILLA + "," + System.getProperty("crystalgraphics.pictures.items", "");
+        String wanted = VANILLA + "," + ITEMS.get();
         // '+' as well: prodSmoke's property list is comma-separated itself
         for (String id : wanted.split("[,+]")) {
             if (id.isBlank()) continue;
@@ -930,7 +938,7 @@ public final class CgPicturesProbe {
         // crystalgraphics.pictures.entity), small enough that a mod's model reaching past its box stays in the cell (the
         // reference is not clipped; the picture is), a chest with its block entity
         out.add(new Cell(Kind.ENTITY, "player", 200, 18, 30, 0, false));
-        out.add(new Cell(Kind.ENTITY, System.getProperty("crystalgraphics.pictures.entity", "minecraft:sheep{Color:2b}"), 256, 18,
+        out.add(new Cell(Kind.ENTITY, ENTITY.get(), 256, 18,
                 14, 0, false));
         out.add(new Cell(Kind.BLOCK, "minecraft:chest[facing=south]", 312, 24, 1, 0, false));
         return out;

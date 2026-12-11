@@ -1,5 +1,6 @@
 package com.crystalgraphics.probe;
 
+import com.crystalgraphics.variable.CgVar;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.util.List;
@@ -270,9 +271,12 @@ public final class CgWorldObjectsProbe {
         }
     }
 
+    private static final CgVar.Text ITEM = CgVar.text("crystalgraphics.world_objects.item", "minecraft:diamond_sword",
+            CgVar.DEV | CgVar.RESTART, "The item the world objects probe puts in the actor's hand.");
+
     // The sword in the actor's hand, the sequence's zombie to one side, the chest to the other
     private static void place(Test test, CgPrimitiveComponent<?> hand) {
-        String item = System.getProperty("crystalgraphics.world_objects.item", "minecraft:diamond_sword");
+        String item = ITEM.get();
         sword = CgItemStackComponent.of(CgScene.client(), CgItemStack.of(item, 1))
                 .display(CgItemDisplay.THIRD_PERSON_RIGHT_HAND).attach(hand, null).spawn();
         chest = CgBlockStateComponent.of(CgScene.client(), CgBlockState.parse("minecraft:chest[facing=south]"))

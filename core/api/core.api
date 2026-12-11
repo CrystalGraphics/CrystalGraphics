@@ -3812,6 +3812,7 @@ com/crystalgraphics/api/material/CgShadingModels
   method public,static register (Lcom/crystalgraphics/api/material/CgShadingModel;)V
   method public,static registerKit (Ljava/lang/String;Ljava/nio/file/Path;)Ljava/util/List;
   method public,static registerKit (Ljava/lang/String;Ljava/util/Map;)Ljava/util/List;
+  method public,static resetForTesting ()V
 com/crystalgraphics/api/material/CgSurfaceMaterial
   access public,final
   extends java/lang/Object
@@ -20309,6 +20310,7 @@ com/crystalgraphics/shadergraph/CgShaderType
   field public,static,final SAMPLER2D_ARRAY Lcom/crystalgraphics/shadergraph/CgShaderType;
   field public,static,final SAMPLER3D Lcom/crystalgraphics/shadergraph/CgShaderType;
   field public,static,final SAMPLER_CUBE Lcom/crystalgraphics/shadergraph/CgShaderType;
+  field public,static,final USAMPLER2D Lcom/crystalgraphics/shadergraph/CgShaderType;
   field public,static,final VEC2 Lcom/crystalgraphics/shadergraph/CgShaderType;
   field public,static,final VEC3 Lcom/crystalgraphics/shadergraph/CgShaderType;
   field public,static,final VEC4 Lcom/crystalgraphics/shadergraph/CgShaderType;

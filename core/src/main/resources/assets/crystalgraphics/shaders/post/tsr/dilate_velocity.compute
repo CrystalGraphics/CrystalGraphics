@@ -143,19 +143,19 @@ void Dilate() {
     }
     float c = z[4];
     // The nearest across a depth edge, east-west then north-south: a pair straddling the pixel in front of it
-    uint packed = pack_depth(ivec2(0), c);
+    uint deepest = pack_depth(ivec2(0), c);
     float pixelError = tsr_pixel_depth_error(c);
     ivec2 pairs[2] = ivec2[2](ivec2(1, 0), ivec2(0, 1));
     for (int i = 0; i < 2; i++) {   // LOOP-BOUND: two pairs
         ivec2 o = pairs[i];
         float a = z[(1 + o.y) * 3 + 1 + o.x], b = z[(1 - o.y) * 3 + 1 - o.x];
         if ((a + b) * 0.5 - c > max(abs(b - a) * 0.25, pixelError)) {
-            packed = max(packed, pack_depth(o, a));
-            packed = max(packed, pack_depth(-o, b));
+            deepest = max(deepest, pack_depth(o, a));
+            deepest = max(deepest, pack_depth(-o, b));
         }
     }
-    float closest = uintBitsToFloat((packed & ~0xFu) >> 2u);
-    ivec2 offset = ivec2(int(packed & 3u) - 1, int((packed >> 2u) & 3u) - 1);
+    float closest = uintBitsToFloat((deepest & ~0xFu) >> 2u);
+    ivec2 offset = ivec2(int(deepest & 3u) - 1, int((deepest >> 2u) & 3u) - 1);
     vec4 weights;
     float error;
     // With the field, the diagonals' error where the cardinals have no neighbour on the surface, as its Jacobian takes

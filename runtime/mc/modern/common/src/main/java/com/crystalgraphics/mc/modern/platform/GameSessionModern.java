@@ -1,5 +1,6 @@
 package com.crystalgraphics.mc.modern.platform;
 
+import com.crystalgraphics.variable.CgVar;
 import com.crystalgraphics.platform.service.CgGameSession;
 
 import java.nio.file.Path;
@@ -29,6 +30,9 @@ import net.minecraft.world.level.storage.LevelStorageSource;
  */
 public final class GameSessionModern implements CgGameSession.Host {
 
+    private static final CgVar.Text JOIN = CgVar.text("crystalgraphics.join", "",
+            CgVar.DEV | CgVar.RESTART, "The server a dev run joins at launch.");
+
     public static final GameSessionModern INSTANCE = new GameSessionModern();
 
     private static final Logger LOGGER = LogManager.getLogger("CrystalGraphics");
@@ -55,7 +59,7 @@ public final class GameSessionModern implements CgGameSession.Host {
         if (!ready()) return false;
         // Pointed at a server (-PcgJoin): already on its way, and there is no save to load.
         // Quick Play has not set the current server yet when a run first asks, so the dev run's property says it too.
-        if (mc.getCurrentServer() != null || System.getProperty("crystalgraphics.join") != null) return true;
+        if (mc.getCurrentServer() != null || JOIN.isSet()) return true;
         Path saves = mc.gameDirectory.toPath().resolve("saves");
         String name = CgGameSession.saveToEnter(saves, save);
         if (name == null) name = CgGameSession.makeSave(saves);

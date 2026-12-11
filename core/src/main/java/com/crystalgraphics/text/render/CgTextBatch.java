@@ -94,7 +94,8 @@ public final class CgTextBatch {
     }
 
     /** {@code -Dcrystalgraphics.text.replay=false} records every draw, for comparison. */
-    private static final boolean REPLAYS = !"false".equals(System.getProperty("crystalgraphics.text.replay"));
+    private static final boolean REPLAYS = CgVar.bool("crystalgraphics.text.replay", true,
+            CgVar.DEV | CgVar.RESTART, "Replay unchanged text draws; off records every draw, for comparison.").get();
     private static final int REPLAY_FRAMES = 30, MAX_REPLAYS = 1024;
     private static final int MOTION_IDLE_FRAMES = 120, MAX_MOTIONS = 1024;
 

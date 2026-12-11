@@ -76,9 +76,9 @@ float cg_element_shadow(vec2 p, vec2 halfSize, vec4 rx, vec4 ry, float sigma, bo
 }
 
 // Four corners' radii packed as a record's radii are: horizontal into rx, vertical into ry.
-void cg_element_radii(uvec4 packed, out vec4 rx, out vec4 ry) {
-    vec2 tl = unpackHalf2x16(packed.x), tr = unpackHalf2x16(packed.y);
-    vec2 br = unpackHalf2x16(packed.z), bl = unpackHalf2x16(packed.w);
+void cg_element_radii(uvec4 halves, out vec4 rx, out vec4 ry) {
+    vec2 tl = unpackHalf2x16(halves.x), tr = unpackHalf2x16(halves.y);
+    vec2 br = unpackHalf2x16(halves.z), bl = unpackHalf2x16(halves.w);
     rx = vec4(tl.x, tr.x, br.x, bl.x);
     ry = vec4(tl.y, tr.y, br.y, bl.y);
 }
