@@ -5763,6 +5763,7 @@ com/crystalgraphics/api/vector/CgVectorPath
   method public forEach (Lcom/crystalgraphics/api/vector/CgVectorPath$Visitor;)V
   method public hashCode ()I
   method public isEmpty ()Z
+  method public length ()F
   method public maxX ()F
   method public maxY ()F
   method public minX ()F
@@ -5837,6 +5838,10 @@ com/crystalgraphics/api/vector/svg/CgSvg
   method public,static parse (Ljava/lang/String;)Lcom/crystalgraphics/api/vector/svg/CgSvg;
   method public,static preload (Ljava/util/Collection;)Ljava/util/concurrent/CompletableFuture;
   method public,static revalidate ()I
+com/crystalgraphics/api/vector/svg/CgSvgPathData
+  access public,final
+  extends java/lang/Object
+  method public,static parse (Ljava/lang/String;)Lcom/crystalgraphics/api/vector/CgVectorPath;
 com/crystalgraphics/api/vector/svg/CgSvgShape
   access public,final,record
   extends java/lang/Record

@@ -115,6 +115,63 @@ public final class CgVectorPath {
         }
     }
 
+    /**
+     * The length along every contour, end to end, curves measured by sixteen straight pieces each: what a dash pattern
+     * and a {@code pathLength} are scaled against.
+     *
+     * <pre>{@code
+     * CgVectorPath.builder().moveTo(0, 0).lineTo(30, 40).build().length();   // 50
+     * }</pre>
+     */
+    public float length() {
+        float[] total = new float[1];
+        forEach(new Visitor() {
+            float x, y, startX, startY;
+
+            private void to(float nx, float ny) {
+                total[0] += (float) Math.hypot(nx - x, ny - y);
+                x = nx;
+                y = ny;
+            }
+
+            @Override
+            public void moveTo(float nx, float ny) {
+                x = startX = nx;
+                y = startY = ny;
+            }
+
+            @Override
+            public void lineTo(float nx, float ny) {
+                to(nx, ny);
+            }
+
+            @Override
+            public void quadTo(float cx, float cy, float nx, float ny) {
+                float px = x, py = y;
+                for (int i = 1; i <= 16; i++) {
+                    float t = i / 16f, u = 1f - t;
+                    to(u * u * px + 2 * u * t * cx + t * t * nx, u * u * py + 2 * u * t * cy + t * t * ny);
+                }
+            }
+
+            @Override
+            public void cubicTo(float c1x, float c1y, float c2x, float c2y, float nx, float ny) {
+                float px = x, py = y;
+                for (int i = 1; i <= 16; i++) {
+                    float t = i / 16f, u = 1f - t;
+                    to(u * u * u * px + 3 * u * u * t * c1x + 3 * u * t * t * c2x + t * t * t * nx,
+                            u * u * u * py + 3 * u * u * t * c1y + 3 * u * t * t * c2y + t * t * t * ny);
+                }
+            }
+
+            @Override
+            public void close() {
+                to(startX, startY);
+            }
+        });
+        return total[0];
+    }
+
     public CgFillRule fillRule() {
         return fillRule;
     }
