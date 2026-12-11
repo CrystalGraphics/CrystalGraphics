@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Objects;
 
 import com.crystalgraphics.api.material.CgBlendMode;
+import com.crystalgraphics.api.texture.CgTexture;
 
 /**
  * A filter as a graph: nodes that read the picture or an earlier node's result, as SVG's {@code <filter>} does with
@@ -44,11 +45,19 @@ public final class CgFilterGraph {
     public enum Kind {
         BLUR, OFFSET, FLOOD, MERGE, BLEND, COMPOSITE, MORPHOLOGY, MATRIX, DROP_SHADOW,
         /** The shader primitives, whose {@link Node#values()} are the {@link #SHADER_VALUES} numbers the shader reads. */
-        TURBULENCE, CONVOLVE, DISPLACE, TRANSFER, ARITHMETIC, LIGHT
+        TURBULENCE, CONVOLVE, DISPLACE, TRANSFER, ARITHMETIC, LIGHT,
+        /** A change of colour space, {@code values[0]} 1 to linearRGB, 0 to sRGB. */
+        CONVERT,
+        /** The input kept inside a rect, {@code values[0..3]} in the filter's units. */
+        CROP,
+        /** The input's rect repeated over the picture. */
+        TILE,
+        /** A picture fitted into a rect: {@code values[0..3]}, {@code values[4]} 1 to take its colours as sRGB. */
+        IMAGE
     }
 
-    /** The numbers a shader primitive carries: five vec4 of parameters, then eight of kernel or table. */
-    public static final int SHADER_VALUES = 52;
+    /** The numbers a shader primitive carries: six vec4 of parameters. */
+    public static final int SHADER_VALUES = 24;
 
     /** One colour channel's {@code feComponentTransfer} function. */
     public enum TransferType { IDENTITY, TABLE, DISCRETE, LINEAR, GAMMA }
@@ -65,25 +74,36 @@ public final class CgFilterGraph {
     public enum LightType { DISTANT, POINT, SPOT }
 
     /**
-     * One node: its kind, inputs (earlier results or the sources), numbers and colour.
+     * One node: its kind, inputs (earlier results or the sources), numbers, colour and the long numbers or picture it
+     * reads.
      *
-     * @param inputs the picture or results it reads, in order
-     * @param values blur's sigmas, an offset, a morphology's radii (negative erodes), a matrix's twenty, a shadow's
-     *               offset, sigmas and spread
-     * @param color  a flood's or a shadow's colour
-     * @param blend  a blend node's mode, a composite node's operator ordinal
+     * @param inputs  the picture or results it reads, in order
+     * @param values  the numbers the shader reads, or a blur's sigmas, an offset, a morphology's radii (negative
+     *                erodes), a matrix's twenty, a shadow's offset, sigmas and spread
+     * @param color   a flood's or a shadow's colour
+     * @param blend   a blend node's mode
+     * @param operator a composite node's operator ordinal
+     * @param data    what a shader node reads too long for {@code values}: a noise lattice, a kernel, tables
+     * @param picture an image node's picture, straight RGBA
      */
-    public record Node(Kind kind, int[] inputs, float[] values, int color, CgBlendMode blend, int operator) {
+    public record Node(Kind kind, int[] inputs, float[] values, int color, CgBlendMode blend, int operator, float[] data,
+                       CgTexture picture) {
+
+        public Node(Kind kind, int[] inputs, float[] values, int color, CgBlendMode blend, int operator) {
+            this(kind, inputs, values, color, blend, operator, null, null);
+        }
 
         @Override
         public boolean equals(Object o) {
             return o instanceof Node n && kind == n.kind && Arrays.equals(inputs, n.inputs) && Arrays.equals(values, n.values)
-                    && color == n.color && blend == n.blend && operator == n.operator;
+                    && color == n.color && blend == n.blend && operator == n.operator && Arrays.equals(data, n.data)
+                    && picture == n.picture;
         }
 
         @Override
         public int hashCode() {
-            return Objects.hash(kind, Arrays.hashCode(inputs), Arrays.hashCode(values), color, blend, operator);
+            return Objects.hash(kind, Arrays.hashCode(inputs), Arrays.hashCode(values), color, blend, operator,
+                    Arrays.hashCode(data), System.identityHashCode(picture));
         }
     }
 
@@ -161,12 +181,25 @@ public final class CgFilterGraph {
         return nodes.hashCode();
     }
 
-    /** Adds nodes; each call answers the number a later node reads it by. */
+    /**
+     * Adds nodes; each call answers the number a later node reads it by. Nodes work in sRGB or linearRGB as
+     * {@link #space} says, and a result read in the other is converted first, as SVG's
+     * {@code color-interpolation-filters} asks.
+     */
     public static final class Builder {
         private final List<Node> nodes = new ArrayList<>();
+        private final List<Boolean> spaces = new ArrayList<>();
+        private boolean linear;
+
+        /** The space the nodes added next work in: true for linearRGB. */
+        public Builder space(boolean linearRgb) {
+            linear = linearRgb;
+            return this;
+        }
 
         private int add(Node node) {
             nodes.add(node);
+            spaces.add(linear);
             return nodes.size() - 1;
         }
 
@@ -176,85 +209,173 @@ public final class CgFilterGraph {
             }
         }
 
-        /** A Gaussian blur, sigmas across and down. */
-        public int blur(int in, float sigmaX, float sigmaY) {
-            check(in);
-            if (!(sigmaX >= 0f) || !(sigmaY >= 0f)) throw new IllegalArgumentException("a blur's sigmas are not negative");
-            return add(new Node(Kind.BLUR, new int[] {in}, new float[] {sigmaX, sigmaY}, 0, null, 0));
+        /** {@code in} in the space now: the source and results are sRGB or as their node worked, the alpha is neither. */
+        private int use(int in) {
+            if (in == SOURCE_ALPHA) return in;
+            boolean from = in == SOURCE_GRAPHIC ? false : spaces.get(in);
+            if (from == linear) return in;
+            float[] v = new float[SHADER_VALUES];
+            v[0] = linear ? 1f : 0f;
+            nodes.add(new Node(Kind.CONVERT, new int[] {in}, v, 0, null, 0));
+            spaces.add(linear);
+            return nodes.size() - 1;
         }
 
-        /** The input moved by {@code (dx, dy)}. */
-        public int offset(int in, float dx, float dy) {
-            check(in);
-            return add(new Node(Kind.OFFSET, new int[] {in}, new float[] {dx, dy}, 0, null, 0));
+        private int[] use(int[] inputs) {
+            int[] out = new int[inputs.length];
+            for (int i = 0; i < out.length; i++) out[i] = use(inputs[i]);
+            return out;
         }
 
-        /** The whole picture filled with {@code argb} (straight). */
-        public int flood(int argb) {
-            return add(new Node(Kind.FLOOD, new int[0], new float[0], argb, null, 0));
+        /** A straight {@code 0xAARRGGBB} colour as the space now holds it. */
+        private int colour(int argb) {
+            if (!linear) return argb;
+            int out = argb & 0xFF000000;
+            for (int shift = 16; shift >= 0; shift -= 8) {
+                float c = (argb >> shift & 0xFF) / 255f;
+                float l = c <= 0.04045f ? c / 12.92f : (float) Math.pow((c + 0.055f) / 1.055f, 2.4f);
+                out |= Math.round(l * 255f) << shift;
+            }
+            return out;
         }
 
-        /** The inputs drawn over one another, the first at the bottom. */
-        public int merge(int... inputs) {
-            check(inputs);
-            return add(new Node(Kind.MERGE, inputs.clone(), new float[0], 0, null, 0));
-        }
-
-        /** {@code top} blended onto {@code bottom} by {@code mode}: {@code PREMULTIPLIED} is normal. */
-        public int blend(int top, int bottom, CgBlendMode mode) {
-            check(top, bottom);
-            return add(new Node(Kind.BLEND, new int[] {top, bottom}, new float[0], 0, Objects.requireNonNull(mode, "mode"), 0));
-        }
-
-        /** Porter-Duff of {@code a} with {@code b}: {@code a} over, in, out or atop {@code b}, xor, or both added. */
-        public int composite(int a, int b, Operator operator) {
-            check(a, b);
-            return add(new Node(Kind.COMPOSITE, new int[] {a, b}, new float[0], 0, null, operator.ordinal()));
-        }
-
-        /** The alpha grown by an ellipse of radii (texels in the layer's units), or eroded where negative. */
-        public int morphology(int in, float radiusX, float radiusY) {
-            check(in);
-            return add(new Node(Kind.MORPHOLOGY, new int[] {in}, new float[] {radiusX, radiusY}, 0, null, 0));
-        }
-
-        /** A 4x5 colour matrix, row-major, as {@link CgFilter#matrix}. */
-        public int matrix(int in, float[] matrix4x5) {
-            check(in);
-            if (matrix4x5.length != 20) throw new IllegalArgumentException("a colour matrix is 20 values");
-            return add(new Node(Kind.MATRIX, new int[] {in}, matrix4x5.clone(), 0, null, 0));
-        }
-
-        /** The input with a shadow under it, as {@link CgFilter#dropShadow(float, float, float, float, float, int)}. */
-        public int dropShadow(int in, float dx, float dy, float sigmaX, float sigmaY, float spread, int argb) {
-            check(in);
-            return add(new Node(Kind.DROP_SHADOW, new int[] {in}, new float[] {dx, dy, sigmaX, sigmaY, 0f, spread}, argb, null, 0));
+        private float[] rgb(float[] v, int at, int rgb) {
+            int c = colour(0xFF000000 | rgb);
+            v[at] = (c >> 16 & 0xFF) / 255f;
+            v[at + 1] = (c >> 8 & 0xFF) / 255f;
+            v[at + 2] = (c & 0xFF) / 255f;
+            return v;
         }
 
         private static float[] shaderValues() {
             return new float[SHADER_VALUES];
         }
 
-        /** {@code feTurbulence}: noise by base frequency (per unit) and octaves; no input. */
-        public int turbulence(float frequencyX, float frequencyY, int octaves, float seed, boolean fractalNoise) {
-            float[] v = shaderValues();
-            v[0] = frequencyX;
-            v[1] = frequencyY;
-            v[2] = Math.max(0, Math.min(8, octaves));
-            v[3] = fractalNoise ? 1f : 0f;
-            v[4] = seed;
-            return add(new Node(Kind.TURBULENCE, new int[0], v, 0, null, 0));
+        /** A Gaussian blur, sigmas across and down. */
+        public int blur(int in, float sigmaX, float sigmaY) {
+            check(in);
+            if (!(sigmaX >= 0f) || !(sigmaY >= 0f)) throw new IllegalArgumentException("a blur's sigmas are not negative");
+            return add(new Node(Kind.BLUR, new int[] {use(in)}, new float[] {sigmaX, sigmaY}, 0, null, 0));
+        }
+
+        /** The input moved by {@code (dx, dy)}. */
+        public int offset(int in, float dx, float dy) {
+            check(in);
+            return add(new Node(Kind.OFFSET, new int[] {use(in)}, new float[] {dx, dy}, 0, null, 0));
+        }
+
+        /** The whole picture filled with {@code argb} (straight, sRGB). */
+        public int flood(int argb) {
+            return add(new Node(Kind.FLOOD, new int[0], new float[0], colour(argb), null, 0));
+        }
+
+        /** The inputs drawn over one another, the first at the bottom. */
+        public int merge(int... inputs) {
+            check(inputs);
+            return add(new Node(Kind.MERGE, use(inputs), new float[0], 0, null, 0));
+        }
+
+        /** {@code top} blended onto {@code bottom} by {@code mode}: {@code PREMULTIPLIED} is normal. */
+        public int blend(int top, int bottom, CgBlendMode mode) {
+            check(top, bottom);
+            return add(new Node(Kind.BLEND, new int[] {use(top), use(bottom)}, new float[0], 0,
+                    Objects.requireNonNull(mode, "mode"), 0));
+        }
+
+        /** Porter-Duff of {@code a} with {@code b}: {@code a} over, in, out or atop {@code b}, xor, or both added. */
+        public int composite(int a, int b, Operator operator) {
+            check(a, b);
+            return add(new Node(Kind.COMPOSITE, new int[] {use(a), use(b)}, new float[0], 0, null, operator.ordinal()));
         }
 
         /**
-         * {@code feConvolveMatrix}: a kernel of {@code orderX * orderY} (at most 5 by 5, row-major) over the input's
-         * texels. {@code edgeMode}: 0 duplicate, 1 wrap, 2 none.
+         * {@code feMorphology}: each channel's maximum (grown) or minimum (eroded, where a radius is negative) over a
+         * rectangle {@code radiusX} and {@code radiusY} units each way.
+         */
+        public int morphology(int in, float radiusX, float radiusY) {
+            check(in);
+            return add(new Node(Kind.MORPHOLOGY, new int[] {use(in)}, new float[] {radiusX, radiusY}, 0, null, 0));
+        }
+
+        /** A 4x5 colour matrix, row-major, as {@link CgFilter#matrix}. */
+        public int matrix(int in, float[] matrix4x5) {
+            check(in);
+            if (matrix4x5.length != 20) throw new IllegalArgumentException("a colour matrix is 20 values");
+            return add(new Node(Kind.MATRIX, new int[] {use(in)}, matrix4x5.clone(), 0, null, 0));
+        }
+
+        /** The input with a shadow under it, as {@link CgFilter#dropShadow(float, float, float, float, float, int)}. */
+        public int dropShadow(int in, float dx, float dy, float sigmaX, float sigmaY, float spread, int argb) {
+            check(in);
+            return add(new Node(Kind.DROP_SHADOW, new int[] {use(in)}, new float[] {dx, dy, sigmaX, sigmaY, 0f, spread},
+                    colour(argb), null, 0));
+        }
+
+        /**
+         * {@code feTurbulence}: noise by base frequency (per unit) and octaves, seeded as the spec's reference code
+         * seeds it; no input. {@code tile} is the primitive subregion {@code x y width height}, which stitching joins.
+         */
+        public int turbulence(float frequencyX, float frequencyY, int octaves, float seed, boolean fractalNoise,
+                              boolean stitchTiles, float[] tile) {
+            float[] v = shaderValues();
+            v[0] = frequencyX;
+            v[1] = frequencyY;
+            v[2] = Math.max(0, octaves);
+            v[3] = fractalNoise ? 1f : 0f;
+            v[5] = stitchTiles ? 1f : 0f;
+            System.arraycopy(tile, 0, v, 8, 4);
+            return add(new Node(Kind.TURBULENCE, new int[0], v, 0, null, 0, lattice(seed), null));
+        }
+
+        /**
+         * The spec's {@code init}: 256 lattice entries, then four channels of 256 unit gradients.
+         * Its generator is a Lehmer one; Skia, and so Chromium, runs the same.
+         */
+        static float[] lattice(float seedValue) {
+            long seed = Math.round(seedValue);
+            if (seed <= 0) seed = -(seed % (2147483647L - 1)) + 1;
+            if (seed > 2147483647L - 1) seed = 2147483647L - 1;
+            float[] out = new float[256 + 4 * 256 * 2];
+            int[] lat = new int[256];
+            int i = 0;
+            for (int k = 0; k < 4; k++) {
+                for (i = 0; i < 256; i++) {
+                    lat[i] = i;
+                    double[] g = new double[2];
+                    for (int j = 0; j < 2; j++) {
+                        seed = random(seed);
+                        g[j] = (double) ((seed % 512) - 256) / 256.0;
+                    }
+                    double len = Math.sqrt(g[0] * g[0] + g[1] * g[1]);
+                    out[256 + (k * 256 + i) * 2] = (float) (g[0] / len);
+                    out[256 + (k * 256 + i) * 2 + 1] = (float) (g[1] / len);
+                }
+            }
+            while (--i > 0) {
+                int k = lat[i];
+                seed = random(seed);
+                int j = (int) (seed % 256);
+                lat[i] = lat[j];
+                lat[j] = k;
+            }
+            for (int n = 0; n < 256; n++) out[n] = lat[n];
+            return out;
+        }
+
+        private static long random(long seed) {
+            long result = 16807 * (seed % 127773) - 2836 * (seed / 127773);
+            return result <= 0 ? result + 2147483647L : result;
+        }
+
+        /**
+         * {@code feConvolveMatrix}: a kernel of {@code orderX * orderY} (row-major) over the input's texels.
+         * {@code edgeMode}: 0 duplicate, 1 wrap, 2 none.
          */
         public int convolve(int in, int orderX, int orderY, float[] kernel, float divisor, float bias, int targetX,
                             int targetY, int edgeMode, boolean preserveAlpha) {
             check(in);
-            if (orderX < 1 || orderY < 1 || orderX > 5 || orderY > 5 || kernel.length != orderX * orderY) {
-                throw new IllegalArgumentException("a convolution kernel is 1x1 to 5x5, one value to a cell");
+            if (orderX < 1 || orderY < 1 || kernel.length != orderX * orderY) {
+                throw new IllegalArgumentException("a convolution kernel has one value to a cell");
             }
             float[] v = shaderValues();
             v[0] = orderX;
@@ -265,8 +386,7 @@ public final class CgFilterGraph {
             v[5] = targetY;
             v[6] = edgeMode;
             v[7] = preserveAlpha ? 1f : 0f;
-            System.arraycopy(kernel, 0, v, 20, kernel.length);
-            return add(new Node(Kind.CONVOLVE, new int[] {in}, v, 0, null, 0));
+            return add(new Node(Kind.CONVOLVE, new int[] {use(in)}, v, 0, null, 0, kernel.clone(), null));
         }
 
         /** {@code feDisplacementMap}: {@code in} moved by {@code scale} units by two channels (0 r, 1 g, 2 b, 3 a) of {@code map}. */
@@ -276,7 +396,7 @@ public final class CgFilterGraph {
             v[0] = scale;
             v[1] = xChannel;
             v[2] = yChannel;
-            return add(new Node(Kind.DISPLACE, new int[] {in, map}, v, 0, null, 0));
+            return add(new Node(Kind.DISPLACE, new int[] {use(in), use(map)}, v, 0, null, 0));
         }
 
         /** {@code feComponentTransfer}: a function for each of red, green, blue and alpha. */
@@ -284,21 +404,22 @@ public final class CgFilterGraph {
             check(in);
             float[] v = shaderValues();
             Transfer[] all = {red, green, blue, alpha};
+            int total = 0;
+            for (Transfer t : all) total += t.table().length;
+            float[] data = new float[Math.max(1, total)];
+            int at = 0;
             for (int ch = 0; ch < 4; ch++) {
                 Transfer t = all[ch];
                 v[ch] = t.type().ordinal();
-                float[] table = t.table();
-                int n = Math.min(8, table.length);
-                v[4 + ch] = n;
-                for (int k = 0; k < n; k++) {
-                    // A longer table is sampled down to eight values
-                    v[20 + ch * 8 + k] = table.length <= 8 ? table[k] : table[Math.round(k * (table.length - 1) / (float) (n - 1))];
-                }
+                v[4 + ch] = t.table().length;
+                v[20 + ch] = at;
+                System.arraycopy(t.table(), 0, data, at, t.table().length);
+                at += t.table().length;
                 v[8 + ch * 3] = t.a();
                 v[8 + ch * 3 + 1] = t.b();
                 v[8 + ch * 3 + 2] = t.c();
             }
-            return add(new Node(Kind.TRANSFER, new int[] {in}, v, 0, null, 0));
+            return add(new Node(Kind.TRANSFER, new int[] {use(in)}, v, 0, null, 0, data, null));
         }
 
         /** {@code feComposite} arithmetic: {@code k1*a*b + k2*a + k3*b + k4}, premultiplied and clamped. */
@@ -309,7 +430,7 @@ public final class CgFilterGraph {
             v[1] = k2;
             v[2] = k3;
             v[3] = k4;
-            return add(new Node(Kind.ARITHMETIC, new int[] {a, b}, v, 0, null, 0));
+            return add(new Node(Kind.ARITHMETIC, new int[] {use(a), use(b)}, v, 0, null, 0));
         }
 
         /**
@@ -328,9 +449,7 @@ public final class CgFilterGraph {
             v[2] = specularExponent;
             v[3] = surfaceScale;
             v[4] = type.ordinal();
-            v[8] = (rgb >> 16 & 0xFF) / 255f;
-            v[9] = (rgb >> 8 & 0xFF) / 255f;
-            v[10] = (rgb & 0xFF) / 255f;
+            rgb(v, 8, rgb);
             if (type == LightType.DISTANT) {
                 v[12] = (float) Math.toRadians(light[0]);
                 v[13] = (float) Math.toRadians(light[1]);
@@ -342,11 +461,58 @@ public final class CgFilterGraph {
                     v[21] = light[7] < 0f ? -1f : (float) Math.cos(Math.toRadians(light[7]));
                 }
             }
-            return add(new Node(Kind.LIGHT, new int[] {in}, v, 0, null, 0));
+            return add(new Node(Kind.LIGHT, new int[] {use(in)}, v, 0, null, 0));
+        }
+
+        /** {@code in} kept inside the rect, in the filter's units: a primitive subregion. */
+        public int crop(int in, float x, float y, float width, float height) {
+            check(in);
+            float[] v = shaderValues();
+            v[0] = x;
+            v[1] = y;
+            v[2] = width;
+            v[3] = height;
+            // A crop keeps the space of what it cuts
+            boolean was = in == SOURCE_GRAPHIC || in == SOURCE_ALPHA ? false : spaces.get(in);
+            boolean now = linear;
+            linear = was;
+            int made = add(new Node(Kind.CROP, new int[] {in}, v, 0, null, 0));
+            linear = now;
+            return made;
+        }
+
+        /** {@code feTile}: the rect {@code (x, y, width, height)} of {@code in} repeated over the picture. */
+        public int tile(int in, float x, float y, float width, float height) {
+            check(in);
+            float[] v = shaderValues();
+            v[0] = x;
+            v[1] = y;
+            v[2] = width;
+            v[3] = height;
+            return add(new Node(Kind.TILE, new int[] {use(in)}, v, 0, null, 0));
+        }
+
+        /**
+         * {@code feImage}: {@code picture} (straight RGBA, sRGB) stretched over the rect, in the filter's units.
+         */
+        public int image(CgTexture picture, float x, float y, float width, float height) {
+            float[] v = shaderValues();
+            v[0] = x;
+            v[1] = y;
+            v[2] = width;
+            v[3] = height;
+            v[4] = linear ? 1f : 0f;
+            return add(new Node(Kind.IMAGE, new int[0], v, 0, null, 0, null, Objects.requireNonNull(picture, "picture")));
         }
 
         public CgFilterGraph build() {
             if (nodes.isEmpty()) throw new IllegalStateException("a filter graph needs a node");
+            // What the filter answers is sRGB, as the layer it is drawn into
+            int last = nodes.size() - 1;
+            if (spaces.get(last)) {
+                float[] v = new float[SHADER_VALUES];
+                nodes.add(new Node(Kind.CONVERT, new int[] {last}, v, 0, null, 0));
+            }
             return new CgFilterGraph(new ArrayList<>(nodes));
         }
     }
