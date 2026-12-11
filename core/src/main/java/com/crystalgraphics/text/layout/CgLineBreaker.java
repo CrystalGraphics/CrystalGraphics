@@ -704,6 +704,7 @@ public class CgLineBreaker {
     /** The hyphen a divided word ends its line with, in {@code run}'s own face and style. */
     private CgShapedRun hyphen(CgShapedRun run, RunReshaper reshaper) {
         String mark = hyphens.character() != null ? hyphens.character() : "\u2010";
+        if (mark.isEmpty()) return reshaper.reshape(new CgReshapeContext(" "), run, 0, 0);
         CgShapedRun shaped = reshaper.reshape(new CgReshapeContext(mark), run, 0, mark.length());
         if (hyphens.character() == null && shaped.glyphIds().length > 0 && shaped.glyphIds()[0] == 0) {
             shaped = reshaper.reshape(new CgReshapeContext("-"), run, 0, 1);
