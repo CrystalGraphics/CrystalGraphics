@@ -324,5 +324,22 @@ val jomlJar by tasks.registering(Jar::class) {
 // It is part of building the artefacts, not an extra step somebody has to remember.
 tasks.named("singleJar") { dependsOn(jomlJar) }
 
+// The animation demo's characters (Goku and the humanoids), left out of the single jar (`exclude("assets/kk/**")` above): models and
+// textures only, no code. Not part of `singleJar`; build it with `animDemoKitJar`.
+val animDemoKitJar by tasks.registering(Jar::class) {
+    group = "single jar"
+    description = "The animation demo's characters (assets/kk), shipped apart from the single jar."
+    archiveFileName.set("anim-demo-kit-${project.version}.jar")
+    from(project.rootProject.file("core/src/main/resources/assets/kk")) { into("assets/kk") }
+    from(layout.buildDirectory.file("generated/anim-demo-kit/pack.mcmeta"))
+    doFirst {
+        val meta = layout.buildDirectory.file("generated/anim-demo-kit/pack.mcmeta").get().asFile
+        meta.parentFile.mkdirs()
+        meta.writeText("{\"pack\":{\"description\":\"Characters for the CrystalGraphics animation demo\",\"pack_format\":9}}\n")
+    }
+    manifest { attributes("Implementation-Title" to "Animation demo kit for CrystalGraphics",
+                          "Implementation-Version" to project.version.toString()) }
+}
+
 publishShippedJar(jomlJar, ShippedJar("com.crystalgraphics", "crystalgraphics-joml", "JOML for CrystalGraphics",
     "JOML as a mod, for Minecraft below 1.19.3, which ships none.", Licence.MIT))
