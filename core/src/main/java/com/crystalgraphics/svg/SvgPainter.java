@@ -387,7 +387,168 @@ public final class SvgPainter {
     private void drawText(SvgText text) {
         if (text.tag().equals(SvgText.SPAN)) return;   // drawn by its text
         penX = penY = 0f;
+        if (text.perCharacter()) {
+            perCharacter(text);
+            return;
+        }
         run(text);
+    }
+
+    /** One character placed by {@link #collect}: its own place, turn and width. */
+    private record Glyph(SvgText owner, String text, float x, float y, float rotate, float width, float scale, boolean chunk) {
+    }
+
+    private final java.util.List<Glyph> glyphs = new java.util.ArrayList<>();
+    private final java.util.List<SvgText> openRuns = new java.util.ArrayList<>();
+    private final java.util.List<Integer> openBases = new java.util.ArrayList<>();
+    private int charIndex;
+
+    /** A text whose characters have places of their own: laid out one by one, anchored a chunk at a time, then drawn. */
+    private void perCharacter(SvgText text) {
+        glyphs.clear();
+        openRuns.clear();
+        openBases.clear();
+        charIndex = 0;
+        collect(text);
+        for (int i = 0; i < glyphs.size(); ) {
+            int end = i + 1;
+            while (end < glyphs.size() && !glyphs.get(end).chunk()) end++;
+            Glyph first = glyphs.get(i), last = glyphs.get(end - 1);
+            float span = last.x() + last.width() - first.x();
+            float shift = switch (first.owner().svgStyle().textAnchor()) {
+                case MIDDLE -> -span / 2f;
+                case END -> -span;
+                default -> 0f;
+            };
+            for (int k = i; k < end; k++) drawGlyph(glyphs.get(k), shift);
+            i = end;
+        }
+    }
+
+    /** The value of a per-character list for the character at {@code index}: the innermost element's that has one. */
+    private float listed(int index, java.util.function.Function<SvgText, float[]> list, boolean carryOn) {
+        for (int k = openRuns.size() - 1; k >= 0; k--) {
+            float[] values = list.apply(openRuns.get(k));
+            int at = index - openBases.get(k);
+            if (at < 0 || values.length == 0) continue;
+            if (at < values.length) return values[at];
+            if (carryOn) return values[values.length - 1];
+        }
+        return Float.NaN;
+    }
+
+    private void collect(SvgText text) {
+        SvgStyle style = text.svgStyle();
+        if (style.hidden()) return;
+        openRuns.add(text);
+        openBases.add(charIndex);
+        int from = glyphs.size();
+        float startX = penX, startY = penY;
+        boolean startsRun = true;
+        var face = style.font();
+        String content = text.content();
+        if (text.pathId() != null) content = "";
+        for (int at = 0; at < content.length(); ) {
+            int cp = content.codePointAt(at);
+            at += Character.charCount(cp);
+            String glyph = new String(Character.toChars(cp));
+            int i = charIndex++;
+            float x = listed(i, SvgText::xs, false), y = listed(i, SvgText::ys, false);
+            boolean chunk = !Float.isNaN(x) || !Float.isNaN(y) || glyphs.isEmpty();
+            if (!Float.isNaN(x)) penX = x;
+            if (!Float.isNaN(y)) penY = y;
+            float dx = listed(i, SvgText::dxs, false), dy = listed(i, SvgText::dys, false);
+            if (!Float.isNaN(dx)) penX += dx;
+            if (!Float.isNaN(dy)) penY += dy;
+            float turn = listed(i, SvgText::rotates, true);
+            float w = com.crystalgraphics.api.text.CgTextLayout.of(glyph, face).build().totalWidth();
+            glyphs.add(new Glyph(text, glyph, penX, penY, Float.isNaN(turn) ? 0f : (float) Math.toRadians(turn), w, 1f, chunk));
+            penX += w;
+        }
+        for (SvgText child : text.runs()) collect(child);
+        float length = text.textLength();
+        int count = glyphs.size() - from;
+        if (!Float.isNaN(length) && count > 0) {
+            float natural = penX - startX;
+            if (text.lengthGlyphs() && natural > 0f) {
+                float f = length / natural;
+                for (int k = from; k < glyphs.size(); k++) {
+                    Glyph g = glyphs.get(k);
+                    glyphs.set(k, new Glyph(g.owner(), g.text(), startX + (g.x() - startX) * f, g.y(), g.rotate(), g.width() * f, f, g.chunk()));
+                }
+            } else if (count > 1) {
+                float gap = (length - natural) / (count - 1);
+                for (int k = from; k < glyphs.size(); k++) {
+                    Glyph g = glyphs.get(k);
+                    glyphs.set(k, new Glyph(g.owner(), g.text(), g.x() + (k - from) * gap, g.y(), g.rotate(), g.width(), g.scale(), g.chunk()));
+                }
+            }
+            penX = startX + length;
+        }
+        openRuns.remove(openRuns.size() - 1);
+        openBases.remove(openBases.size() - 1);
+    }
+
+    private void drawGlyph(Glyph g, float shift) {
+        SvgStyle style = g.owner().svgStyle();
+        if (!style.visible() || style.textHidden() || g.text().isBlank()) return;
+        var face = style.font();
+        var layout = com.crystalgraphics.api.text.CgTextLayout.of(g.text(), face).build();
+        float top = baselineTop(style, g.owner(), layout, 0f);
+        canvas.save();
+        pushCtm();
+        try {
+            Matrix4f m = new Matrix4f().translate(g.x() + shift, g.y(), 0f).rotateZ(g.rotate()).scale(g.scale(), 1f, 1f);
+            canvas.concat(m.m00(), m.m01(), m.m10(), m.m11(), m.m30(), m.m31());
+            ctm.mul(m);
+            var draw = canvas.textDraw().text(g.text()).family(face);
+            style.applyText(draw, face);
+            draw.at(0f, top).submit();
+        } finally {
+            popCtm();
+            canvas.restore();
+        }
+    }
+
+    /** Where the top of a line sits relative to its baseline {@code y}: {@code dominant-baseline}, {@code alignment-baseline}, {@code baseline-shift}. */
+    private float baselineTop(SvgStyle style, SvgText owner, com.crystalgraphics.api.text.CgTextLayout layout, float y) {
+        float ascender = layout.metrics().getAscender(), height = layout.totalHeight();
+        SvgStyle.Baseline base = style.dominantBaseline();
+        String align = owner.writtenOwn("alignment-baseline");
+        if (align != null) {
+            SvgStyle.Baseline named = switch (align.toLowerCase(Locale.ROOT)) {
+                case "hanging" -> SvgStyle.Baseline.HANGING;
+                case "middle" -> SvgStyle.Baseline.MIDDLE;
+                case "central" -> SvgStyle.Baseline.CENTRAL;
+                case "mathematical" -> SvgStyle.Baseline.MATHEMATICAL;
+                case "text-top", "text-before-edge" -> SvgStyle.Baseline.TEXT_TOP;
+                case "text-bottom", "text-after-edge" -> SvgStyle.Baseline.TEXT_BOTTOM;
+                case "alphabetic" -> SvgStyle.Baseline.ALPHABETIC;
+                default -> null;
+            };
+            if (named != null) base = named;
+        }
+        float top = switch (base) {
+            case HANGING -> y - ascender * 0.8f;
+            case MIDDLE -> y - ascender + layout.metrics().getXHeight() / 2f;
+            case CENTRAL, MATHEMATICAL -> y - height / 2f;
+            case TEXT_TOP -> y;
+            case TEXT_BOTTOM -> y - height;
+            default -> y - ascender;
+        };
+        return top - baselineShift(style, owner, height);
+    }
+
+    /** {@code baseline-shift}: up by a length, a percentage of the font size, or {@code sub} and {@code super}. */
+    private static float baselineShift(SvgStyle style, SvgText owner, float lineHeight) {
+        String written = owner.writtenOwn("baseline-shift");
+        if (written == null) return 0f;
+        String v = written.trim().toLowerCase(Locale.ROOT);
+        if (v.equals("sub")) return -lineHeight * 0.2f;
+        if (v.equals("super")) return lineHeight * 0.33f;
+        float[] n = SvgReader.numbersOf(v);
+        if (n.length == 0) return 0f;
+        return v.endsWith("%") ? n[0] / 100f * lineHeight : n[0];
     }
 
     private void run(SvgText text) {
@@ -411,14 +572,7 @@ public final class SvgPainter {
                 case END -> penX - w;
                 default -> penX;
             };
-            float top = switch (style.dominantBaseline()) {
-                case HANGING -> penY - ascender * 0.8f;
-                case MIDDLE -> penY - ascender + layout.metrics().getXHeight() / 2f;
-                case CENTRAL, MATHEMATICAL -> penY - height / 2f;
-                case TEXT_TOP -> penY;
-                case TEXT_BOTTOM -> penY - height;
-                default -> penY - ascender;
-            };
+            float top = baselineTop(style, text, layout, penY);
             // The CSS text style draws it: fill (a colour or a gradient), stroke and shadows are the element's own
             var draw = canvas.textDraw().text(content).family(face);
             style.applyText(draw, face);
@@ -443,6 +597,20 @@ public final class SvgPainter {
     private void alongPath(SvgText text, SvgStyle style, String content) {
         if (!(root.find(text.pathId()) instanceof SvgShape shape) || content.isEmpty()) return;
         var contours = SvgHit.flatten(shape.geometry(shape.svgStyle(), vw, vh));
+        if (text.rightSide()) {
+            // The other side of the path is the same path walked backwards
+            java.util.List<float[][]> back = new java.util.ArrayList<>();
+            for (int c = contours.size() - 1; c >= 0; c--) {
+                float[][] contour = contours.get(c).clone();
+                for (int a = 0, b = contour.length - 1; a < b; a++, b--) {
+                    float[] swap = contour[a];
+                    contour[a] = contour[b];
+                    contour[b] = swap;
+                }
+                back.add(contour);
+            }
+            contours = back;
+        }
         float total = 0f;
         for (float[][] c : contours) for (int i = 0; i + 1 < c.length; i++) total += (float) Math.hypot(c[i + 1][0] - c[i][0], c[i + 1][1] - c[i][1]);
         if (!(total > 0f)) return;

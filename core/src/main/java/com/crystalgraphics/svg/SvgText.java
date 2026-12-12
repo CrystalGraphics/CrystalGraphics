@@ -19,10 +19,11 @@ import java.util.List;
  *   <li>The tags are {@code svg|text} and {@code svg|tspan}, since {@code text} alone is the UI's own text element.</li>
  *   <li>A run continues where the one before ended, unless it has its own {@link #at} or {@link #shift}. A
  *       {@code text-anchor} moves each run about the point it starts at, not a whole line of runs together.</li>
- *   <li>One {@code x} and {@code y} each: a list of them, {@code rotate} and {@code textLength} are not read. Fill and
- *       stroke are the CSS text style's: a colour or a CSS gradient (not {@code url(#id)}), an outline, shadows.</li>
- *   <li>{@link #onPath} sets a run's characters one by one along a path, turned with it; {@code method="stretch"},
- *       {@code spacing} and {@code side} are not read.</li>
+ *   <li>{@link #lists} give a place to each character, and {@link #textLength} fits an element's characters to a length;
+ *       either makes the run be set a character at a time, so kerning inside it is lost. Fill and stroke are the CSS text
+ *       style's: a colour or a CSS gradient (not {@code url(#id)}), an outline, shadows.</li>
+ *   <li>{@link #onPath} sets a run's characters one by one along a path, turned with it; {@code side} is read;
+ *       {@code method="stretch"} and {@code spacing} are not.</li>
  *   <li>Where nothing sets {@code font-size}, an {@code svg}'s text is the built-in default CSS rules' size.</li>
  * </ul>
  */
@@ -32,7 +33,10 @@ public final class SvgText extends SvgNode {
     public static final String SPAN = "tspan";
 
     private String content;
-    private float x = Float.NaN, y = Float.NaN, dx, dy;
+    private static final float[] NONE = new float[0];
+    private float[] xs = NONE, ys = NONE, dxs = NONE, dys = NONE, rotates = NONE;
+    private float textLength = Float.NaN;
+    private boolean lengthGlyphs;
 
     private SvgText(String name, String content) {
         super(name);
@@ -51,16 +55,78 @@ public final class SvgText extends SvgNode {
 
     /** The point this run starts at, in the {@code svg}'s units; NaN for where the pen is. */
     public SvgText at(float x, float y) {
-        this.x = x;
-        this.y = y;
+        xs = Float.isNaN(x) ? NONE : new float[] {x};
+        ys = Float.isNaN(y) ? NONE : new float[] {y};
         repaint();
         return this;
     }
 
+    /**
+     * Lists of positions, one per character from this element's first: {@code x} and {@code y} start a new chunk of text
+     * where they are given, {@code dx} and {@code dy} move from where the pen is, {@code rotate} turns a character about
+     * its own point (its last value carries on to the characters after it). Null leaves a list empty.
+     *
+     * <pre>{@code
+     * SvgText.text("WAVE").lists(new float[] {10, 30, 50, 70}, null, null, new float[] {0, 4, 0, -4}, new float[] {0, 10, 20, 30});
+     * }</pre>
+     */
+    public SvgText lists(float[] x, float[] y, float[] dx, float[] dy, float[] rotate) {
+        xs = x == null ? NONE : x.clone();
+        ys = y == null ? NONE : y.clone();
+        dxs = dx == null ? NONE : dx.clone();
+        dys = dy == null ? NONE : dy.clone();
+        rotates = rotate == null ? NONE : rotate.clone();
+        repaint();
+        return this;
+    }
+
+    /** {@code textLength}: the length the element's characters are fitted to; {@code glyphs} stretches them, else the gaps grow. */
+    public SvgText textLength(float length, boolean glyphs) {
+        textLength = length;
+        lengthGlyphs = glyphs;
+        repaint();
+        return this;
+    }
+
+    public float textLength() {
+        return textLength;
+    }
+
+    public boolean lengthGlyphs() {
+        return lengthGlyphs;
+    }
+
+    public float[] xs() {
+        return xs;
+    }
+
+    public float[] ys() {
+        return ys;
+    }
+
+    public float[] dxs() {
+        return dxs;
+    }
+
+    public float[] dys() {
+        return dys;
+    }
+
+    public float[] rotates() {
+        return rotates;
+    }
+
+    /** Whether this element or one inside it needs a place for each character, not one for the run. */
+    public boolean perCharacter() {
+        if (xs.length > 1 || ys.length > 1 || dxs.length > 1 || dys.length > 1 || rotates.length > 0 || !Float.isNaN(textLength)) return true;
+        for (SvgNode child : children()) if (child instanceof SvgText run && run.perCharacter()) return true;
+        return false;
+    }
+
     /** {@code dx} and {@code dy}: moved from where the pen is. */
     public SvgText shift(float dx, float dy) {
-        this.dx = dx;
-        this.dy = dy;
+        dxs = dx == 0f ? NONE : new float[] {dx};
+        dys = dy == 0f ? NONE : new float[] {dy};
         repaint();
         return this;
     }
@@ -82,6 +148,19 @@ public final class SvgText extends SvgNode {
         startPercent = percent;
         repaint();
         return this;
+    }
+
+    private boolean rightSide;
+
+    /** {@code side="right"}: the text runs along the path the other way round, on its other side. */
+    public SvgText rightSide(boolean on) {
+        rightSide = on;
+        repaint();
+        return this;
+    }
+
+    public boolean rightSide() {
+        return rightSide;
     }
 
     public String pathId() {
@@ -108,19 +187,19 @@ public final class SvgText extends SvgNode {
     }
 
     public float x() {
-        return x;
+        return xs.length > 0 ? xs[0] : Float.NaN;
     }
 
     public float y() {
-        return y;
+        return ys.length > 0 ? ys[0] : Float.NaN;
     }
 
     public float dx() {
-        return dx;
+        return dxs.length > 0 ? dxs[0] : 0f;
     }
 
     public float dy() {
-        return dy;
+        return dys.length > 0 ? dys[0] : 0f;
     }
 
     /** Its content, then each run's, as one string: what a reader of the document would see. */

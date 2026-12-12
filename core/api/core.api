@@ -21364,10 +21364,12 @@ com/crystalgraphics/svg/SvgGeometry
   access public,final
   extends java/lang/Object
   method public,static bounds (Lcom/crystalgraphics/svg/SvgNode;)[F
+  method public,static computedTextLength (Lcom/crystalgraphics/svg/SvgText;)F
   method public,static ctm (Lcom/crystalgraphics/svg/SvgNode;)Lorg/joml/Matrix4f;
   method public,static fromDocument (Lcom/crystalgraphics/svg/SvgNode;FF)[F
   method public,static isPointInFill (Lcom/crystalgraphics/svg/SvgShape;FF)Z
   method public,static isPointInStroke (Lcom/crystalgraphics/svg/SvgShape;FF)Z
+  method public,static numberOfChars (Lcom/crystalgraphics/svg/SvgText;)I
   method public,static pointAtLength (Lcom/crystalgraphics/svg/SvgShape;F)[F
   method public,static toDocument (Lcom/crystalgraphics/svg/SvgNode;FF)[F
   method public,static totalLength (Lcom/crystalgraphics/svg/SvgShape;)F
@@ -21487,6 +21489,7 @@ com/crystalgraphics/svg/SvgNode
   method public,final tabIndex ()Ljava/lang/Integer;
   method public,final tabIndex (Ljava/lang/Integer;)Lcom/crystalgraphics/svg/SvgNode;
   method public,final tag ()Ljava/lang/String;
+  method public,final writtenOwn (Ljava/lang/String;)Ljava/lang/String;
   method public,final writtenPaintOrder ()Ljava/lang/String;
 com/crystalgraphics/svg/SvgNode$Presentation
   access public,final,record
@@ -21751,16 +21754,28 @@ com/crystalgraphics/svg/SvgText
   method public content ()Ljava/lang/String;
   method public content (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgText;
   method public dx ()F
+  method public dxs ()[F
   method public dy ()F
+  method public dys ()[F
+  method public lengthGlyphs ()Z
+  method public lists ([F[F[F[F[F)Lcom/crystalgraphics/svg/SvgText;
   method public pathId ()Ljava/lang/String;
+  method public perCharacter ()Z
   method public plainText ()Ljava/lang/String;
+  method public rightSide ()Z
+  method public rightSide (Z)Lcom/crystalgraphics/svg/SvgText;
+  method public rotates ()[F
   method public runs ()Ljava/util/List;
   method public shift (FF)Lcom/crystalgraphics/svg/SvgText;
   method public startOffset ()F
   method public startOffset (FZ)Lcom/crystalgraphics/svg/SvgText;
   method public startPercent ()Z
+  method public textLength ()F
+  method public textLength (FZ)Lcom/crystalgraphics/svg/SvgText;
   method public x ()F
+  method public xs ()[F
   method public y ()F
+  method public ys ()[F
   method public,static onPath (Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgText;
   method public,static span (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgText;
   method public,static text (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgText;

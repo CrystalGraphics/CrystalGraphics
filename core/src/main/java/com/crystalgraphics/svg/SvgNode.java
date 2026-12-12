@@ -221,6 +221,18 @@ public abstract class SvgNode {
         return this;
     }
 
+    /** {@code property} as written on this node alone (attribute or {@code style=""}), or null: for what does not inherit. */
+    @Nullable
+    public final String writtenOwn(String property) {
+        String written = null;
+        for (String declaration : inlineStyle.split(";")) {
+            int colon = declaration.indexOf(':');
+            if (colon > 0 && declaration.substring(0, colon).trim().equals(property)) written = declaration.substring(colon + 1).trim();
+        }
+        if (written == null) for (Presentation each : presentations) if (each.property().equals(property)) written = each.css().trim();
+        return written;
+    }
+
     private int colorVersion = -1;
     private boolean colorDeclared;
 

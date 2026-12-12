@@ -248,8 +248,10 @@ public final class SvgReader {
                 String collapsed = own.toString().replaceAll("\\s+", " ");
                 if (tag.equals("text")) collapsed = seenElement ? collapsed.stripLeading() : collapsed.strip();
                 text.content(collapsed);
-                text.at(e.hasAttribute("x") ? number(e, "x") : Float.NaN, e.hasAttribute("y") ? number(e, "y") : Float.NaN);
-                text.shift(number(e, "dx"), number(e, "dy"));
+                text.lists(list(e, "x"), list(e, "y"), list(e, "dx"), list(e, "dy"), list(e, "rotate"));
+                if (e.hasAttribute("textLength")) {
+                    text.textLength(number(e, "textLength"), "spacingAndGlyphs".equals(e.getAttribute("lengthAdjust")));
+                }
                 made = text;
             }
             case "linearGradient" -> made = SvgGradient.linear();
@@ -281,6 +283,7 @@ public final class SvgReader {
                 if (!offset.isBlank() && numbers(offset).length > 0) {
                     run.startOffset(offset.trim().endsWith("%") ? numbers(offset)[0] / 100f : numbers(offset)[0], offset.trim().endsWith("%"));
                 }
+                run.rightSide("right".equals(e.getAttribute("side")));
                 made = run;
             }
             case "title" -> made = SvgInfo.title(e.getTextContent());
@@ -506,6 +509,10 @@ public final class SvgReader {
         if (value.isBlank()) return 0f;
         float[] n = numbers(value);
         return n.length == 0 ? 0f : value.trim().endsWith("%") ? n[0] / 100f : n[0];
+    }
+
+    private static float[] list(Element e, String name) {
+        return e.hasAttribute(name) ? numbers(e.getAttribute(name)) : null;
     }
 
     private static float number(Element e, String name) {

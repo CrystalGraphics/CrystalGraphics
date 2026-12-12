@@ -154,6 +154,22 @@ public final class SvgGeometry {
         return m;
     }
 
+    /** The number of characters in a text and the runs inside it. */
+    public static int numberOfChars(SvgText text) {
+        return text.plainText().codePointCount(0, text.plainText().length());
+    }
+
+    /** The advance of a text and the runs inside it, each in its own font: what {@code getComputedTextLength} answers. */
+    public static float computedTextLength(SvgText text) {
+        if (!Float.isNaN(text.textLength())) return text.textLength();
+        float total = 0f;
+        if (!text.content().isEmpty() && text.pathId() == null) {
+            total += com.crystalgraphics.api.text.CgTextLayout.of(text.content(), text.svgStyle().font()).build().totalWidth();
+        }
+        for (SvgText run : text.runs()) total += computedTextLength(run);
+        return total;
+    }
+
     /** A point in the node's own space as a point in the root's viewBox. */
     public static float[] toDocument(SvgNode node, float x, float y) {
         Vector3f at = ctm(node).transformPosition(new Vector3f(x, y, 0f));
