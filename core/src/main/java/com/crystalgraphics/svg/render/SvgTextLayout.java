@@ -18,8 +18,9 @@ import com.crystalgraphics.svg.parse.SvgReader;
 import com.crystalgraphics.svg.style.SvgStyle;
 
 /**
- * Where each character of a {@code text} goes, one by one: per-character lists, {@code textLength}, anchoring,
- * {@code textPath} and vertical writing. The painter draws from it and {@code SvgGeometry} measures with it.
+ * Where the characters of a {@code text} go: per-character lists, {@code textLength}, anchoring,
+ * {@code textPath} and vertical writing. The painter draws from its {@link #runs}; {@code SvgGeometry} and a selection ask
+ * {@link #of} for the characters one by one.
  *
  * <pre>{@code
  * for (SvgTextLayout.Glyph g : SvgTextLayout.of(text, SvgNode::svgStyle, vw, vh)) {
@@ -28,8 +29,8 @@ import com.crystalgraphics.svg.style.SvgStyle;
  * }</pre>
  *
  * <ul>
- *   <li>A stretch of characters with no position of their own is {@linkplain Glyph#joined joined}: drawn as one string,
- *       kerned, ligated and in bidi order, each character's box its share of that width.</li>
+ *   <li>A stretch of characters with no position of their own is shaped as one string, kerned, ligated and in bidi
+ *       order: one entry of {@link #runs}, and in {@link #of} each character takes its share of that width.</li>
  *   <li>A vertical line ({@code writing-mode: tb}) stands CJK upright and turns other scripts on their side.</li>
  *   <li>A character past either end of a {@code textPath}'s path is left out.</li>
  * </ul>
@@ -37,15 +38,11 @@ import com.crystalgraphics.svg.style.SvgStyle;
 public final class SvgTextLayout {
 
     /**
-     * One character: its point on the baseline, its turn, its advance, and where the line's box starts from that point
+     * A character, or in {@link #runs} a stretch of them: its point on the baseline, its turn, its advance, and where the line's box starts from that point
      * in the character's own turned space ({@code left}, {@code top}, {@code height}).
      */
     public record Glyph(SvgText owner, String text, int index, float x, float y, float rotate, float advance,
-                        float scale, float left, float top, float width, float height, boolean joined) {
-
-        private Glyph apart() {
-            return new Glyph(owner, text, index, x, y, rotate, advance, scale, left, top, width, height, false);
-        }
+                        float scale, float left, float top, float width, float height) {
 
         /** Whether {@code (px, py)}, in the text's units, is in the character's box: its advance by its line's height. */
         public boolean contains(float px, float py) {
@@ -56,11 +53,11 @@ public final class SvgTextLayout {
         }
 
         private Glyph moved(float dx, float dy) {
-            return new Glyph(owner, text, index, x + dx, y + dy, rotate, advance, scale, left, top, width, height, joined);
+            return new Glyph(owner, text, index, x + dx, y + dy, rotate, advance, scale, left, top, width, height);
         }
 
         private Glyph squeezed(float to, float by) {
-            return new Glyph(owner, text, index, to, y, rotate, advance * by, by, left, top, width, height, false);
+            return new Glyph(owner, text, index, to, y, rotate, advance * by, by, left, top, width, height);
         }
     }
 
@@ -75,6 +72,8 @@ public final class SvgTextLayout {
     private final List<Integer> bases = new ArrayList<>();
     private float penX, penY;
     private int index;
+    /** Whether every character gets a glyph of its own; else a stretch is one. */
+    private boolean characters;
 
     private SvgTextLayout(Function<SvgNode, SvgStyle> styles, float vw, float vh, boolean vertical) {
         this.styles = styles;
@@ -85,10 +84,33 @@ public final class SvgTextLayout {
 
     /** The characters of {@code text} and the runs in it, in the text's own coordinates, anchored. */
     public static List<Glyph> of(SvgText text, Function<SvgNode, SvgStyle> styles, float vw, float vh) {
+        return lay(text, styles, vw, vh, true);
+    }
+
+    /**
+     * As {@link #of}, with each stretch that shapes as one string left whole: what is drawn, at a fraction of the cost.
+     *
+     * <pre>{@code
+     * for (SvgTextLayout.Glyph run : SvgTextLayout.runs(text, SvgNode::svgStyle, vw, vh)) draw(run.text(), run.x(), run.y());
+     * }</pre>
+     */
+    public static List<Glyph> runs(SvgText text, Function<SvgNode, SvgStyle> styles, float vw, float vh) {
+        return lay(text, styles, vw, vh, false);
+    }
+
+    private static List<Glyph> lay(SvgText text, Function<SvgNode, SvgStyle> styles, float vw, float vh, boolean characters) {
         SvgTextLayout layout = new SvgTextLayout(styles, vw, vh, vertical(text));
+        // Fitting to a length moves characters apart, so they are needed one by one
+        layout.characters = characters || fitted(text);
         layout.collect(text);
         layout.anchor();
         return layout.glyphs;
+    }
+
+    private static boolean fitted(SvgText text) {
+        if (!Float.isNaN(text.textLength())) return true;
+        for (SvgNode child : text.children()) if (child instanceof SvgText run && fitted(run)) return true;
+        return false;
     }
 
     /** {@code writing-mode} of the text, read where written. */
@@ -125,23 +147,28 @@ public final class SvgTextLayout {
     private void place(SvgText text, SvgStyle style) {
         var face = style.font();
         String content = style.preservesSpace() && text.preserved() != null ? text.preserved() : text.content();
-        // Where the stretch being set began, or -1
+        // The stretch being set: its first glyph, or -1, and its text where it is kept whole
         int stretch = -1;
+        StringBuilder whole = new StringBuilder();
         for (int at = 0; at < content.length(); ) {
             int cp = content.codePointAt(at);
             at += Character.charCount(cp);
-            String glyph = new String(Character.toChars(cp));
             int i = index++;
             float x = listed(i, SvgText::xs, false), y = listed(i, SvgText::ys, false);
             float shiftX = listed(i, SvgText::dxs, false), shiftY = listed(i, SvgText::dys, false);
             float turned = listed(i, SvgText::rotates, true);
             boolean placed = !Float.isNaN(x) || !Float.isNaN(y) || !Float.isNaN(shiftX) && shiftX != 0f
                     || !Float.isNaN(shiftY) && shiftY != 0f || !Float.isNaN(turned) && turned != 0f;
-            boolean joins = stretch >= 0 && !placed && !vertical;
-            if (!joins && stretch >= 0) {
-                close(stretch, style, face);
+            if (stretch >= 0 && !placed) {
+                if (!characters) {
+                    whole.appendCodePoint(cp);
+                    continue;
+                }
+            } else if (stretch >= 0) {
+                close(stretch, whole, style, face);
                 stretch = -1;
             }
+            String glyph = new String(Character.toChars(cp));
             if (!Float.isNaN(x) || !Float.isNaN(y) || glyphs.isEmpty()) chunks.add(glyphs.size());
             if (!Float.isNaN(x)) penX = x;
             if (!Float.isNaN(y)) penY = y;
@@ -152,41 +179,54 @@ public final class SvgTextLayout {
             float w = measured.totalWidth(), height = measured.totalHeight();
             if (!vertical) {
                 float top = baselineTop(style, text, measured);
-                if (!joins && turn == 0f) stretch = glyphs.size();
-                glyphs.add(new Glyph(text, glyph, i, penX, penY, turn, w, 1f, 0f, top, w, height, joins));
+                if (stretch < 0 && turn == 0f) {
+                    stretch = glyphs.size();
+                    whole.setLength(0);
+                    whole.append(glyph);
+                } else if (stretch >= 0) {
+                    whole.append(glyph);
+                }
+                glyphs.add(new Glyph(text, glyph, i, penX, penY, turn, w, 1f, 0f, top, w, height));
                 penX += w;
             } else if (upright(text, cp)) {
-                glyphs.add(new Glyph(text, glyph, i, penX, penY, turn, height, 1f, -w / 2f, 0f, w, height, false));
-                penY += height;
+                float em = face.getPrimarySource().getKey().getTargetPx();
+                glyphs.add(new Glyph(text, glyph, i, penX, penY, turn, em, 1f, -w / 2f, 0f, w, height));
+                penY += em;
             } else {
                 // On its side, its middle on the line
-                glyphs.add(new Glyph(text, glyph, i, penX, penY, turn + QUARTER, w, 1f, 0f, -height / 2f, w, height, false));
+                glyphs.add(new Glyph(text, glyph, i, penX, penY, turn + QUARTER, w, 1f, 0f, -height / 2f, w, height));
                 penY += w;
             }
         }
-        if (stretch >= 0) close(stretch, style, face);
+        if (stretch >= 0) close(stretch, whole, style, face);
     }
 
-    /** Gives a finished stretch the width it has shaped as one string, its characters their share of it. */
-    private void close(int from, SvgStyle style, CgFontFamily face) {
-        if (glyphs.size() - from < 2) return;
-        StringBuilder joined = new StringBuilder();
-        float apart = 0f;
-        for (int k = from; k < glyphs.size(); k++) {
-            joined.append(glyphs.get(k).text());
-            apart += glyphs.get(k).advance();
-        }
+    /**
+     * Gives a finished stretch the width it has shaped as one string: to its single glyph, or shared out among the
+     * characters' own.
+     */
+    private void close(int from, StringBuilder joined, SvgStyle style, CgFontFamily face) {
+        if (joined.length() == 0 || characters && glyphs.size() - from < 2) return;
         float shaped = CgTextLayout.of(ordered(style, joined.toString()), face).build().totalWidth();
-        if (!(apart > 0f) || !(shaped > 0f)) return;
-        float share = shaped / apart, x = glyphs.get(from).x();
-        for (int k = from; k < glyphs.size(); k++) {
-            Glyph g = glyphs.get(k);
-            float advance = g.advance() * share;
-            glyphs.set(k, new Glyph(g.owner(), g.text(), g.index(), x, g.y(), g.rotate(), advance, g.scale(), g.left(), g.top(),
-                    advance, g.height(), g.joined()));
-            x += advance;
+        if (!(shaped > 0f)) return;
+        float x = glyphs.get(from).x();
+        if (!characters) {
+            Glyph g = glyphs.get(from);
+            glyphs.set(from, new Glyph(g.owner(), joined.toString(), g.index(), x, g.y(), g.rotate(), shaped, g.scale(), g.left(),
+                    g.top(), shaped, g.height()));
+        } else {
+            float apart = 0f;
+            for (int k = from; k < glyphs.size(); k++) apart += glyphs.get(k).advance();
+            if (!(apart > 0f)) return;
+            for (int k = from; k < glyphs.size(); k++) {
+                Glyph g = glyphs.get(k);
+                float advance = g.advance() * shaped / apart;
+                glyphs.set(k, new Glyph(g.owner(), g.text(), g.index(), x, g.y(), g.rotate(), advance, g.scale(), g.left(), g.top(),
+                        advance, g.height()));
+                x += advance;
+            }
         }
-        penX = x;
+        penX = glyphs.get(from).x() + shaped;
     }
 
     /** {@code text} as {@code direction} and {@code unicode-bidi} order it: the marks Unicode's algorithm reads. */
@@ -222,7 +262,7 @@ public final class SvgTextLayout {
             float gap = (length - natural) / (count - 1);
             for (int k = from; k < glyphs.size(); k++) {
                 float shift = (k - from) * gap;
-                glyphs.set(k, glyphs.get(k).moved(vertical ? 0f : shift, vertical ? shift : 0f).apart());
+                glyphs.set(k, glyphs.get(k).moved(vertical ? 0f : shift, vertical ? shift : 0f));
             }
         }
         if (vertical) penY = startY + length;
@@ -260,7 +300,7 @@ public final class SvgTextLayout {
             float[] p = SvgPaths.along(contours, mid / total);
             float x = p[0] - (float) Math.cos(p[2]) * w / 2f, y = p[1] - (float) Math.sin(p[2]) * w / 2f;
             glyphs.add(new Glyph(text, glyph, i, x, y, p[2], w, 1f, 0f, baselineTop(style, text, measured), w,
-                    measured.totalHeight(), false));
+                    measured.totalHeight()));
             penX = p[0];
             penY = p[1];
         }

@@ -359,6 +359,11 @@ public final class SvgPicture {
         return live;
     }
 
+    /** Whether its styles ask the size it is drawn at. */
+    public boolean asksSize() {
+        return missing.contains("@media");
+    }
+
     /** Whether it moves: a place that draws it draws it again each frame. */
     public boolean animates() {
         return missing.contains("SMIL animation") || missing.contains("@keyframes") || missing.contains("the animation property");

@@ -13,6 +13,7 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 
 
+import org.junit.Assert;
 import org.junit.Test;
 
 /** SMIL timing and value rules, seen through one number property {@code v} whose cascade value is 100. */
@@ -253,7 +254,7 @@ public class SvgAnimationTimingTest {
         // The style source is set after the tree is built, so an animation cannot ask it while it is read
         SvgDocument read = SvgDocument.parse("<svg xmlns='http://www.w3.org/2000/svg'><circle id='c' r='1'>"
                 + "<animate attributeName='v' from='0' to='10' dur='2s' fill='freeze'/></circle></svg>", source);
-        org.junit.Assert.assertNotNull(read);
+        Assert.assertNotNull(read);
         read.setCurrentTime(1f);
         assertEquals(5f, source.shown.get(read.find("c")), DELTA);
     }

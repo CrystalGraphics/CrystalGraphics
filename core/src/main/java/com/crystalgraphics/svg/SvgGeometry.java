@@ -8,7 +8,6 @@ import com.crystalgraphics.svg.render.SvgTextLayout;
 import com.crystalgraphics.svg.element.SvgShape;
 import com.crystalgraphics.svg.element.SvgText;
 import com.crystalgraphics.svg.element.SvgViewport;
-import com.crystalgraphics.svg.render.SvgHit;
 import com.crystalgraphics.svg.render.SvgPainter;
 import com.crystalgraphics.svg.style.SvgStyle;
 import java.util.List;
@@ -262,14 +261,14 @@ public final class SvgGeometry {
      * }</pre>
      */
     public static List<SvgNode> intersectionList(SvgDocument svg, float x, float y, float width, float height) {
-        List<SvgNode> out = new java.util.ArrayList<>();
+        List<SvgNode> out = new ArrayList<>();
         collect(svg, x, y, width, height, false, out);
         return out;
     }
 
     /** The shapes whose boxes lie wholly inside the rectangle: {@code getEnclosureList}. */
     public static List<SvgNode> enclosureList(SvgDocument svg, float x, float y, float width, float height) {
-        List<SvgNode> out = new java.util.ArrayList<>();
+        List<SvgNode> out = new ArrayList<>();
         collect(svg, x, y, width, height, true, out);
         return out;
     }

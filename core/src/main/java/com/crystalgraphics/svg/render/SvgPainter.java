@@ -10,7 +10,6 @@ import java.util.HashSet;
 import java.util.Set;
 import com.crystalgraphics.api.paint.brush.CgBrush;
 import com.crystalgraphics.image.CgImage;
-import com.crystalgraphics.api.text.CgTextLayout;
 import javax.annotation.Nullable;
 import java.util.List;
 import java.util.Arrays;
@@ -498,27 +497,15 @@ public final class SvgPainter {
         ctm.set(saved[--savedDepth]);
     }
 
-    /** A {@code text} and the runs in it, a joined stretch at a time. */
+    /** A {@code text} and the runs in it, a stretch at a time. */
     private void drawText(SvgText text) {
         if (text.tag().equals(SvgText.SPAN)) return;   // drawn by its text
-        List<SvgTextLayout.Glyph> glyphs = SvgTextLayout.of(text, this::styleOf, vw, vh);
-        for (int i = 0; i < glyphs.size(); ) {
-            SvgTextLayout.Glyph first = glyphs.get(i);
-            int end = i + 1;
-            while (end < glyphs.size() && glyphs.get(end).joined() && glyphs.get(end).owner() == first.owner()) end++;
-            if (end == i + 1) {
-                drawString(first, first.text());
-            } else {
-                StringBuilder stretch = new StringBuilder();
-                for (int k = i; k < end; k++) stretch.append(glyphs.get(k).text());
-                drawString(first, stretch.toString());
-            }
-            i = end;
-        }
+        for (SvgTextLayout.Glyph run : SvgTextLayout.runs(text, this::styleOf, vw, vh)) drawString(run);
     }
 
-    /** {@code content} drawn where {@code g} stands, by the CSS text style: fill, stroke and shadows are the element's. */
-    private void drawString(SvgTextLayout.Glyph g, String content) {
+    /** Draws {@code g} where it stands, by the CSS text style: fill, stroke and shadows are the element's. */
+    private void drawString(SvgTextLayout.Glyph g) {
+        String content = g.text();
         SvgStyle style = styleOf(g.owner());
         if (!style.visible() || style.textHidden() || content.isBlank()) return;
         var face = style.font();
@@ -776,6 +763,8 @@ public final class SvgPainter {
         if (geometry != null) {
             return geometry.isEmpty() ? null : style.maskPaint(geometry.maxX() - geometry.minX(), geometry.maxY() - geometry.minY());
         }
+        // Asked of the viewport first: a group's bounds are only worth measuring where there is a mask to size
+        if (style.maskPaint(vw, vh) == null) return null;
         float[] box = SvgGeometry.bounds(node);
         return box[2] > 0f && box[3] > 0f ? style.maskPaint(box[2], box[3]) : null;
     }

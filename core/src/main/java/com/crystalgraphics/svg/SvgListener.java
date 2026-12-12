@@ -1,4 +1,5 @@
 package com.crystalgraphics.svg;
+import javax.annotation.Nullable;
 
 /**
  * What a host hears of a document: nodes arriving and leaving, values written on them, and a picture that is out of date.
@@ -51,7 +52,7 @@ public interface SvgListener {
     }
 
     /** The document points at another node, or none: {@link SvgDocument#target}. */
-    default void targetChanged(@javax.annotation.Nullable SvgNode from, @javax.annotation.Nullable SvgNode to) {
+    default void targetChanged(@Nullable SvgNode from, @Nullable SvgNode to) {
     }
 
     /** An animation node joined the document: a host starts the clock that runs it. */

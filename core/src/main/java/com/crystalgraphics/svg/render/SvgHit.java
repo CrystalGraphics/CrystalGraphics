@@ -195,7 +195,7 @@ public final class SvgHit {
     @Nullable
     private SvgNode text(SvgText text, float x, float y) {
         SvgNode found = null;
-        for (SvgTextLayout.Glyph glyph : SvgTextLayout.of(text, this::styleOf, vw, vh)) {
+        for (SvgTextLayout.Glyph glyph : SvgTextLayout.runs(text, this::styleOf, vw, vh)) {
             if (!glyph.contains(x, y)) continue;
             SvgStyle style = styleOf(glyph.owner());
             SvgStyle.SvgPointerEvents events = style.pointerEvents();
