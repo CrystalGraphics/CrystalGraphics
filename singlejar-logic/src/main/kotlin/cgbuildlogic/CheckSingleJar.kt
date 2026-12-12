@@ -8,6 +8,7 @@ import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.TaskAction
 import java.util.jar.JarFile
 import java.util.zip.ZipFile
@@ -59,6 +60,16 @@ abstract class CheckSingleJar : DefaultTask() {
      */
     @get:Input
     abstract val relocatedClasses: MapProperty<String, Int>
+
+    /**
+     * Whether versions that compile a host class alike share one copy ([NodeDedupe]). The count in
+     * [relocatedClasses] is then a ceiling: at least one copy must exist, and no more than that many.
+     * A node missing from the merge is caught by [requiredEntries] instead, since a node's entry
+     * classes are never shared.
+     */
+    @get:Input
+    @get:Optional
+    abstract val sharedNodeCopies: Property<Boolean>
 
     /** Manifest attributes the jar must carry, and the values they must have. */
     @get:Input
@@ -147,8 +158,9 @@ abstract class CheckSingleJar : DefaultTask() {
             }
             val leaf = "/" + source.substringAfterLast('/')
             val copies = names.filter { it.endsWith(leaf) }
-            if (copies.size != expected) {
-                problems += "expected $expected relocated copies of " +
+            val shared = sharedNodeCopies.getOrElse(false)
+            if (if (shared) copies.isEmpty() || copies.size > expected else copies.size != expected) {
+                problems += "expected ${if (shared) "1 to $expected" else "$expected"} relocated copies of " +
                     source.substringAfterLast('/') + ", found ${copies.size}: $copies"
             }
         }

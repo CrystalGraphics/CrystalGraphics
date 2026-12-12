@@ -34,6 +34,8 @@ import java.util.jar.JarFile
  * @property fabricThinJar    `project path to task name` of the Fabric thin jar, whose `Fabric-*`
  *                            attributes are copied verbatim; null when the project has no Fabric
  * @property descriptorsTask  the task emitting the per-loader descriptors
+ * @property dedupeNodePrefix when set, the per-node host classes under it (`<prefix>/<loader>/v<digits>/`) are shared
+ *                            wherever every version compiled them alike ([NodeDedupe]); null leaves the jar as merged
  * @property extraContent     anything else this project bundles — engine bands, native jars
  * @property configureCheck   this project's expectations of the finished jar
  * @property publication      the jar's Maven coordinates, or null to publish nothing
@@ -67,6 +69,7 @@ data class SingleJarSpec(
     val manifest: Map<String, Any> = emptyMap(),
     val fabricThinJar: Pair<String, String>? = null,
     val descriptorsTask: String = "generateMergedDescriptors",
+    val dedupeNodePrefix: String? = null,
     val extraContent: ShadowJar.() -> Unit = {},
     val configureCheck: CheckSingleJar.() -> Unit = {},
     val publication: ShippedJar? = null,
@@ -213,10 +216,19 @@ fun Project.registerSingleJarPipeline(spec: SingleJarSpec) {
     // keeps neither stage's jar -- they were two more full copies of the product, and a third was the
     // copy into libs. Unclassified, because it is the product rather than a stage of one.
     val artifactFile = layout.buildDirectory.file("libs/${spec.fileName}")
+    val mergedJar = spec.dedupeNodePrefix?.let { prefix ->
+        tasks.register<DedupeNodeClasses>("${n}Dedupe") {
+            group = spec.taskGroup
+            description = "The merged jar with every host class that all versions compile alike kept once."
+            inputJar.set(singleShadowJar.flatMap { it.archiveFile })
+            nodePrefix.set(prefix)
+            outputJar.set(layout.buildDirectory.file("$n-jar/${spec.fileName}.deduped"))
+        }.flatMap { it.outputJar }
+    } ?: singleShadowJar.flatMap { it.archiveFile }
     val singleJar = tasks.register<DowngradeShadeJar>("${n}Jar") {
         group = spec.taskGroup
         description = "The one jar every loader installs: merged, downgraded to Java 8, jvmdg's stubs shaded in."
-        inputFile.set(singleShadowJar.flatMap { it.archiveFile })
+        inputFile.set(mergedJar)
         classpath.from(project.extensions.getByType(SourceSetContainer::class.java)["main"].compileClasspath)
         downgradeTo.set(JavaVersion.VERSION_1_8)
         // The string alone: the spec holds script lambdas, which the configuration cache cannot store
@@ -240,6 +252,7 @@ fun Project.registerSingleJarPipeline(spec: SingleJarSpec) {
         dependsOn(singleJar)
         jar.set(artifactFile)
         classMajorCeiling.set(52)
+        sharedNodeCopies.set(spec.dedupeNodePrefix != null)
         spec.configureCheck(this)
     }
 

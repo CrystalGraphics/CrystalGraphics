@@ -67,6 +67,9 @@ registerSingleJarPipeline(SingleJarSpec(
     fileName = "$singleJarModId-${project.version}.jar",
     shadePath = "com/crystalgraphics/shadow",
 
+    // A version's host classes sit under a package of its own; those every version compiles alike are kept once
+    dedupeNodePrefix = "com/crystalgraphics/mc/modern",
+
     // 1.7.10's production step is its own; every tree node's is read off its tree.
     thinJars = listOfNotNull((":runtime:mc:1710" to "reobfThinJar").takeIf { has1710(project) }) +
         legacyNodes(project).map { it.path to "reobfThinShadowJar" } +

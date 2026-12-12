@@ -37,12 +37,16 @@ is one variant per loader.
 ```
 :runtime:mc:1710             ──┐
 :runtime:mc:modern:forge     ──┤
-:runtime:mc:modern:neoforge  ──┼─→ singleShadowJar ─→ singleJar ─→ checkSingleJar
-:runtime:mc:modern:fabric    ──┤          ↑              (downgrade to Java 8, then shade jvmdg's stubs:
-                               │                          one task, keeping only the finished jar)
+:runtime:mc:modern:neoforge  ──┼─→ singleShadowJar ─→ [singleDedupe] ─→ singleJar ─→ checkSingleJar
+:runtime:mc:modern:fabric    ──┤          ↑                              (downgrade to Java 8, then shade jvmdg's stubs:
+                               │                                          one task, keeping only the finished jar)
    :core, :language, … ────────┘
    libraries, descriptors, services
 ```
+
+`singleDedupe` is opt-in (`SingleJarSpec.dedupeNodePrefix`) and is what keeps a jar of sixty-odd versions from
+being sixty-odd copies of one host: a class every version compiled alike is kept once, and the copies' references
+move to it. How, and what it must never touch: [`NodeDedupe`](src/main/kotlin/cgbuildlogic/NodeDedupe.kt)'s javadoc.
 
 A **thin jar** is one loader's own classes plus the shared host relocated under
 `com.<you>.mc.<loader>.common` — three remapped copies cannot share a name. Everything else — the
@@ -341,6 +345,12 @@ documentation — and a POM. A shipped jar publishes the jar and a POM with no d
 
 Each of these was paid for once. None of them fails loudly on its own.
 
+- **A project built on another may not name a parent class that `NodeDedupe` dropped.** The parent keeps one copy of
+  a host class that every version compiled alike, at the lowest version's name, and a child's bytecode naming the
+  class at another version's name finds nothing. No child does today (CrystalGUI holds no code per version). One
+  that needs to must read the parent's class map, `Result.keep`, or the parent must not share that class.
+- **A name assembled from pieces at run time is invisible to `NodeDedupe`.** It rewrites the names in the
+  constant pool, strings included, and only those. Name a per-version class by a descriptor, or in the code.
 - **A relocated library must not appear in a signature another jar defines.** Relocation renames *your*
   copy; a foreign jar still names the original, and the two stop being the same type. CrystalGUI and
   CrystalGraphics relocate JOML **identically** for this reason.
