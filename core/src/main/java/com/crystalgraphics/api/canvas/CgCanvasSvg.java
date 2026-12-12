@@ -3,7 +3,7 @@ package com.crystalgraphics.api.canvas;
 import com.crystalgraphics.api.paint.brush.CgBrush;
 import com.crystalgraphics.api.paint.brush.CgFit;
 import com.crystalgraphics.render.ui.path.CgPathCache;
-import com.crystalgraphics.svg.SvgPainter;
+import com.crystalgraphics.svg.render.SvgPainter;
 import com.crystalgraphics.svg.SvgPicture;
 
 /**

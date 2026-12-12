@@ -1,5 +1,8 @@
 package com.crystalgraphics.svg;
 
+import com.crystalgraphics.svg.element.SvgShape;
+import com.crystalgraphics.svg.render.SvgHit;
+import com.crystalgraphics.svg.style.SvgBasicStyleSource;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;

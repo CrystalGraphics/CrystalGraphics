@@ -1,6 +1,12 @@
 package com.crystalgraphics.svg;
 
 
+import com.crystalgraphics.svg.anim.SmilContainer;
+import com.crystalgraphics.svg.anim.SmilTime;
+import com.crystalgraphics.svg.anim.SvgAnimation;
+import com.crystalgraphics.svg.element.SvgUse;
+import com.crystalgraphics.svg.parse.SvgReader;
+import com.crystalgraphics.svg.style.SvgStyleSource;
 import javax.annotation.Nullable;
 
 /**
@@ -77,7 +83,7 @@ public final class SvgDocument extends SvgNode {
     }
 
     /** Whether a style source has been set: a document being read has none until it is done. */
-    boolean hasSource() {
+    public boolean hasSource() {
         return source != null;
     }
 
@@ -101,7 +107,7 @@ public final class SvgDocument extends SvgNode {
         for (SvgNode child : node.children()) announce(child);
     }
 
-    SvgListener listener() {
+    public SvgListener listener() {
         return listener;
     }
 
@@ -125,7 +131,7 @@ public final class SvgDocument extends SvgNode {
     }
 
     /** The container of this document's animations. */
-    SmilContainer smil() {
+    public SmilContainer smil() {
         return smil;
     }
 

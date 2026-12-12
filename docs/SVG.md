@@ -5,6 +5,21 @@ style through a **style source**, and paints, hit-tests and measures the tree. I
 through `SvgPicture`; CrystalGUI's `svg` element uses it with its cascade as the style source. Drawing an icon is
 `docs/UI.md` § 8; this page is for what is behind it.
 
+## Packages
+
+| Package (under `com.crystalgraphics.svg`) | Holds |
+|---|---|
+| the root | `SvgDocument`, `SvgNode`, `SvgPicture`, `SvgInfo`, `SvgListener`, `SvgGeometry` |
+| `element` | the nodes a document draws: shapes, `g`, `defs`, `symbol`, `use`, nested `svg`, text, image, `foreignObject`, `style` |
+| `paint` | what a node refers to: gradients, stops, patterns, clip paths, masks, markers, filters |
+| `style` | the style seam (`SvgStyle`, `SvgStyleSource`) and the basic source |
+| `anim` | animations and SMIL timing |
+| `parse` | the reader, path data, transform lists, remote files |
+| `render` | painting and hit testing |
+
+`parse`, `render` and `anim` are public so the packages can reach each other; code outside the engine uses the root,
+`element`, `paint` and `style`.
+
 ## The pieces
 
 | Piece | Job |
@@ -59,6 +74,6 @@ attribute or in `style=""`, not from a sheet rule.
 
 ## Tests
 
-`svg/SvgBasicStyleTest`, `SvgGeometryTest`, `SvgPictureLoadTest`, `SvgPictureParseTest`, `SvgPictureRemoteTest` (headless),
-`SvgPathDataTest`, `SvgPathsTest`. The static pictures of the W3C/WPT `svg/` directory are compared with Chromium's through the
+Under `svg/`: `style/SvgBasicStyleTest`, `SvgGeometryTest`, `SvgPictureLoadTest`, `SvgPictureParseTest`,
+`SvgPictureRemoteTest` (headless), `parse/SvgPathDataTest`, `render/SvgPathsTest`, `anim/SvgAnimationTimingTest`. The static pictures of the W3C/WPT `svg/` directory are compared with Chromium's through the
 harness scene `cgui-wpt-svg`.

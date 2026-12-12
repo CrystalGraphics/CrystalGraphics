@@ -1,5 +1,19 @@
 package com.crystalgraphics.svg;
 
+import com.crystalgraphics.svg.anim.SvgAnimation;
+import com.crystalgraphics.svg.element.SvgDefs;
+import com.crystalgraphics.svg.element.SvgStyleNode;
+import com.crystalgraphics.svg.element.SvgSymbol;
+import com.crystalgraphics.svg.paint.SvgClipPath;
+import com.crystalgraphics.svg.paint.SvgFilter;
+import com.crystalgraphics.svg.paint.SvgFilterPrimitive;
+import com.crystalgraphics.svg.paint.SvgGradient;
+import com.crystalgraphics.svg.paint.SvgMarker;
+import com.crystalgraphics.svg.paint.SvgMask;
+import com.crystalgraphics.svg.paint.SvgPattern;
+import com.crystalgraphics.svg.paint.SvgStop;
+import com.crystalgraphics.svg.style.SvgStyle;
+import com.crystalgraphics.svg.style.SvgStyleSource;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -171,7 +185,7 @@ public abstract class SvgNode {
     }
 
     /** Sets {@code property} to the CSS {@code css} as a presentation attribute. */
-    protected final void presentation(String property, String css) {
+    public final void presentation(String property, String css) {
         for (int i = 0; i < presentations.size(); i++) {
             if (presentations.get(i).property().equals(property)) {
                 presentations.remove(i);
@@ -303,7 +317,7 @@ public abstract class SvgNode {
     }
 
     /** Whether the {@code svg} draws this where it is: false for what is kept to be used or only describes. */
-    boolean drawn() {
+    public boolean drawn() {
         return !(this instanceof SvgDefs || this instanceof SvgSymbol || this instanceof SvgGradient
                 || this instanceof SvgStop || this instanceof SvgClipPath || this instanceof SvgAnimation
                 || this instanceof SvgPattern || this instanceof SvgFilter || this instanceof SvgFilterPrimitive
@@ -317,7 +331,7 @@ public abstract class SvgNode {
     }
 
     /** {@code value} in pixels as CSS text: never in an exponent form, which CSS does not read. */
-    static String px(float value) {
+    public static String px(float value) {
         return new java.math.BigDecimal(Float.toString(value)).toPlainString() + "px";
     }
 }

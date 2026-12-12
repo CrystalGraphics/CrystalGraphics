@@ -1,0 +1,248 @@
+package com.crystalgraphics.svg.style;
+
+import java.util.List;
+import java.util.function.Function;
+
+import javax.annotation.Nullable;
+
+import org.joml.Matrix4f;
+
+import com.crystalgraphics.api.paint.effect.CgFilter;
+import com.crystalgraphics.text.render.CgTextDraw;
+import com.crystalgraphics.api.vector.CgStrokeCap;
+import com.crystalgraphics.api.vector.CgStrokeJoin;
+import com.crystalgraphics.api.vector.CgVectorPath;
+
+/**
+ * What the SVG painter, hit tester and filter compiler read of one node's style, resolved: lengths against a stated
+ * viewport, colours with {@code currentcolor} taken, references as ids. The painter reads nothing else of a cascade, so
+ * whatever answers this (CrystalGUI's cascade, or a smaller source of presentation attributes) can style an SVG.
+ *
+ * <pre>{@code
+ * SvgStyle style = node.svgStyle();
+ * if (style.hidden() || !style.visible()) return;
+ * float w = style.strokeWidth(diagonal);                       // 0 for no stroke
+ * if (style.fill().server() != null) paintServer(style.fill().server());
+ * Matrix4f turn = style.transform(geometry, vw, vh);           // null for none
+ * }</pre>
+ *
+ * <ul>
+ *   <li>It reads the cascade on each call and keeps no value; the one exception is the font and the text style of a text
+ *       node, which follow the font cache's generation.</li>
+ *   <li>One stroke colour: the first layer of {@code stroke-color}, with {@code currentcolor} taken; stroke breaks are
+ *       not read.</li>
+ *   <li>{@link #width} and {@link #height} are a length, a percentage or {@code auto}; a {@code calc()}, {@code fit-content}
+ *       and {@code max-content} read as {@code auto}.</li>
+ *   <li>{@code display: none} is read from the node's style and its ancestors', not {@code content-visibility}.</li>
+ *   <li>A length that does not apply, such as {@code rx} left at {@code auto}, is {@link Float#NaN}.</li>
+ *   <li>An id is the text after {@code #} in a {@code url(#id)}, or null.</li>
+ *   <li>Percentages resolve against the width, the height or the normalised diagonal the method names.</li>
+ * </ul>
+ */
+public interface SvgStyle {
+
+    /**
+     * Whether this style never changes until its document restyles: what a shape builds from it (a path, a stroke) may be
+     * kept. False for a cascade's, which animates.
+     */
+    default boolean stable() {
+        return false;
+    }
+
+    // -- the node
+
+    /** {@code display: none}, on the node or what it is inside. */
+    boolean hidden();
+
+    /** {@code visibility: visible}. */
+    boolean visible();
+
+    float opacity();
+
+    /** The node's {@code transform} about its origin in the box {@code transform-box} names, or null for none. */
+    @Nullable
+    Matrix4f transform(@Nullable CgVectorPath geometry, float vw, float vh);
+
+    SvgPointerEvents pointerEvents();
+
+    /** The inherited {@code color}, as 0xAARRGGBB: what {@code currentcolor} is. */
+    int currentColor();
+
+    /** {@code clip-rule: evenodd}: how a shape inside a {@code clipPath} is filled. */
+    boolean clipEvenOdd();
+
+    /** {@code mix-blend-mode} as a blend mode, null for {@code normal}. */
+    @Nullable
+    com.crystalgraphics.api.material.CgBlendMode blendMode();
+
+    /** {@code isolation: isolate}. */
+    boolean isolated();
+
+    /** {@code overflow: visible} (or {@code auto}): what a viewport draws outside itself stays. */
+    boolean overflowVisible();
+
+    // -- geometry
+
+    float x(float vw);
+
+    float y(float vh);
+
+    float cx(float vw);
+
+    float cy(float vh);
+
+    /** {@code r}: a percentage is of the normalised diagonal. */
+    float r(float diagonal);
+
+    /** {@code rx}, NaN for {@code auto}. */
+    float rx(float vw);
+
+    /** {@code ry}, NaN for {@code auto}. */
+    float ry(float vh);
+
+    /** {@code width}: a length, a percentage or {@code auto}. */
+    Size width();
+
+    Size height();
+
+    /** {@code d}. */
+    CgVectorPath path();
+
+    /** {@code path-length}, NaN where none. */
+    float pathLength();
+
+    // -- paint
+
+    Paint fill();
+
+    Paint stroke();
+
+    float fillOpacity();
+
+    float strokeOpacity();
+
+    /** {@code fill-rule: evenodd}. */
+    boolean evenOdd();
+
+    /** {@code stroke-width} resolved against {@code diagonal}; 0 or less for no stroke. */
+    float strokeWidth(float diagonal);
+
+    CgStrokeCap lineCap();
+
+    CgStrokeJoin lineJoin();
+
+    float miterLimit();
+
+    /** {@code stroke-dasharray} in units, empty for {@code none}. */
+    float[] dashes(float diagonal);
+
+    float dashOffset(float diagonal);
+
+    /** {@code paint-order} puts the stroke under the fill. */
+    boolean strokeFirst();
+
+    /** {@code vector-effect: non-scaling-stroke}. */
+    boolean nonScalingStroke();
+
+    // -- references
+
+    @Nullable
+    String clipPathId();
+
+    @Nullable
+    String maskId();
+
+    @Nullable
+    String markerStart();
+
+    @Nullable
+    String markerMid();
+
+    @Nullable
+    String markerEnd();
+
+    /** {@code filter}: functions and {@code url(#id)} references, in order. */
+    Filters filter();
+
+    // -- text
+
+    TextAnchor textAnchor();
+
+    Baseline dominantBaseline();
+
+    /** Draws {@code draw}'s text as this element's CSS text style says: fill, stroke, shadows. */
+    void applyText(CgTextDraw draw, com.crystalgraphics.api.font.CgFontFamily face);
+
+    /** The font the element's text is set in. */
+    com.crystalgraphics.api.font.CgFontFamily font();
+
+    /** Whether its web font is still loading in its block period: the text is not drawn yet, its space kept. */
+    boolean textHidden();
+
+    // -- paint servers, filters and masks
+
+    int stopColor();
+
+    float stopOpacity();
+
+    int floodColor();
+
+    float floodOpacity();
+
+    int lightingColor();
+
+    /** {@code color-interpolation-filters: linearRGB} (not {@code sRGB}). */
+    boolean linearRgb();
+
+    /** {@code mask-type: alpha}. */
+    boolean alphaMask();
+
+    // -- value types
+
+    /**
+     * A fill or a stroke: a colour (0xAARRGGBB, {@code currentcolor} taken), or a paint server's id; {@code current} is
+     * true where it was written {@code currentcolor}, which a picture drawn in a colour of its own paints in that colour.
+     */
+    record Paint(int argb, @Nullable String server, boolean current) {
+
+        public Paint(int argb, @Nullable String server) {
+            this(argb, server, false);
+        }
+    }
+
+    /** A length that is a pixel count, a percentage of the viewport (as a fraction), or {@code auto}. */
+    record Size(Kind kind, float value) {
+        public enum Kind { LENGTH, PERCENT, AUTO }
+
+        public boolean isAuto() {
+            return kind == Kind.AUTO;
+        }
+
+        /** In units, against {@code reference} for a percentage; NaN for {@code auto}. */
+        public float resolve(float reference) {
+            return switch (kind) {
+                case LENGTH -> value;
+                case PERCENT -> value * reference;
+                default -> Float.NaN;
+            };
+        }
+    }
+
+    /** A {@code filter} list, as the painter asks of it. */
+    interface Filters {
+        boolean isNone();
+
+        /** The filter as CrystalGraphics', each {@code url(#id)} compiled by {@code byId}. */
+        CgFilter toCg(int currentColor, Function<String, CgFilter> byId);
+
+        /** The ids of the {@code url(#id)} references, in order. */
+        List<String> references();
+    }
+
+    enum TextAnchor { START, MIDDLE, END }
+
+    enum Baseline { AUTO, TEXT_BOTTOM, ALPHABETIC, IDEOGRAPHIC, MIDDLE, CENTRAL, MATHEMATICAL, HANGING, TEXT_TOP }
+
+    /** {@code pointer-events}, SVG's values. */
+    enum SvgPointerEvents { AUTO, NONE, VISIBLEPAINTED, VISIBLEFILL, VISIBLESTROKE, VISIBLE, PAINTED, FILL, STROKE, ALL }
+}

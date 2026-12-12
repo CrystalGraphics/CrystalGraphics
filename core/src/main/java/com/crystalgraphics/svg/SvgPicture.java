@@ -1,5 +1,15 @@
 package com.crystalgraphics.svg;
 
+import com.crystalgraphics.svg.element.SvgImage;
+import com.crystalgraphics.svg.element.SvgShape;
+import com.crystalgraphics.svg.element.SvgStyleNode;
+import com.crystalgraphics.svg.element.SvgSymbol;
+import com.crystalgraphics.svg.element.SvgText;
+import com.crystalgraphics.svg.element.SvgUse;
+import com.crystalgraphics.svg.parse.SvgReader;
+import com.crystalgraphics.svg.parse.SvgRemote;
+import com.crystalgraphics.svg.style.SvgBasicStyleSource;
+import com.crystalgraphics.svg.style.SvgStyle;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -165,7 +175,7 @@ public final class SvgPicture {
      *
      * @throws IllegalArgumentException naming why it is refused
      */
-    static SvgPicture untrusted(String svg, String name, @Nullable String id) throws Exception {
+    public static SvgPicture untrusted(String svg, String name, @Nullable String id) throws Exception {
         if (svg.length() > MAX_BYTES) throw new IllegalArgumentException("over " + MAX_BYTES + " bytes");
         SvgDocument document = SvgReader.parseStrict(svg, SOURCE, MAX_ELEMENTS, MAX_NESTING);
         long numbers = 0;

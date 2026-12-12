@@ -1,5 +1,12 @@
 package com.crystalgraphics.svg;
 
+import com.crystalgraphics.svg.anim.SvgAnimation;
+import com.crystalgraphics.svg.element.SvgShape;
+import com.crystalgraphics.svg.element.SvgText;
+import com.crystalgraphics.svg.element.SvgViewport;
+import com.crystalgraphics.svg.render.SvgHit;
+import com.crystalgraphics.svg.render.SvgPainter;
+import com.crystalgraphics.svg.style.SvgStyle;
 import java.util.List;
 
 import org.joml.Matrix4f;

@@ -1,0 +1,874 @@
+package com.crystalgraphics.svg.anim;
+
+import com.crystalgraphics.svg.SvgDocument;
+import com.crystalgraphics.svg.SvgLog;
+import com.crystalgraphics.svg.SvgNode;
+import com.crystalgraphics.svg.element.SvgShape;
+import com.crystalgraphics.svg.parse.SvgReader;
+import com.crystalgraphics.svg.render.SvgHit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.Consumer;
+
+import javax.annotation.Nullable;
+
+import com.crystalgraphics.easing.CgCubicBezier;
+import com.crystalgraphics.easing.CgEasings;
+
+/**
+ * SMIL's {@code <animate>}, {@code <set>}, {@code <animateTransform>} and {@code <animateMotion>}: a property of the
+ * element it sits in (or {@link #target names}) moving between values over time, on the clock of its {@link SvgDocument}.
+ *
+ * <pre>{@code
+ * SvgAnimation pulse = SvgAnimation.animate("r").values("5", "12", "5").dur("2s").repeatCount("indefinite");
+ * circle.append(pulse);
+ *
+ * circle.append(SvgAnimation.animateTransform("rotate").fromTo("0 50 50", "360 50 50").dur("4s").repeatCount("indefinite"));
+ * circle.append(SvgAnimation.set("fill-color", "gold").begin("1s"));
+ * // another animation begins when this one ends, and one waits for a click on #button
+ * circle.append(SvgAnimation.animate("opacity").fromTo("1", "0").dur("1s").begin("pulse.end + 0.5s").fill("freeze"));
+ * circle.append(SvgAnimation.animate("cx").fromTo("10", "90").dur("1s").begin("button.click").restart("whenNotActive"));
+ * }</pre>
+ *
+ * <ul>
+ *   <li>{@code attributeName} is any property the engine has, by its CSS name: {@code r}, {@code cx}, {@code opacity},
+ *       {@code fill-color}, {@code stroke-dashoffset}, {@code d}. It animates as the property does in CSS, so a value that
+ *       does not interpolate (a keyword) switches halfway, and {@code d} between paths of one shape morphs.</li>
+ *   <li>Timing is SMIL's: {@code begin} and {@code end} lists of offsets, {@code id.begin}, {@code id.end},
+ *       {@code id.repeat(n)} and events, {@code dur}, {@code min}, {@code max}, {@code repeatCount}, {@code repeatDur},
+ *       {@code restart} and {@code fill} (see {@link SmilTiming}).</li>
+ *   <li>The value is written where a CSS animation writes it, above every rule: when the animation ends and {@code fill}
+ *       is not {@code freeze}, the property goes back to what the cascade says.</li>
+ *   <li>{@code values}, or {@code from}, {@code to} and {@code by}; {@code keyTimes}, {@code keySplines},
+ *       {@code keyPoints} and {@code calcMode} ({@code linear}, {@code discrete}, {@code paced}, {@code spline});
+ *       {@code additive="sum"} and {@code accumulate="sum"} on properties whose values add (numbers, lengths,
+ *       transforms). Two animations of one property stack, the one that began last on top.</li>
+ * </ul>
+ *
+ * <p>Easy to get wrong: a {@code by} animation is additive on its own, a {@code to} animation starts from whatever is
+ * beneath it, and {@code set} only ever gives its {@code to} value. An animation that is not valid (a wrong number of
+ * {@code keyTimes}, {@code keySplines} not matching them) does nothing, as in a browser.</p>
+ *
+ * <p>The value rules follow Blink's {@code SVGAnimationElement} and {@code SVGAnimateElement} (Copyright Apple Inc.,
+ * BSD-2-Clause).</p>
+ *
+ * <p>Tags: {@code animate}, {@code set}, {@code animatetransform} and {@code animatemotion}.</p>
+ */
+public final class SvgAnimation extends SvgNode {
+
+    /** What drives it. */
+    public enum Kind { ANIMATE, SET, TRANSFORM, MOTION }
+
+    private enum Mode { NONE, VALUES, FROM_TO, TO, FROM_BY, BY, PATH }
+
+    private enum Calc { LINEAR, DISCRETE, PACED, SPLINE }
+
+    private final Kind kind;
+    private final SmilTiming timing;
+    private String attribute = "";
+    private String transformType = "translate";
+    private List<String> values = new ArrayList<>();
+    @Nullable
+    private String from, to, by;
+    private float[] keyTimes = new float[0];
+    private float[] keyPoints = new float[0];
+    private List<CgCubicBezier> keySplines = new ArrayList<>();
+    @Nullable
+    private Calc calc;
+    private boolean additive, accumulate;
+    private boolean rotateAuto;
+    @Nullable
+    private String motionData, motionId, targetId;
+
+    @Nullable
+    private SvgAnimatedProperty property;
+    private Mode mode = Mode.NONE;
+    private Boolean valid;
+    private List<Object> parsed = new ArrayList<>();
+    private float[] pacedTimes = new float[0];
+    private boolean warned;
+    @Nullable
+    private List<float[][]> contours;
+    /** {@code animateMotion}'s {@code values}, {@code from}/{@code to}/{@code by}: points {@code x,y}, in place of a path. */
+    @Nullable
+    private List<float[]> motionPoints;
+    private Consumer<SmilTiming.Event> listener = e -> { };
+
+    private SvgAnimation(String name, Kind kind) {
+        super(name);
+        this.kind = kind;
+        this.timing = new SmilTiming(new DocumentHost());
+    }
+
+    /** Reaches the container of the document this is in, when it is in one. */
+    private final class DocumentHost implements SmilTiming.Host {
+        @Nullable
+        private SmilContainer container() {
+            SvgDocument d = document();
+            return d == null ? null : d.smil();
+        }
+
+        @Override
+        @Nullable
+        public SmilTiming timed(String id) {
+            SmilContainer c = container();
+            return c == null ? null : c.timed(id);
+        }
+
+        @Override
+        public long latestUpdateTime() {
+            SmilContainer c = container();
+            return c == null ? 0L : c.latestUpdateTime();
+        }
+
+        @Override
+        public void changed(SmilTiming t) {
+            SmilContainer c = container();
+            if (c != null) c.changed(t);
+        }
+
+        @Override
+        public void dispatch(SmilTiming t, SmilTiming.Event event) {
+            fire(event);
+        }
+    }
+
+    /** {@code <animate attributeName="...">}. */
+    public static SvgAnimation animate(String attributeName) {
+        SvgAnimation a = new SvgAnimation("animate", Kind.ANIMATE);
+        a.attribute = attributeName;
+        return a;
+    }
+
+    /** {@code <set attributeName="..." to="...">}: the value from {@code begin} on, until {@code end} or {@code dur}. */
+    public static SvgAnimation set(String attributeName, String to) {
+        SvgAnimation a = new SvgAnimation("set", Kind.SET);
+        a.attribute = attributeName;
+        a.to = to;
+        return a;
+    }
+
+    /**
+     * {@code <animateMotion path="...">}: the element carried along a path once through each {@code dur}, turned along it
+     * with {@link #rotateAuto}. It adds a translation to the element's own transform while it runs.
+     *
+     * <pre>{@code
+     * dot.append(SvgAnimation.animateMotion("M10 50 C 30 10, 70 90, 90 50").dur("3s").repeatCount("indefinite").rotateAuto(true));
+     * }</pre>
+     */
+    public static SvgAnimation animateMotion(String pathData) {
+        SvgAnimation a = new SvgAnimation("animatemotion", Kind.MOTION);
+        a.attribute = "transform";
+        a.motionData = pathData;
+        return a;
+    }
+
+    /** {@code <animateTransform type="rotate|translate|scale|skewX|skewY">}: values as the attribute writes them ({@code "30 50 50"}). */
+    public static SvgAnimation animateTransform(String type) {
+        SvgAnimation a = new SvgAnimation("animatetransform", Kind.TRANSFORM);
+        a.attribute = "transform";
+        a.transformType = type;
+        return a;
+    }
+
+    // ── what moves ──
+
+    /** {@code rotate="auto"}: turned to face along the path. */
+    public SvgAnimation rotateAuto(boolean on) {
+        rotateAuto = on;
+        return this;
+    }
+
+    /** {@code <mpath href>}: the path of this element, by id, in place of {@code path}. */
+    public SvgAnimation motionPath(String id) {
+        motionId = id == null ? null : id.startsWith("#") ? id.substring(1) : id;
+        contours = null;
+        return this;
+    }
+
+    public SvgAnimation values(String... values) {
+        this.values = new ArrayList<>(List.of(values));
+        invalidate();
+        return this;
+    }
+
+    /** {@code from} and {@code to}. */
+    public SvgAnimation fromTo(String from, String to) {
+        this.from = from == null || from.isEmpty() ? null : from;
+        this.to = to;
+        invalidate();
+        return this;
+    }
+
+    /** {@code by}: the change from the underlying value (or from {@code from}). */
+    public SvgAnimation by(String by) {
+        this.by = by;
+        invalidate();
+        return this;
+    }
+
+    /** {@code keyTimes}: 0 to 1 for each value, ascending. */
+    public SvgAnimation keyTimes(float... keyTimes) {
+        this.keyTimes = keyTimes.clone();
+        invalidate();
+        return this;
+    }
+
+    /** {@code keyTimes="0; .5; 1"}. Not valid ones leave the animation with none, which makes it invalid. */
+    public SvgAnimation keyTimes(String list) {
+        float[] parsed = floats(list, true);
+        keyTimes = parsed == null ? new float[] {Float.NaN} : parsed;
+        invalidate();
+        return this;
+    }
+
+    /** {@code keyPoints}: for {@code animateMotion}, how far along the path at each key time. */
+    public SvgAnimation keyPoints(String list) {
+        float[] parsed = floats(list, false);
+        keyPoints = parsed == null ? new float[] {Float.NaN} : parsed;
+        invalidate();
+        return this;
+    }
+
+    /** {@code keySplines="x1 y1 x2 y2; ..."}: one bezier for each pair of key times, with {@code calcMode="spline"}. */
+    public SvgAnimation keySplines(String list) {
+        keySplines = new ArrayList<>();
+        if (list != null && !list.isBlank()) {
+            for (String each : list.split(";")) {
+                if (each.isBlank()) continue;
+                float[] n = numbers(each);
+                if (n == null || n.length != 4 || out(n[0]) || out(n[1]) || out(n[2]) || out(n[3])) {
+                    keySplines = new ArrayList<>();
+                    keySplines.add(null);
+                    break;
+                }
+                keySplines.add(CgEasings.cubicBezier(n[0], n[1], n[2], n[3]));
+            }
+        }
+        invalidate();
+        return this;
+    }
+
+    public SvgAnimation calcMode(@Nullable String mode) {
+        calc = mode == null ? null : switch (mode.trim()) {
+            case "discrete" -> Calc.DISCRETE;
+            case "paced" -> Calc.PACED;
+            case "spline" -> Calc.SPLINE;
+            case "linear" -> Calc.LINEAR;
+            default -> null;
+        };
+        invalidate();
+        return this;
+    }
+
+    public SvgAnimation discrete(boolean on) {
+        calc = on ? Calc.DISCRETE : null;
+        invalidate();
+        return this;
+    }
+
+    /** {@code additive="sum"}: added to what is beneath, instead of replacing it. */
+    public SvgAnimation additive(@Nullable String value) {
+        additive = "sum".equals(value == null ? null : value.trim());
+        return this;
+    }
+
+    /** {@code accumulate="sum"}: each repeat adds the end value of the one before. */
+    public SvgAnimation accumulate(@Nullable String value) {
+        accumulate = "sum".equals(value == null ? null : value.trim());
+        return this;
+    }
+
+    /** The id of the element it animates, in place of the one it sits in. */
+    public SvgAnimation target(String id) {
+        targetId = id == null || id.isEmpty() ? null : id.startsWith("#") ? id.substring(1) : id;
+        return this;
+    }
+
+    // ── when ──
+
+    /** {@code begin="..."}: offsets, {@code id.begin}, {@code id.end}, {@code id.repeat(n)} and events, separated by {@code ;}. */
+    public SvgAnimation begin(String list) {
+        timing.begin(list);
+        return this;
+    }
+
+    /** Seconds after the {@code svg} began. */
+    public SvgAnimation begin(float seconds) {
+        return begin(seconds + "s");
+    }
+
+    /** {@code end="..."}: the same forms; the end of the interval is the first of them after its begin. */
+    public SvgAnimation end(String list) {
+        timing.end(list);
+        return this;
+    }
+
+    /** {@code dur="2s"}, or {@code indefinite} for none. */
+    public SvgAnimation dur(String clock) {
+        timing.dur(clock);
+        return this;
+    }
+
+    /** The length of one run in seconds; NaN for none. */
+    public SvgAnimation dur(float seconds) {
+        if (Float.isNaN(seconds)) timing.dur((String) null);
+        else timing.dur(SmilTime.fromSeconds(seconds));
+        return this;
+    }
+
+    public SvgAnimation repeatCount(String value) {
+        timing.repeatCount(value);
+        return this;
+    }
+
+    public SvgAnimation repeatCount(float count) {
+        timing.repeatCount(count);
+        return this;
+    }
+
+    public SvgAnimation repeatIndefinitely() {
+        timing.repeatCount(Double.POSITIVE_INFINITY);
+        return this;
+    }
+
+    public SvgAnimation repeatDur(String clock) {
+        timing.repeatDur(clock);
+        return this;
+    }
+
+    public SvgAnimation min(String clock) {
+        timing.min(clock);
+        return this;
+    }
+
+    public SvgAnimation max(String clock) {
+        timing.max(clock);
+        return this;
+    }
+
+    /** {@code restart}: {@code always}, {@code whenNotActive} or {@code never}. */
+    public SvgAnimation restart(String value) {
+        timing.restart(value);
+        return this;
+    }
+
+    /** {@code fill}: {@code freeze} keeps the last value after the end, {@code remove} gives the property back. */
+    public SvgAnimation fill(String value) {
+        timing.fill("freeze".equals(value == null ? null : value.trim()) ? SmilTiming.Fill.FREEZE : SmilTiming.Fill.REMOVE);
+        return this;
+    }
+
+    /** {@code fill="freeze"} as a flag. */
+    public SvgAnimation freeze(boolean on) {
+        timing.fill(on ? SmilTiming.Fill.FREEZE : SmilTiming.Fill.REMOVE);
+        return this;
+    }
+
+    /** Hears {@code beginEvent}, {@code repeatEvent} and {@code endEvent}. */
+    public SvgAnimation onEvent(Consumer<SmilTiming.Event> listener) {
+        this.listener = listener == null ? e -> { } : listener;
+        return this;
+    }
+
+    /** {@code beginElement()}: begins now. */
+    public void beginElement() {
+        timing.beginAt(0L);
+        apply();
+    }
+
+    /** {@code beginElementAt(offset)}: begins {@code seconds} from now. */
+    public void beginElementAt(float seconds) {
+        timing.beginAt(SmilTime.fromSeconds(seconds));
+        apply();
+    }
+
+    /** {@code endElement()}: ends now, if it is running. */
+    public void endElement() {
+        timing.endAt(0L);
+        apply();
+    }
+
+    /** {@code endElementAt(offset)}. */
+    public void endElementAt(float seconds) {
+        timing.endAt(SmilTime.fromSeconds(seconds));
+        apply();
+    }
+
+    /** The time-keeping of this element, for a host that wants to read it. */
+    public SmilTiming timing() {
+        return timing;
+    }
+
+    public Kind kind() {
+        return kind;
+    }
+
+    void fire(SmilTiming.Event event) {
+        listener.accept(event);
+    }
+
+    private void apply() {
+        SvgDocument d = document();
+        if (d != null) d.applyAnimations();
+    }
+
+    @Override
+    protected void attached() {
+        SvgDocument root = document();
+        if (root == null) return;
+        root.listener().animationAdded();
+        root.smil().relink();
+    }
+
+    /** Gives the property back to the cascade: what leaving the tree does. */
+    @Override
+    protected void detached() {
+        SvgDocument root = document();
+        if (root != null) root.smil().relink();
+    }
+
+    // ── what the container asks ──
+
+    @Nullable
+    String targetIdentifier() {
+        SvgNode t = resolveTarget();
+        return t == null ? null : t.id();
+    }
+
+    @Nullable
+    SvgNode resolveTarget() {
+        if (targetId != null) {
+            SvgDocument root = document();
+            return root == null ? null : root.find(targetId);
+        }
+        return parent() instanceof SvgNode up ? up : null;
+    }
+
+    @Nullable
+    String propertyName() {
+        return attribute.isEmpty() ? null : attribute.toLowerCase(Locale.ROOT);
+    }
+
+    @Nullable
+    SvgAnimatedProperty property() {
+        if (property == null) {
+            SvgDocument in = document();
+            String name = propertyName();
+            // A document still being read has no style source, and nothing to animate yet
+            if (in == null || !in.hasSource()) return null;
+            if (name != null) property = in.source().animated(name);
+            if (property == null && in != null && !warned && name != null) {
+                warned = true;
+                in.source().skipped(in, "attributeName '" + attribute + "' is not a property here");
+            }
+        }
+        return property;
+    }
+
+    /** Whether what is beneath it in the sandwich shows through: {@code additive}, {@code accumulate}, {@code by} and {@code to} do. */
+    boolean overwritesUnderlying() {
+        if (additive || accumulate) return false;
+        if (mode == Mode.NONE) prepare();
+        return mode != Mode.BY && mode != Mode.TO && mode != Mode.NONE && kind != Kind.MOTION;
+    }
+
+    // ── values ──
+
+    private void invalidate() {
+        valid = null;
+        parsed = new ArrayList<>();
+        mode = Mode.NONE;
+    }
+
+    private static boolean out(float v) {
+        return !(v >= 0f && v <= 1f);
+    }
+
+    private static float[] numbers(String text) {
+        String[] parts = text.trim().split("[\\s,]+");
+        float[] out = new float[parts.length];
+        try {
+            for (int i = 0; i < parts.length; i++) out[i] = Float.parseFloat(parts[i]);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+        return out;
+    }
+
+    /** {@code 0; .5; 1}: numbers from 0 to 1, in order for key times; null where it does not read. */
+    @Nullable
+    private static float[] floats(@Nullable String list, boolean ascending) {
+        if (list == null) return new float[0];
+        List<Float> out = new ArrayList<>();
+        String[] parts = list.split(";", -1);
+        for (int i = 0; i < parts.length; i++) {
+            String p = parts[i].trim();
+            if (p.isEmpty()) {
+                if (i == parts.length - 1) continue;
+                return null;
+            }
+            float v;
+            try {
+                v = Float.parseFloat(p);
+            } catch (NumberFormatException e) {
+                return null;
+            }
+            if (out(v)) return null;
+            if (ascending && !out.isEmpty() && v < out.get(out.size() - 1)) return null;
+            if (ascending && out.isEmpty() && v != 0f && false) return null;
+            out.add(v);
+        }
+        float[] a = new float[out.size()];
+        for (int i = 0; i < a.length; i++) a[i] = out.get(i);
+        return a;
+    }
+
+    private Calc calcMode() {
+        if (calc != null) return calc;
+        return kind == Kind.MOTION ? Calc.PACED : Calc.LINEAR;
+    }
+
+    /** Reads what is written into values; false where it is not a valid animation. */
+    private boolean prepare() {
+        if (valid != null) return valid;
+        valid = false;
+        mode = kind == Kind.MOTION ? Mode.PATH : !values.isEmpty() ? Mode.VALUES
+                : to != null ? (from != null ? Mode.FROM_TO : Mode.TO)
+                : by != null ? (from != null ? Mode.FROM_BY : Mode.BY) : Mode.NONE;
+        if (mode == Mode.NONE) return false;
+        SvgAnimatedProperty p = property();
+        if (p == null) return false;
+        if (kind != Kind.MOTION) {
+            parsed = new ArrayList<>();
+            switch (mode) {
+                case VALUES -> {
+                    for (String each : values) if (!add(p, each)) return false;
+                }
+                case FROM_TO -> {
+                    if (!add(p, from) || !add(p, to)) return false;
+                }
+                case TO -> {
+                    parsed.add(null);
+                    if (!add(p, to)) return false;
+                }
+                case FROM_BY -> {
+                    if (!add(p, from)) return false;
+                    Object f = parsed.get(0), b = parse(p, by);
+                    Object sum = b == null ? null : p.add(f, b);
+                    if (sum == null) return false;
+                    parsed.add(sum);
+                }
+                case BY -> {
+                    Object zero = p.zero(), b = parse(p, by);
+                    if (zero == null || b == null) return false;
+                    parsed.add(zero);
+                    parsed.add(b);
+                }
+                default -> {
+                    return false;
+                }
+            }
+        }
+        if (!parameters()) return false;
+        if (mode == Mode.VALUES && calcMode() == Calc.PACED) pace(p);
+        valid = true;
+        return true;
+    }
+
+    private boolean add(SvgAnimatedProperty p, @Nullable String text) {
+        Object v = parse(p, text);
+        if (v == null) return false;
+        parsed.add(v);
+        return true;
+    }
+
+    @Nullable
+    private Object parse(SvgAnimatedProperty p, @Nullable String text) {
+        if (text == null) return null;
+        String css = kind == Kind.TRANSFORM ? SvgReader.transform(transformType + "(" + text + ")") : text.trim();
+        if (p.name().equals("d") && !css.startsWith("path(")) css = "path(\"" + css + "\")";
+        // A bare number is pixels, as in an SVG attribute
+        if (p.takesBarePixels() && css.matches("[+-]?(\\d+\\.?\\d*|\\.\\d+)")) css += "px";
+        Object v = p.parse(css);
+        if (v == null) warnOnce("value '" + text + "' for " + attribute + " does not read");
+        return v;
+    }
+
+    /** What SMIL checks of key times, key points and key splines against each other and the values. */
+    private boolean parameters() {
+        boolean hasPoints = keyPoints.length > 0, hasTimes = keyTimes.length > 0;
+        for (float k : keyTimes) if (Float.isNaN(k)) return false;
+        for (float k : keyPoints) if (Float.isNaN(k)) return false;
+        for (CgCubicBezier b : keySplines) if (b == null) return false;
+        Calc c = calcMode();
+        if (hasPoints) {
+            if (!hasTimes || keyTimes.length != keyPoints.length || keyTimes.length < 2) return false;
+        }
+        if (c == Calc.SPLINE) {
+            if (keySplines.isEmpty()) return false;
+            if (hasPoints && keySplines.size() != keyPoints.length - 1) return false;
+            if (hasTimes && keySplines.size() != keyTimes.length - 1) return false;
+            if (hasTimes && keyTimes[keyTimes.length - 1] != 1f) return false;
+        }
+        if (mode == Mode.VALUES) {
+            int n = parsed.size();
+            if (n == 0) return false;
+            if (c != Calc.PACED && !hasPoints && hasTimes && n != keyTimes.length) return false;
+            if (c != Calc.DISCRETE && hasTimes && (keyTimes[keyTimes.length - 1] != 1f || keyTimes[0] != 0f)) return false;
+            if (c == Calc.SPLINE && keySplines.size() != n - 1) return false;
+        } else if (hasTimes && c != Calc.DISCRETE && (keyTimes[0] != 0f || keyTimes[keyTimes.length - 1] != 1f)) {
+            return false;
+        }
+        return true;
+    }
+
+    /** {@code calcMode="paced"}: key times from the distance between values, where the property can measure it. */
+    private void pace(SvgAnimatedProperty p) {
+        pacedTimes = new float[0];
+        int n = parsed.size();
+        if (n <= 1) return;
+        float[] times = new float[n];
+        float total = 0f;
+        for (int i = 0; i < n - 1; i++) {
+            float d = p.distance(parsed.get(i), parsed.get(i + 1));
+            if (d < 0f) return;
+            total += d;
+            times[i + 1] = d;
+        }
+        if (!Float.isFinite(total) || total == 0f) return;
+        for (int i = 1; i < n - 1; i++) times[i] = times[i - 1] + times[i] / total;
+        times[n - 1] = 1f;
+        pacedTimes = times;
+    }
+
+    private float[] times() {
+        return pacedTimes.length > 0 ? pacedTimes : keyTimes;
+    }
+
+    private int keyTimesIndex(float percent) {
+        float[] t = times();
+        int count = t.length;
+        if (count > 0 && calcMode() != Calc.DISCRETE) count--;
+        int index;
+        for (index = 1; index < count; index++) if (t[index] > percent) break;
+        return index - 1;
+    }
+
+    private float spline(float percent, int index) {
+        CgCubicBezier b = keySplines.get(Math.max(0, Math.min(index, keySplines.size() - 1)));
+        return (float) Math.max(0d, Math.min(1d, b.ease(percent)));
+    }
+
+    private float percentFromKeyPoints(float percent) {
+        if (percent == 1f) return keyPoints[keyPoints.length - 1];
+        int index = keyTimesIndex(percent);
+        float fromPoint = keyPoints[index];
+        if (calcMode() == Calc.DISCRETE) return fromPoint;
+        float fromPercent = keyTimes[index], toPercent = keyTimes[index + 1];
+        float toPoint = keyPoints[index + 1];
+        float local = toPercent > fromPercent ? (percent - fromPercent) / (toPercent - fromPercent) : 1f;
+        if (calcMode() == Calc.SPLINE) local = spline(local, index);
+        return (toPoint - fromPoint) * local + fromPoint;
+    }
+
+    /** The value this animation gives over {@code underlying} at {@code time}, or null for none. */
+    @Nullable
+    Object valueOver(SvgAnimatedProperty p, @Nullable Object underlying, long time) {
+        if (!prepare()) return null;
+        if (mode == Mode.PATH) return motionValue(p, underlying);
+        float percent = timing.progress();
+        int repeat = timing.repeat();
+        int fromIndex, toIndex;
+        float effective;
+        Calc c = calcMode();
+        if (!p.supportsAddition() && mode == Mode.VALUES) c = Calc.DISCRETE;
+        int n = parsed.size();
+        if (mode == Mode.VALUES) {
+            float[] picked = pick(percent, n, c);
+            fromIndex = (int) picked[0];
+            toIndex = (int) picked[1];
+            effective = picked[2];
+        } else {
+            fromIndex = 0;
+            toIndex = 1;
+            if (keyPoints.length > 0 && c != Calc.PACED) effective = percentFromKeyPoints(percent);
+            else if (c == Calc.SPLINE && keyTimes.length > 1) effective = spline(percent, keyTimesIndex(percent));
+            else if (c == Calc.DISCRETE && keyTimes.length == 2) effective = percent > keyTimes[1] ? 1f : 0f;
+            else effective = percent;
+        }
+        // set: only ever its to value
+        if (kind == Kind.SET) {
+            if (parsed.isEmpty()) return null;
+            return parsed.get(parsed.size() - 1);
+        }
+        if (c == Calc.DISCRETE && mode != Mode.VALUES) effective = effective < 0.5f ? 0f : 1f;
+        Object fromValue = mode == Mode.TO ? underlying : parsed.get(fromIndex);
+        Object toValue = parsed.get(toIndex);
+        if (fromValue == null || toValue == null) return toValue;
+        if (!p.supportsAddition()) return effective < 0.5f ? fromValue : toValue;
+        Object result = p.interpolate(fromValue, toValue, effective);
+        boolean cumulative = accumulate && mode != Mode.TO;
+        boolean addsToUnderlying = (additive || mode == Mode.BY) && mode != Mode.TO;
+        if (cumulative && repeat > 0) {
+            Object atEnd = mode == Mode.VALUES ? parsed.get(parsed.size() - 1) : toValue;
+            for (int i = 0; i < repeat; i++) {
+                Object sum = p.add(result, atEnd);
+                if (sum == null) break;
+                result = sum;
+            }
+        }
+        if (addsToUnderlying && underlying != null) {
+            Object sum = p.add(underlying, result);
+            if (sum != null) result = sum;
+        }
+        return result;
+    }
+
+    /** The two values {@code percent} of the way through lies between, and how far between them, for {@code n} values. */
+    private float[] pick(float percent, int n, Calc c) {
+        int fromIndex, toIndex;
+        float effective;
+        if (percent == 1f || n == 1) {
+            fromIndex = toIndex = n - 1;
+            effective = 1f;
+        } else if (keyPoints.length > 0 && c != Calc.PACED) {
+            effective = percentFromKeyPoints(percent);
+            int index = effective == 1f ? n - 2 : (int) (effective * (n - 1));
+            fromIndex = index;
+            toIndex = index + 1;
+        } else {
+            int index = keyTimesIndex(percent);
+            if (c == Calc.DISCRETE) {
+                if (times().length == 0) index = (int) (percent * n);
+                fromIndex = toIndex = Math.min(index, n - 1);
+                effective = 0f;
+            } else {
+                float fromPercent, toPercent;
+                if (times().length > 0) {
+                    fromPercent = times()[index];
+                    toPercent = times()[index + 1];
+                } else {
+                    index = (int) Math.floor(percent * (n - 1));
+                    fromPercent = (float) index / (n - 1);
+                    toPercent = (float) (index + 1) / (n - 1);
+                }
+                if (index == n - 1) index--;
+                fromIndex = index;
+                toIndex = index + 1;
+                effective = toPercent > fromPercent ? (percent - fromPercent) / (toPercent - fromPercent) : 1f;
+                if (c == Calc.SPLINE) effective = spline(effective, index);
+            }
+        }
+        return new float[] {fromIndex, toIndex, effective};
+    }
+
+    // ── animateMotion ──
+
+    @Nullable
+    private Object motionValue(SvgAnimatedProperty p, @Nullable Object underlying) {
+        List<float[]> points = motionPoints();
+        if (points != null) return motionPointValue(p, underlying, points);
+        List<float[][]> path = motionContours();
+        if (path == null || path.isEmpty()) return null;
+        float percent = timing.progress();
+        if (keyPoints.length > 0) percent = percentFromKeyPoints(percent);
+        else if (calcMode() == Calc.SPLINE && keyTimes.length > 1) percent = spline(percent, keyTimesIndex(percent));
+        float[] at = along(path, percent);
+        String css = "translate(" + at[0] + "px, " + at[1] + "px)" + (rotateAuto ? " rotate(" + Math.toDegrees(at[2]) + "deg)" : "");
+        Object motion = p.parse(css);
+        if (motion == null) return null;
+        // Added after the element's own transform, as the specification says
+        if (underlying != null) {
+            Object sum = p.add(underlying, motion);
+            if (sum != null) return sum;
+        }
+        return motion;
+    }
+
+    /** The points of {@code values}, or of {@code from} and {@code to} or {@code by}; null where the animation moves along a path. */
+    @Nullable
+    private List<float[]> motionPoints() {
+        if (motionData != null && !motionData.isBlank() || motionId != null) return null;
+        if (motionPoints != null) return motionPoints;
+        List<String> written = !values.isEmpty() ? values : to != null ? java.util.Arrays.asList(from == null ? "0,0" : from, to)
+                : by != null ? java.util.Arrays.asList(from == null ? "0,0" : from, by) : null;
+        if (written == null) return null;
+        List<float[]> out = new ArrayList<>();
+        for (String each : written) {
+            float[] n = numbers(each);
+            if (n == null || n.length != 2) return null;
+            out.add(n);
+        }
+        if (to == null && by != null && values.isEmpty() && out.size() == 2) {
+            out.set(1, new float[] {out.get(0)[0] + out.get(1)[0], out.get(0)[1] + out.get(1)[1]});
+        }
+        motionPoints = out;
+        return out;
+    }
+
+    @Nullable
+    private Object motionPointValue(SvgAnimatedProperty p, @Nullable Object underlying, List<float[]> points) {
+        int n = points.size();
+        if (n == 0) return null;
+        float[] picked = pick(timing.progress(), n, calcMode() == Calc.PACED ? Calc.LINEAR : calcMode());
+        float[] a = points.get((int) picked[0]), b = points.get((int) picked[1]);
+        float t = picked[2];
+        float x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t;
+        Object motion = p.parse("translate(" + x + "px, " + y + "px)");
+        if (motion == null) return null;
+        if (underlying != null) {
+            Object sum = p.add(underlying, motion);
+            if (sum != null) return sum;
+        }
+        return motion;
+    }
+
+    @Nullable
+    private List<float[][]> motionContours() {
+        if (contours != null) return contours;
+        com.crystalgraphics.api.vector.CgVectorPath path = null;
+        if (motionId != null) {
+            SvgDocument root = document();
+            if (root != null && root.find(motionId) instanceof SvgShape shape) {
+                path = shape.geometry(shape.svgStyle(), 100f, 100f);
+            }
+        } else if (motionData != null) {
+            path = com.crystalgraphics.svg.parse.SvgPathData.parse(motionData);
+        }
+        contours = path == null || path.isEmpty() ? null : SvgHit.flatten(path);
+        return contours;
+    }
+
+    /** The point {@code t} of the way along the polylines' total length, and the direction there in radians. */
+    public static float[] pointAlong(List<float[][]> contours, float t) {
+        return along(contours, t);
+    }
+
+    private static float[] along(List<float[][]> contours, float t) {
+        float total = 0f;
+        for (float[][] c : contours) for (int i = 0; i + 1 < c.length; i++) total += (float) Math.hypot(c[i + 1][0] - c[i][0], c[i + 1][1] - c[i][1]);
+        float want = Math.max(0f, Math.min(1f, t)) * total, walked = 0f;
+        float[] last = {0f, 0f, 0f};
+        for (float[][] c : contours) {
+            for (int i = 0; i + 1 < c.length; i++) {
+                float dx = c[i + 1][0] - c[i][0], dy = c[i + 1][1] - c[i][1], len = (float) Math.hypot(dx, dy);
+                last = new float[] {c[i + 1][0], c[i + 1][1], (float) Math.atan2(dy, dx)};
+                if (len > 0f && walked + len >= want) {
+                    float f = (want - walked) / len;
+                    return new float[] {c[i][0] + dx * f, c[i][1] + dy * f, last[2]};
+                }
+                walked += len;
+            }
+        }
+        return last;
+    }
+
+    private void warnOnce(String what) {
+        if (!warned) {
+            warned = true;
+            SvgLog.warn("svg animation: {}", what);
+        }
+    }
+}
