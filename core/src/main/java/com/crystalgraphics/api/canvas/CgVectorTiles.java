@@ -1,10 +1,14 @@
 package com.crystalgraphics.api.canvas;
 
+import com.crystalgraphics.svg.SvgNode;
+import com.crystalgraphics.svg.render.SvgPainter;
 import com.crystalgraphics.camera.CgCamera;
 import com.crystalgraphics.api.texture.CgSampler;
+import com.crystalgraphics.api.texture.CgTexture;
 import com.crystalgraphics.api.texture.CgTextures;
 import com.crystalgraphics.svg.SvgPicture;
 import com.crystalgraphics.gpu.resource.CgTexture2DArray;
+import com.crystalgraphics.gpu.resource.CgTextureAbstract;
 import com.crystalgraphics.gpu.resource.CgTextureDesc;
 import com.crystalgraphics.platform.rhi.format.CgFormat;
 import com.crystalgraphics.render.CgRenderer;
@@ -40,12 +44,14 @@ public final class CgVectorTiles {
 
     private static final int MIN_SIDE = 8, MAX_SIDE = 1024, MOST = 64, BUILDS_PER_FRAME = 8;
 
-    private record Key(SvgPicture svg, int width, int height) {
+    /** A whole picture, or one node of a document over the rectangle of user space {@code x y w h}. */
+    private record Key(@Nullable SvgPicture svg, @Nullable SvgNode node, float x, float y, float w, float h, int version,
+                       int width, int height) {
     }
 
     private static final class Tile {
         @Nullable
-        CgTexture2DArray texture;
+        CgTextureAbstract texture;
         boolean queued = true;
     }
 
@@ -72,7 +78,25 @@ public final class CgVectorTiles {
         if (longer <= 0 || svg.width() <= 0f || svg.height() <= 0f) return null;
         double step = Math.max(0, Math.ceil(2 * Math.log((double) Math.min(longer, MAX_SIDE) / MIN_SIDE) / Math.log(2) - 1e-6));
         double fit = Math.min(MAX_SIDE, MIN_SIDE * Math.pow(2, step / 2)) / longer;
-        Key key = new Key(svg, Math.max(1, (int) Math.round(width * fit)), Math.max(1, (int) Math.round(height * fit)));
+        Key key = new Key(svg, null, 0f, 0f, 0f, 0f, 0, Math.max(1, (int) Math.round(width * fit)),
+                Math.max(1, (int) Math.round(height * fit)));
+        return (CgTexture2DArray) ask(key);
+    }
+
+    /**
+     * {@code node} alone, drawn over the rectangle {@code x y w h} of its own user space into a 2D texture of
+     * {@code width x height}; null until it is made, which asking queues. A node that animates keeps its first picture
+     * until its document restyles.
+     */
+    @Nullable
+    public static synchronized CgTexture element(SvgNode node, float x, float y, float w, float h, int width, int height) {
+        if (node.document() == null || !(w > 0f) || !(h > 0f) || width <= 0 || height <= 0) return null;
+        return ask(new Key(null, node, x, y, w, h, node.document().styleVersion(), Math.min(width, MAX_SIDE),
+                Math.min(height, MAX_SIDE)));
+    }
+
+    @Nullable
+    private static CgTexture ask(Key key) {
         Tile tile = TILES.get(key);
         if (tile == null) {
             TILES.put(key, tile = new Tile());
@@ -86,7 +110,7 @@ public final class CgVectorTiles {
         for (Iterator<Tile> each = TILES.values().iterator(); TILES.size() > MOST && each.hasNext(); ) {
             Tile tile = each.next();
             if (tile.queued) continue;
-            if (tile.texture != null) tile.texture.release();
+            if (tile.texture != null) tile.texture.delete();
             each.remove();
         }
     }
@@ -104,19 +128,25 @@ public final class CgVectorTiles {
         if (canvas == null) canvas = new CgCanvas();
         CgRecording rec = recording;
         rec.reset();
-        List<CgTexture2DArray> made = new ArrayList<>(batch.size());
+        List<CgTextureAbstract> made = new ArrayList<>(batch.size());
         for (Key key : batch) {
             int w = key.width(), h = key.height();
-            CgTexture2DArray texture = CgTexture2DArray
-                    .create("vectorTile", CgTextureDesc.array(w, h, 1, CgFormat.RGBA8_UNORM))
-                    .sampler(CgSampler.BILINEAR_WRAP);
+            CgTextureAbstract texture = key.node() != null
+                    ? CgTextures.of("vectorElement", CgTextureDesc.of(w, h, CgFormat.RGBA8_UNORM))
+                    : CgTexture2DArray.create("vectorTile", CgTextureDesc.array(w, h, 1, CgFormat.RGBA8_UNORM))
+                            .sampler(CgSampler.BILINEAR_WRAP);
             made.add(texture);
             CgGraphTexture target = CgGraphTexture.imported("vectorTile", CgTextures.target("vectorTile", texture, null));
             canvas.begin(rec, target, CgLoad.CLEAR, CgCamera.screen(w, h), 1f);
             // A canvas leaves its top row last in a texture, so it draws upside down for row 0 to be the top
             canvas.translate(0f, h).scale(1f, -1f);
-            // Filled edge to edge: canvas.svg keeps the file's shape, and the tile already has it
-            canvas.svg(key.svg(), 0f, 0f, w, h);
+            if (key.node() != null) {
+                canvas.scale(w / key.w(), h / key.h()).translate(-key.x(), -key.y());
+                new SvgPainter(canvas, key.node().document()).paintNode(key.node());
+            } else {
+                // Filled edge to edge: canvas.svg keeps the file's shape, and the tile already has it
+                canvas.svg(key.svg(), 0f, 0f, w, h);
+            }
             canvas.end();
         }
         CgRenderer.executeNow(rec);
@@ -124,7 +154,7 @@ public final class CgVectorTiles {
             for (int i = 0; i < batch.size(); i++) {
                 Tile tile = TILES.get(batch.get(i));
                 if (tile == null) {
-                    made.get(i).release();
+                    made.get(i).delete();
                     continue;
                 }
                 tile.texture = made.get(i);
@@ -136,7 +166,7 @@ public final class CgVectorTiles {
     /** Releases every tile: at the engine's teardown. */
     public static synchronized void releaseAll() {
         for (Tile tile : TILES.values()) {
-            if (tile.texture != null) tile.texture.release();
+            if (tile.texture != null) tile.texture.delete();
         }
         TILES.clear();
         QUEUE.clear();

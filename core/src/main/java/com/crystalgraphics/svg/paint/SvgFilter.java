@@ -9,6 +9,7 @@ import java.util.Set;
 
 import com.crystalgraphics.api.material.CgBlendMode;
 import com.crystalgraphics.api.paint.effect.CgFilter;
+import com.crystalgraphics.api.canvas.CgVectorTiles;
 import com.crystalgraphics.api.paint.effect.CgFilterGraph;
 
 /**
@@ -26,12 +27,12 @@ import com.crystalgraphics.api.paint.effect.CgFilterGraph;
  *   <li>These primitives are drawn: {@code feGaussianBlur}, {@code feOffset}, {@code feFlood}, {@code feMerge},
  *       {@code feBlend}, {@code feComposite}, {@code feMorphology}, {@code feColorMatrix}, {@code feDropShadow},
  *       {@code feComponentTransfer}, {@code feTurbulence}, {@code feConvolveMatrix}, {@code feDisplacementMap},
- *       {@code feDiffuseLighting}, {@code feSpecularLighting}, {@code feTile} and {@code feImage} of a file.
+ *       {@code feDiffuseLighting}, {@code feSpecularLighting}, {@code feTile} and {@code feImage} of a file or an element.
  *       Inputs are {@code SourceGraphic}, {@code SourceAlpha}, the one before, or a {@code result} by name; any other
  *       name reads the one before, as Chromium does.</li>
  *   <li>Each primitive works in its {@code color-interpolation-filters} space (linearRGB by default) and is cut to its
  *       {@code x y width height}; {@code primitiveUnits} makes lengths fractions of the shape's bounds.</li>
- *   <li>An {@code feImage} of an element ({@code #id}), a {@code data:} or web address draws nothing, named once in a
+ *   <li>An {@code feImage} of a {@code data:} or web address draws nothing, named once in a
  *       warning.</li>
  *   <li>The tag is {@code filter}.</li>
  * </ul>
@@ -107,6 +108,7 @@ public final class SvgFilter extends SvgNode {
      */
     public CgFilter compile(@javax.annotation.Nullable com.crystalgraphics.api.vector.CgVectorPath bounds, float vw, float vh) {
         CgFilterGraph.Builder g = CgFilterGraph.builder();
+        pending = false;
         float[] region = regionFor(bounds, vw, vh);
         boolean box = primitiveBox && bounds != null && !bounds.isEmpty();
         float bx = box ? bounds.minX() : 0f, by = box ? bounds.minY() : 0f;
@@ -253,11 +255,27 @@ public final class SvgFilter extends SvgNode {
         };
     }
 
-    /** {@code feImage} of a file: the picture fitted into the subregion. An element's {@code #id} is not drawn. */
+    private boolean pending;
+
+    /** Whether the last {@link #compile} drew from a picture not yet made: draw again next frame. */
+    public boolean pending() {
+        return pending;
+    }
+
+    /** {@code feImage}: a file fitted into the subregion, or an element of this document drawn where it says. */
     private int image(CgFilterGraph.Builder g, SvgFilterPrimitive p, float[] sub) {
         String href = p.attribute("href") != null ? p.attribute("href") : p.attribute("xlink:href");
-        if (href == null || href.startsWith("#") || href.startsWith("data:") || href.contains("://")) {
-            warn("feImage href=" + href, "an image that is an element, a data: or a web address; it draws nothing");
+        if (href != null && href.startsWith("#")) {
+            SvgNode named = document() == null ? null : document().find(href.substring(1));
+            if (named == null) return g.flood(0x00000000);
+            // Twice the units, so it stays sharp at a moderate zoom
+            var drawn = CgVectorTiles.element(named, sub[0], sub[1], sub[2], sub[3], (int) Math.ceil(sub[2] * 2f),
+                    (int) Math.ceil(sub[3] * 2f));
+            pending = drawn == null;
+            return drawn == null ? g.flood(0x00000000) : g.image(drawn, sub[0], sub[1], sub[2], sub[3]);
+        }
+        if (href == null || href.startsWith("data:") || href.contains("://")) {
+            warn("feImage href=" + href, "a data: or a web address; it draws nothing");
             return g.flood(0x00000000);
         }
         com.crystalgraphics.image.CgImage image = com.crystalgraphics.image.CgImages.of(href).loadNow(1 << 22);

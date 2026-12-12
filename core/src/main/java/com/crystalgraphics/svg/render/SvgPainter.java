@@ -128,6 +128,20 @@ public final class SvgPainter {
         }
     }
 
+    /** Draws {@code node} alone, in its own user space under the canvas's transform, wherever it is kept. */
+    public void paintNode(SvgNode node) {
+        float[] box = root.viewBox();
+        vw = box == null ? 0f : box[2];
+        vh = box == null ? 0f : box[3];
+        ctm = new Matrix4f();
+        canvas.save();
+        try {
+            nodeBody(node);
+        } finally {
+            canvas.restore();
+        }
+    }
+
     /** Draws into the box {@code x, y, w, h}, the {@code viewBox} fitted into it. */
     public void paint(float x, float y, float w, float h) {
         float[] box = root.viewBox();
@@ -761,6 +775,10 @@ public final class SvgPainter {
         if (list.isNone()) return null;
         CgFilter filter = list.toCg(style.currentColor(),
                 id -> root.find(id) instanceof SvgFilter svgFilter ? svgFilter.compile(geometry, vw, vh) : CgFilter.NONE);
+        for (String id : list.references()) {
+            // Something the filter draws from is made at the next frame's start
+            if (root.find(id) instanceof SvgFilter svgFilter && svgFilter.pending()) canvas.loading();
+        }
         if (filter.isNone()) return null;
         // The filter's region, in the shape's own units: what a primitive draws outside it is not there
         for (String id : list.references()) {

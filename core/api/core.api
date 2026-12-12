@@ -2827,6 +2827,7 @@ com/crystalgraphics/api/canvas/CgVectorTiles
   access public,final
   extends java/lang/Object
   method public,static buildQueued ()V
+  method public,static element (Lcom/crystalgraphics/svg/SvgNode;FFFFII)Lcom/crystalgraphics/api/texture/CgTexture;
   method public,static of (Lcom/crystalgraphics/svg/SvgPicture;II)Lcom/crystalgraphics/gpu/resource/CgTexture2DArray;
   method public,static releaseAll ()V
 com/crystalgraphics/api/emoji/CgEmoji
@@ -21602,6 +21603,7 @@ com/crystalgraphics/svg/paint/SvgFilter
   field public,static,final NAME Ljava/lang/String;
   method public <init> ()V
   method public compile (Lcom/crystalgraphics/api/vector/CgVectorPath;FF)Lcom/crystalgraphics/api/paint/effect/CgFilter;
+  method public pending ()Z
   method public primitiveBox (Z)Lcom/crystalgraphics/svg/paint/SvgFilter;
   method public region (FFFFZ)Lcom/crystalgraphics/svg/paint/SvgFilter;
   method public regionFor (Lcom/crystalgraphics/api/vector/CgVectorPath;FF)[F
@@ -21718,6 +21720,7 @@ com/crystalgraphics/svg/render/SvgPainter
   method public colors (IZIF)Lcom/crystalgraphics/svg/render/SvgPainter;
   method public document (Lcom/crystalgraphics/svg/SvgDocument;)Lcom/crystalgraphics/svg/render/SvgPainter;
   method public paint (FFFF)V
+  method public paintNode (Lcom/crystalgraphics/svg/SvgNode;)V
   method public paintUnits (FFFF)V
   method public penDependsOnPaint (Lcom/crystalgraphics/svg/style/SvgStyle;)Z
   method public stroke (Lcom/crystalgraphics/svg/style/SvgStyle;Lcom/crystalgraphics/api/vector/CgVectorPath;F)Lcom/crystalgraphics/api/vector/CgStroke;
