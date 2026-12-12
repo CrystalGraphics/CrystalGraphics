@@ -33,6 +33,9 @@ import com.crystalgraphics.render.ui.path.CgPathStroker;
  */
 final class CgCanvasPaths {
 
+    /** The largest side a path is rasterised at for a frame; what shows is far smaller. */
+    private static final int MAX_RASTER = 8192;
+
     private final CgCanvas canvas;
     /** Records a coverage raster: its own pass, before the element that paints it. */
     final CgUiRecorder coverage = new CgUiRecorder();
@@ -42,6 +45,20 @@ final class CgCanvasPaths {
 
     CgCanvasPaths(CgCanvas canvas) {
         this.canvas = canvas;
+    }
+
+    /**
+     * Where a path's raster starts and how long it is along one axis, {@code corner} and {@code size} being its whole
+     * extent: cut to the clip {@code lo} to {@code hi} when there is a simple one, and never past {@link #MAX_RASTER}.
+     * A size of zero or less says nothing shows.
+     */
+    static int[] window(int corner, int size, float lo, float hi, boolean clipped) {
+        int start = corner, end = corner + size;
+        if (clipped) {
+            start = Math.max(start, (int) Math.floor(lo));
+            end = Math.min(end, (int) Math.ceil(hi));
+        }
+        return new int[] {start, Math.min(end - start, MAX_RASTER)};
     }
 
     /** How far a stroke's ink reaches past its path: its half-width, a miter or a square cap further. */
@@ -86,6 +103,21 @@ final class CgCanvasPaths {
         int w = (int) Math.ceil(bounds[2]) + CgPathCache.PAD - cornerX, h = (int) Math.ceil(bounds[3]) + CgPathCache.PAD - cornerY;
         float ex0 = placeX + cornerX, ey0 = placeY + cornerY, ex1 = ex0 + w, ey1 = ey0 + h;
         if (cv.clippedOut(ex0, ey0, ex1, ey1)) return;
+        if (!cached) {
+            // A path much larger than what shows is rasterised through the clip: whole, a 256-unit rect under a 75 times
+            // scale is a 19,200 pixel texture, which no device holds
+            boolean clipped = cv.clipNode == cv.base;
+            int[] across = window(cornerX, w, cv.clipX0, cv.clipX1, clipped), down = window(cornerY, h, cv.clipY0, cv.clipY1, clipped);
+            cornerX = across[0];
+            w = across[1];
+            cornerY = down[0];
+            h = down[1];
+            if (w <= 0 || h <= 0) return;
+            ex0 = cornerX;
+            ey0 = cornerY;
+            ex1 = ex0 + w;
+            ey1 = ey0 + h;
+        }
 
         CgGraphTexture texture;
         float u0, v0, u1, v1;

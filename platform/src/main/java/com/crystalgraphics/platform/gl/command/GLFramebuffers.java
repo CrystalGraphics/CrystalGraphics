@@ -76,12 +76,26 @@ public final class GLFramebuffers {
         int status = gl.glCheckNamedFramebufferStatus(fb, GL_FRAMEBUFFER);
         if (status != GL_FRAMEBUFFER_COMPLETE) {
             gl.glDeleteFramebuffers(fb);
-            throw new IllegalStateException("framebuffer incomplete (0x" + Integer.toHexString(status) + ")");
+            throw new IllegalStateException("framebuffer incomplete (0x" + Integer.toHexString(status) + ") "
+                    + describe(colors, count, depth));
         }
         CgTextureView[] key = new CgTextureView[count];
         System.arraycopy(colors, 0, key, 0, count);
         entries.add(new Entry(key, depth, fb));
         return fb;
+    }
+
+    /** The attachments by size and format, so an incomplete framebuffer says which one is wrong. */
+    private static String describe(CgTextureView[] colors, int count, CgTextureView depth) {
+        StringBuilder out = new StringBuilder("colours");
+        for (int i = 0; i < count; i++) out.append(' ').append(view(colors[i]));
+        if (depth != null) out.append(", depth ").append(view(depth));
+        return out.toString();
+    }
+
+    private static String view(CgTextureView v) {
+        var d = v.texture().desc();
+        return d.width() + "x" + d.height() + " " + d.format() + " mip " + v.baseMip() + " layer " + v.baseLayer();
     }
 
     /** Whether the attachments are the default framebuffer's, which framebuffer 0 alone holds (Unreal's back buffer). */
