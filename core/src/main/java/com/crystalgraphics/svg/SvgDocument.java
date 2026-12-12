@@ -1,6 +1,7 @@
 package com.crystalgraphics.svg;
 
-
+import java.util.Map;
+import java.util.HashMap;
 import com.crystalgraphics.svg.element.SvgView;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -44,7 +45,15 @@ public final class SvgDocument extends SvgNode {
     private SvgStyleSource source;
     private final SmilContainer smil = new SmilContainer(this);
     private boolean paused;
+    @Nullable
+    private String base;
+    /** The {@code viewBox} and aspect written on the root, which {@link #showView} goes back to. */
+    @Nullable
+    private float[] rootBox;
+    @Nullable
+    private String rootAspect;
 
+    /** An empty document; give it a style source and nodes. */
     public SvgDocument() {
         super(NAME);
         setDocument(this);
@@ -59,9 +68,6 @@ public final class SvgDocument extends SvgNode {
     public static SvgDocument parse(String text, SvgStyleSource source) {
         return SvgReader.parse(text, source);
     }
-
-    @Nullable
-    private String base;
 
     /**
      * The path this document was read from, which lets {@code file.svg#id} name another file beside it. Null for text,
@@ -99,11 +105,6 @@ public final class SvgDocument extends SvgNode {
         SvgPicture picture = SvgPicture.of(resolved);
         return picture == null ? null : picture.document();
     }
-
-    /** The {@code viewBox} and aspect written on the root, which {@link #showView} goes back to. */
-    @Nullable
-    private float[] rootBox;
-    private String rootAspect;
 
     /**
      * Shows a part of the picture, as a URL's fragment does: a {@code view}'s id, {@code svgView(viewBox(0,0,10,10))} with
@@ -156,15 +157,18 @@ public final class SvgDocument extends SvgNode {
         return this;
     }
 
+    /** The {@code viewBox} as {@code x, y, w, h}, or null for none. */
     @Nullable
     public float[] viewBox() {
         return viewBox;
     }
 
+    /** The {@code preserveAspectRatio} as written. */
     public String aspect() {
         return preserveAspectRatio;
     }
 
+    /** What styles its nodes; needed before it draws. */
     public SvgDocument source(SvgStyleSource source) {
         this.source = source;
         return this;
@@ -175,6 +179,7 @@ public final class SvgDocument extends SvgNode {
         return source != null;
     }
 
+    /** What styles its nodes; needed before it draws. */
     public SvgStyleSource source() {
         if (source == null) throw new IllegalStateException("the svg document has no style source");
         return source;
@@ -195,6 +200,7 @@ public final class SvgDocument extends SvgNode {
         for (SvgNode child : node.children()) announce(child);
     }
 
+    /** Who hears it; never null. */
     public SvgListener listener() {
         return listener;
     }
@@ -247,16 +253,19 @@ public final class SvgDocument extends SvgNode {
         return this;
     }
 
+    /** Stops the clock until {@link #unpauseAnimations}. */
     public SvgDocument pauseAnimations() {
         paused = true;
         return this;
     }
 
+    /** Runs the clock again. */
     public SvgDocument unpauseAnimations() {
         paused = false;
         return this;
     }
 
+    /** Whether the clock is stopped. */
     public boolean paused() {
         return paused;
     }
@@ -282,7 +291,7 @@ public final class SvgDocument extends SvgNode {
         return count;
     }
 
-    /** Called by a host when an animation is added and its clock should start: nothing here. */
+    /** Whether anything in it is animated. */
     public boolean animated() {
         return hasAnimation(this);
     }
@@ -294,24 +303,43 @@ public final class SvgDocument extends SvgNode {
         return false;
     }
 
+    /** The first node of each id, built at the first ask after the tree changes: paint servers are looked up each draw. */
+    @Nullable
+    private Map<String, SvgNode> ids;
+    private int treeVersion;
+
+    /** Counts the nodes added, removed and renamed: what an index of the tree is rebuilt against. */
+    public int treeVersion() {
+        return treeVersion;
+    }
+
+    void treeChanged() {
+        ids = null;
+        treeVersion++;
+    }
+
     /** The node of this document whose id is {@code id}, or null. What {@link SvgUse} and the painting servers look up. */
     @Nullable
     public SvgNode find(String id) {
         if (id == null || id.isEmpty()) return null;
         int hash = id.indexOf('#');
-        if (hash < 0) return id.equals(id()) ? this : find(this, id);
+        if (hash < 0) {
+            if (id.equals(id())) return this;
+            if (ids == null) {
+                ids = new HashMap<>();
+                index(this);
+            }
+            return ids.get(id);
+        }
         if (hash == 0) return find(id.substring(1));
         SvgDocument other = external(id.substring(0, hash));
         return other == null ? null : other.find(id.substring(hash + 1));
     }
 
-    @Nullable
-    private static SvgNode find(SvgNode from, String id) {
+    private void index(SvgNode from) {
         for (SvgNode child : from.children()) {
-            if (id.equals(child.id())) return child;
-            SvgNode deeper = find(child, id);
-            if (deeper != null) return deeper;
+            if (!child.id().isEmpty()) ids.putIfAbsent(child.id(), child);
+            index(child);
         }
-        return null;
     }
 }

@@ -1,5 +1,7 @@
 package com.crystalgraphics.svg.style;
 
+import java.util.Locale;
+import java.util.Collections;
 import com.crystalgraphics.svg.SvgDocument;
 import com.crystalgraphics.svg.SvgLog;
 import com.crystalgraphics.svg.SvgNode;
@@ -50,7 +52,7 @@ public final class SvgBasicStyleSource implements SvgStyleSource {
 
     private final Map<SvgDocument, Sheets> sheets = new WeakHashMap<>();
     private final Map<SvgDocument, Set<String>> found = new WeakHashMap<>();
-    private final Set<SvgDocument> warned = java.util.Collections.newSetFromMap(new WeakHashMap<>());
+    private final Set<SvgDocument> warned = Collections.newSetFromMap(new WeakHashMap<>());
 
     @Override
     public SvgStyle styleOf(SvgNode node) {
@@ -116,7 +118,7 @@ public final class SvgBasicStyleSource implements SvgStyleSource {
 
     private static void check(String property, String value, Set<String> features) {
         Matcher m = CASCADE_ONLY.matcher(value);
-        if (m.find()) features.add(m.group(1).toLowerCase(java.util.Locale.ROOT) + "()");
+        if (m.find()) features.add(m.group(1).toLowerCase(Locale.ROOT) + "()");
         if (property.equals("filter") && CSS_FILTER.matcher(value).find()) features.add("CSS filter functions");
         if (CSS_GRADIENT.matcher(value).find()) features.add("CSS gradients");
         if (CSS_ONLY_PROPERTIES.contains(property)) features.add("the " + property + " property");

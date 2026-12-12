@@ -1,9 +1,17 @@
 package com.crystalgraphics.svg.render;
 
+import com.crystalgraphics.image.CgImages;
+import java.util.HashSet;
+import java.util.Set;
+import com.crystalgraphics.api.paint.brush.CgBrush;
+import com.crystalgraphics.image.CgImage;
+import com.crystalgraphics.api.text.CgTextLayout;
+import javax.annotation.Nullable;
+import java.util.List;
+import java.util.Arrays;
 import com.crystalgraphics.svg.SvgDocument;
 import com.crystalgraphics.svg.SvgLog;
 import com.crystalgraphics.svg.SvgNode;
-import com.crystalgraphics.svg.anim.SvgAnimation;
 import com.crystalgraphics.svg.element.SvgGroup;
 import com.crystalgraphics.svg.element.SvgImage;
 import com.crystalgraphics.svg.element.SvgShape;
@@ -47,7 +55,9 @@ public final class SvgPainter {
     /** Saved transforms, a slot a level, reused across paints. */
     private Matrix4f[] saved = new Matrix4f[16];
     private int savedDepth;
-    private Matrix4f ctm = new Matrix4f();
+    private final Matrix4f ctm = new Matrix4f();
+    /** A step from here, built and applied at once. */
+    private final Matrix4f step = new Matrix4f();
     private float vw, vh;
 
     /** The colour {@code currentcolor} paints in, and every paint of a flat picture. */
@@ -58,6 +68,7 @@ public final class SvgPainter {
     /** Stroke width in canvas units for a flat picture, or 0 to keep the picture's own. */
     private float flatStroke;
 
+    /** A painter of {@code root} onto {@code canvas}. */
     public SvgPainter(CgCanvas canvas, SvgDocument root) {
         this.canvas = canvas;
         this.root = root;
@@ -119,7 +130,7 @@ public final class SvgPainter {
     public void paintUnits(float viewportWidth, float viewportHeight, float scaleX, float scaleY) {
         vw = viewportWidth;
         vh = viewportHeight;
-        ctm = new Matrix4f().scale(scaleX, scaleY, 1f);
+        ctm.identity().scale(scaleX, scaleY, 1f);
         canvas.save();
         try {
             children(root);
@@ -133,7 +144,7 @@ public final class SvgPainter {
         float[] box = root.viewBox();
         vw = box == null ? 0f : box[2];
         vh = box == null ? 0f : box[3];
-        ctm = new Matrix4f();
+        ctm.identity();
         canvas.save();
         try {
             nodeBody(node);
@@ -154,7 +165,7 @@ public final class SvgPainter {
         try {
             canvas.translate(tx, ty);
             canvas.scale(sx, sy);
-            ctm = new Matrix4f().translate(tx, ty, 0f).scale(sx, sy, 1f);
+            ctm.identity().translate(tx, ty, 0f).scale(sx, sy, 1f);
             children(root);
         } finally {
             canvas.restore();
@@ -216,8 +227,9 @@ public final class SvgPainter {
             usedRoot = target;
             usedFrom = style;
             if (target instanceof SvgSymbol symbol) {
-                float w = !Float.isNaN(use.width()) ? use.width() : style.width().isAuto() ? vw : style.width().resolve(vw);
-                float h = !Float.isNaN(use.height()) ? use.height() : style.height().isAuto() ? vh : style.height().resolve(vh);
+                float w = use.sizedWidth(style, vw), h = use.sizedHeight(style, vh);
+                if (Float.isNaN(w)) w = vw;
+                if (Float.isNaN(h)) h = vh;
                 float[] box = symbol.viewBox();
                 if (!symbol.svgStyle().overflowVisible() && w > 0f && h > 0f) canvas.clip(0f, 0f, w, h);
                 if (box != null && w > 0f && h > 0f) {
@@ -229,8 +241,8 @@ public final class SvgPainter {
                 children(symbol);
             } else {
                 if (target instanceof SvgViewport) {
-                    useWidth = !Float.isNaN(use.width()) ? use.width() : style.width().isAuto() ? Float.NaN : style.width().resolve(vw);
-                    useHeight = !Float.isNaN(use.height()) ? use.height() : style.height().isAuto() ? Float.NaN : style.height().resolve(vh);
+                    useWidth = use.sizedWidth(style, vw);
+                    useHeight = use.sizedHeight(style, vh);
                 }
                 nodeBody(target);
             }
@@ -255,8 +267,8 @@ public final class SvgPainter {
         float ow = useWidth, oh = useHeight;
         useWidth = useHeight = Float.NaN;
         float x = style.x(vw), y = style.y(vh);
-        float w = !Float.isNaN(ow) ? ow : style.width().isAuto() ? vw : style.width().resolve(vw);
-        float h = !Float.isNaN(oh) ? oh : style.height().isAuto() ? vh : style.height().resolve(vh);
+        float w = !Float.isNaN(ow) ? ow : style.width().or(vw, vw);
+        float h = !Float.isNaN(oh) ? oh : style.height().or(vh, vh);
         if (!(w > 0f) || !(h > 0f)) return;
         float outerW = vw, outerH = vh;
         canvas.save();
@@ -289,16 +301,10 @@ public final class SvgPainter {
     private void children(SvgNode parent) {
         boolean first = parent instanceof SvgGroup group && group.firstOnly();
         for (SvgNode child : parent.children()) {
-            if (!(child instanceof SvgNode node) || !node.drawn()) continue;
-            node(node);
+            if (!child.drawn()) continue;
+            nodeBody(child);
             if (first) break;
         }
-    }
-
-    private void node(SvgNode node) {
-        // Kept to be used, never drawn where they are
-        if (!node.drawn()) return;
-        nodeBody(node);
     }
 
     private void nodeBody(SvgNode node) {
@@ -345,13 +351,18 @@ public final class SvgPainter {
     private void transform(SvgStyle style, CgVectorPath geometry) {
         Matrix4f m = style.transform(geometry, vw, vh);
         if (m == null) return;
+        concat(m);
+    }
+
+    /** {@code m} applied to the canvas and to what is known of its transform. */
+    private void concat(Matrix4f m) {
         canvas.concat(m.m00(), m.m01(), m.m10(), m.m11(), m.m30(), m.m31());
         ctm.mul(m);
     }
 
     private void draw(SvgShape shape, SvgStyle style, CgVectorPath geometry) {
         if (geometry.isEmpty() || !style.visible()) return;
-        float diagonal = (float) (Math.sqrt(vw * vw + vh * vh) / Math.sqrt(2.0));
+        float diagonal = SvgPaths.diagonal(vw, vh);
         ownColor = shape.declaresColor() || usedBy != null && usedBy.declaresColor();
         SvgStyle.Paint fillPaintSpec = contextual(shape.contextPaint("fill"), style.fill());
         SvgStyle.Paint linePaintSpec = contextual(shape.contextPaint("stroke"), style.stroke());
@@ -388,7 +399,7 @@ public final class SvgPainter {
 
     /** {@code paint-order} as the steps 0 fill, 1 stroke, 2 markers, in the order they draw: what is written, then the rest as normal. */
     private static int[] paintOrder(SvgNode shape, boolean strokeFirst) {
-        String written = shape.writtenPaintOrder();
+        String written = shape.written("paint-order");
         if (written == null || !written.contains("markers")) return strokeFirst ? STROKE_FIRST : FILL_FIRST;
         int[] out = new int[3];
         boolean[] seen = new boolean[3];
@@ -416,7 +427,7 @@ public final class SvgPainter {
 
     private static final SvgStyle.Paint NO_PAINT = new SvgStyle.Paint(0, null);
 
-    private SvgStyle.Paint contextual(@javax.annotation.Nullable String written, SvgStyle.Paint own) {
+    private SvgStyle.Paint contextual(@Nullable String written, SvgStyle.Paint own) {
         if (written == null) return own;
         SvgStyle.Paint from = written.equals("context-fill") ? contextFill : contextStroke;
         return from == null ? NO_PAINT : from;
@@ -432,7 +443,7 @@ public final class SvgPainter {
     }
 
     private void pushCtm() {
-        if (savedDepth == saved.length) saved = java.util.Arrays.copyOf(saved, savedDepth * 2);
+        if (savedDepth == saved.length) saved = Arrays.copyOf(saved, savedDepth * 2);
         Matrix4f slot = saved[savedDepth];
         if (slot == null) slot = saved[savedDepth] = new Matrix4f();
         slot.set(ctm);
@@ -463,9 +474,7 @@ public final class SvgPainter {
         canvas.save();
         pushCtm();
         try {
-            Matrix4f m = new Matrix4f().translate(g.x(), g.y(), 0f).rotateZ(g.rotate()).scale(g.scale(), 1f, 1f);
-            canvas.concat(m.m00(), m.m01(), m.m10(), m.m11(), m.m30(), m.m31());
-            ctm.mul(m);
+            concat(step.identity().translate(g.x(), g.y(), 0f).rotateZ(g.rotate()).scale(g.scale(), 1f, 1f));
             var draw = canvas.textDraw().text(g.text()).family(face);
             style.applyText(draw, face);
             draw.at(g.left(), g.top()).submit();
@@ -485,7 +494,7 @@ public final class SvgPainter {
         String content = text.content();
         if (!content.isEmpty()) {
             var face = style.font();
-            var layout = com.crystalgraphics.api.text.CgTextLayout.of(content, face).build();
+            var layout = CgTextLayout.of(content, face).build();
             float w = layout.totalWidth();
             float left = switch (style.textAnchor()) {
                 case MIDDLE -> penX - w / 2f;
@@ -502,76 +511,31 @@ public final class SvgPainter {
     }
 
     private void drawImage(SvgImage node) {
-        if (node.href().isEmpty() || node.href().startsWith("data:") || node.href().contains("://")) return;
-        com.crystalgraphics.image.CgImage image = com.crystalgraphics.image.CgImages.of(node.href());
+        if (node.href().isEmpty()) return;
+        // A picture inside the text is drawn; a file does not get to reach the network
+        if (node.href().contains("://")) {
+            if (warned.add("image")) SvgLog.warn("svg: an image of a web address is not drawn");
+            return;
+        }
+        CgImage image = CgImages.of(node.href());
         if (!image.ready() || image.width() <= 0 || image.height() <= 0) return;
         float w = node.width() > 0f ? node.width() : image.width(), h = node.height() > 0f ? node.height() : image.height();
         // The picture's own size fitted into the rectangle: a viewBox the size of the picture
         float[] f = fit(0f, 0f, image.width(), image.height(), node.aspect(), node.x(), node.y(), w, h);
-        canvas.image(com.crystalgraphics.api.paint.brush.CgBrush.image(image), f[0], f[1], image.width() * f[2],
+        canvas.image(CgBrush.image(image), f[0], f[1], image.width() * f[2],
                 image.height() * f[3]);
     }
 
-    /** The characters of a run along its path: each centred on the point its middle falls at, turned with the path. */
-    private void alongPath(SvgText text, SvgStyle style, String content) {
-        if (!(root.find(text.pathId()) instanceof SvgShape shape) || content.isEmpty()) return;
-        var contours = SvgHit.flatten(shape.geometry(shape.svgStyle(), vw, vh));
-        if (text.rightSide()) {
-            // The other side of the path is the same path walked backwards
-            java.util.List<float[][]> back = new java.util.ArrayList<>();
-            for (int c = contours.size() - 1; c >= 0; c--) {
-                float[][] contour = contours.get(c).clone();
-                for (int a = 0, b = contour.length - 1; a < b; a++, b--) {
-                    float[] swap = contour[a];
-                    contour[a] = contour[b];
-                    contour[b] = swap;
-                }
-                back.add(contour);
-            }
-            contours = back;
-        }
-        float total = 0f;
-        for (float[][] c : contours) for (int i = 0; i + 1 < c.length; i++) total += (float) Math.hypot(c[i + 1][0] - c[i][0], c[i + 1][1] - c[i][1]);
-        if (!(total > 0f)) return;
-        var face = style.font();
-        float distance = text.startPercent() ? text.startOffset() * total : text.startOffset();
-        for (int at = 0; at < content.length(); ) {
-            int cp = content.codePointAt(at);
-            String glyph = new String(Character.toChars(cp));
-            at += Character.charCount(cp);
-            var layout = com.crystalgraphics.api.text.CgTextLayout.of(glyph, face).build();
-            float w = layout.totalWidth();
-            float mid = distance + w / 2f;
-            distance += w;
-            if (mid < 0f || mid > total) continue;
-            float[] p = SvgAnimation.pointAlong(contours, mid / total);
-            float cos = (float) Math.cos(p[2]), sin = (float) Math.sin(p[2]);
-            canvas.save();
-            pushCtm();
-            try {
-                Matrix4f m = new Matrix4f().translate(p[0], p[1], 0f).rotateZ(p[2]);
-                canvas.concat(m.m00(), m.m01(), m.m10(), m.m11(), m.m30(), m.m31());
-                ctm.mul(m);
-                var draw = canvas.textDraw().text(glyph).family(face);
-                style.applyText(draw, face);
-                draw.at(-w / 2f, -layout.metrics().getAscender()).submit();
-            } finally {
-                popCtm();
-                canvas.restore();
-            }
-        }
-    }
-
     private boolean inMarker;
-    private final java.util.Set<String> patternWarned = new java.util.HashSet<>();
+    private final Set<String> warned = new HashSet<>();
 
-    @javax.annotation.Nullable
-    private SvgPattern pattern(@javax.annotation.Nullable String id) {
+    @Nullable
+    private SvgPattern pattern(@Nullable String id) {
         return id != null && root.find(id) instanceof SvgPattern pattern ? pattern : null;
     }
 
     /** The pattern's tile drawn at every place it repeats over the shape's bounds, clipped to the shape. */
-    private void tiles(SvgPattern pattern, CgVectorPath shape, @javax.annotation.Nullable CgStroke pen, CgVectorPath bounds,
+    private void tiles(SvgPattern pattern, CgVectorPath shape, @Nullable CgStroke pen, CgVectorPath bounds,
                        float opacity) {
         float bx = bounds.minX(), by = bounds.minY(), bw = bounds.maxX() - bx, bh = bounds.maxY() - by;
         float reach = pen == null ? 0f : pen.width() / 2f;
@@ -600,7 +564,7 @@ public final class SvgPainter {
         int fromI = (int) Math.floor((box4[0] - tx) / tw), toI = (int) Math.ceil((box4[2] - tx) / tw);
         int fromJ = (int) Math.floor((box4[1] - ty) / th), toJ = (int) Math.ceil((box4[3] - ty) / th);
         if ((long) (toI - fromI) * (toJ - fromJ) > 4096L) {
-            if (patternWarned.add("many")) SvgLog.warn("svg: a pattern needing over 4096 tiles is not drawn");
+            if (warned.add("many")) SvgLog.warn("svg: a pattern needing over 4096 tiles is not drawn");
             return;
         }
         float[] box = pattern.viewBox();
@@ -614,15 +578,14 @@ public final class SvgPainter {
             if (pen != null) content = canvas.layer();
             for (int j = fromJ; j < toJ; j++) {
                 for (int i = fromI; i < toI; i++) {
-                    Matrix4f m = grid == null ? new Matrix4f() : new Matrix4f(grid);
+                    Matrix4f m = grid == null ? step.identity() : step.set(grid);
                     m.translate(tx + i * tw, ty + j * th, 0f);
                     if (f != null) m.translate(f[0], f[1], 0f).scale(f[2], f[3], 1f);
                     else if (pattern.contentBoundingBox()) m.scale(bw, bh, 1f);
                     canvas.save();
                     pushCtm();
                     try {
-                        canvas.concat(m.m00(), m.m01(), m.m10(), m.m11(), m.m30(), m.m31());
-                        ctm.mul(m);
+                        concat(m);
                         children(pattern);
                     } finally {
                         popCtm();
@@ -648,7 +611,7 @@ public final class SvgPainter {
         SvgMarker mid = marker(style.markerMid());
         SvgMarker end = marker(style.markerEnd());
         if (start == null && mid == null && end == null) return;
-        java.util.List<SvgPaths.Vertex> vertices = SvgPaths.vertices(geometry);
+        List<SvgPaths.Vertex> vertices = SvgPaths.vertices(geometry);
         SvgStyle.Paint outerFill = contextFill, outerStroke = contextStroke;
         contextFill = resolved(style.fill(), shape);
         contextStroke = resolved(style.stroke(), shape);
@@ -677,8 +640,8 @@ public final class SvgPainter {
         }
     }
 
-    @javax.annotation.Nullable
-    private SvgMarker marker(@javax.annotation.Nullable String id) {
+    @Nullable
+    private SvgMarker marker(@Nullable String id) {
         return id != null && root.find(id) instanceof SvgMarker marker ? marker : null;
     }
 
@@ -697,15 +660,14 @@ public final class SvgPainter {
                 : fit(box[0], box[1], box[2], box[3], marker.aspect(), 0f, 0f, marker.width(), marker.height());
         float bw = box == null ? marker.width() : box[2], bh = box == null ? marker.height() : box[3];
         // Vertex, turn, the stroke-width scale, then the viewBox into the marker's viewport, its ref on the vertex
-        Matrix4f m = new Matrix4f().translate(x, y, 0f).rotateZ((float) Math.toRadians(angle)).scale(unit, unit, 1f);
+        Matrix4f m = step.identity().translate(x, y, 0f).rotateZ((float) Math.toRadians(angle)).scale(unit, unit, 1f);
         float refX = box == null ? marker.refX() : marker.refX() * f[2] + f[0];
         float refY = box == null ? marker.refY() : marker.refY() * f[3] + f[1];
         m.translate(-refX, -refY, 0f);
         canvas.save();
         pushCtm();
         try {
-            canvas.concat(m.m00(), m.m01(), m.m10(), m.m11(), m.m30(), m.m31());
-            ctm.mul(m);
+            concat(m);
             // The viewport clips what overflows it
             if (!marker.svgStyle().overflowVisible()) canvas.clip(0f, 0f, marker.width(), marker.height());
             if (box != null) {
@@ -721,7 +683,7 @@ public final class SvgPainter {
     }
 
     /** The clip the node names, applied until the canvas level it is drawn at is restored. */
-    private void clip(SvgStyle style, @javax.annotation.Nullable CgVectorPath geometry) {
+    private void clip(SvgStyle style, @Nullable CgVectorPath geometry) {
         String id = style.clipPathId();
         if (id == null || !(root.find(id) instanceof SvgClipPath clip)) return;
         CgVectorPath outline = clipOutline(clip, geometry);
@@ -732,60 +694,26 @@ public final class SvgPainter {
      * The area {@code clip} leaves, for something whose bounds are {@code geometry} (what {@code objectBoundingBox} units
      * are fractions of); empty where nothing is left, null where it cannot be told.
      */
-    @javax.annotation.Nullable
-    public CgVectorPath clipOutline(SvgClipPath clip, @javax.annotation.Nullable CgVectorPath geometry) {
+    @Nullable
+    public CgVectorPath clipOutline(SvgClipPath clip, @Nullable CgVectorPath geometry) {
         // Asked from outside a paint, a percentage is of the thing clipped
         if (vw <= 0f && geometry != null) {
             vw = geometry.maxX() - geometry.minX();
             vh = geometry.maxY() - geometry.minY();
         }
-        CgVectorPath.Builder union = CgVectorPath.builder();
-        boolean any = false;
-        Matrix4f toBox = null;
-        if (clip.boundingBox()) {
-            if (geometry == null || geometry.isEmpty()) return null;
-            toBox = new Matrix4f().translate(geometry.minX(), geometry.minY(), 0f)
-                    .scale(geometry.maxX() - geometry.minX(), geometry.maxY() - geometry.minY(), 1f);
-        }
-        boolean evenOdd = false;
-        for (SvgNode child : clip.children()) {
-            SvgShape shape;
-            Matrix4f lead = new Matrix4f();
-            if (child instanceof SvgShape own) {
-                shape = own;
-            } else if (child instanceof SvgUse use && root.find(use.href()) instanceof SvgShape named && !named.svgStyle().hidden()) {
-                // A use in a clip is the shape it names, moved by the use's x and y and its own transform
-                shape = named;
-                SvgStyle useStyle = use.svgStyle();
-                if (useStyle.hidden()) continue;
-                Matrix4f ownUse = useStyle.transform(null, vw, vh);
-                if (ownUse != null) lead.mul(ownUse);
-                lead.translate(useStyle.x(vw), useStyle.y(vh), 0f);
-            } else {
-                continue;
-            }
-            SvgStyle shapeStyle = shape.svgStyle();
-            if (shapeStyle.hidden()) continue;
-            CgVectorPath path = shape.geometry(shapeStyle, vw, vh);
-            if (path.isEmpty()) continue;
-            Matrix4f m = new Matrix4f();
-            if (toBox != null) m.mul(toBox);
-            m.mul(lead);
-            Matrix4f own = shapeStyle.transform(path, vw, vh);
-            if (own != null) m.mul(own);
-            SvgPaths.append(union, path, m);
-            // One rule fills the whole union: the first shape's
-            if (!any) evenOdd = (child instanceof SvgShape ? shapeStyle : child.svgStyle()).clipEvenOdd();
-            any = true;
-        }
+        List<SvgClipPath.Part> parts = clip.parts(root, geometry, vw, vh);
+        if (parts == null) return null;
         // A clip with nothing in it clips everything away
-        return any ? union.build().fillRule(evenOdd ? CgFillRule.EVEN_ODD : CgFillRule.NON_ZERO)
-                : CgVectorPath.builder().addRect(0f, 0f, 0f, 0f).build();
+        if (parts.isEmpty()) return CgVectorPath.builder().addRect(0f, 0f, 0f, 0f).build();
+        CgVectorPath.Builder union = CgVectorPath.builder();
+        for (SvgClipPath.Part part : parts) SvgPaths.append(union, part.path(), part.toClipped());
+        // One rule fills the whole union: the first shape's
+        return union.build().fillRule(parts.get(0).evenOdd() ? CgFillRule.EVEN_ODD : CgFillRule.NON_ZERO);
     }
 
     /** A layer the node's {@code filter} is applied to, or null where it has none. */
-    @javax.annotation.Nullable
-    private CgCanvasLayer filter(SvgStyle style, @javax.annotation.Nullable CgVectorPath geometry) {
+    @Nullable
+    private CgCanvasLayer filter(SvgStyle style, @Nullable CgVectorPath geometry) {
         var list = style.filter();
         if (list.isNone()) return null;
         CgFilter filter = list.toCg(style.currentColor(),
@@ -805,7 +733,7 @@ public final class SvgPainter {
         return canvas.layer().filter(filter);
     }
 
-    @javax.annotation.Nullable
+    @Nullable
     private SvgMask mask(SvgStyle style) {
         String id = style.maskId();
         return id != null && root.find(id) instanceof SvgMask mask ? mask : null;
@@ -818,7 +746,7 @@ public final class SvgPainter {
     public void masked(SvgMask mask, CgVectorPath geometry, Runnable content) {
         vw = geometry.maxX() - geometry.minX();
         vh = geometry.maxY() - geometry.minY();
-        ctm = new Matrix4f();
+        ctm.identity();
         CgCanvasLayer layer = canvas.layer();
         try {
             content.run();
@@ -829,7 +757,7 @@ public final class SvgPainter {
     }
 
     /** Cuts the picture drawn since {@code content} opened by what the mask's own content shows. */
-    private void applyMask(SvgMask mask, @javax.annotation.Nullable CgVectorPath geometry) {
+    private void applyMask(SvgMask mask, @Nullable CgVectorPath geometry) {
         boolean alpha = mask.svgStyle().alphaMask();
         boolean bounds = geometry != null && !geometry.isEmpty();
         float bx = bounds ? geometry.minX() : 0f, by = bounds ? geometry.minY() : 0f;
@@ -866,8 +794,8 @@ public final class SvgPainter {
             0.2125f, 0.7154f, 0.0721f, 0f, 0f};
 
     /** The paint a {@code url(#id)} names among the {@code svg}'s gradients, or null where it names none. */
-    @javax.annotation.Nullable
-    private CgPaint server(@javax.annotation.Nullable String id, CgVectorPath geometry, float opacity) {
+    @Nullable
+    private CgPaint server(@Nullable String id, CgVectorPath geometry, float opacity) {
         if (id == null || !(root.find(id) instanceof SvgGradient gradient)) return null;
         return gradient.paint(root, geometry.minX(), geometry.minY(), geometry.maxX() - geometry.minX(),
                 geometry.maxY() - geometry.minY(), vw, vh, opacity);
@@ -899,6 +827,7 @@ public final class SvgPainter {
         return out;
     }
 
+    /** {@code argb} with its alpha times {@code opacity}. */
     public static int scaleAlpha(int argb, float opacity) {
         if (opacity >= 1f) return argb;
         int alpha = Math.round((argb >>> 24) * Math.max(0f, opacity));

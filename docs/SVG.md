@@ -29,7 +29,7 @@ through `SvgPicture`; CrystalGUI's `svg` element uses it with its cascade as the
 | `SvgStyleSource` → `SvgStyle` | what the painter reads of a node: resolved lengths, colours, references. Two sources: the **basic** one (`SvgBasicStyleSource`: attributes, `style=""` and simple `<style>` rules) and CrystalGUI's cascade |
 | `SvgPicture` | the loading facade for files: cache, reload, remote files with their limits, `symbol(id)` |
 | `SvgPainter` | draws a document onto a `CgCanvas` |
-| `SvgHit`, `SvgGeometry` | pointer hit testing and measuring |
+| `SvgHit`, `SvgGeometry` | pointer hit testing and measuring (`SvgPaths`: a path flattened, walked and tested) |
 
 ```java
 SvgPicture picture = SvgPicture.parse("<svg viewBox='0 0 24 24'><path d='M3 12 L10 19 L21 5' stroke='gold' fill='none'/></svg>");

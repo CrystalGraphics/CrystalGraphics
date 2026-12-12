@@ -41,10 +41,13 @@ import javax.annotation.Nullable;
  */
 public final class SmilTiming {
 
+    /** {@code restart}: when a begin may start it again. */
     public enum Restart { ALWAYS, WHEN_NOT_ACTIVE, NEVER }
 
+    /** {@code fill}: what it shows after it ends. */
     public enum Fill { REMOVE, FREEZE }
 
+    /** Where an element is in its life. */
     public enum State { INACTIVE, ACTIVE, FROZEN }
 
     /** What a timed element tells the world. */
@@ -72,6 +75,7 @@ public final class SmilTiming {
     /** One interval: where {@code begin} is {@link SmilTime#UNRESOLVED}, there is none. */
     public static final class Interval {
         static final Interval NONE = new Interval(SmilTime.UNRESOLVED, SmilTime.UNRESOLVED);
+        /** When the interval ends. */
         public final long begin, end;
 
         Interval(long begin, long end) {
@@ -79,6 +83,7 @@ public final class SmilTiming {
             this.end = end;
         }
 
+        /** Whether the interval has a begin. */
         public boolean resolved() {
             return SmilTime.isFinite(begin);
         }
@@ -209,6 +214,7 @@ public final class SmilTiming {
     private int lastRepeat;
     private int order;
 
+    /** The timing of one element, asking {@code host} for the clock and the others. */
     public SmilTiming(Host host) {
         this.host = host;
         begins.append(0L, Origin.ATTRIBUTE);
@@ -228,17 +234,20 @@ public final class SmilTiming {
         return this;
     }
 
+    /** {@code dur}: a clock value, {@code indefinite}, or null for none. */
     public SmilTiming dur(@Nullable String clock) {
         long v = clock == null ? SmilTime.UNRESOLVED : SmilTime.parseClock(clock);
         dur = v <= 0 ? SmilTime.UNRESOLVED : v;
         return this;
     }
 
+    /** {@code dur}: a clock value, {@code indefinite}, or null for none. */
     public SmilTiming dur(long micros) {
         dur = micros <= 0 ? SmilTime.UNRESOLVED : micros;
         return this;
     }
 
+    /** {@code repeatDur}: how long its repeats may take together. */
     public SmilTiming repeatDur(@Nullable String clock) {
         long v = clock == null ? SmilTime.UNRESOLVED : SmilTime.parseClock(clock);
         repeatDur = v <= 0 ? SmilTime.UNRESOLVED : v;
@@ -251,6 +260,7 @@ public final class SmilTiming {
         return this;
     }
 
+    /** {@code repeatCount}: a number of runs, {@code indefinite}, or null. */
     public SmilTiming repeatCount(double count) {
         repeatCount = count > 0 ? count : Double.NaN;
         return this;
@@ -268,23 +278,27 @@ public final class SmilTiming {
         }
     }
 
+    /** {@code min}: the shortest its active time may be. */
     public SmilTiming min(@Nullable String clock) {
         long v = clock == null ? SmilTime.UNRESOLVED : SmilTime.parseClock(clock);
         min = v == SmilTime.UNRESOLVED || v < 0 ? 0 : v;
         return this;
     }
 
+    /** {@code max}: the longest its active time may be. */
     public SmilTiming max(@Nullable String clock) {
         long v = clock == null ? SmilTime.UNRESOLVED : SmilTime.parseClock(clock);
         max = v == SmilTime.UNRESOLVED || v <= 0 ? SmilTime.INDEFINITE : v;
         return this;
     }
 
+    /** {@code restart}: {@code always}, {@code whenNotActive} or {@code never}. */
     public SmilTiming restart(@Nullable String value) {
         restart = "never".equals(value) ? Restart.NEVER : "whenNotActive".equals(value) ? Restart.WHEN_NOT_ACTIVE : Restart.ALWAYS;
         return this;
     }
 
+    /** {@code fill}: whether the last value stays. */
     public SmilTiming fill(Fill fill) {
         this.fill = fill;
         return this;
@@ -791,10 +805,12 @@ public final class SmilTiming {
         return lastRepeat;
     }
 
+    /** Whether it is waiting, running or done. */
     public State state() {
         return state;
     }
 
+    /** The interval it is in or will be next. */
     public Interval interval() {
         return interval;
     }
@@ -804,10 +820,12 @@ public final class SmilTiming {
         return activeInterval(now);
     }
 
+    /** One run's length in microseconds. */
     public long simpleDurationTime() {
         return simpleDuration();
     }
 
+    /** {@code fill}: whether the last value stays. */
     public Fill fill() {
         return fill;
     }

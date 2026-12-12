@@ -1,7 +1,7 @@
 package com.crystalgraphics.svg.element;
 
+import com.crystalgraphics.svg.style.SvgStyle;
 import com.crystalgraphics.svg.SvgNode;
-
 
 /**
  * {@code <use>}: another element of the same {@code svg}, drawn here, moved by {@code x} and {@code y}. A
@@ -25,6 +25,7 @@ public final class SvgUse extends SvgNode {
 
     private String href;
 
+    /** A {@code <use>} of the node with id {@code href}. */
     public SvgUse(String href) {
         super(NAME);
         this.href = clean(href);
@@ -40,6 +41,7 @@ public final class SvgUse extends SvgNode {
         return href;
     }
 
+    /** The id it names. */
     public SvgUse href(String id) {
         href = clean(id);
         repaint();
@@ -59,25 +61,42 @@ public final class SvgUse extends SvgNode {
         return this;
     }
 
+    /** Its {@code width} attribute, or NaN. */
     public float width() {
         return width;
     }
 
+    /** Its {@code height} attribute, or NaN. */
     public float height() {
         return height;
     }
 
+    /** Where the copy is put. */
     public SvgUse at(float x, float y) {
         presentation("x", px(x));
         presentation("y", px(y));
         return this;
     }
 
+    /** Its {@code width} and {@code height}, in pixels. */
     public SvgUse size(float width, float height) {
         this.width = width;
         this.height = height;
         presentation("width", px(width));
         presentation("height", px(height));
         return this;
+    }
+
+    /**
+     * The width this gives what it names: the {@code width} attribute, else its style's against {@code reference}, else
+     * NaN, where the named element keeps its own.
+     */
+    public float sizedWidth(SvgStyle style, float reference) {
+        return Float.isNaN(width) ? style.width().or(reference, Float.NaN) : width;
+    }
+
+    /** As {@link #sizedWidth}, for the height. */
+    public float sizedHeight(SvgStyle style, float reference) {
+        return Float.isNaN(height) ? style.height().or(reference, Float.NaN) : height;
     }
 }

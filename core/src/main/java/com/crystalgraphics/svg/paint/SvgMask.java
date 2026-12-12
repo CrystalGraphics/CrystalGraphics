@@ -2,7 +2,6 @@ package com.crystalgraphics.svg.paint;
 
 import com.crystalgraphics.svg.SvgNode;
 
-
 /**
  * {@code <mask>}: what an element shows through, by the {@code mask-type} of what is drawn inside it: its luminance
  * (white shows, black hides) or its alpha. Named by {@code mask: url(#id)} on a shape or a group.
@@ -28,6 +27,7 @@ public final class SvgMask extends SvgNode {
     private float x = -0.1f, y = -0.1f, width = 1.2f, height = 1.2f;
     private boolean userSpace, contentBoundingBox;
 
+    /** A {@code <mask>}: what is drawn in it says how much of the masked picture shows. */
     public SvgMask() {
         super(NAME);
     }
@@ -53,10 +53,12 @@ public final class SvgMask extends SvgNode {
         return this;
     }
 
+    /** Whether the region is in the {@code svg}'s units. */
     public boolean userSpace() {
         return userSpace;
     }
 
+    /** Whether its content is in fractions of the masked bounds. */
     public boolean contentBoundingBox() {
         return contentBoundingBox;
     }
@@ -65,5 +67,10 @@ public final class SvgMask extends SvgNode {
     public float[] regionFor(float bx, float by, float bw, float bh) {
         return userSpace ? new float[] {x, y, width, height}
                 : new float[] {bx + x * bw, by + y * bh, width * bw, height * bh};
+    }
+
+    @Override
+    public boolean drawn() {
+        return false;
     }
 }

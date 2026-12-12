@@ -3,7 +3,6 @@ package com.crystalgraphics.svg.paint;
 import com.crystalgraphics.svg.SvgNode;
 import javax.annotation.Nullable;
 
-
 /**
  * {@code <marker>}: a small picture drawn at the vertices of a {@code path}, {@code line}, {@code polyline} or
  * {@code polygon} that names it in {@code marker-start}, {@code marker-mid} or {@code marker-end}.
@@ -33,10 +32,12 @@ public final class SvgMarker extends SvgNode {
     private String orient = "0";
     private String aspect = "xMidYMid meet";
 
+    /** A {@code <marker>}: drawn at a shape's vertices where {@code marker-start}, {@code -mid} or {@code -end} names it. */
     public SvgMarker() {
         super(NAME);
     }
 
+    /** {@code viewBox="x y w h"}: the part of the coordinates shown; nothing for a zero size. */
     public SvgMarker viewBox(float x, float y, float w, float h) {
         viewBox = w > 0f && h > 0f ? new float[] {x, y, w, h} : null;
         repaint();
@@ -73,42 +74,56 @@ public final class SvgMarker extends SvgNode {
         return this;
     }
 
+    /** {@code preserveAspectRatio}: {@code none}, or an alignment and {@code meet} or {@code slice}. */
     public SvgMarker preserveAspectRatio(String value) {
         aspect = value == null || value.isBlank() ? "xMidYMid meet" : value.trim();
         repaint();
         return this;
     }
 
+    /** The {@code viewBox} as {@code x, y, w, h}, or null for none. */
     @Nullable
     public float[] viewBox() {
         return viewBox;
     }
 
+    /** The x of the point put on the vertex. */
     public float refX() {
         return refX;
     }
 
+    /** The y of it. */
     public float refY() {
         return refY;
     }
 
+    /** {@code markerWidth}. */
     public float width() {
         return width;
     }
 
+    /** {@code markerHeight}. */
     public float height() {
         return height;
     }
 
+    /** Whether its units are the {@code svg}'s rather than stroke widths. */
     public boolean userSpace() {
         return userSpace;
     }
 
+    /** {@code orient}: {@code auto}, {@code auto-start-reverse} or degrees. */
     public String orient() {
         return orient;
     }
 
+    /** The {@code preserveAspectRatio} as written. */
     public String aspect() {
         return aspect;
+    }
+
+    @Override
+    public boolean drawn() {
+        return false;
     }
 }

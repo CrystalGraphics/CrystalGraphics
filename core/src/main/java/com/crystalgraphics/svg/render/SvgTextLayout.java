@@ -10,7 +10,6 @@ import javax.annotation.Nullable;
 import com.crystalgraphics.api.text.CgTextLayout;
 import com.crystalgraphics.api.vector.CgVectorPath;
 import com.crystalgraphics.svg.SvgNode;
-import com.crystalgraphics.svg.anim.SvgAnimation;
 import com.crystalgraphics.svg.element.SvgShape;
 import com.crystalgraphics.svg.element.SvgText;
 import com.crystalgraphics.svg.parse.SvgPathData;
@@ -180,12 +179,9 @@ public final class SvgTextLayout {
     private void alongPath(SvgText text, SvgStyle style) {
         CgVectorPath path = pathOf(text);
         if (path == null) return;
-        var contours = SvgHit.flatten(path);
+        var contours = SvgPaths.flatten(path);
         if (text.rightSide()) contours = backwards(contours);
-        float total = 0f;
-        for (float[][] c : contours) {
-            for (int i = 0; i + 1 < c.length; i++) total += (float) Math.hypot(c[i + 1][0] - c[i][0], c[i + 1][1] - c[i][1]);
-        }
+        float total = SvgPaths.length(contours);
         if (!(total > 0f)) return;
         var face = style.font();
         String content = text.plainText();
@@ -207,7 +203,7 @@ public final class SvgTextLayout {
             distance += w;
             if (mid < 0f || mid > total) continue;
             CgTextLayout measured = CgTextLayout.of(glyph, face).build();
-            float[] p = SvgAnimation.pointAlong(contours, mid / total);
+            float[] p = SvgPaths.along(contours, mid / total);
             float x = p[0] - (float) Math.cos(p[2]) * w / 2f, y = p[1] - (float) Math.sin(p[2]) * w / 2f;
             glyphs.add(new Glyph(text, glyph, i, x, y, p[2], w, 1f, 0f, baselineTop(style, text, measured), w,
                     measured.totalHeight()));

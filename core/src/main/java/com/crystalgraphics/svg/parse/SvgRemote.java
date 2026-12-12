@@ -27,6 +27,7 @@ public final class SvgRemote {
     private volatile SvgPicture picture;
     private volatile boolean done;
 
+    /** Whether {@code path} is a URL this fetches: {@code http}, {@code https} or {@code data:}. */
     public static boolean is(String path) {
         return CgWebUrl.is(path) || CgDataUrl.is(path);
     }
@@ -44,6 +45,7 @@ public final class SvgRemote {
         return known.picture;
     }
 
+    /** Whether it is on its way. */
     public static boolean loading(String url) {
         SvgRemote known = ALL.get(url);
         return known == null || !known.done;

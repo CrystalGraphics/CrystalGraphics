@@ -16,6 +16,7 @@ public final class SvgForeignObject extends SvgNode {
 
     private float x, y, width, height;
 
+    /** A {@code <foreignObject>}: a rectangle of the picture that holds the host's own elements. */
     public SvgForeignObject() {
         super(NAME);
     }
@@ -33,18 +34,22 @@ public final class SvgForeignObject extends SvgNode {
         return this;
     }
 
+    /** The left edge, in the {@code svg}'s units. */
     public float x() {
         return x;
     }
 
+    /** The top edge. */
     public float y() {
         return y;
     }
 
+    /** The width, in the {@code svg}'s units. */
     public float width() {
         return width;
     }
 
+    /** The height. */
     public float height() {
         return height;
     }

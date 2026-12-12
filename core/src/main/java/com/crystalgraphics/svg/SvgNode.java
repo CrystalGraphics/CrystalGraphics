@@ -1,17 +1,8 @@
 package com.crystalgraphics.svg;
 
-import com.crystalgraphics.svg.anim.SvgAnimation;
-import com.crystalgraphics.svg.element.SvgDefs;
-import com.crystalgraphics.svg.element.SvgStyleNode;
-import com.crystalgraphics.svg.element.SvgSymbol;
-import com.crystalgraphics.svg.paint.SvgClipPath;
-import com.crystalgraphics.svg.paint.SvgFilter;
-import com.crystalgraphics.svg.paint.SvgFilterPrimitive;
-import com.crystalgraphics.svg.paint.SvgGradient;
-import com.crystalgraphics.svg.paint.SvgMarker;
-import com.crystalgraphics.svg.paint.SvgMask;
-import com.crystalgraphics.svg.paint.SvgPattern;
-import com.crystalgraphics.svg.paint.SvgStop;
+import java.util.Map;
+import java.util.HashMap;
+import java.math.BigDecimal;
 import com.crystalgraphics.svg.style.SvgStyle;
 import com.crystalgraphics.svg.style.SvgStyleSource;
 import java.util.ArrayList;
@@ -50,10 +41,16 @@ public abstract class SvgNode {
     private final Set<String> classes = new LinkedHashSet<>();
     private final List<Presentation> presentations = new ArrayList<>();
     private String inlineStyle = "";
+    /** {@code style=""} by property, parsed as it is set: the painter reads it each draw. */
+    private Map<String, String> inline = Map.of();
     @Nullable
     private SvgNode parent;
     private final List<SvgNode> children = new ArrayList<>();
     private final List<SvgNode> childView = Collections.unmodifiableList(children);
+    @Nullable
+    private Map<String, Object> shadowed;
+    @Nullable
+    private Integer tabIndex;
     @Nullable
     private SvgStyle style;
     @Nullable
@@ -70,6 +67,7 @@ public abstract class SvgNode {
         return tag;
     }
 
+    /** The {@code id}, or empty. */
     public final String id() {
         return id;
     }
@@ -78,16 +76,19 @@ public abstract class SvgNode {
     public SvgNode id(String id) {
         this.id = id == null ? "" : id;
         if (document != null) {
+            document.treeChanged();
             document.listener().idChanged(this);
             document.restyle();
         }
         return this;
     }
 
+    /** The classes, read-only. */
     public final Set<String> classes() {
         return Collections.unmodifiableSet(classes);
     }
 
+    /** Adds a class. */
     public SvgNode addClass(String name) {
         if (name != null && !name.isEmpty() && classes.add(name) && document != null) {
             document.listener().classesChanged(this);
@@ -119,14 +120,12 @@ public abstract class SvgNode {
 
     /** Keeps what an animation writes over, to give back when it ends; null forgets it. */
     public final void shadow(String name, @Nullable Object value) {
-        if (shadowed == null) shadowed = new java.util.HashMap<>(2);
+        if (shadowed == null) shadowed = new HashMap<>(2);
         if (value == null) shadowed.remove(name);
         else shadowed.put(name, value);
     }
 
-    @Nullable
-    private java.util.Map<String, Object> shadowed;
-
+    /** Removes a class. */
     public SvgNode removeClass(String name) {
         if (classes.remove(name) && document != null) {
             document.listener().classesChanged(this);
@@ -135,6 +134,7 @@ public abstract class SvgNode {
         return this;
     }
 
+    /** The node it is in, or null. */
     @Nullable
     public final SvgNode parent() {
         return parent;
@@ -155,6 +155,7 @@ public abstract class SvgNode {
         return this;
     }
 
+    /** Takes {@code child} out, where it is one of this node's. */
     public SvgNode remove(SvgNode child) {
         if (children.remove(child)) {
             SvgDocument in = child.document;
@@ -175,6 +176,7 @@ public abstract class SvgNode {
     private void enter(SvgDocument in) {
         document = in;
         style = null;
+        in.treeChanged();
         in.listener().attached(this);
         for (SvgNode child : new ArrayList<>(children)) child.enter(in);
         attached();
@@ -185,6 +187,7 @@ public abstract class SvgNode {
         for (SvgNode child : new ArrayList<>(children)) child.leave(in);
         detached();
         in.listener().detached(this);
+        in.treeChanged();
         document = null;
         style = null;
     }
@@ -235,32 +238,13 @@ public abstract class SvgNode {
         return Collections.unmodifiableList(presentations);
     }
 
-    /** The nearest {@code paint-order} written as an attribute or in {@code style=""} at or above this node, or null. */
-    @Nullable
-    public final String writtenPaintOrder() {
-        for (SvgNode n = this; n != null; n = n.parent) {
-            String written = null;
-            for (String declaration : n.inlineStyle.split(";")) {
-                int colon = declaration.indexOf(':');
-                if (colon > 0 && declaration.substring(0, colon).trim().equals("paint-order")) written = declaration.substring(colon + 1).trim();
-            }
-            if (written == null) {
-                for (Presentation each : n.presentations) if (each.property().equals("paint-order")) written = each.css().trim();
-            }
-            if (written != null) return written;
-        }
-        return null;
-    }
-
-    @Nullable
-    private Integer tabIndex;
-
     /** {@code tabindex}: null where the node is not focusable; below zero it takes focus by click and not by Tab. */
     @Nullable
     public final Integer tabIndex() {
         return tabIndex;
     }
 
+    /** Sets {@code tabindex}. A host wires focus as the node joins its document, so set it before appending. */
     public final SvgNode tabIndex(@Nullable Integer index) {
         tabIndex = index;
         return this;
@@ -269,13 +253,12 @@ public abstract class SvgNode {
     /** {@code property} as written on this node alone (attribute or {@code style=""}), or null: for what does not inherit. */
     @Nullable
     public final String writtenOwn(String property) {
-        String written = null;
-        for (String declaration : inlineStyle.split(";")) {
-            int colon = declaration.indexOf(':');
-            if (colon > 0 && declaration.substring(0, colon).trim().equals(property)) written = declaration.substring(colon + 1).trim();
+        String written = inline.get(property);
+        if (written != null) return written;
+        for (int i = 0; i < presentations.size(); i++) {
+            if (presentations.get(i).property().equals(property)) return presentations.get(i).css().trim();
         }
-        if (written == null) for (Presentation each : presentations) if (each.property().equals(property)) written = each.css().trim();
-        return written;
+        return null;
     }
 
     /** {@code property} as written on this node or the nearest one above it, or null: for what no style source reads. */
@@ -288,25 +271,12 @@ public abstract class SvgNode {
         return null;
     }
 
-    private int colorVersion = -1;
-    private boolean colorDeclared;
-
     /**
      * Whether this node or one above it writes {@code color} as an attribute or in {@code style=""}: {@code currentcolor}
      * is then that colour, where otherwise it is the colour the picture is drawn in. Rules in a sheet are not read.
      */
     public final boolean declaresColor() {
-        int version = document == null ? 0 : document.styleVersion();
-        if (colorVersion != version) {
-            boolean found = false;
-            for (SvgNode n = this; n != null && !found; n = n.parent) {
-                for (Presentation each : n.presentations) found |= each.property().equals("color");
-                for (String declaration : n.inlineStyle.split(";")) found |= declaration.trim().startsWith("color");
-            }
-            colorDeclared = found;
-            colorVersion = version;
-        }
-        return colorDeclared;
+        return written("color") != null;
     }
 
     /**
@@ -317,17 +287,10 @@ public abstract class SvgNode {
     @Nullable
     public final String contextPaint(String property) {
         for (SvgNode n = this; n != null; n = n.parent) {
-            String written = null;
-            for (String declaration : n.inlineStyle.split(";")) {
-                int colon = declaration.indexOf(':');
-                if (colon > 0 && declaration.substring(0, colon).trim().equals(property)) written = declaration.substring(colon + 1).trim();
-            }
-            if (written == null) {
-                // A colour is stored as the colour longhand, a server as the shorthand
-                for (Presentation each : n.presentations) {
-                    if (each.property().equals(property) || each.property().equals(property + "-color")) written = each.css().trim();
-                }
-            }
+            String written = n.inline.get(property);
+            // A colour is stored as the colour longhand, a server as the shorthand
+            if (written == null) written = n.writtenOwn(property);
+            if (written == null) written = n.writtenOwn("fill".equals(property) ? "fill-color" : "stroke-color");
             if (written != null) return written.equals("context-fill") || written.equals("context-stroke") ? written : null;
         }
         return null;
@@ -336,6 +299,11 @@ public abstract class SvgNode {
     /** {@code style="..."}: declarations that beat the sheets' rules. */
     public SvgNode inlineStyle(String declarations) {
         inlineStyle = declarations == null ? "" : declarations;
+        inline = new HashMap<>(4);
+        for (String declaration : inlineStyle.split(";")) {
+            int colon = declaration.indexOf(':');
+            if (colon > 0) inline.put(declaration.substring(0, colon).trim(), declaration.substring(colon + 1).trim());
+        }
         if (document != null) {
             document.listener().inlineDeclared(this, inlineStyle);
             document.restyle();
@@ -343,6 +311,7 @@ public abstract class SvgNode {
         return this;
     }
 
+    /** The {@code style} attribute, or empty. */
     public final String inlineStyle() {
         return inlineStyle;
     }
@@ -353,17 +322,14 @@ public abstract class SvgNode {
         return host;
     }
 
+    /** Stands {@code host} for this node: what a host's listener does. */
     public final void host(@Nullable Object host) {
         this.host = host;
     }
 
     /** Whether the {@code svg} draws this where it is: false for what is kept to be used or only describes. */
     public boolean drawn() {
-        return !(this instanceof SvgDefs || this instanceof SvgSymbol || this instanceof SvgGradient
-                || this instanceof SvgStop || this instanceof SvgClipPath || this instanceof SvgAnimation
-                || this instanceof SvgPattern || this instanceof SvgFilter || this instanceof SvgFilterPrimitive
-                || this instanceof SvgMarker || this instanceof SvgMask || this instanceof SvgInfo
-                || this instanceof SvgStyleNode);
+        return true;
     }
 
     /** Draws the document this is in again. */
@@ -373,6 +339,6 @@ public abstract class SvgNode {
 
     /** {@code value} in pixels as CSS text: never in an exponent form, which CSS does not read. */
     public static String px(float value) {
-        return new java.math.BigDecimal(Float.toString(value)).toPlainString() + "px";
+        return new BigDecimal(Float.toString(value)).toPlainString() + "px";
     }
 }

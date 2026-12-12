@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.anim;
 
+import java.util.Iterator;
 import com.crystalgraphics.svg.SvgDocument;
 import com.crystalgraphics.svg.SvgNode;
 import java.util.ArrayList;
@@ -51,6 +52,24 @@ public final class SmilContainer implements SmilTiming.Host {
 
     private final Map<String, Writer> writers = new LinkedHashMap<>();
 
+    /** The animations of one property of one element, kept until the tree or a target changes: frames allocate nothing. */
+    private static final class Sandwich {
+        final SvgNode target;
+        final String key;
+        final List<SvgAnimation> members = new ArrayList<>(1);
+        final List<SvgAnimation> active = new ArrayList<>(1);
+
+        Sandwich(SvgNode target, String key) {
+            this.target = target;
+            this.key = key;
+        }
+    }
+
+    private final List<Sandwich> sandwiches = new ArrayList<>();
+    /** The {@link SvgDocument#treeVersion} the sandwiches were made at; -1 to make them again. */
+    private int grouped = -1;
+
+    /** The container of {@code document}'s animations; a document makes its own. */
     public SmilContainer(SvgDocument document) {
         this.document = document;
     }
@@ -66,6 +85,7 @@ public final class SmilContainer implements SmilTiming.Host {
         }
         animations.clear();
         animations.addAll(found);
+        grouped = -1;
         int order = 0;
         for (SvgAnimation a : animations) a.timing().order(order++);
         for (SvgAnimation a : animations) a.timing().connect();
@@ -124,6 +144,7 @@ public final class SmilContainer implements SmilTiming.Host {
         run(Math.max(target, now), false);
     }
 
+    /** The clock, in microseconds. */
     public long now() {
         return now;
     }
@@ -174,40 +195,59 @@ public final class SmilContainer implements SmilTiming.Host {
     }
 
     // ── the sandwiches ──
-
-    private static String key(SvgNode target, String property) {
-        return System.identityHashCode(target) + ":" + property;
-    }
-
-    /** Lets each property's animations write what shows at {@code time}, and gives back what no animation holds. */
-    private void apply(long time) {
-        Map<String, List<SvgAnimation>> sandwiches = new LinkedHashMap<>();
-        Map<String, SvgNode> targets = new LinkedHashMap<>();
+    private void group() {
+        Map<String, Sandwich> made = new LinkedHashMap<>();
         for (SvgAnimation a : animations) {
             SvgNode target = a.resolveTarget();
             String name = a.propertyName();
             if (target == null || name == null) continue;
-            String k = key(target, name);
-            sandwiches.computeIfAbsent(k, x -> new ArrayList<>()).add(a);
-            targets.put(k, target);
+            String key = System.identityHashCode(target) + ":" + name;
+            made.computeIfAbsent(key, k -> new Sandwich(target, k)).members.add(a);
         }
-        for (Map.Entry<String, List<SvgAnimation>> e : sandwiches.entrySet()) {
-            List<SvgAnimation> sandwich = e.getValue();
-            sandwich.sort((x, y) -> x.timing().higherPriorityThan(y.timing(), time) ? 1 : y.timing().higherPriorityThan(x.timing(), time) ? -1 : 0);
-            List<SvgAnimation> active = new ArrayList<>();
-            for (SvgAnimation a : sandwich) {
+        sandwiches.clear();
+        sandwiches.addAll(made.values());
+        grouped = document.treeVersion();
+        // A writer whose animations are gone
+        for (Iterator<Map.Entry<String, Writer>> it = writers.entrySet().iterator(); it.hasNext(); ) {
+            Map.Entry<String, Writer> each = it.next();
+            if (made.containsKey(each.getKey())) continue;
+            release(each.getValue());
+            it.remove();
+        }
+    }
+
+    private static void release(Writer writer) {
+        writer.property.end(writer.target);
+        writer.target.repaint();
+    }
+
+    /** Lets each property's animations write what shows at {@code time}, and gives back what no animation holds. */
+    private void apply(long time) {
+        if (grouped != document.treeVersion()) group();
+        for (int s = 0; s < sandwiches.size(); s++) {
+            Sandwich sandwich = sandwiches.get(s);
+            List<SvgAnimation> members = sandwich.members, active = sandwich.active;
+            // Lowest priority first; a handful at most, and already in order on all but the frame one begins
+            for (int i = 1; i < members.size(); i++) {
+                SvgAnimation next = members.get(i);
+                int j = i - 1;
+                while (j >= 0 && members.get(j).timing().higherPriorityThan(next.timing(), time)) {
+                    members.set(j + 1, members.get(j));
+                    j--;
+                }
+                members.set(j + 1, next);
+            }
+            active.clear();
+            for (int i = 0; i < members.size(); i++) {
+                SvgAnimation a = members.get(i);
                 if (!a.timing().contributing(time)) continue;
                 a.timing().updateProgress(time);
                 active.add(a);
             }
-            SvgNode target = targets.get(e.getKey());
-            Writer writer = writers.get(e.getKey());
+            SvgNode target = sandwich.target;
+            Writer writer = writers.get(sandwich.key);
             if (active.isEmpty()) {
-                if (writer != null) {
-                    writer.property.end(writer.target);
-                    writers.remove(e.getKey());
-                    writer.target.repaint();
-                }
+                if (writer != null) release(writers.remove(sandwich.key));
                 continue;
             }
             SvgAnimatedProperty property = active.get(active.size() - 1).property();
@@ -228,30 +268,16 @@ public final class SmilContainer implements SmilTiming.Host {
             }
             // An animation that is not valid gives nothing, and the cascade shows
             if (!produced) {
-                if (writer != null) {
-                    writer.property.end(writer.target);
-                    writers.remove(e.getKey());
-                    writer.target.repaint();
-                }
+                if (writer != null) release(writers.remove(sandwich.key));
                 continue;
             }
             if (writer == null) {
                 property.start(target, value);
-                writers.put(e.getKey(), new Writer(target, property));
+                writers.put(sandwich.key, new Writer(target, property));
             } else {
                 property.tick(target, value);
             }
             target.repaint();
         }
-        // A writer whose animations are gone
-        List<String> gone = new ArrayList<>();
-        for (Map.Entry<String, Writer> w : writers.entrySet()) {
-            if (!sandwiches.containsKey(w.getKey())) {
-                w.getValue().property.end(w.getValue().target);
-                w.getValue().target.repaint();
-                gone.add(w.getKey());
-            }
-        }
-        for (String k : gone) writers.remove(k);
     }
 }

@@ -2,7 +2,6 @@ package com.crystalgraphics.svg.element;
 
 import com.crystalgraphics.svg.SvgNode;
 
-
 /**
  * {@code <image>}: a picture drawn in a rectangle of the {@code svg}, fitted by {@code preserveAspectRatio}.
  *
@@ -26,11 +25,13 @@ public final class SvgImage extends SvgNode {
     private float x, y, width, height;
     private String aspect = "xMidYMid meet";
 
+    /** An {@code <image>} of the file at {@code href}. */
     public SvgImage(String href) {
         super(NAME);
         this.href = href == null ? "" : href;
     }
 
+    /** The rectangle it is fitted into; a zero size takes the picture's own. */
     public SvgImage at(float x, float y, float width, float height) {
         this.x = x;
         this.y = y;
@@ -40,38 +41,46 @@ public final class SvgImage extends SvgNode {
         return this;
     }
 
+    /** The file it draws. */
     public SvgImage href(String href) {
         this.href = href == null ? "" : href;
         repaint();
         return this;
     }
 
+    /** {@code preserveAspectRatio}: {@code none}, or an alignment and {@code meet} or {@code slice}. */
     public SvgImage preserveAspectRatio(String value) {
         aspect = value == null || value.isBlank() ? "xMidYMid meet" : value.trim();
         repaint();
         return this;
     }
 
+    /** The file it draws. */
     public String href() {
         return href;
     }
 
+    /** The left edge of its rectangle. */
     public float x() {
         return x;
     }
 
+    /** The top edge. */
     public float y() {
         return y;
     }
 
+    /** The width, or 0 for the picture's. */
     public float width() {
         return width;
     }
 
+    /** The height, or 0 for the picture's. */
     public float height() {
         return height;
     }
 
+    /** The {@code preserveAspectRatio} as written. */
     public String aspect() {
         return aspect;
     }

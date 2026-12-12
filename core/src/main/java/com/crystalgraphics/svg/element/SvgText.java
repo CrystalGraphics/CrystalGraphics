@@ -4,7 +4,6 @@ import com.crystalgraphics.svg.SvgNode;
 import java.util.ArrayList;
 import java.util.List;
 
-
 /**
  * {@code <text>} and {@code <tspan>}: words drawn at a point in an {@code svg}, in the font, size and fill the element
  * has, with {@code text-anchor} and {@code dominant-baseline} deciding which point of them sits at it.
@@ -30,7 +29,9 @@ import java.util.List;
  */
 public final class SvgText extends SvgNode {
 
+    /** The tag of a text. */
     public static final String TEXT = "text";
+    /** The tag of a run inside one. */
     public static final String SPAN = "tspan";
 
     private String content;
@@ -89,30 +90,37 @@ public final class SvgText extends SvgNode {
         return this;
     }
 
+    /** The {@code textLength}, or NaN. */
     public float textLength() {
         return textLength;
     }
 
+    /** Whether fitting a length stretches the characters. */
     public boolean lengthGlyphs() {
         return lengthGlyphs;
     }
 
+    /** The x of each character. */
     public float[] xs() {
         return xs;
     }
 
+    /** The y of each character. */
     public float[] ys() {
         return ys;
     }
 
+    /** The shift in x of each. */
     public float[] dxs() {
         return dxs;
     }
 
+    /** The shift in y of each. */
     public float[] dys() {
         return dys;
     }
 
+    /** The turn of each, in degrees. */
     public float[] rotates() {
         return rotates;
     }
@@ -160,6 +168,7 @@ public final class SvgText extends SvgNode {
         return this;
     }
 
+    /** The run's own path data, or null. */
     public String pathData() {
         return pathData;
     }
@@ -173,18 +182,22 @@ public final class SvgText extends SvgNode {
         return this;
     }
 
+    /** Whether it runs along the other side of its path. */
     public boolean rightSide() {
         return rightSide;
     }
 
+    /** The id of the path it is set along, or null. */
     public String pathId() {
         return pathId;
     }
 
+    /** How far along the path it starts. */
     public float startOffset() {
         return startOffset;
     }
 
+    /** Whether that is a fraction of the path. */
     public boolean startPercent() {
         return startPercent;
     }
@@ -194,24 +207,29 @@ public final class SvgText extends SvgNode {
         return content;
     }
 
+    /** Sets the characters before any run. */
     public SvgText content(String content) {
         this.content = content == null ? "" : content;
         repaint();
         return this;
     }
 
+    /** The first x, or NaN. */
     public float x() {
         return xs.length > 0 ? xs[0] : Float.NaN;
     }
 
+    /** The first y, or NaN. */
     public float y() {
         return ys.length > 0 ? ys[0] : Float.NaN;
     }
 
+    /** The first shift in x, or 0. */
     public float dx() {
         return dxs.length > 0 ? dxs[0] : 0f;
     }
 
+    /** The first shift in y, or 0. */
     public float dy() {
         return dys.length > 0 ? dys[0] : 0f;
     }
@@ -223,6 +241,7 @@ public final class SvgText extends SvgNode {
         return out.toString();
     }
 
+    /** The runs directly inside it. */
     public List<SvgText> runs() {
         List<SvgText> out = new ArrayList<>();
         for (SvgNode child : children()) if (child instanceof SvgText run) out.add(run);

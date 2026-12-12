@@ -1,5 +1,14 @@
 package com.crystalgraphics.svg.paint;
 
+import com.crystalgraphics.image.CgImages;
+import com.crystalgraphics.image.gpu.CgImageTexture;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
+import javax.annotation.Nullable;
+import com.crystalgraphics.api.vector.CgVectorPath;
+import com.crystalgraphics.image.CgImage;
 import com.crystalgraphics.svg.SvgLog;
 import com.crystalgraphics.svg.SvgNode;
 import com.crystalgraphics.svg.parse.SvgReader;
@@ -32,8 +41,7 @@ import com.crystalgraphics.api.paint.effect.CgFilterGraph;
  *       name reads the one before, as Chromium does.</li>
  *   <li>Each primitive works in its {@code color-interpolation-filters} space (linearRGB by default) and is cut to its
  *       {@code x y width height}; {@code primitiveUnits} makes lengths fractions of the shape's bounds.</li>
- *   <li>An {@code feImage} of a {@code data:} or web address draws nothing, named once in a
- *       warning.</li>
+ *   <li>An {@code feImage} of a web address draws nothing, named once in a warning.</li>
  *   <li>The tag is {@code filter}.</li>
  * </ul>
  */
@@ -44,8 +52,9 @@ public final class SvgFilter extends SvgNode {
     private static final Set<String> WARNED = new HashSet<>();
 
     private float rx = -0.1f, ry = -0.1f, rw = 1.2f, rh = 1.2f;
-    private boolean userSpace;
+    private boolean userSpace, primitiveBox, pending;
 
+    /** A {@code <filter>} with no primitives yet. */
     public SvgFilter() {
         super(NAME);
     }
@@ -65,16 +74,13 @@ public final class SvgFilter extends SvgNode {
     }
 
     /** The region for a shape whose bounds are {@code bounds} (null: the whole svg {@code vw} by {@code vh}), as x y w h. */
-    public float[] regionFor(@javax.annotation.Nullable com.crystalgraphics.api.vector.CgVectorPath bounds, float vw, float vh) {
+    public float[] regionFor(@Nullable CgVectorPath bounds, float vw, float vh) {
         if (userSpace || bounds == null || bounds.isEmpty()) {
             return userSpace ? new float[] {rx, ry, rw, rh} : new float[] {0f, 0f, vw, vh};
         }
         float bx = bounds.minX(), by = bounds.minY(), bw = bounds.maxX() - bx, bh = bounds.maxY() - by;
         return new float[] {bx + rx * bw, by + ry * bh, rw * bw, rh * bh};
     }
-
-    private boolean primitiveBox;
-    private static final java.util.Map<String, com.crystalgraphics.gpu.resource.CgTexture2D> IMAGES = new java.util.HashMap<>();
 
     /** Whether lengths and subregions on the primitives are fractions of the shape's bounds ({@code primitiveUnits}). */
     public SvgFilter primitiveBox(boolean objectBoundingBox) {
@@ -89,7 +95,7 @@ public final class SvgFilter extends SvgNode {
     }
 
     /** A length or fraction as written, a percentage of {@code whole}. */
-    private static float length(@javax.annotation.Nullable String text, float whole, float fallback) {
+    private static float length(@Nullable String text, float whole, float fallback) {
         if (text == null || text.isBlank()) return fallback;
         String t = text.trim();
         try {
@@ -106,7 +112,7 @@ public final class SvgFilter extends SvgNode {
      * is {@code vw} by {@code vh}). Each primitive works in its own {@code color-interpolation-filters} space and is cut
      * to its subregion, as Chromium does.
      */
-    public CgFilter compile(@javax.annotation.Nullable com.crystalgraphics.api.vector.CgVectorPath bounds, float vw, float vh) {
+    public CgFilter compile(@Nullable CgVectorPath bounds, float vw, float vh) {
         CgFilterGraph.Builder g = CgFilterGraph.builder();
         pending = false;
         float[] region = regionFor(bounds, vw, vh);
@@ -114,8 +120,8 @@ public final class SvgFilter extends SvgNode {
         float bx = box ? bounds.minX() : 0f, by = box ? bounds.minY() : 0f;
         float bw = box ? bounds.maxX() - bx : 1f, bh = box ? bounds.maxY() - by : 1f;
         float bd = (float) Math.sqrt((bw * bw + bh * bh) / 2f);
-        java.util.Map<String, Integer> named = new java.util.HashMap<>();
-        java.util.Map<Integer, float[]> rects = new java.util.HashMap<>();
+        Map<String, Integer> named = new HashMap<>();
+        Map<Integer, float[]> rects = new HashMap<>();
         int previous = CgFilterGraph.SOURCE_GRAPHIC;
         boolean any = false;
         for (SvgNode child : children()) {
@@ -156,7 +162,7 @@ public final class SvgFilter extends SvgNode {
                 case "feOffset" -> made = g.offset(in, p.number("dx", 0f) * ux, p.number("dy", 0f) * uy);
                 case "feFlood" -> made = g.flood(floodColor(p));
                 case "feMerge" -> {
-                    java.util.List<Integer> inputs = new java.util.ArrayList<>();
+                    List<Integer> inputs = new ArrayList<>();
                     for (SvgNode node : p.children()) {
                         if (node instanceof SvgFilterPrimitive m && m.primitive().equals("feMergeNode")) {
                             inputs.add(input(m.attribute("in"), previous, named, p));
@@ -242,7 +248,7 @@ public final class SvgFilter extends SvgNode {
         return CgFilter.graph(g.build());
     }
 
-    private int input(String name, int previous, java.util.Map<String, Integer> named, SvgFilterPrimitive at) {
+    private int input(String name, int previous, Map<String, Integer> named, SvgFilterPrimitive at) {
         if (name == null || name.isBlank()) return previous;
         return switch (name.trim()) {
             case "SourceGraphic" -> CgFilterGraph.SOURCE_GRAPHIC;
@@ -254,8 +260,6 @@ public final class SvgFilter extends SvgNode {
             }
         };
     }
-
-    private boolean pending;
 
     /** Whether the last {@link #compile} drew from a picture not yet made: draw again next frame. */
     public boolean pending() {
@@ -274,24 +278,14 @@ public final class SvgFilter extends SvgNode {
             pending = drawn == null;
             return drawn == null ? g.flood(0x00000000) : g.image(drawn, sub[0], sub[1], sub[2], sub[3]);
         }
-        if (href == null || href.startsWith("data:") || href.contains("://")) {
-            warn("feImage href=" + href, "a data: or a web address; it draws nothing");
+        if (href == null || href.contains("://")) {
+            warn("feImage href=" + href, "a web address; it draws nothing");
             return g.flood(0x00000000);
         }
-        com.crystalgraphics.image.CgImage image = com.crystalgraphics.image.CgImages.of(href).loadNow(1 << 22);
+        CgImage image = CgImages.of(href).loadNow(1 << 22);
         if (!image.ready() || image.width() <= 0 || image.height() <= 0) return g.flood(0x00000000);
-        com.crystalgraphics.gpu.resource.CgTexture2D texture;
-        synchronized (IMAGES) {
-            texture = IMAGES.get(href);
-            if (texture == null) {
-                var frames = image.frames();
-                int w = frames.width(), h = frames.height();
-                texture = com.crystalgraphics.api.texture.CgTextures.of("svg.feImage",
-                        com.crystalgraphics.gpu.resource.CgTextureDesc.of(w, h, com.crystalgraphics.platform.rhi.format.CgFormat.RGBA8_UNORM));
-                texture.write(0, 0, 0, w, h, com.crystalgraphics.platform.rhi.format.CgFormat.RGBA8_UNORM, frames.pixels(0).duplicate());
-                IMAGES.put(href, texture);
-            }
-        }
+        var texture = CgImageTexture.of(image).flat();
+        if (texture == null) return g.flood(0x00000000);
         String aspect = p.attribute("preserveAspectRatio") == null ? "xMidYMid meet" : p.attribute("preserveAspectRatio");
         float[] f = SvgPainter.fit(0f, 0f, image.width(), image.height(), aspect, sub[0], sub[1], sub[2], sub[3]);
         return g.image(texture, f[0], f[1], image.width() * f[2], image.height() * f[3]);
@@ -430,5 +424,10 @@ public final class SvgFilter extends SvgNode {
         synchronized (WARNED) {
             if (WARNED.add(what)) SvgLog.warn("svg filter: {} is not drawn yet, leaving {} out", what, subject);
         }
+    }
+
+    @Override
+    public boolean drawn() {
+        return false;
     }
 }

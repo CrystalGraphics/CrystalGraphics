@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.style;
 
+import com.crystalgraphics.api.material.CgBlendMode;
 import javax.annotation.Nullable;
 
 import org.joml.Matrix4f;
@@ -454,9 +455,9 @@ final class SvgCachedStyle implements SvgStyle {
         return v_dominantBaseline;
     }
 
-    private com.crystalgraphics.api.font.CgFontFamily v_font;
+    private CgFontFamily v_font;
     @Override
-    public com.crystalgraphics.api.font.CgFontFamily font() {
+    public CgFontFamily font() {
         if ((done & (1L << 38)) == 0) {
             v_font = in.font();
             done |= 1L << 38;
@@ -534,9 +535,9 @@ final class SvgCachedStyle implements SvgStyle {
         return v_linearRgb;
     }
 
-    private com.crystalgraphics.api.material.CgBlendMode v_blendMode;
+    private CgBlendMode v_blendMode;
     @Override
-    public com.crystalgraphics.api.material.CgBlendMode blendMode() {
+    public CgBlendMode blendMode() {
         if ((done & (1L << 48)) == 0) {
             v_blendMode = in.blendMode();
             done |= 1L << 48;

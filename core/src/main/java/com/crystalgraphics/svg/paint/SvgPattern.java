@@ -1,9 +1,9 @@
 package com.crystalgraphics.svg.paint;
 
+import org.joml.Matrix4f;
 import com.crystalgraphics.svg.SvgNode;
 import com.crystalgraphics.svg.parse.SvgTransforms;
 import javax.annotation.Nullable;
-
 
 /**
  * {@code <pattern>}: a tile of shapes repeated over whatever names it as its fill, {@code fill: url(#id)}.
@@ -33,6 +33,7 @@ public final class SvgPattern extends SvgNode {
     private float[] viewBox;
     private String aspect = "xMidYMid meet";
 
+    /** A {@code <pattern>}: its content repeated as a paint, named by {@code fill: url(#id)}. */
     public SvgPattern() {
         super(NAME);
     }
@@ -61,12 +62,14 @@ public final class SvgPattern extends SvgNode {
         return this;
     }
 
+    /** {@code viewBox="x y w h"}: the part of the coordinates shown; nothing for a zero size. */
     public SvgPattern viewBox(float x, float y, float w, float h) {
         viewBox = w > 0f && h > 0f ? new float[] {x, y, w, h} : null;
         repaint();
         return this;
     }
 
+    /** {@code preserveAspectRatio}: {@code none}, or an alignment and {@code meet} or {@code slice}. */
     public SvgPattern preserveAspectRatio(String value) {
         aspect = value == null || value.isBlank() ? "xMidYMid meet" : value.trim();
         repaint();
@@ -84,40 +87,53 @@ public final class SvgPattern extends SvgNode {
 
     /** The tile grid's transform, or null for none. */
     @Nullable
-    public org.joml.Matrix4f matrix() {
+    public Matrix4f matrix() {
         return transformText.isEmpty() ? null : SvgTransforms.parse(transformText);
     }
 
+    /** The tile grid's x. */
     public float x() {
         return x;
     }
 
+    /** The tile grid's y. */
     public float y() {
         return y;
     }
 
+    /** A tile's width. */
     public float width() {
         return width;
     }
 
+    /** A tile's height. */
     public float height() {
         return height;
     }
 
+    /** Whether the tile is in the {@code svg}'s units rather than fractions of the shape. */
     public boolean userSpace() {
         return userSpace;
     }
 
+    /** Whether the content is in fractions of the shape. */
     public boolean contentBoundingBox() {
         return contentBoundingBox;
     }
 
+    /** The {@code viewBox} as {@code x, y, w, h}, or null for none. */
     @Nullable
     public float[] viewBox() {
         return viewBox;
     }
 
+    /** The {@code preserveAspectRatio} as written. */
     public String aspect() {
         return aspect;
+    }
+
+    @Override
+    public boolean drawn() {
+        return false;
     }
 }

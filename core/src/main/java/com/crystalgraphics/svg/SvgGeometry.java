@@ -1,7 +1,9 @@
 package com.crystalgraphics.svg;
 
+import com.crystalgraphics.svg.render.SvgPaths;
+import com.crystalgraphics.api.text.CgTextLayout;
+import java.util.ArrayList;
 import com.crystalgraphics.svg.render.SvgTextLayout;
-import com.crystalgraphics.svg.anim.SvgAnimation;
 import com.crystalgraphics.svg.element.SvgShape;
 import com.crystalgraphics.svg.element.SvgText;
 import com.crystalgraphics.svg.element.SvgViewport;
@@ -66,7 +68,7 @@ public final class SvgGeometry {
         if (node instanceof SvgShape shape) {
             CgVectorPath path = shape.geometry(shape.svgStyle(), v[0], v[1]);
             if (!path.isEmpty()) {
-                for (float[][] contour : SvgHit.flatten(path)) {
+                for (float[][] contour : SvgPaths.flatten(path)) {
                     for (float[] p : contour) {
                         Vector3f at = into.transformPosition(new Vector3f(p[0], p[1], 0f));
                         minX = Math.min(minX, at.x);
@@ -98,33 +100,28 @@ public final class SvgGeometry {
 
     /** The length of the shape's outline, in its own units. */
     public static float totalLength(SvgShape shape) {
-        float total = 0f;
-        for (float[][] contour : SvgHit.flatten(pathOf(shape))) {
-            for (int i = 0; i + 1 < contour.length; i++) total += (float) Math.hypot(contour[i + 1][0] - contour[i][0], contour[i + 1][1] - contour[i][1]);
-        }
-        return total;
+        return SvgPaths.length(SvgPaths.flatten(pathOf(shape)));
     }
 
     /** {@code x, y} and the direction in radians at {@code distance} along the outline, clamped to its ends. */
     public static float[] pointAtLength(SvgShape shape, float distance) {
         float total = totalLength(shape);
         if (!(total > 0f)) return new float[] {0f, 0f, 0f};
-        return SvgAnimation.pointAlong(SvgHit.flatten(pathOf(shape)), Math.max(0f, Math.min(1f, distance / total)));
+        return SvgPaths.along(SvgPaths.flatten(pathOf(shape)), Math.max(0f, Math.min(1f, distance / total)));
     }
 
     /** Whether the point is inside the shape's fill, by its {@code fill-rule}, whatever it is painted with. */
     public static boolean isPointInFill(SvgShape shape, float x, float y) {
         CgFillRule rule = shape.svgStyle().evenOdd() ? CgFillRule.EVEN_ODD : CgFillRule.NON_ZERO;
-        return SvgHit.contains(SvgHit.flatten(pathOf(shape)), x, y, rule);
+        return SvgPaths.contains(SvgPaths.flatten(pathOf(shape)), x, y, rule);
     }
 
     /** Whether the point is on the shape's stroke, with its width and caps, whatever it is painted with. */
     public static boolean isPointInStroke(SvgShape shape, float x, float y) {
         SvgStyle style = shape.svgStyle();
         float[] v = viewport(shape);
-        float diagonal = (float) (Math.sqrt(v[0] * v[0] + v[1] * v[1]) / Math.sqrt(2.0));
-        float width = style.strokeWidth(diagonal);
-        return width > 0f && SvgHit.near(SvgHit.flatten(pathOf(shape)), x, y, width / 2f, style.lineCap());
+        float width = style.strokeWidth(SvgPaths.diagonal(v[0], v[1]));
+        return width > 0f && SvgPaths.near(SvgPaths.flatten(pathOf(shape)), x, y, width / 2f, style.lineCap());
     }
 
     /**
@@ -133,7 +130,7 @@ public final class SvgGeometry {
      */
     public static Matrix4f ctm(SvgNode node) {
         Matrix4f m = new Matrix4f();
-        List<SvgNode> chain = new java.util.ArrayList<>();
+        List<SvgNode> chain = new ArrayList<>();
         for (SvgNode n = node; n != null; n = n.parent()) chain.add(0, n);
         float[] v = viewport(node);
         float vw = v[0], vh = v[1];
@@ -144,8 +141,7 @@ public final class SvgGeometry {
             Matrix4f own = style.transform(path, vw, vh);
             if (own != null) m.mul(own);
             if (n instanceof SvgViewport viewport && n != node) {
-                float w = style.width().isAuto() ? vw : style.width().resolve(vw);
-                float h = style.height().isAuto() ? vh : style.height().resolve(vh);
+                float w = style.width().or(vw, vw), h = style.height().or(vh, vh);
                 m.translate(style.x(vw), style.y(vh), 0f);
                 float[] box = viewport.viewBox();
                 if (box != null) {
@@ -171,8 +167,8 @@ public final class SvgGeometry {
     public static float computedTextLength(SvgText text) {
         if (!Float.isNaN(text.textLength())) return text.textLength();
         float total = 0f;
-        if (!text.content().isEmpty() && text.pathId() == null) {
-            total += com.crystalgraphics.api.text.CgTextLayout.of(text.content(), text.svgStyle().font()).build().totalWidth();
+        if (!text.content().isEmpty()) {
+            total += CgTextLayout.of(text.content(), text.svgStyle().font()).build().totalWidth();
         }
         for (SvgText run : text.runs()) total += computedTextLength(run);
         return total;

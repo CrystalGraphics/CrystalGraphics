@@ -16,6 +16,7 @@ public final class SvgStyleNode extends SvgNode {
 
     private final String css;
 
+    /** A {@code <style>} with its sheet's text. */
     public SvgStyleNode(String css) {
         super(NAME);
         this.css = css == null ? "" : css;
@@ -24,5 +25,10 @@ public final class SvgStyleNode extends SvgNode {
     /** The sheet's text. */
     public String css() {
         return css;
+    }
+
+    @Override
+    public boolean drawn() {
+        return false;
     }
 }

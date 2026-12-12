@@ -2,7 +2,6 @@ package com.crystalgraphics.svg.element;
 
 import com.crystalgraphics.svg.SvgNode;
 
-
 /**
  * {@code <g>}: shapes that share a transform, an opacity and the styles they inherit.
  *
@@ -22,6 +21,7 @@ public final class SvgGroup extends SvgNode {
 
     private final boolean firstOnly;
 
+    /** A {@code <g>}. */
     public SvgGroup() {
         super(NAME);
         firstOnly = false;
@@ -50,10 +50,12 @@ public final class SvgGroup extends SvgNode {
         return this;
     }
 
+    /** Where an {@code <a>} points; empty for a group. */
     public String href() {
         return href;
     }
 
+    /** Whether only its first child that applies is drawn, as a {@code <switch>}. */
     public boolean firstOnly() {
         return firstOnly;
     }

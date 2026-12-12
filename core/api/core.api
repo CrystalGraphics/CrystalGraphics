@@ -21148,6 +21148,7 @@ com/crystalgraphics/svg/SvgDocument
   method public source ()Lcom/crystalgraphics/svg/style/SvgStyleSource;
   method public source (Lcom/crystalgraphics/svg/style/SvgStyleSource;)Lcom/crystalgraphics/svg/SvgDocument;
   method public styleVersion ()I
+  method public treeVersion ()I
   method public unpauseAnimations ()Lcom/crystalgraphics/svg/SvgDocument;
   method public viewBox ()[F
   method public viewBox (FFFF)Lcom/crystalgraphics/svg/SvgDocument;
@@ -21173,6 +21174,7 @@ com/crystalgraphics/svg/SvgGeometry
 com/crystalgraphics/svg/SvgInfo
   access public,final
   extends com/crystalgraphics/svg/SvgNode
+  method public drawn ()Z
   method public text ()Ljava/lang/String;
   method public,static desc (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgInfo;
   method public,static metadata (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgInfo;
@@ -21228,7 +21230,6 @@ com/crystalgraphics/svg/SvgNode
   method public,final tag ()Ljava/lang/String;
   method public,final written (Ljava/lang/String;)Ljava/lang/String;
   method public,final writtenOwn (Ljava/lang/String;)Ljava/lang/String;
-  method public,final writtenPaintOrder ()Ljava/lang/String;
   method public,static px (F)Ljava/lang/String;
 com/crystalgraphics/svg/SvgNode$Presentation
   access public,final,record
@@ -21404,6 +21405,7 @@ com/crystalgraphics/svg/anim/SvgAnimation
   method public by (Ljava/lang/String;)Lcom/crystalgraphics/svg/anim/SvgAnimation;
   method public calcMode (Ljava/lang/String;)Lcom/crystalgraphics/svg/anim/SvgAnimation;
   method public discrete (Z)Lcom/crystalgraphics/svg/anim/SvgAnimation;
+  method public drawn ()Z
   method public dur (F)Lcom/crystalgraphics/svg/anim/SvgAnimation;
   method public dur (Ljava/lang/String;)Lcom/crystalgraphics/svg/anim/SvgAnimation;
   method public end (Ljava/lang/String;)Lcom/crystalgraphics/svg/anim/SvgAnimation;
@@ -21434,7 +21436,6 @@ com/crystalgraphics/svg/anim/SvgAnimation
   method public,static animate (Ljava/lang/String;)Lcom/crystalgraphics/svg/anim/SvgAnimation;
   method public,static animateMotion (Ljava/lang/String;)Lcom/crystalgraphics/svg/anim/SvgAnimation;
   method public,static animateTransform (Ljava/lang/String;)Lcom/crystalgraphics/svg/anim/SvgAnimation;
-  method public,static pointAlong (Ljava/util/List;F)[F
   method public,static set (Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/svg/anim/SvgAnimation;
 com/crystalgraphics/svg/anim/SvgAnimation$Kind
   access public,final,enum
@@ -21450,6 +21451,7 @@ com/crystalgraphics/svg/element/SvgDefs
   extends com/crystalgraphics/svg/SvgNode
   field public,static,final NAME Ljava/lang/String;
   method public <init> ()V
+  method public drawn ()Z
 com/crystalgraphics/svg/element/SvgForeignObject
   access public,final
   extends com/crystalgraphics/svg/SvgNode
@@ -21520,12 +21522,14 @@ com/crystalgraphics/svg/element/SvgStyleNode
   field public,static,final NAME Ljava/lang/String;
   method public <init> (Ljava/lang/String;)V
   method public css ()Ljava/lang/String;
+  method public drawn ()Z
 com/crystalgraphics/svg/element/SvgSymbol
   access public,final
   extends com/crystalgraphics/svg/SvgNode
   field public,static,final NAME Ljava/lang/String;
   method public <init> ()V
   method public aspect ()Ljava/lang/String;
+  method public drawn ()Z
   method public preserveAspectRatio (Ljava/lang/String;)Lcom/crystalgraphics/svg/element/SvgSymbol;
   method public viewBox ()[F
   method public viewBox (FFFF)Lcom/crystalgraphics/svg/element/SvgSymbol;
@@ -21576,6 +21580,8 @@ com/crystalgraphics/svg/element/SvgUse
   method public href ()Ljava/lang/String;
   method public href (Ljava/lang/String;)Lcom/crystalgraphics/svg/element/SvgUse;
   method public size (FF)Lcom/crystalgraphics/svg/element/SvgUse;
+  method public sizedHeight (Lcom/crystalgraphics/svg/style/SvgStyle;F)F
+  method public sizedWidth (Lcom/crystalgraphics/svg/style/SvgStyle;F)F
   method public width ()F
 com/crystalgraphics/svg/element/SvgView
   access public,final
@@ -21603,12 +21609,25 @@ com/crystalgraphics/svg/paint/SvgClipPath
   method public <init> ()V
   method public boundingBox ()Z
   method public boundingBox (Z)Lcom/crystalgraphics/svg/paint/SvgClipPath;
+  method public drawn ()Z
+  method public parts (Lcom/crystalgraphics/svg/SvgDocument;Lcom/crystalgraphics/api/vector/CgVectorPath;FF)Ljava/util/List;
+com/crystalgraphics/svg/paint/SvgClipPath$Part
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Lcom/crystalgraphics/api/vector/CgVectorPath;Lorg/joml/Matrix4f;Z)V
+  method public evenOdd ()Z
+  method public path ()Lcom/crystalgraphics/api/vector/CgVectorPath;
+  method public toClipped ()Lorg/joml/Matrix4f;
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/svg/paint/SvgFilter
   access public,final
   extends com/crystalgraphics/svg/SvgNode
   field public,static,final NAME Ljava/lang/String;
   method public <init> ()V
   method public compile (Lcom/crystalgraphics/api/vector/CgVectorPath;FF)Lcom/crystalgraphics/api/paint/effect/CgFilter;
+  method public drawn ()Z
   method public pending ()Z
   method public primitiveBox (Z)Lcom/crystalgraphics/svg/paint/SvgFilter;
   method public region (FFFFZ)Lcom/crystalgraphics/svg/paint/SvgFilter;
@@ -21619,12 +21638,14 @@ com/crystalgraphics/svg/paint/SvgFilterPrimitive
   method public <init> (Ljava/lang/String;)V
   method public attribute (Ljava/lang/String;)Ljava/lang/String;
   method public attribute (Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/svg/paint/SvgFilterPrimitive;
+  method public drawn ()Z
   method public number (Ljava/lang/String;F)F
   method public numbers (Ljava/lang/String;)[F
   method public primitive ()Ljava/lang/String;
 com/crystalgraphics/svg/paint/SvgGradient
   access public,final
   extends com/crystalgraphics/svg/SvgNode
+  method public drawn ()Z
   method public gradientTransform (Ljava/lang/String;)Lcom/crystalgraphics/svg/paint/SvgGradient;
   method public href (Ljava/lang/String;)Lcom/crystalgraphics/svg/paint/SvgGradient;
   method public paint (Lcom/crystalgraphics/svg/SvgDocument;FFFFFFF)Lcom/crystalgraphics/api/paint/CgPaint;
@@ -21639,6 +21660,7 @@ com/crystalgraphics/svg/paint/SvgMarker
   field public,static,final NAME Ljava/lang/String;
   method public <init> ()V
   method public aspect ()Ljava/lang/String;
+  method public drawn ()Z
   method public height ()F
   method public orient ()Ljava/lang/String;
   method public orient (Ljava/lang/String;)Lcom/crystalgraphics/svg/paint/SvgMarker;
@@ -21659,6 +21681,7 @@ com/crystalgraphics/svg/paint/SvgMask
   method public <init> ()V
   method public contentBoundingBox ()Z
   method public contentBoundingBox (Z)Lcom/crystalgraphics/svg/paint/SvgMask;
+  method public drawn ()Z
   method public region (FFFFZ)Lcom/crystalgraphics/svg/paint/SvgMask;
   method public regionFor (FFFF)[F
   method public userSpace ()Z
@@ -21670,6 +21693,7 @@ com/crystalgraphics/svg/paint/SvgPattern
   method public aspect ()Ljava/lang/String;
   method public contentBoundingBox ()Z
   method public contentBoundingBox (Z)Lcom/crystalgraphics/svg/paint/SvgPattern;
+  method public drawn ()Z
   method public height ()F
   method public matrix ()Lorg/joml/Matrix4f;
   method public patternTransform (Ljava/lang/String;)Lcom/crystalgraphics/svg/paint/SvgPattern;
@@ -21687,6 +21711,7 @@ com/crystalgraphics/svg/paint/SvgStop
   extends com/crystalgraphics/svg/SvgNode
   field public,static,final NAME Ljava/lang/String;
   method public <init> (F)V
+  method public drawn ()Z
   method public offset ()F
   method public offset (F)Lcom/crystalgraphics/svg/paint/SvgStop;
 com/crystalgraphics/svg/parse/SvgPathData
@@ -21714,9 +21739,6 @@ com/crystalgraphics/svg/parse/SvgTransforms
 com/crystalgraphics/svg/render/SvgHit
   access public,final
   extends java/lang/Object
-  method public,static contains (Ljava/util/List;FFLcom/crystalgraphics/api/vector/CgFillRule;)Z
-  method public,static flatten (Lcom/crystalgraphics/api/vector/CgVectorPath;)Ljava/util/List;
-  method public,static near (Ljava/util/List;FFFLcom/crystalgraphics/api/vector/CgStrokeCap;)Z
   method public,static shapeAt (Lcom/crystalgraphics/svg/SvgDocument;FFFF)Lcom/crystalgraphics/svg/SvgNode;
 com/crystalgraphics/svg/render/SvgPainter
   access public,final
@@ -21734,6 +21756,15 @@ com/crystalgraphics/svg/render/SvgPainter
   method public stroke (Lcom/crystalgraphics/svg/style/SvgStyle;Lcom/crystalgraphics/api/vector/CgVectorPath;F)Lcom/crystalgraphics/api/vector/CgStroke;
   method public,static fit (FFFFLjava/lang/String;FFFF)[F
   method public,static scaleAlpha (IF)I
+com/crystalgraphics/svg/render/SvgPaths
+  access public,final
+  extends java/lang/Object
+  method public,static along (Ljava/util/List;F)[F
+  method public,static contains (Ljava/util/List;FFLcom/crystalgraphics/api/vector/CgFillRule;)Z
+  method public,static diagonal (FF)F
+  method public,static flatten (Lcom/crystalgraphics/api/vector/CgVectorPath;)Ljava/util/List;
+  method public,static length (Ljava/util/List;)F
+  method public,static near (Ljava/util/List;FFFLcom/crystalgraphics/api/vector/CgStrokeCap;)Z
 com/crystalgraphics/svg/render/SvgTextLayout
   access public,final
   extends java/lang/Object
@@ -21889,6 +21920,7 @@ com/crystalgraphics/svg/style/SvgStyle$Size
   method public <init> (Lcom/crystalgraphics/svg/style/SvgStyle$Size$Kind;F)V
   method public isAuto ()Z
   method public kind ()Lcom/crystalgraphics/svg/style/SvgStyle$Size$Kind;
+  method public or (FF)F
   method public resolve (F)F
   method public value ()F
   method public,final equals (Ljava/lang/Object;)Z

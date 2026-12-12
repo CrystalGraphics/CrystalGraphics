@@ -218,4 +218,9 @@ public final class SvgGradient extends SvgNode {
     private static int scale(int argb, float opacity) {
         return SvgPainter.scaleAlpha(argb, opacity);
     }
+
+    @Override
+    public boolean drawn() {
+        return false;
+    }
 }

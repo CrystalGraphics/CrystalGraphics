@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.element;
 
+import com.crystalgraphics.svg.render.SvgPaths;
 import com.crystalgraphics.svg.SvgDocument;
 import com.crystalgraphics.svg.SvgNode;
 import com.crystalgraphics.svg.render.SvgPainter;
@@ -9,7 +10,6 @@ import java.util.Locale;
 import com.crystalgraphics.api.vector.CgFillRule;
 import com.crystalgraphics.api.vector.CgStroke;
 import com.crystalgraphics.api.vector.CgVectorPath;
-
 
 /**
  * A shape of an {@link SvgDocument}: {@code path}, {@code rect}, {@code circle}, {@code ellipse}, {@code line},
@@ -34,6 +34,7 @@ import com.crystalgraphics.api.vector.CgVectorPath;
  */
 public final class SvgShape extends SvgNode {
 
+    /** Which shape. */
     public enum Kind {
         PATH, RECT, CIRCLE, ELLIPSE, LINE, POLYLINE, POLYGON;
 
@@ -56,6 +57,7 @@ public final class SvgShape extends SvgNode {
         this.kind = kind;
     }
 
+    /** Which shape it is. */
     public Kind kind() {
         return kind;
     }
@@ -69,6 +71,7 @@ public final class SvgShape extends SvgNode {
         return shape;
     }
 
+    /** {@code <rect>}. */
     public static SvgShape rect(float x, float y, float width, float height) {
         SvgShape shape = new SvgShape(Kind.RECT);
         shape.presentation("x", px(x));
@@ -78,6 +81,7 @@ public final class SvgShape extends SvgNode {
         return shape;
     }
 
+    /** {@code <circle>}. */
     public static SvgShape circle(float cx, float cy, float r) {
         SvgShape shape = new SvgShape(Kind.CIRCLE);
         shape.presentation("cx", px(cx));
@@ -86,6 +90,7 @@ public final class SvgShape extends SvgNode {
         return shape;
     }
 
+    /** {@code <ellipse>}. */
     public static SvgShape ellipse(float cx, float cy, float rx, float ry) {
         SvgShape shape = new SvgShape(Kind.ELLIPSE);
         shape.presentation("cx", px(cx));
@@ -95,6 +100,7 @@ public final class SvgShape extends SvgNode {
         return shape;
     }
 
+    /** {@code <line>}. */
     public static SvgShape line(float x1, float y1, float x2, float y2) {
         SvgShape shape = new SvgShape(Kind.LINE);
         shape.x1 = x1;
@@ -134,16 +140,14 @@ public final class SvgShape extends SvgNode {
     public SvgShape points(float... points) {
         this.points = points.clone();
         kept = null;
+        keptStrokeFor = null;
+        keptFilledOf = null;
         repaint();
         return this;
     }
 
     // -- geometry
 
-    /**
-     * The shape in the {@code svg}'s own units: its style read against a viewport {@code vw} by {@code vh}.
-     * Empty where a size is zero or negative, as SVG draws nothing for it.
-     */
     private CgStroke keptStroke;
     private SvgStyle keptStrokeFor;
     private float keptStrokeDiagonal;
@@ -177,6 +181,10 @@ public final class SvgShape extends SvgNode {
     private SvgStyle keptFor;
     private float keptWidth = Float.NaN, keptHeight = Float.NaN;
 
+    /**
+     * The shape in the {@code svg}'s own units: its style read against a viewport {@code vw} by {@code vh}.
+     * Empty where a size is zero or negative, as SVG draws nothing for it.
+     */
     public CgVectorPath geometry(SvgStyle style, float vw, float vh) {
         // A style that never changes gives the same shape for a viewport: built once
         if (!style.stable()) return build(style, vw, vh);
@@ -191,7 +199,7 @@ public final class SvgShape extends SvgNode {
     }
 
     private CgVectorPath build(SvgStyle style, float vw, float vh) {
-        float diagonal = (float) (Math.sqrt(vw * vw + vh * vh) / Math.sqrt(2.0));
+        float diagonal = SvgPaths.diagonal(vw, vh);
         return switch (kind) {
             case PATH -> style.path();
             case RECT -> rect(style, vw, vh);
@@ -206,7 +214,7 @@ public final class SvgShape extends SvgNode {
     }
 
     private CgVectorPath rect(SvgStyle style, float vw, float vh) {
-        float width = length(style.width(), vw), height = length(style.height(), vh);
+        float width = style.width().or(vw, 0f), height = style.height().or(vh, 0f);
         if (width <= 0f || height <= 0f) return CgVectorPath.EMPTY;
         float x = style.x(vw), y = style.y(vh);
         float radiusX = style.rx(vw), radiusY = style.ry(vh);
@@ -241,9 +249,5 @@ public final class SvgShape extends SvgNode {
         for (int i = 2; i + 1 < points.length; i += 2) out.lineTo(points[i], points[i + 1]);
         if (kind == Kind.POLYGON) out.close();
         return out.build();
-    }
-
-    private static float length(SvgStyle.Size size, float of) {
-        return size.isAuto() ? 0f : size.resolve(of);
     }
 }

@@ -38,6 +38,7 @@ public final class SmilTime {
     private SmilTime() {
     }
 
+    /** Whether {@code time} is a moment: neither unresolved nor indefinite. */
     public static boolean isFinite(long time) {
         return time < INDEFINITE;
     }
@@ -50,6 +51,7 @@ public final class SmilTime {
         return Math.round(micros);
     }
 
+    /** Microseconds as seconds. */
     public static double toSeconds(long time) {
         return time / 1_000_000d;
     }

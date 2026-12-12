@@ -22,15 +22,18 @@ public final class SvgView extends SvgNode {
     @Nullable
     private String preserveAspectRatio;
 
+    /** A {@code <view>}: a part of the picture a URL's fragment shows. */
     public SvgView() {
         super(NAME);
     }
 
+    /** {@code viewBox="x y w h"}: the part of the coordinates shown; nothing for a zero size. */
     public SvgView viewBox(float x, float y, float width, float height) {
         viewBox = width > 0f && height > 0f ? new float[] {x, y, width, height} : null;
         return this;
     }
 
+    /** {@code preserveAspectRatio}: {@code none}, or an alignment and {@code meet} or {@code slice}. */
     public SvgView preserveAspectRatio(String value) {
         preserveAspectRatio = value == null || value.isBlank() ? null : value.trim();
         return this;

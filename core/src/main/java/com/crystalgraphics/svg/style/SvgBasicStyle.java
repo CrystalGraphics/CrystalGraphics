@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.style;
 
+import com.crystalgraphics.api.material.CgBlendMode;
 import com.crystalgraphics.svg.SvgDocument;
 import com.crystalgraphics.svg.SvgNode;
 import com.crystalgraphics.svg.render.SvgPainter;
@@ -559,11 +560,11 @@ final class SvgBasicStyle implements SvgStyle {
 
     @Override
     @Nullable
-    public com.crystalgraphics.api.material.CgBlendMode blendMode() {
+    public CgBlendMode blendMode() {
         String value = own().getOrDefault("mix-blend-mode", "").trim().toLowerCase(Locale.ROOT);
         if (value.isEmpty() || value.equals("normal")) return null;
         try {
-            return com.crystalgraphics.api.material.CgBlendMode.valueOf(value.replace('-', '_').toUpperCase(Locale.ROOT));
+            return CgBlendMode.valueOf(value.replace('-', '_').toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException unknown) {
             return null;
         }

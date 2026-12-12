@@ -1,5 +1,7 @@
 package com.crystalgraphics.svg.style;
 
+import com.crystalgraphics.api.font.CgFontFamily;
+import com.crystalgraphics.api.material.CgBlendMode;
 import java.util.List;
 import java.util.function.Function;
 
@@ -83,7 +85,7 @@ public interface SvgStyle {
 
     /** {@code mix-blend-mode} as a blend mode, null for {@code normal}. */
     @Nullable
-    com.crystalgraphics.api.material.CgBlendMode blendMode();
+    CgBlendMode blendMode();
 
     /** {@code isolation: isolate}. */
     boolean isolated();
@@ -181,10 +183,10 @@ public interface SvgStyle {
     Baseline dominantBaseline();
 
     /** Draws {@code draw}'s text as this element's CSS text style says: fill, stroke, shadows. */
-    void applyText(CgTextDraw draw, com.crystalgraphics.api.font.CgFontFamily face);
+    void applyText(CgTextDraw draw, CgFontFamily face);
 
     /** The font the element's text is set in. */
-    com.crystalgraphics.api.font.CgFontFamily font();
+    CgFontFamily font();
 
     /** Whether its web font is still loading in its block period: the text is not drawn yet, its space kept. */
     boolean textHidden();
@@ -215,6 +217,7 @@ public interface SvgStyle {
      */
     record Paint(int argb, @Nullable String server, boolean current) {
 
+        /** A fill or stroke: a colour, or the id of a paint server; {@code current} where it came from {@code currentcolor}. */
         public Paint(int argb, @Nullable String server) {
             this(argb, server, false);
         }
@@ -222,10 +225,17 @@ public interface SvgStyle {
 
     /** A length that is a pixel count, a percentage of the viewport (as a fraction), or {@code auto}. */
     record Size(Kind kind, float value) {
+        /** Whether a size is a length, a percentage or {@code auto}. */
         public enum Kind { LENGTH, PERCENT, AUTO }
 
+        /** Whether it is {@code auto}. */
         public boolean isAuto() {
             return kind == Kind.AUTO;
+        }
+
+        /** As {@link #resolve}, and {@code auto} for {@code auto}: what a viewport's width falls back to. */
+        public float or(float reference, float auto) {
+            return isAuto() ? auto : resolve(reference);
         }
 
         /** In units, against {@code reference} for a percentage; NaN for {@code auto}. */

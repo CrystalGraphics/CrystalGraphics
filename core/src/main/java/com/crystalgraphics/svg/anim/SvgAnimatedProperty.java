@@ -3,7 +3,6 @@ package com.crystalgraphics.svg.anim;
 import com.crystalgraphics.svg.SvgNode;
 import javax.annotation.Nullable;
 
-
 /**
  * A style property SMIL can animate: what {@code attributeName} names. It reads a value's CSS text, mixes two values and
  * writes one onto an element for as long as the animation runs, then gives the property back.

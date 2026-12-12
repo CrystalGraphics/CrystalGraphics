@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg;
 
+import java.util.IdentityHashMap;
 import com.crystalgraphics.svg.element.SvgImage;
 import com.crystalgraphics.svg.element.SvgShape;
 import com.crystalgraphics.svg.element.SvgStyleNode;
@@ -18,7 +19,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.logging.Logger;
 
 import javax.annotation.Nullable;
 
@@ -64,7 +64,6 @@ import com.crystalgraphics.util.trace.CgChannels;
  */
 public final class SvgPicture {
 
-    private static final Logger LOGGER = Logger.getLogger(SvgPicture.class.getName());
     private static final SvgBasicStyleSource SOURCE = new SvgBasicStyleSource();
 
     /** Path to picture. Threads: any; a racing double load parses twice and keeps one. */
@@ -149,7 +148,7 @@ public final class SvgPicture {
             text = CgIO.loadSource(path);
         }
         if (text == null) {
-            LOGGER.warning("SVG " + path + " could not be read");
+            SvgLog.warn("SVG {} could not be read", path);
             return null;
         }
         SvgPicture picture = parse(text, path);
@@ -193,7 +192,7 @@ public final class SvgPicture {
             }
         }
         if (numbers > MAX_TOTAL_NUMBERS) throw new IllegalArgumentException("more geometry than is drawn from outside the game");
-        if (expanded(document, new java.util.IdentityHashMap<>(), 0) > MAX_ELEMENTS) {
+        if (expanded(document, new IdentityHashMap<>(), 0) > MAX_ELEMENTS) {
             throw new IllegalArgumentException("over " + MAX_ELEMENTS + " elements, {@code use}d ones counted");
         }
         float[] box = document.viewBox();
@@ -205,7 +204,7 @@ public final class SvgPicture {
     }
 
     /** The elements {@code node} draws, each {@code use} counted as the element it names: capped, since a file can nest them. */
-    private static long expanded(SvgNode node, java.util.IdentityHashMap<SvgNode, Long> memo, int depth) {
+    private static long expanded(SvgNode node, IdentityHashMap<SvgNode, Long> memo, int depth) {
         Long known = memo.get(node);
         if (known != null) return known;
         long count = 1;
@@ -348,22 +347,27 @@ public final class SvgPicture {
         return w;
     }
 
+    /** The picture's height in its own units. */
     public float height() {
         return h;
     }
 
+    /** The left edge of its {@code viewBox}. */
     public float minX() {
         return x;
     }
 
+    /** The top edge. */
     public float minY() {
         return y;
     }
 
+    /** The right edge. */
     public float maxX() {
         return x + w;
     }
 
+    /** The bottom edge. */
     public float maxY() {
         return y + h;
     }

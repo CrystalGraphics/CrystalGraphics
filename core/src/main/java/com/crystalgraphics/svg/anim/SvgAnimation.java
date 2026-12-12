@@ -1,11 +1,14 @@
 package com.crystalgraphics.svg.anim;
 
+import com.crystalgraphics.svg.render.SvgPaths;
+import java.util.Arrays;
+import com.crystalgraphics.svg.parse.SvgPathData;
+import com.crystalgraphics.api.vector.CgVectorPath;
 import com.crystalgraphics.svg.SvgDocument;
 import com.crystalgraphics.svg.SvgLog;
 import com.crystalgraphics.svg.SvgNode;
 import com.crystalgraphics.svg.element.SvgShape;
 import com.crystalgraphics.svg.parse.SvgReader;
-import com.crystalgraphics.svg.render.SvgHit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -211,6 +214,7 @@ public final class SvgAnimation extends SvgNode {
         return this;
     }
 
+    /** {@code values}: the values it passes through, in order. */
     public SvgAnimation values(String... values) {
         this.values = new ArrayList<>(List.of(values));
         invalidate();
@@ -274,6 +278,7 @@ public final class SvgAnimation extends SvgNode {
         return this;
     }
 
+    /** {@code calcMode}: {@code linear}, {@code discrete}, {@code paced} or {@code spline}; null for the element's own default. */
     public SvgAnimation calcMode(@Nullable String mode) {
         calc = mode == null ? null : switch (mode.trim()) {
             case "discrete" -> Calc.DISCRETE;
@@ -286,6 +291,7 @@ public final class SvgAnimation extends SvgNode {
         return this;
     }
 
+    /** {@code calcMode="discrete"} as a flag. */
     public SvgAnimation discrete(boolean on) {
         calc = on ? Calc.DISCRETE : null;
         invalidate();
@@ -307,6 +313,8 @@ public final class SvgAnimation extends SvgNode {
     /** The id of the element it animates, in place of the one it sits in. */
     public SvgAnimation target(String id) {
         targetId = id == null || id.isEmpty() ? null : id.startsWith("#") ? id.substring(1) : id;
+        SvgDocument in = document();
+        if (in != null) in.smil().relink();
         return this;
     }
 
@@ -342,31 +350,37 @@ public final class SvgAnimation extends SvgNode {
         return this;
     }
 
+    /** {@code repeatCount}: how many runs. */
     public SvgAnimation repeatCount(String value) {
         timing.repeatCount(value);
         return this;
     }
 
+    /** {@code repeatCount}: how many runs. */
     public SvgAnimation repeatCount(float count) {
         timing.repeatCount(count);
         return this;
     }
 
+    /** {@code repeatCount="indefinite"}. */
     public SvgAnimation repeatIndefinitely() {
         timing.repeatCount(Double.POSITIVE_INFINITY);
         return this;
     }
 
+    /** {@code repeatDur}: how long its repeats may take together. */
     public SvgAnimation repeatDur(String clock) {
         timing.repeatDur(clock);
         return this;
     }
 
+    /** {@code min}: the shortest its active time may be. */
     public SvgAnimation min(String clock) {
         timing.min(clock);
         return this;
     }
 
+    /** {@code max}: the longest its active time may be. */
     public SvgAnimation max(String clock) {
         timing.max(clock);
         return this;
@@ -425,6 +439,7 @@ public final class SvgAnimation extends SvgNode {
         return timing;
     }
 
+    /** Which of the four elements it is. */
     public Kind kind() {
         return kind;
     }
@@ -505,6 +520,8 @@ public final class SvgAnimation extends SvgNode {
         valid = null;
         parsed = new ArrayList<>();
         mode = Mode.NONE;
+        motionPoints = null;
+        contours = null;
     }
 
     private static boolean out(float v) {
@@ -542,7 +559,6 @@ public final class SvgAnimation extends SvgNode {
             }
             if (out(v)) return null;
             if (ascending && !out.isEmpty() && v < out.get(out.size() - 1)) return null;
-            if (ascending && out.isEmpty() && v != 0f && false) return null;
             out.add(v);
         }
         float[] a = new float[out.size()];
@@ -799,7 +815,7 @@ public final class SvgAnimation extends SvgNode {
         float percent = timing.progress();
         if (keyPoints.length > 0) percent = percentFromKeyPoints(percent);
         else if (calcMode() == Calc.SPLINE && keyTimes.length > 1) percent = spline(percent, keyTimesIndex(percent));
-        float[] at = along(path, percent);
+        float[] at = SvgPaths.along(path, percent);
         String css = "translate(" + at[0] + "px, " + at[1] + "px)" + turn(at[2]);
         Object motion = p.parse(css);
         if (motion == null) return null;
@@ -816,8 +832,8 @@ public final class SvgAnimation extends SvgNode {
     private List<float[]> motionPoints() {
         if (motionData != null && !motionData.isBlank() || motionId != null) return null;
         if (motionPoints != null) return motionPoints;
-        List<String> written = !values.isEmpty() ? values : to != null ? java.util.Arrays.asList(from == null ? "0,0" : from, to)
-                : by != null ? java.util.Arrays.asList(from == null ? "0,0" : from, by) : null;
+        List<String> written = !values.isEmpty() ? values : to != null ? Arrays.asList(from == null ? "0,0" : from, to)
+                : by != null ? Arrays.asList(from == null ? "0,0" : from, by) : null;
         if (written == null) return null;
         List<float[]> out = new ArrayList<>();
         for (String each : written) {
@@ -853,41 +869,17 @@ public final class SvgAnimation extends SvgNode {
     @Nullable
     private List<float[][]> motionContours() {
         if (contours != null) return contours;
-        com.crystalgraphics.api.vector.CgVectorPath path = null;
+        CgVectorPath path = null;
         if (motionId != null) {
             SvgDocument root = document();
             if (root != null && root.find(motionId) instanceof SvgShape shape) {
                 path = shape.geometry(shape.svgStyle(), 100f, 100f);
             }
         } else if (motionData != null) {
-            path = com.crystalgraphics.svg.parse.SvgPathData.parse(motionData);
+            path = SvgPathData.parse(motionData);
         }
-        contours = path == null || path.isEmpty() ? null : SvgHit.flatten(path);
+        contours = path == null || path.isEmpty() ? null : SvgPaths.flatten(path);
         return contours;
-    }
-
-    /** The point {@code t} of the way along the polylines' total length, and the direction there in radians. */
-    public static float[] pointAlong(List<float[][]> contours, float t) {
-        return along(contours, t);
-    }
-
-    private static float[] along(List<float[][]> contours, float t) {
-        float total = 0f;
-        for (float[][] c : contours) for (int i = 0; i + 1 < c.length; i++) total += (float) Math.hypot(c[i + 1][0] - c[i][0], c[i + 1][1] - c[i][1]);
-        float want = Math.max(0f, Math.min(1f, t)) * total, walked = 0f;
-        float[] last = {0f, 0f, 0f};
-        for (float[][] c : contours) {
-            for (int i = 0; i + 1 < c.length; i++) {
-                float dx = c[i + 1][0] - c[i][0], dy = c[i + 1][1] - c[i][1], len = (float) Math.hypot(dx, dy);
-                last = new float[] {c[i + 1][0], c[i + 1][1], (float) Math.atan2(dy, dx)};
-                if (len > 0f && walked + len >= want) {
-                    float f = (want - walked) / len;
-                    return new float[] {c[i][0] + dx * f, c[i][1] + dy * f, last[2]};
-                }
-                walked += len;
-            }
-        }
-        return last;
     }
 
     private void warnOnce(String what) {
@@ -895,5 +887,10 @@ public final class SvgAnimation extends SvgNode {
             warned = true;
             SvgLog.warn("svg animation: {}", what);
         }
+    }
+
+    @Override
+    public boolean drawn() {
+        return false;
     }
 }

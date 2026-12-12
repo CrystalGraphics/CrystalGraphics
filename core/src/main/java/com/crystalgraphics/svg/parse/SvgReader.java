@@ -1,5 +1,7 @@
 package com.crystalgraphics.svg.parse;
 
+import java.util.Arrays;
+import javax.xml.XMLConstants;
 import com.crystalgraphics.svg.SvgDocument;
 import com.crystalgraphics.svg.SvgInfo;
 import com.crystalgraphics.svg.SvgLog;
@@ -43,7 +45,6 @@ import org.w3c.dom.NamedNodeMap;
 import org.w3c.dom.Node;
 import org.xml.sax.InputSource;
 
-
 /**
  * Reads SVG text into an {@link SvgDocument} and the nodes inside it: what {@link SvgDocument#parse} does.
  *
@@ -52,12 +53,12 @@ import org.xml.sax.InputSource;
  *       becomes a presentation attribute: a rule of no specificity before every rule of a sheet, so a sheet's own rule
  *       beats it. A bare number is pixels. {@code style="..."} is inline.</li>
  *   <li>{@code fill} and {@code stroke} are this engine's {@code fill-color} and {@code stroke-color}; {@code none} is
- *       {@code transparent}. A {@code url(#id)} paint is read when the painting servers are.</li>
+ *       {@code transparent}.</li>
  *   <li>{@code transform} is SVG's list: {@code rotate(30 50 50)}, {@code translate(10,20)} and the rest, with no
  *       units.</li>
- *   <li>An element this engine has not got yet ({@code text}, {@code image}, {@code filter}, the gradients...) is
- *       skipped with one warning, and what is inside it with it.</li>
- *   <li>A document type declaration is refused, so no entity is read.</li>
+ *   <li>An element this engine has not got is skipped, with what is inside it, and named once in a warning.</li>
+ *   <li>Entities a document type declares itself are expanded, except in a file from outside the game; nothing it
+ *       names outside the text is fetched.</li>
  * </ul>
  */
 public final class SvgReader {
@@ -93,29 +94,28 @@ public final class SvgReader {
      */
     @Nullable
     public static SvgDocument parseStrict(String text, SvgStyleSource source, int maxElements, int maxDepth) throws Exception {
-        {
-            DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-            factory.setNamespaceAware(true);
-            // A DOCTYPE is read (W3C's files carry one), but nothing it names is fetched
-            factory.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            factory.setFeature(DOCTYPE_FEATURE, false);
-            factory.setFeature("http:" + "//xml.org/sax/features/external-general-entities", false);
-            factory.setFeature("http:" + "//xml.org/sax/features/external-parameter-entities", false);
-            factory.setFeature(APACHE + "nonvalidating/load-external-dtd", false);
-            factory.setXIncludeAware(false);
-            factory.setExpandEntityReferences(false);
-            Document document = factory.newDocumentBuilder().parse(new InputSource(new StringReader(text)));
-            Element root = document.getDocumentElement();
-            if (!"svg".equals(root.getLocalName())) {
-                throw new IllegalArgumentException("the document's root is '" + root.getLocalName() + "', not svg");
-            }
-            SvgReader reader = new SvgReader();
-            reader.maxElements = maxElements;
-            reader.maxDepth = maxDepth;
-            SvgDocument read = ((SvgDocument) reader.read(root, true)).source(source);
-            source.loaded(read);
-            return read;
+        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+        factory.setNamespaceAware(true);
+        // A DOCTYPE is read (W3C's files carry one), but nothing it names is fetched
+        factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        factory.setFeature(DOCTYPE_FEATURE, false);
+        factory.setFeature("http:" + "//xml.org/sax/features/external-general-entities", false);
+        factory.setFeature("http:" + "//xml.org/sax/features/external-parameter-entities", false);
+        factory.setFeature(APACHE + "nonvalidating/load-external-dtd", false);
+        factory.setXIncludeAware(false);
+        // A file's own entities are expanded, as a browser does; one from outside the game gets none
+        factory.setExpandEntityReferences(maxElements == Integer.MAX_VALUE);
+        Document document = factory.newDocumentBuilder().parse(new InputSource(new StringReader(text)));
+        Element root = document.getDocumentElement();
+        if (!"svg".equals(root.getLocalName())) {
+            throw new IllegalArgumentException("the document's root is '" + root.getLocalName() + "', not svg");
         }
+        SvgReader reader = new SvgReader();
+        reader.maxElements = maxElements;
+        reader.maxDepth = maxDepth;
+        SvgDocument read = ((SvgDocument) reader.read(root, true)).source(source);
+        source.loaded(read);
+        return read;
     }
 
     private int maxElements = Integer.MAX_VALUE, maxDepth = Integer.MAX_VALUE, elements, depth;
@@ -197,7 +197,7 @@ public final class SvgReader {
                     SvgLog.warn("svg: the content of a foreignObject is not read from text; append elements in Java");
                 }
                 SvgForeignObject object = new SvgForeignObject().at(number(e, "x"), number(e, "y"), number(e, "width"), number(e, "height"));
-                return object;
+                made = object;
             }
             case "image" -> {
                 String href = e.hasAttribute("href") ? e.getAttribute("href") : e.getAttribute("xlink:href");
@@ -297,7 +297,7 @@ public final class SvgReader {
                 SvgAnimation motion = SvgAnimation.animateMotion(e.getAttribute("path"));
                 timing(motion, e);
                 if (e.hasAttribute("values")) {
-                    motion.values(java.util.Arrays.stream(e.getAttribute("values").split(";")).map(String::trim).filter(v -> !v.isEmpty()).toArray(String[]::new));
+                    motion.values(Arrays.stream(e.getAttribute("values").split(";")).map(String::trim).filter(v -> !v.isEmpty()).toArray(String[]::new));
                 } else if (e.hasAttribute("to")) {
                     motion.fromTo(e.hasAttribute("from") ? e.getAttribute("from") : "", e.getAttribute("to"));
                 } else if (e.hasAttribute("by")) {
@@ -344,7 +344,8 @@ public final class SvgReader {
             }
         }
         attributes(made, e, tag);
-        if (made instanceof SvgInfo || made instanceof SvgStyleNode) return made;
+        // Text of its own, or markup the UI cannot read
+        if (made instanceof SvgInfo || made instanceof SvgStyleNode || made instanceof SvgForeignObject) return made;
         boolean afterElement = false;
         for (Node child = e.getFirstChild(); child != null; child = child.getNextSibling()) {
             if (child instanceof Element inner) {
@@ -354,7 +355,7 @@ public final class SvgReader {
             } else if (afterElement && made instanceof SvgText && child.getNodeType() == Node.TEXT_NODE) {
                 // Words after a run are a run of their own, in the style of the text round them
                 String words = child.getNodeValue().replaceAll("\\s+", " ");
-                if (!words.isBlank() || words.length() > 0) made.append(SvgText.span(words));
+                if (!words.isEmpty()) made.append(SvgText.span(words));
             }
         }
         return made;
@@ -368,7 +369,7 @@ public final class SvgReader {
         if (!tag.equals("set")) {
             String values = e.getAttribute("values");
             if (e.hasAttribute("values")) {
-                a.values(java.util.Arrays.stream(values.split(";")).map(String::trim).filter(v -> !v.isEmpty()).toArray(String[]::new));
+                a.values(Arrays.stream(values.split(";")).map(String::trim).filter(v -> !v.isEmpty()).toArray(String[]::new));
             } else if (e.hasAttribute("to")) {
                 a.fromTo(e.hasAttribute("from") ? e.getAttribute("from") : "", e.getAttribute("to"));
             } else if (e.hasAttribute("by")) {
@@ -398,15 +399,6 @@ public final class SvgReader {
         if (e.hasAttribute("repeatDur")) a.repeatDur(e.getAttribute("repeatDur"));
         if (e.hasAttribute("restart")) a.restart(e.getAttribute("restart"));
         if (e.hasAttribute("fill")) a.fill(e.getAttribute("fill"));
-    }
-
-    /** SMIL clock values: {@code 2s}, {@code 500ms}, {@code 1.5}; null where it is not an offset ({@code indefinite}, an event). */
-    static float clock(String text, float fallback) {
-        String t = text == null ? "" : text.trim();
-        if (t.isEmpty() || t.equals("indefinite")) return t.isEmpty() ? fallback : Float.NaN;
-        float[] n = numbers(t);
-        if (n.length == 0) return fallback;
-        return t.endsWith("ms") ? n[0] / 1000f : t.endsWith("min") ? n[0] * 60f : t.endsWith("h") ? n[0] * 3600f : n[0];
     }
 
     private void attributes(SvgNode node, Element e, String tag) {
@@ -464,21 +456,14 @@ public final class SvgReader {
                     boolean server = (name.equals("fill") || name.equals("stroke")) && value.toLowerCase(Locale.ROOT).startsWith("url(");
                     // A paint server is the shorthand's image; a colour is its colour
                     String property = server ? name : name.equals("fill") ? "fill-color" : name.equals("stroke") ? "stroke-color" : name;
-                    String css = paint(name, value);
-                    if (css == null) continue;
+                    // A paint of none is this engine's transparent
+                    boolean none = (name.equals("fill") || name.equals("stroke")) && value.equalsIgnoreCase("none");
+                    String css = none ? "transparent" : value;
                     // x, y and the sizes of a shape or a use are style; on a use they move it, on an svg they size it
                     node.presentation(property, lengths(name, css));
                 }
             }
         }
-    }
-
-    /** A paint attribute's value as CSS: {@code none} is transparent; a reference to a painting server waits for them. */
-    @Nullable
-    private static String paint(String name, String value) {
-        if (!name.equals("fill") && !name.equals("stroke")) return value;
-        if (value.equalsIgnoreCase("none")) return "transparent";
-        return value;
     }
 
     private static String lengths(String name, String value) {

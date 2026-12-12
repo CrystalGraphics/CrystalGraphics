@@ -10,6 +10,7 @@ public final class SvgLog {
     private SvgLog() {
     }
 
+    /** Logs a warning; {@code {}} takes the next argument. */
     public static void warn(String format, Object... arguments) {
         StringBuilder out = new StringBuilder();
         int next = 0;
