@@ -56,6 +56,11 @@ public interface SvgAnimatedProperty {
         return zero() != null;
     }
 
+    /** Whether values between two of its values mean something (a path of one shape), though they may not add. */
+    default boolean interpolates() {
+        return supportsAddition();
+    }
+
     /** How far apart two values are, in any one unit, for {@code calcMode="paced"}; negative where it cannot say. */
     default float distance(Object a, Object b) {
         return -1f;

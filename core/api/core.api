@@ -21379,6 +21379,7 @@ com/crystalgraphics/svg/anim/SvgAnimatedProperty
   method public add (Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
   method public base (Lcom/crystalgraphics/svg/SvgNode;)Ljava/lang/Object;
   method public distance (Ljava/lang/Object;Ljava/lang/Object;)F
+  method public interpolates ()Z
   method public supportsAddition ()Z
   method public zero ()Ljava/lang/Object;
   method public,abstract end (Lcom/crystalgraphics/svg/SvgNode;)V
@@ -21422,6 +21423,7 @@ com/crystalgraphics/svg/anim/SvgAnimation
   method public repeatDur (Ljava/lang/String;)Lcom/crystalgraphics/svg/anim/SvgAnimation;
   method public repeatIndefinitely ()Lcom/crystalgraphics/svg/anim/SvgAnimation;
   method public restart (Ljava/lang/String;)Lcom/crystalgraphics/svg/anim/SvgAnimation;
+  method public rotate (Ljava/lang/String;)Lcom/crystalgraphics/svg/anim/SvgAnimation;
   method public rotateAuto (Z)Lcom/crystalgraphics/svg/anim/SvgAnimation;
   method public target (Ljava/lang/String;)Lcom/crystalgraphics/svg/anim/SvgAnimation;
   method public timing ()Lcom/crystalgraphics/svg/anim/SmilTiming;

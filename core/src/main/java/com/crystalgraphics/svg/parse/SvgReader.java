@@ -308,7 +308,7 @@ public final class SvgReader {
                 if (e.hasAttribute("keyPoints")) motion.keyPoints(e.getAttribute("keyPoints"));
                 if (e.hasAttribute("keySplines")) motion.keySplines(e.getAttribute("keySplines"));
                 if (e.hasAttribute("calcMode")) motion.calcMode(e.getAttribute("calcMode"));
-                motion.rotateAuto("auto".equals(e.getAttribute("rotate")));
+                motion.rotate(e.getAttribute("rotate"));
                 for (Node c = e.getFirstChild(); c != null; c = c.getNextSibling()) {
                     if (c instanceof Element inner && "mpath".equals(inner.getLocalName())) {
                         motion.motionPath(inner.hasAttribute("href") ? inner.getAttribute("href") : inner.getAttribute("xlink:href"));

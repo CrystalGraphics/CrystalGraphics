@@ -78,6 +78,8 @@ public final class SvgAnimation extends SvgNode {
     private Calc calc;
     private boolean additive, accumulate;
     private boolean rotateAuto;
+    /** Degrees added to the path's direction where {@code rotateAuto}, else the fixed angle. */
+    private float rotateBy;
     @Nullable
     private String motionData, motionId, targetId;
 
@@ -174,8 +176,30 @@ public final class SvgAnimation extends SvgNode {
 
     // ── what moves ──
 
+    /**
+     * {@code rotate}: {@code auto} faces along the path, {@code auto-reverse} faces back, and a number is a fixed angle in
+     * degrees.
+     */
+    public SvgAnimation rotate(@Nullable String value) {
+        String v = value == null ? "" : value.trim();
+        rotateAuto(v.equals("auto") || v.equals("auto-reverse"));
+        if (v.equals("auto-reverse")) rotateBy = 180f;
+        else if (!rotateAuto && !v.isEmpty()) {
+            float[] n = numbers(v);
+            if (n != null && n.length == 1) rotateBy = n[0];
+        }
+        return this;
+    }
+
+    /** The turn of a motion going in {@code direction} radians, as a transform function; empty for none. */
+    private String turn(double direction) {
+        double degrees = (rotateAuto ? Math.toDegrees(direction) : 0d) + rotateBy;
+        return degrees == 0d && !rotateAuto ? "" : " rotate(" + degrees + "deg)";
+    }
+
     /** {@code rotate="auto"}: turned to face along the path. */
     public SvgAnimation rotateAuto(boolean on) {
+        rotateBy = 0f;
         rotateAuto = on;
         return this;
     }
@@ -683,7 +707,7 @@ public final class SvgAnimation extends SvgNode {
         int fromIndex, toIndex;
         float effective;
         Calc c = calcMode();
-        if (!p.supportsAddition() && mode == Mode.VALUES) c = Calc.DISCRETE;
+        if (!p.interpolates() && mode == Mode.VALUES) c = Calc.DISCRETE;
         int n = parsed.size();
         if (mode == Mode.VALUES) {
             float[] picked = pick(percent, n, c);
@@ -707,7 +731,7 @@ public final class SvgAnimation extends SvgNode {
         Object fromValue = mode == Mode.TO ? underlying : parsed.get(fromIndex);
         Object toValue = parsed.get(toIndex);
         if (fromValue == null || toValue == null) return toValue;
-        if (!p.supportsAddition()) return effective < 0.5f ? fromValue : toValue;
+        if (!p.interpolates()) return effective < 0.5f ? fromValue : toValue;
         Object result = p.interpolate(fromValue, toValue, effective);
         boolean cumulative = accumulate && mode != Mode.TO;
         boolean addsToUnderlying = (additive || mode == Mode.BY) && mode != Mode.TO;
@@ -776,7 +800,7 @@ public final class SvgAnimation extends SvgNode {
         if (keyPoints.length > 0) percent = percentFromKeyPoints(percent);
         else if (calcMode() == Calc.SPLINE && keyTimes.length > 1) percent = spline(percent, keyTimesIndex(percent));
         float[] at = along(path, percent);
-        String css = "translate(" + at[0] + "px, " + at[1] + "px)" + (rotateAuto ? " rotate(" + Math.toDegrees(at[2]) + "deg)" : "");
+        String css = "translate(" + at[0] + "px, " + at[1] + "px)" + turn(at[2]);
         Object motion = p.parse(css);
         if (motion == null) return null;
         // Added after the element's own transform, as the specification says
@@ -816,7 +840,8 @@ public final class SvgAnimation extends SvgNode {
         float[] a = points.get((int) picked[0]), b = points.get((int) picked[1]);
         float t = picked[2];
         float x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t;
-        Object motion = p.parse("translate(" + x + "px, " + y + "px)");
+        // The way the points are going: what rotate="auto" faces
+        Object motion = p.parse("translate(" + x + "px, " + y + "px)" + turn(Math.atan2(b[1] - a[1], b[0] - a[0])));
         if (motion == null) return null;
         if (underlying != null) {
             Object sum = p.add(underlying, motion);
