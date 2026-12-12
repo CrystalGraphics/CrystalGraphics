@@ -21117,15 +21117,117 @@ com/crystalgraphics/storage/web/CgWebUrl
   method public username ()Ljava/lang/String;
   method public,static is (Ljava/lang/String;)Z
   method public,static parse (Ljava/lang/String;)Lcom/crystalgraphics/storage/web/CgWebUrl;
-com/crystalgraphics/tag/CgGameplayTag
+com/crystalgraphics/svg/SmilTime
   access public,final
   extends java/lang/Object
 com/crystalgraphics/svg/SvgAnimatedProperty
   access public,abstract,interface
   extends java/lang/Object
+  field public,static,final EARLIEST J
+  field public,static,final EPSILON J
+  field public,static,final INDEFINITE J
+  field public,static,final LATEST J
+  field public,static,final UNRESOLVED J
+  method public,static add (JJ)J
+  method public,static describe (J)Ljava/lang/String;
+  method public,static fromSeconds (D)J
+  method public,static isFinite (J)Z
+  method public,static parseClock (Ljava/lang/String;)J
+  method public,static parseOffset (Ljava/lang/String;)J
+  method public,static repeat (JD)J
+  method public,static sub (JJ)J
+  method public,static toSeconds (J)D
+com/crystalgraphics/svg/SmilTiming
+  access public,final
+  extends java/lang/Object
+  method public <init> (Lcom/crystalgraphics/svg/SmilTiming$Host;)V
+  method public activeIntervalAt (J)Lcom/crystalgraphics/svg/SmilTiming$Interval;
+  method public begin (Ljava/lang/String;)Lcom/crystalgraphics/svg/SmilTiming;
+  method public beginAt (J)V
+  method public connect ()V
+  method public contributing (J)Z
+  method public disconnect ()V
+  method public dur (J)Lcom/crystalgraphics/svg/SmilTiming;
+  method public dur (Ljava/lang/String;)Lcom/crystalgraphics/svg/SmilTiming;
+  method public end (Ljava/lang/String;)Lcom/crystalgraphics/svg/SmilTiming;
+  method public endAt (J)V
+  method public eventNames ()Ljava/util/List;
+  method public fill ()Lcom/crystalgraphics/svg/SmilTiming$Fill;
+  method public fill (Lcom/crystalgraphics/svg/SmilTiming$Fill;)Lcom/crystalgraphics/svg/SmilTiming;
+  method public higherPriorityThan (Lcom/crystalgraphics/svg/SmilTiming;J)Z
+  method public interval ()Lcom/crystalgraphics/svg/SmilTiming$Interval;
+  method public listensToEvents ()Z
+  method public max (Ljava/lang/String;)Lcom/crystalgraphics/svg/SmilTiming;
+  method public min (Ljava/lang/String;)Lcom/crystalgraphics/svg/SmilTiming;
+  method public nextIntervalTime (JZ)J
+  method public order (I)Lcom/crystalgraphics/svg/SmilTiming;
+  method public progress ()F
+  method public repeat ()I
+  method public repeatCount (D)Lcom/crystalgraphics/svg/SmilTiming;
+  method public repeatCount (Ljava/lang/String;)Lcom/crystalgraphics/svg/SmilTiming;
+  method public repeatDur (Ljava/lang/String;)Lcom/crystalgraphics/svg/SmilTiming;
+  method public reset (JJ)V
+  method public restart (Ljava/lang/String;)Lcom/crystalgraphics/svg/SmilTiming;
+  method public seekEvents (Lcom/crystalgraphics/svg/SmilTiming$Interval;)Ljava/util/List;
+  method public simpleDurationTime ()J
+  method public state ()Lcom/crystalgraphics/svg/SmilTiming$State;
+  method public updateActiveState (JZ)Ljava/util/List;
+  method public updateInterval (J)V
+  method public updateProgress (J)V
+com/crystalgraphics/svg/SmilTiming$Event
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final BEGIN Lcom/crystalgraphics/svg/SmilTiming$Event;
+  field public,static,final END Lcom/crystalgraphics/svg/SmilTiming$Event;
+  field public,static,final REPEAT Lcom/crystalgraphics/svg/SmilTiming$Event;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/svg/SmilTiming$Event;
+  method public,static values ()[Lcom/crystalgraphics/svg/SmilTiming$Event;
+com/crystalgraphics/svg/SmilTiming$Fill
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final FREEZE Lcom/crystalgraphics/svg/SmilTiming$Fill;
+  field public,static,final REMOVE Lcom/crystalgraphics/svg/SmilTiming$Fill;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/svg/SmilTiming$Fill;
+  method public,static values ()[Lcom/crystalgraphics/svg/SmilTiming$Fill;
+com/crystalgraphics/svg/SmilTiming$Host
+  access public,abstract,interface
+  extends java/lang/Object
+  method public,abstract changed (Lcom/crystalgraphics/svg/SmilTiming;)V
+  method public,abstract dispatch (Lcom/crystalgraphics/svg/SmilTiming;Lcom/crystalgraphics/svg/SmilTiming$Event;)V
+  method public,abstract latestUpdateTime ()J
+  method public,abstract timed (Ljava/lang/String;)Lcom/crystalgraphics/svg/SmilTiming;
+com/crystalgraphics/svg/SmilTiming$Interval
+  access public,final
+  extends java/lang/Object
+  field public,final begin J
+  field public,final end J
+  method public equals (Ljava/lang/Object;)Z
+  method public hashCode ()I
+  method public resolved ()Z
+com/crystalgraphics/svg/SmilTiming$Restart
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final ALWAYS Lcom/crystalgraphics/svg/SmilTiming$Restart;
+  field public,static,final NEVER Lcom/crystalgraphics/svg/SmilTiming$Restart;
+  field public,static,final WHEN_NOT_ACTIVE Lcom/crystalgraphics/svg/SmilTiming$Restart;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/svg/SmilTiming$Restart;
+  method public,static values ()[Lcom/crystalgraphics/svg/SmilTiming$Restart;
+com/crystalgraphics/svg/SmilTiming$State
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final ACTIVE Lcom/crystalgraphics/svg/SmilTiming$State;
+  field public,static,final FROZEN Lcom/crystalgraphics/svg/SmilTiming$State;
+  field public,static,final INACTIVE Lcom/crystalgraphics/svg/SmilTiming$State;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/svg/SmilTiming$State;
+  method public,static values ()[Lcom/crystalgraphics/svg/SmilTiming$State;
   method public,abstract end (Lcom/crystalgraphics/svg/SvgNode;)V
   method public,abstract interpolate (Ljava/lang/Object;Ljava/lang/Object;F)Ljava/lang/Object;
   method public,abstract name ()Ljava/lang/String;
+  method public add (Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+  method public base (Lcom/crystalgraphics/svg/SvgNode;)Ljava/lang/Object;
+  method public distance (Ljava/lang/Object;Ljava/lang/Object;)F
+  method public supportsAddition ()Z
+  method public zero ()Ljava/lang/Object;
   method public,abstract parse (Ljava/lang/String;)Ljava/lang/Object;
   method public,abstract start (Lcom/crystalgraphics/svg/SvgNode;Ljava/lang/Object;)V
   method public,abstract takesBarePixels ()Z
@@ -21133,22 +21235,43 @@ com/crystalgraphics/svg/SvgAnimatedProperty
 com/crystalgraphics/svg/SvgAnimation
   access public,final
   extends com/crystalgraphics/svg/SvgNode
-  method public apply (F)V
+  method public accumulate (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgAnimation;
+  method public additive (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgAnimation;
   method public begin (F)Lcom/crystalgraphics/svg/SvgAnimation;
   method public discrete (Z)Lcom/crystalgraphics/svg/SvgAnimation;
   method public dur (F)Lcom/crystalgraphics/svg/SvgAnimation;
   method public freeze (Z)Lcom/crystalgraphics/svg/SvgAnimation;
+  method public begin (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgAnimation;
+  method public beginElement ()V
+  method public beginElementAt (F)V
+  method public by (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgAnimation;
+  method public calcMode (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgAnimation;
   method public fromTo (Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgAnimation;
   method public keyTimes ([F)Lcom/crystalgraphics/svg/SvgAnimation;
+  method public dur (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgAnimation;
+  method public end (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgAnimation;
+  method public endElement ()V
+  method public endElementAt (F)V
+  method public fill (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgAnimation;
   method public kind ()Lcom/crystalgraphics/svg/SvgAnimation$Kind;
   method public motionPath (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgAnimation;
+  method public keyPoints (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgAnimation;
+  method public keySplines (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgAnimation;
+  method public keyTimes (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgAnimation;
   method public repeatCount (F)Lcom/crystalgraphics/svg/SvgAnimation;
   method public repeatIndefinitely ()Lcom/crystalgraphics/svg/SvgAnimation;
+  method public max (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgAnimation;
+  method public min (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgAnimation;
   method public rotateAuto (Z)Lcom/crystalgraphics/svg/SvgAnimation;
+  method public onEvent (Ljava/util/function/Consumer;)Lcom/crystalgraphics/svg/SvgAnimation;
   method public target (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgAnimation;
+  method public repeatCount (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgAnimation;
+  method public repeatDur (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgAnimation;
   method public values ([Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgAnimation;
+  method public restart (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgAnimation;
   method public,static animate (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgAnimation;
   method public,static animateMotion (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgAnimation;
+  method public timing ()Lcom/crystalgraphics/svg/SmilTiming;
   method public,static animateTransform (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgAnimation;
   method public,static pointAlong (Ljava/util/List;F)[F
   method public,static set (Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgAnimation;
@@ -21195,6 +21318,7 @@ com/crystalgraphics/svg/SvgDocument
   method public find (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgNode;
   method public listener (Lcom/crystalgraphics/svg/SvgListener;)Lcom/crystalgraphics/svg/SvgDocument;
   method public pauseAnimations ()Lcom/crystalgraphics/svg/SvgDocument;
+  method public dispatchEvent (Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgDocument;
   method public paused ()Z
   method public preserveAspectRatio (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgDocument;
   method public setCurrentTime (F)Lcom/crystalgraphics/svg/SvgDocument;

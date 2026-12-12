@@ -35,6 +35,37 @@ public interface SvgAnimatedProperty {
     /** {@code t} of the way from {@code from} to {@code to}, each a value this property parsed. */
     Object interpolate(Object from, Object to, float t);
 
+    /**
+     * {@code a} and {@code b} summed, for {@code additive} and {@code accumulate}; null where this property's values do
+     * not add (a keyword, a colour), and then an animation of it only switches between its values.
+     */
+    @Nullable
+    default Object add(Object a, Object b) {
+        return null;
+    }
+
+    /** What adds nothing: the {@code from} of a {@code by} animation. Null where values do not add. */
+    @Nullable
+    default Object zero() {
+        return null;
+    }
+
+    /** Whether values of this property add and mix, so {@code additive} and a {@code by} animation mean something. */
+    default boolean supportsAddition() {
+        return zero() != null;
+    }
+
+    /** How far apart two values are, in any one unit, for {@code calcMode="paced"}; negative where it cannot say. */
+    default float distance(Object a, Object b) {
+        return -1f;
+    }
+
+    /** The value the cascade gives {@code target} with no animation running, or null where it cannot say. */
+    @Nullable
+    default Object base(SvgNode target) {
+        return null;
+    }
+
     /** Begins writing {@code value} onto {@code target}, over what the cascade says. */
     void start(SvgNode target, Object value);
 

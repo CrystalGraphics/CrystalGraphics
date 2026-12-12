@@ -30,7 +30,7 @@ public final class SvgDocument extends SvgNode {
     private SvgListener listener = SvgListener.NONE;
     @Nullable
     private SvgStyleSource source;
-    private float time;
+    private final SmilContainer smil = new SmilContainer(this);
     private boolean paused;
 
     public SvgDocument() {
@@ -119,15 +119,32 @@ public final class SvgDocument extends SvgNode {
         for (SvgNode child : from.children()) clearStyles(child);
     }
 
-    /** Seconds of the document's animation clock: what {@link SvgAnimation}'s times are measured on. */
-    public float currentTime() {
-        return time;
+    /** The container of this document's animations. */
+    SmilContainer smil() {
+        return smil;
     }
 
-    /** Moves the animation clock to {@code seconds}; every animation shows what it gives then. */
+    /** Seconds of the document's animation clock: what {@link SvgAnimation}'s times are measured on. */
+    public float currentTime() {
+        return (float) SmilTime.toSeconds(smil.now());
+    }
+
+    /** Moves the animation clock to {@code seconds}, forwards or back; every animation shows what it gives then. */
     public SvgDocument setCurrentTime(float seconds) {
-        time = Math.max(0f, seconds);
-        applyAnimations();
+        smil.seek(SmilTime.fromSeconds(Math.max(0f, seconds)));
+        return this;
+    }
+
+    /**
+     * An event happened to the element with {@code id}: an animation whose {@code begin} or {@code end} names it
+     * ({@code begin="button.click"}) gets that time.
+     *
+     * <pre>{@code
+     * document.dispatchEvent("button", "click");
+     * }</pre>
+     */
+    public SvgDocument dispatchEvent(String id, String name) {
+        smil.event(id, name);
         return this;
     }
 
@@ -147,23 +164,21 @@ public final class SvgDocument extends SvgNode {
 
     /** Runs the clock {@code delta} seconds unless paused; the number of animations in the document. */
     public int advance(float delta) {
-        if (!paused) time += delta;
-        return applyAnimations();
+        if (!paused) smil.advanceTo(smil.now() + SmilTime.fromSeconds(delta));
+        return count(this);
     }
 
     /** The number of animations in the document, each now showing its value. */
     public int applyAnimations() {
-        return applyAnimations(this);
+        smil.advanceTo(smil.now());
+        return count(this);
     }
 
-    private int applyAnimations(SvgNode from) {
+    private static int count(SvgNode from) {
         int count = 0;
         for (SvgNode child : from.children()) {
-            if (child instanceof SvgAnimation animation) {
-                animation.apply(time);
-                count++;
-            }
-            count += applyAnimations(child);
+            if (child instanceof SvgAnimation) count++;
+            count += count(child);
         }
         return count;
     }

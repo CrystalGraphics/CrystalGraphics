@@ -219,12 +219,11 @@ public final class SvgReader {
             }
             case "animateMotion" -> {
                 SvgAnimation motion = SvgAnimation.animateMotion(e.getAttribute("path"));
-                motion.begin(clock(e.getAttribute("begin"), 0f));
-                motion.dur(clock(e.getAttribute("dur"), Float.NaN));
-                String repeat = e.getAttribute("repeatCount");
-                if (repeat.equals("indefinite")) motion.repeatIndefinitely();
-                else if (!repeat.isBlank() && numbers(repeat).length > 0) motion.repeatCount(numbers(repeat)[0]);
-                motion.freeze("freeze".equals(e.getAttribute("fill")));
+                timing(motion, e);
+                if (e.hasAttribute("keyTimes")) motion.keyTimes(e.getAttribute("keyTimes"));
+                if (e.hasAttribute("keyPoints")) motion.keyPoints(e.getAttribute("keyPoints"));
+                if (e.hasAttribute("keySplines")) motion.keySplines(e.getAttribute("keySplines"));
+                if (e.hasAttribute("calcMode")) motion.calcMode(e.getAttribute("calcMode"));
                 motion.rotateAuto("auto".equals(e.getAttribute("rotate")));
                 for (Node c = e.getFirstChild(); c != null; c = c.getNextSibling()) {
                     if (c instanceof Element inner && "mpath".equals(inner.getLocalName())) {
@@ -282,23 +281,37 @@ public final class SvgReader {
                 : SvgAnimation.animate(name);
         if (!tag.equals("set")) {
             String values = e.getAttribute("values");
-            if (!values.isBlank()) {
-                a.values(java.util.Arrays.stream(values.split(";")).map(String::trim).toArray(String[]::new));
+            if (e.hasAttribute("values")) {
+                a.values(java.util.Arrays.stream(values.split(";")).map(String::trim).filter(v -> !v.isEmpty()).toArray(String[]::new));
             } else if (e.hasAttribute("to")) {
                 a.fromTo(e.hasAttribute("from") ? e.getAttribute("from") : "", e.getAttribute("to"));
+            } else if (e.hasAttribute("by")) {
+                if (e.hasAttribute("from")) a.fromTo(e.getAttribute("from"), null);
+                a.by(e.getAttribute("by"));
             }
-            if (e.hasAttribute("keyTimes")) a.keyTimes(numbers(e.getAttribute("keyTimes")));
+            if (e.hasAttribute("keyTimes")) a.keyTimes(e.getAttribute("keyTimes"));
+            if (e.hasAttribute("keySplines")) a.keySplines(e.getAttribute("keySplines"));
+            if (e.hasAttribute("calcMode")) a.calcMode(e.getAttribute("calcMode"));
+            if (e.hasAttribute("additive")) a.additive(e.getAttribute("additive"));
+            if (e.hasAttribute("accumulate")) a.accumulate(e.getAttribute("accumulate"));
         }
-        a.begin(clock(e.getAttribute("begin"), 0f));
-        a.dur(clock(e.getAttribute("dur"), Float.NaN));
-        String repeat = e.getAttribute("repeatCount");
-        if (repeat.equals("indefinite")) a.repeatIndefinitely();
-        else if (!repeat.isBlank()) a.repeatCount(numbers(repeat).length > 0 ? numbers(repeat)[0] : 1f);
-        a.freeze("freeze".equals(e.getAttribute("fill")) || tag.equals("set"));
-        a.discrete("discrete".equals(e.getAttribute("calcMode")));
+        timing(a, e);
         String href = e.hasAttribute("href") ? e.getAttribute("href") : e.getAttribute("xlink:href");
         if (!href.isEmpty()) a.target(href);
         return a;
+    }
+
+    /** The attributes every timed element reads. */
+    private static void timing(SvgAnimation a, Element e) {
+        if (e.hasAttribute("begin")) a.begin(e.getAttribute("begin"));
+        if (e.hasAttribute("end")) a.end(e.getAttribute("end"));
+        if (e.hasAttribute("dur")) a.dur(e.getAttribute("dur"));
+        if (e.hasAttribute("min")) a.min(e.getAttribute("min"));
+        if (e.hasAttribute("max")) a.max(e.getAttribute("max"));
+        if (e.hasAttribute("repeatCount")) a.repeatCount(e.getAttribute("repeatCount"));
+        if (e.hasAttribute("repeatDur")) a.repeatDur(e.getAttribute("repeatDur"));
+        if (e.hasAttribute("restart")) a.restart(e.getAttribute("restart"));
+        if (e.hasAttribute("fill")) a.fill(e.getAttribute("fill"));
     }
 
     /** SMIL clock values: {@code 2s}, {@code 500ms}, {@code 1.5}; null where it is not an offset ({@code indefinite}, an event). */
