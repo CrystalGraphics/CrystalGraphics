@@ -603,8 +603,8 @@ What bites:
 13. **Fabric API was mod id `fabric` through its 1.19.1 builds** and `fabric-api` after, still
     providing `fabric`. Depend on `fabric`, or a 1.17-1.19.1 client refuses the jar.
 14. **Minecraft ships no JOML below 1.19.3.** A shipped jar may not carry it (1.19.3+ has it as a named
-    module, and a second copy is a split package), so those instances take a companion jar and a dev
-    run takes JOML as a library.
+    module, and a second copy is a split package), so a loader that lets a mod add a jar to its classpath (1.7.10, legacy Forge, Fabric) fetches JOML at start (`JomlSupply`),
+    Forge on ModLauncher takes a companion jar, and a dev run takes JOML as a library.
 15. **Loom's main artifact is the remapped jar.** A Loom `common` publishes its unremapped one instead
     (`fabric.loom.disableRemappedVariants`): the loader node bundles common at Mojang's names and remaps
     the two together. An intermediary common reaches a dev run as a `NoSuchMethodError`.

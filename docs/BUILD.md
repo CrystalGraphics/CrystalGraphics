@@ -16,7 +16,7 @@ node against the CrystalGraphics node of the same version, so **a version is alw
 | Artifact | Task | Installs on |
 |---|---|---|
 | `build/libs/crystalgraphics-<v>.jar` | `singleJar` (+ `checkSingleJar`) | every supported loader and version: Forge 1.7.10, 1.8.8–26.2 · NeoForge 1.20.2–26.2 · Fabric 1.14.4–26.2 (exceptions in CrystalGUI's `AGENTS.md`) |
-| `build/libs/crystalgraphics-joml-<v>.jar` | built with it | **only** instances below Minecraft 1.19.3 (Minecraft ships JOML from 1.19.3; a second copy there is a split package) |
+| `build/libs/crystalgraphics-joml-<v>.jar` | built with it | **only** Forge 1.13.2 to 1.19.2 (Minecraft ships JOML from 1.19.3, and a second copy there is a split package). 1.7.10, legacy Forge and Fabric below 1.19.3 fetch JOML themselves on first launch (`JomlSupply`), because ModLauncher is the one loader that lets a mod add nothing to its classpath |
 
 The jar carries no natives: a client downloads its platform's text library on first launch ([`NATIVE_BUILD_PROCESS.md`](NATIVE_BUILD_PROCESS.md)).
 
@@ -310,7 +310,7 @@ README. Legacy plateaus are `LegacyTree.kt`; check a widened legacy claim with
 - **A bootstrapper names no Minecraft class**; one copy serves every node of its loader.
 - **Strings are not remapped.** Reflection by member name works on NeoForge (Mojang names) and fails on
   Forge <1.20.6 (SRG) and Fabric (intermediary). Call Minecraft in compiled code.
-- **No JOML below 1.19.3**; the companion jar provides it in production and a library in dev runs.
+- **No JOML below 1.19.3**; `JomlSupply` fetches it (1.7.10, legacy Forge, Fabric), the companion jar provides it on Forge 1.13.2 to 1.19.2, and a library does in dev runs.
 - **A `CgPlatformService` method is abstract on purpose**: five classes implement the bundle
   (`PlatformService1710`, `PlatformServiceLegacy`, `PlatformServiceModern`, the harness's, core's
   `TestPlatformService`). Optional services are `CgService` slots instead.

@@ -121,6 +121,10 @@
     "font-natives/macos-aarch64/libfreetype_msdfgen_harfbuzz_jni.dylib": {
       "urls": ["https://github.com/CrystalGraphics/Font-Bindings/releases/download/v1.0.0/macos-aarch64-libfreetype_msdfgen_harfbuzz_jni.dylib"],
       "digest": "sha1:bf24eb9c82aef002434a350a8fff82825d7dbd13"
+    },
+    "joml/joml-1.10.5.jar": {
+      "urls": ["https://repo1.maven.org/maven2/org/joml/joml/1.10.5/joml-1.10.5.jar"],
+      "digest": "sha1:22566d58af70ad3d72308bab63b8339906deb649"
     }
   }
 }

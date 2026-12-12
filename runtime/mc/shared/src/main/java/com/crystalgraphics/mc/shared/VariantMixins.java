@@ -71,6 +71,7 @@ public abstract class VariantMixins implements IMixinConfigPlugin {
 
     @Override
     public void onLoad(String mixinPackage) {
+        JomlSupply.ensure();   // the first code of ours that runs, before anything that needs JOML loads
         String loader = LoaderProbe.current();
         String reason;
         try {

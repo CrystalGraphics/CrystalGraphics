@@ -1,5 +1,6 @@
 package com.crystalgraphics.mc.v1710.mixins.early;
 
+import com.crystalgraphics.mc.shared.JomlSupply;
 import com.crystalgraphics.mc.shared.LoaderProbe;
 import org.spongepowered.asm.lib.tree.ClassNode;
 import org.spongepowered.asm.mixin.MixinEnvironment;
@@ -62,6 +63,7 @@ public final class CrystalGraphicsMixins implements IMixinConfigPlugin {
 
     @Override
     public void onLoad(String mixinPackage) {
+        JomlSupply.ensure();   // 1.7.10 ships no JOML: fetched here, before any class that needs it loads
         this.mixinPackage = mixinPackage == null ? "" : mixinPackage;
         System.out.println("[crystalgraphics] mixin config " + this.mixinPackage
                 + ": loader is " + LoaderProbe.describe()
