@@ -243,7 +243,9 @@ final class CgSceneCopies {
                 }
                 execution.transitions.blitted(source, storage);
                 // Its whole chain: a level's texel gathers pixels around the rect, never only those inside it
-                if (pyramid) CgDeviceTextures.mipmaps(storage.color(0));
+                // A copy into a texture that holds a chain refreshes the whole chain, or a pane that reuses it blurs
+                // levels from an earlier frame
+                if (pyramid || desc.levels() > 1) CgDeviceTextures.mipmaps(storage.color(0));
             }
         }
 
@@ -304,6 +306,13 @@ final class CgSceneCopies {
         public CgSampler sampler() {
             CgTexture sampled = sampled();
             return sampled == null ? null : sampled.sampler();
+        }
+
+        /** Its levels: a sampler made for one level drops the mip filter, and a blur reads level 0 whatever it asks. */
+        @Override
+        public int getLevels() {
+            CgTexture sampled = sampled();
+            return sampled == null ? 1 : sampled.getLevels();
         }
 
         @Override

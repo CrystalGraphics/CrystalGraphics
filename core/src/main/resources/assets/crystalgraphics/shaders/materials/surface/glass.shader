@@ -90,8 +90,9 @@ void surface(in v2f i, inout CgSurface s) {
         c = mix(sharp, c, blurred);
     }
 
-    // The colour work in sRGB, as the canvas's, so a look reads the same on the screen and in the world
-    c = linear_to_srgb(max(c, vec3(0.0)));
+    // The colour work in sRGB, as the canvas's, so a look reads the same on the screen and in the world. The scene
+    // copy is linear in the HDR scene and already sRGB on the host's own target.
+    c = CG_LINEAR_SCENE ? linear_to_srgb(max(c, vec3(0.0))) : max(c, vec3(0.0));
     c = cg_glassColor(c, _BeforeR, _BeforeG, _BeforeB, _BeforeOff, _Lum, _AfterR, _AfterG, _AfterB, _AfterOff);
     if (_Specular > 0.0) {
         float proj = abs(dot(grad, normalize(_LightDir + vec2(1e-6, 0.0))));
@@ -101,7 +102,8 @@ void surface(in v2f i, inout CgSurface s) {
         c += vec3(glow + rim) * _Specular;
     }
     c += (hash12(gl_FragCoord.xy) - 0.5) * _Noise;
-    c = srgb_to_linear(clamp(c, 0.0, 1.0));
+    // Written as sRGB: the generated main decodes a Forward colour where the target is the linear scene
+    c = clamp(c, 0.0, 1.0);
 
     // Premultiplied: its edge's coverage fades it over what is behind
     s.emissive = c * coverage;
