@@ -97,7 +97,7 @@ The 1.7.10 hotswap plugin and integration test run before CrystalGraphics' class
 
 | Variable | Takes | Default | |
 |---|---|---|---|
-| `crystalgraphics.demo` | text | empty | false draws no world demo; a scene's name (blasts, beams, modules, fluid, blast, collision, lights, shadows, glass, text, anim, dof) starts on it; empty on blasts. Read at launch. |
+| `crystalgraphics.demo` | text | `false` | false or off hides the world demo; true or on shows it; a scene's name (blasts, beams, modules, fluid, blast, collision, lights, shadows, glass, text, anim, dof) shows it on that scene. N switches scenes. Live: `/cgc var set crystalgraphics.demo true`. |
 | `crystalgraphics.demo.blasts` | 1 to 100000 | `120` | Blasts in the demo's blasts scene; 120 keep about 360,000 particles alive. Read at launch. |
 | `crystalgraphics.demo.blasts.fields` | true, false | `false` | Every burst places a radial pull its particles read through physics_field, all in one group. Read at launch. |
 | `crystalgraphics.demo.capture` | text | empty | A PNG path: the world, with no GUI over it, written there captureAt world frames after the demo was placed. Read at launch. |

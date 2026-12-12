@@ -9245,6 +9245,7 @@ com/crystalgraphics/demo/CgRenderDemo
   field public,static,final INSTANCE Lcom/crystalgraphics/demo/CgRenderDemo;
   method public dispose ()V
   method public install ()V
+  field public,static,final DEMO Lcom/crystalgraphics/variable/CgVar$Text;
   method public scenes ()Ljava/util/List;
   method public show (Ljava/lang/String;)V
   method public showing (Ljava/lang/String;)Z

@@ -98,8 +98,9 @@ import java.util.function.Supplier;
  * </pre>
  *
  * <pre>{@code
- * -Dcrystalgraphics.demo=false                        // draw nothing
- * -Dcrystalgraphics.demo=modules                      // start on that scene, blasts by default
+ * /cgc var set crystalgraphics.demo true             // show it, on blasts first; N switches scenes
+ * /cgc var set crystalgraphics.demo false            // hide it again
+ * -Dcrystalgraphics.demo=modules                      // start on that scene (the same var, set at launch)
  * -Dcrystalgraphics.demo.blasts=240                   // how many blasts, 120 by default
  * -Dcrystalgraphics.demo.sky=false                    // beams: keep the world's own sky, not the showcase's
  * -Dcrystalgraphics.demo.capture=build/demo.png       // and write the world, with no GUI over it, to a PNG
@@ -127,11 +128,11 @@ public final class CgRenderDemo {
 
     private static final Logger LOGGER = LogManager.getLogger("CgRenderDemo");
 
-    private static final String MODE = CgVar.text("crystalgraphics.demo", "", CgVar.DEV | CgVar.RESTART,
-            "false draws no world demo; a scene's name (blasts, beams, modules, fluid, blast, collision, lights, shadows, glass, text, anim, dof) starts on it;"
-                    + " empty on"
-                    + " blasts.").get();
-    private static final boolean ENABLED = !"false".equals(MODE);
+    /** Off by default. {@code true} shows the demo on the scene it last had, a scene's name switches to it. */
+    public static final CgVar.Text DEMO = CgVar.text("crystalgraphics.demo", "false", CgVar.DEV,
+            "false (the default) or off hides the world demo; true or on shows it; a scene's name (blasts, beams, modules,"
+                    + " fluid, blast, collision, lights, shadows, glass, text, anim, dof) shows it on that scene."
+                    + " N switches scenes. Blasts is the first.");
     private static final boolean SKY = CgVar.bool("crystalgraphics.demo.sky", true, CgVar.DEV | CgVar.RESTART,
             "The demo's beams scene under the showcase's sky; false keeps the world's own.").get();
     private static final String CAPTURE = CgVar.text("crystalgraphics.demo.capture", "", CgVar.DEV | CgVar.RESTART,
@@ -212,7 +213,11 @@ public final class CgRenderDemo {
     private final Scene[] scenes = new Scene[kinds.length];
     /** When each scene was built, in nanoseconds; -1 once warmed. Polled many times a frame, so timed, not counted. */
     private final long[] warmFrom = new long[kinds.length];
-    private int current = -1, wanted;
+    private int current = -1;
+    /** Set by N, {@link #show} or the console: another thread than the frame's. */
+    private volatile int wanted;
+    /** Whether the last frame drew the demo: a switch off clears what it played once. */
+    private boolean shown;
     /** The scene {@link #prewarmRest} built and is waiting on, or -1; {@code allWarm} once every scene is warmed. */
     private int prewarming = -1;
     private boolean allWarm;
@@ -254,7 +259,7 @@ public final class CgRenderDemo {
     /** Whether the host hides its GUI (F1), as the last world frame read it. */
     private boolean guiHidden;
 
-    /** After every other static: the constructor reads {@code MODE} and {@code KEYS}. */
+    /** After every other static: the constructor reads {@code DEMO} and {@code KEYS}. */
     public static final CgRenderDemo INSTANCE = new CgRenderDemo();
     /** The HUD's canvas, recorded into the stage's target under a screen camera of the target's pixels. */
     private final CgCanvas hud = new CgCanvas();
@@ -269,8 +274,14 @@ public final class CgRenderDemo {
     private double fps;
 
     private CgRenderDemo() {
+        select(DEMO.get());
+        DEMO.onChange(this::select);
+    }
+
+    /** Points the demo at the scene {@code value} names; {@code true}, {@code false} and the like keep the one it had. */
+    private void select(String value) {
         for (int i = 0; i < kinds.length; i++) {
-            if (kinds[i].name().equals(MODE)) wanted = i;
+            if (kinds[i].name().equals(value)) wanted = i;
         }
     }
 
@@ -309,20 +320,28 @@ public final class CgRenderDemo {
                 && warmFrom[current] < 0;
     }
 
-    /** Whether the demo draws at all: false under {@code -Dcrystalgraphics.demo=false}. */
+    /** Whether the demo draws now: {@code crystalgraphics.demo} is anything but {@code false} or {@code off}. */
     public static boolean enabled() {
-        return ENABLED;
+        String value = DEMO.get();
+        return !"false".equals(value) && !"off".equals(value);
     }
 
-    /** Submits the demo every frame, once, unless {@code -Dcrystalgraphics.demo=false}. */
+    /** Registers the demo's hooks, once; each frame they draw it while {@link #enabled()} holds, so the console can switch it. */
     public void install() {
-        if (installed || !ENABLED) return;
+        if (installed) return;
         installed = true;
         // PLAYS: what the scenes play starts this frame, in EFFECTS after.
-        CgWorld.client().schedule().add(CgTickGroup.PLAYS, "crystalgraphics:demo", dt -> frame(CgWorld.client().view()))
-                .whilePaused(true);
+        CgWorld.client().schedule().add(CgTickGroup.PLAYS, "crystalgraphics:demo", dt -> {
+            if (enabled()) {
+                shown = true;
+                frame(CgWorld.client().view());
+            } else if (shown) {
+                hide();
+            }
+        }).whilePaused(true);
         // The keys and whether the GUI is hidden, from the world's frame, which carries the host's environment
         CgRenderStage.OVERLAY.register(1000, frame -> {
+            if (!enabled()) return;
             CgHostEnvironment world = frame.view().environment();
             if (frame.view() == CgView.main()) {
                 keys(world.screenOpen());
@@ -336,25 +355,26 @@ public final class CgRenderDemo {
         });
         // The HUD on the HUD stage, over the finished world: Minecraft draws clouds and weather after the world stages
         CgRenderStage.HUD.register(CgRenderStage.SCREEN_WIDGETS - 1, frame -> {
-            if (guiHidden || !hudShown) return;
+            if (!enabled() || guiHidden || !hudShown) return;
             hudSide = Math.min(frame.width(), frame.height());
             drawHud(frame);
         });
         if (!CAPTURE.isEmpty()) {
             // After the composite: with the HDR scene on, the host's target holds the world only from then.
             CgRenderStage.OVERLAY.register(1, frame -> {
-                if (frame.view() != CgView.main() || ++worldFrames != CAPTURE_AT) return;
+                if (!enabled() || frame.view() != CgView.main() || ++worldFrames != CAPTURE_AT) return;
                 captured = CgStageHost.frame(CgStageHost.WORLD_OPAQUE);
                 frame.recording().callback("demo.capture", frame.target(), capture);
             });
         }
         // The shown scene alone: building all three cost the first world frame a quarter second (26.2, Vulkan). It warms
         // and rehearses behind the loading screen as a tracked task; the rest warm after the screen hides.
-        build(wanted);
+        if (enabled()) build(wanted);
         CgEngineLifecycle.addListener(new CgLifecycleListener() {
             @Override
             public void onLoad(CgLoadPlan plan) {
                 plan.task("crystalgraphics:demo").render(task -> {
+                    if (!enabled()) return true;
                     try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.MISC, WARM_AHEAD_ZONE)) {
                         // Each wait is on a warm-up or a rehearsal frame: polled once a frame
                         if (warmAhead(task)) return true;
@@ -364,6 +384,14 @@ public final class CgRenderDemo {
                 }).start();
             }
         });
+    }
+
+    /** Stops the shown scene's effects, once, as the demo is switched off. */
+    private void hide() {
+        if (current >= 0) scenes[current].clear();
+        current = -1;
+        anchored = false;
+        shown = false;
     }
 
     /** Builds scene {@code i} and starts warming it: its textures, meshes, programs and kernels. */

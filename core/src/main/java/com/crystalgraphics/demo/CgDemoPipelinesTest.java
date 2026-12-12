@@ -68,6 +68,8 @@ public final class CgDemoPipelinesTest extends CgGauntletController {
 
     @Override
     protected void onInit() {
+        // It measures the demo, so it shows it; a -D of false outranks this and fails below
+        if (!CgRenderDemo.enabled()) CgRenderDemo.DEMO.setText(CgVar.Source.CODE, "true");
         if (!CgRenderDemo.enabled()) {
             fail("pipelines.demo", "the demo is off (crystalgraphics.demo=false): no scene draws");
             return;
