@@ -21153,13 +21153,18 @@ com/crystalgraphics/svg/SvgGeometry
   access public,final
   extends java/lang/Object
   method public,static bounds (Lcom/crystalgraphics/svg/SvgNode;)[F
+  method public,static charNumAtPosition (Lcom/crystalgraphics/svg/element/SvgText;FF)I
   method public,static computedTextLength (Lcom/crystalgraphics/svg/element/SvgText;)F
   method public,static ctm (Lcom/crystalgraphics/svg/SvgNode;)Lorg/joml/Matrix4f;
+  method public,static endPositionOfChar (Lcom/crystalgraphics/svg/element/SvgText;I)[F
+  method public,static extentOfChar (Lcom/crystalgraphics/svg/element/SvgText;I)[F
   method public,static fromDocument (Lcom/crystalgraphics/svg/SvgNode;FF)[F
   method public,static isPointInFill (Lcom/crystalgraphics/svg/element/SvgShape;FF)Z
   method public,static isPointInStroke (Lcom/crystalgraphics/svg/element/SvgShape;FF)Z
   method public,static numberOfChars (Lcom/crystalgraphics/svg/element/SvgText;)I
   method public,static pointAtLength (Lcom/crystalgraphics/svg/element/SvgShape;F)[F
+  method public,static rotationOfChar (Lcom/crystalgraphics/svg/element/SvgText;I)F
+  method public,static startPositionOfChar (Lcom/crystalgraphics/svg/element/SvgText;I)[F
   method public,static toDocument (Lcom/crystalgraphics/svg/SvgNode;FF)[F
   method public,static totalLength (Lcom/crystalgraphics/svg/element/SvgShape;)F
 com/crystalgraphics/svg/SvgInfo
@@ -21215,6 +21220,7 @@ com/crystalgraphics/svg/SvgNode
   method public,final tabIndex ()Ljava/lang/Integer;
   method public,final tabIndex (Ljava/lang/Integer;)Lcom/crystalgraphics/svg/SvgNode;
   method public,final tag ()Ljava/lang/String;
+  method public,final written (Ljava/lang/String;)Ljava/lang/String;
   method public,final writtenOwn (Ljava/lang/String;)Ljava/lang/String;
   method public,final writtenPaintOrder ()Ljava/lang/String;
   method public,static px (F)Ljava/lang/String;
@@ -21528,6 +21534,8 @@ com/crystalgraphics/svg/element/SvgText
   method public dys ()[F
   method public lengthGlyphs ()Z
   method public lists ([F[F[F[F[F)Lcom/crystalgraphics/svg/element/SvgText;
+  method public pathData ()Ljava/lang/String;
+  method public pathData (Ljava/lang/String;)Lcom/crystalgraphics/svg/element/SvgText;
   method public pathId ()Ljava/lang/String;
   method public perCharacter ()Z
   method public plainText ()Ljava/lang/String;
@@ -21703,6 +21711,31 @@ com/crystalgraphics/svg/render/SvgPainter
   method public stroke (Lcom/crystalgraphics/svg/style/SvgStyle;Lcom/crystalgraphics/api/vector/CgVectorPath;F)Lcom/crystalgraphics/api/vector/CgStroke;
   method public,static fit (FFFFLjava/lang/String;FFFF)[F
   method public,static scaleAlpha (IF)I
+com/crystalgraphics/svg/render/SvgTextLayout
+  access public,final
+  extends java/lang/Object
+  method public,static of (Lcom/crystalgraphics/svg/element/SvgText;Ljava/util/function/Function;FF)Ljava/util/List;
+  method public,static onPath (Lcom/crystalgraphics/svg/element/SvgText;)Z
+  method public,static vertical (Lcom/crystalgraphics/svg/SvgNode;)Z
+com/crystalgraphics/svg/render/SvgTextLayout$Glyph
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Lcom/crystalgraphics/svg/element/SvgText;Ljava/lang/String;IFFFFFFFFF)V
+  method public advance ()F
+  method public height ()F
+  method public index ()I
+  method public left ()F
+  method public owner ()Lcom/crystalgraphics/svg/element/SvgText;
+  method public rotate ()F
+  method public scale ()F
+  method public text ()Ljava/lang/String;
+  method public top ()F
+  method public width ()F
+  method public x ()F
+  method public y ()F
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/svg/style/SvgBasicStyleSource
   access public,final
   extends java/lang/Object

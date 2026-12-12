@@ -247,6 +247,16 @@ public abstract class SvgNode {
         return written;
     }
 
+    /** {@code property} as written on this node or the nearest one above it, or null: for what no style source reads. */
+    @Nullable
+    public final String written(String property) {
+        for (SvgNode n = this; n != null; n = n.parent) {
+            String own = n.writtenOwn(property);
+            if (own != null) return own;
+        }
+        return null;
+    }
+
     private int colorVersion = -1;
     private boolean colorDeclared;
 

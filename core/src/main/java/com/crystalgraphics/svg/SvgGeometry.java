@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg;
 
+import com.crystalgraphics.svg.render.SvgTextLayout;
 import com.crystalgraphics.svg.anim.SvgAnimation;
 import com.crystalgraphics.svg.element.SvgShape;
 import com.crystalgraphics.svg.element.SvgText;
@@ -175,6 +176,70 @@ public final class SvgGeometry {
         }
         for (SvgText run : text.runs()) total += computedTextLength(run);
         return total;
+    }
+
+    /**
+     * Where character {@code i} starts on its baseline, as {@code getStartPositionOfChar}: in the text's own space.
+     *
+     * <pre>{@code
+     * float[] at = SvgGeometry.startPositionOfChar(text, 0);      // x, y
+     * }</pre>
+     *
+     * @throws IndexOutOfBoundsException for a character the text does not draw
+     */
+    public static float[] startPositionOfChar(SvgText text, int i) {
+        SvgTextLayout.Glyph g = character(text, i);
+        return new float[] {g.x(), g.y()};
+    }
+
+    /** Where character {@code i}'s advance ends on its baseline. */
+    public static float[] endPositionOfChar(SvgText text, int i) {
+        SvgTextLayout.Glyph g = character(text, i);
+        return new float[] {g.x() + (float) Math.cos(g.rotate()) * g.advance(), g.y() + (float) Math.sin(g.rotate()) * g.advance()};
+    }
+
+    /** The box round character {@code i}: x, y, width, height. */
+    public static float[] extentOfChar(SvgText text, int i) {
+        return extent(character(text, i));
+    }
+
+    /** How character {@code i} is turned, in degrees clockwise. */
+    public static float rotationOfChar(SvgText text, int i) {
+        return (float) Math.toDegrees(character(text, i).rotate());
+    }
+
+    /** The topmost character whose box holds the point, or -1. */
+    public static int charNumAtPosition(SvgText text, float x, float y) {
+        int found = -1;
+        for (SvgTextLayout.Glyph g : glyphs(text)) {
+            float[] box = extent(g);
+            if (x >= box[0] && y >= box[1] && x <= box[0] + box[2] && y <= box[1] + box[3]) found = g.index();
+        }
+        return found;
+    }
+
+    private static List<SvgTextLayout.Glyph> glyphs(SvgText text) {
+        float[] box = text.document() == null ? null : text.document().viewBox();
+        return SvgTextLayout.of(text, SvgNode::svgStyle, box == null ? 0f : box[2], box == null ? 0f : box[3]);
+    }
+
+    private static SvgTextLayout.Glyph character(SvgText text, int i) {
+        for (SvgTextLayout.Glyph g : glyphs(text)) if (g.index() == i) return g;
+        throw new IndexOutOfBoundsException("the text draws no character " + i);
+    }
+
+    private static float[] extent(SvgTextLayout.Glyph g) {
+        float cos = (float) Math.cos(g.rotate()), sin = (float) Math.sin(g.rotate());
+        float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
+        for (int c = 0; c < 4; c++) {
+            float lx = (g.left() + ((c & 1) == 0 ? 0f : g.width())) * g.scale(), ly = g.top() + ((c & 2) == 0 ? 0f : g.height());
+            float x = g.x() + cos * lx - sin * ly, y = g.y() + sin * lx + cos * ly;
+            minX = Math.min(minX, x);
+            minY = Math.min(minY, y);
+            maxX = Math.max(maxX, x);
+            maxY = Math.max(maxY, y);
+        }
+        return new float[] {minX, minY, maxX - minX, maxY - minY};
     }
 
     /** A point in the node's own space as a point in the root's viewBox. */

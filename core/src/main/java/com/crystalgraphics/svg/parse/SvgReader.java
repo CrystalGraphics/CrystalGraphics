@@ -316,6 +316,7 @@ public final class SvgReader {
                     run.startOffset(offset.trim().endsWith("%") ? numbers(offset)[0] / 100f : numbers(offset)[0], offset.trim().endsWith("%"));
                 }
                 run.rightSide("right".equals(e.getAttribute("side")));
+                run.pathData(e.getAttribute("path"));
                 made = run;
             }
             case "title" -> made = SvgInfo.title(e.getTextContent());

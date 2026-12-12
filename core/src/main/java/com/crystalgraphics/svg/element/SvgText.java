@@ -151,6 +151,19 @@ public final class SvgText extends SvgNode {
         return this;
     }
 
+    private String pathData;
+
+    /** {@code <textPath path="...">}: path data the run is set along, ahead of any path it names by id. */
+    public SvgText pathData(String d) {
+        pathData = d == null || d.isBlank() ? null : d;
+        repaint();
+        return this;
+    }
+
+    public String pathData() {
+        return pathData;
+    }
+
     private boolean rightSide;
 
     /** {@code side="right"}: the text runs along the path the other way round, on its other side. */
