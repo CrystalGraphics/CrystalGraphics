@@ -137,6 +137,8 @@ registerSingleJarPipeline(SingleJarSpec(
         exclude("META-INF/versions/**")
         // The animation demo's characters: dev runs and the harness read them from the source tree
         exclude("assets/kk/**")
+        // The text library's natives, which the client downloads once (CgFontNatives): 8 MB of a jar that needs one of five
+        exclude("natives/**")
 
         // The notice for what THIS jar carries, in the jar: MIT, BSD, Apache 2.0 and the FTL each
         // require it to reach whoever receives the binary.
@@ -153,7 +155,8 @@ registerSingleJarPipeline(SingleJarSpec(
 
     configureCheck = {
         forbiddenPrefixes.set(
-            listOf("META-INF/versions/", "org/joml/", "de/javagl/", "com/fasterxml/", "org/yaml/", "com/mojang/brigadier/"))
+            listOf("META-INF/versions/", "org/joml/", "de/javagl/", "com/fasterxml/", "org/yaml/", "com/mojang/brigadier/",
+                   "natives/"))
         // The `:core` MODULE's packages, which are not called `core`: api is the public surface, gpu and
         // material the implementation, text the font stack.
         expectSingle.set(listOf("com/crystalgraphics/api/", "com/crystalgraphics/gpu/", "com/crystalgraphics/material/",

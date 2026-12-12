@@ -18,6 +18,8 @@ node against the CrystalGraphics node of the same version, so **a version is alw
 | `build/libs/crystalgraphics-<v>.jar` | `singleJar` (+ `checkSingleJar`) | every supported loader and version: Forge 1.7.10, 1.8.8–26.2 · NeoForge 1.20.2–26.2 · Fabric 1.14.4–26.2 (exceptions in CrystalGUI's `AGENTS.md`) |
 | `build/libs/crystalgraphics-joml-<v>.jar` | built with it | **only** instances below Minecraft 1.19.3 (Minecraft ships JOML from 1.19.3; a second copy there is a split package) |
 
+The jar carries no natives: a client downloads its platform's text library on first launch ([`NATIVE_BUILD_PROCESS.md`](NATIVE_BUILD_PROCESS.md)).
+
 One jar serves every loader because a class file is inert until something defines it; the whole jar is
 downgraded to Java 8 because FML 1.7.10 reads every class in it with ASM 5. Details: the README.
 

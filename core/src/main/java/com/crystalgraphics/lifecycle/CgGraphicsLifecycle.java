@@ -31,6 +31,7 @@ import com.crystalgraphics.platform.service.CgCacheDirectory;
 import com.crystalgraphics.job.CgHostThread;
 import com.crystalgraphics.job.CgJob;
 import com.crystalgraphics.job.CgJobLane;
+import com.crystalgraphics.job.progress.CgProgress;
 import com.crystalgraphics.vfx.CgVfxRegistry;
 import com.crystalgraphics.vfx.effect.CgSmokeGrenade;
 import com.crystalgraphics.vfx.effect.beam.CgEnergyWave;
@@ -202,6 +203,9 @@ public final class CgGraphicsLifecycle {
     /** The next of the start's stages: the one {@link #startStage} runs. */
     private static int stage;
 
+    /** Whether the stage now running may give its frame back to wait, which a start run whole (a caller that draws next) may not. */
+    private static boolean holdable;
+
     /**
      * Runs the start's next stage: one a frame from a host's frame end, so its frames go on between them (the whole start
      * at once held 1.7.10's 0.6 s and 1.20.1's 0.3 s). The last sets {@link #initialized}. Render thread.
@@ -257,6 +261,11 @@ public final class CgGraphicsLifecycle {
             case 2 -> {
                 // Before the first install that may reach what the worker initializes: two threads initializing classes
                 // that name each other would deadlock
+                // A first launch downloads the text library here: the host's frames go on meanwhile, and this stage comes again
+                if (holdable && !startAhead().isDone()) {
+                    stage = at;
+                    return;
+                }
                 try {
                     startAhead().join();
                 } catch (RuntimeException e) {
@@ -338,6 +347,7 @@ public final class CgGraphicsLifecycle {
 
     private static void workAhead() {
         long begun = System.nanoTime();
+        CgFontNatives.ensure(CgProgress.NONE);   // the first launch downloads the library, which the jar does not carry
         try {
             NativeLoader.ensureLoaded();
         } catch (Throwable t) {
@@ -456,8 +466,14 @@ public final class CgGraphicsLifecycle {
     static void ensureContext(int w, int h, boolean oneStage) {
         if (destroyed || stoodDown) return;
         if (!initialized) {
-            if (oneStage) startStage(w, h);
-            else init(w, h);
+            if (oneStage) {
+                holdable = true;
+                try {
+                    startStage(w, h);
+                } finally {
+                    holdable = false;
+                }
+            } else init(w, h);
         } else if (targetsRemade || w != currentWidth || h != currentHeight) onResize(w, h);
     }
 

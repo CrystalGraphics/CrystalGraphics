@@ -20,13 +20,13 @@ JOML is **not** in this jar. It ships in `crystalgraphics-joml-<version>.jar`, w
 | **javagl Obj** 0.4.0 | `com/crystalgraphics/shadow/de/javagl/obj/` | MIT — © 2008–2015 Marco Hutter | Relocated. Licence below |
 | **javagl JglTF** 2.0.4 (`jgltf-model`, `jgltf-impl-v1`, `jgltf-impl-v2`) | `com/crystalgraphics/shadow/de/javagl/jgltf/` | MIT — © 2016 Marco Hutter | Relocated. Licence below |
 | **jvmDowngrader** runtime stubs | `com/crystalgraphics/shadow/xyz/wagyourtail/` | MIT — © wagyourtail | Emitted by the downgrade that makes one jar load on Java 8 |
-| **FreeType** 2.13.2 | `natives/*/` (compiled in) | FreeType License (FTL) | Credit below |
-| **HarfBuzz** 8.3.0 | `natives/*/` (compiled in) | "Old MIT" | Licence below |
-| **msdfgen** 1.13 | `natives/*/` (compiled in) | MIT — © 2014–2025 Viktor Chlumsky | Licence below |
-| **OTS** 9.2.0 | `natives/*/` (compiled in) | BSD-3-Clause — © 2009–2017 The OTS Authors | Licence below |
-| **woff2** (`4edca8e`) | `natives/*/` (compiled in) | MIT — © 2013–2017 the WOFF2 Authors | Licence below |
-| **Brotli** 1.1.0 decoder | `natives/*/` (compiled in) | MIT — © 2009–2016 the Brotli Authors | Licence below |
-| **zlib** 1.3.1 | `natives/*/` (compiled in) | zlib — © 1995–2022 Jean-loup Gailly and Mark Adler | Licence below |
+| **FreeType** 2.13.2 | the downloaded text library (compiled in) | FreeType License (FTL) | Credit below |
+| **HarfBuzz** 8.3.0 | the downloaded text library (compiled in) | "Old MIT" | Licence below |
+| **msdfgen** 1.13 | the downloaded text library (compiled in) | MIT — © 2014–2025 Viktor Chlumsky | Licence below |
+| **OTS** 9.2.0 | the downloaded text library (compiled in) | BSD-3-Clause — © 2009–2017 The OTS Authors | Licence below |
+| **woff2** (`4edca8e`) | the downloaded text library (compiled in) | MIT — © 2013–2017 the WOFF2 Authors | Licence below |
+| **Brotli** 1.1.0 decoder | the downloaded text library (compiled in) | MIT — © 2009–2016 the Brotli Authors | Licence below |
+| **zlib** 1.3.1 | the downloaded text library (compiled in) | zlib — © 1995–2022 Jean-loup Gailly and Mark Adler | Licence below |
 | **Chromium (Blink)** font fallback | `com/crystalgraphics/text/font/ScriptFallbacks` | BSD-3-Clause — © 2006–2012 Google Inc. | Ported source, modified. Licence below |
 | **Chromium (Blink)** font selection | `com/crystalgraphics/api/font/CgFontSelection` | BSD-2-Clause — © 2017 Apple Inc. | Ported source, modified. Licence below |
 | **Skia** mask blur | `com/crystalgraphics/text/shadow/{CgMaskBlurFilter,CgGaussFilter}` | BSD-3-Clause — © 2017 Google LLC | Ported source, modified. Licence below |
