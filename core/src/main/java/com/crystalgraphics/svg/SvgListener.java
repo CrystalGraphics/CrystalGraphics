@@ -48,6 +48,10 @@ public interface SvgListener {
     default void sheetChanged(SvgNode node) {
     }
 
+    /** A {@code use} names something else. */
+    default void referenceChanged(SvgNode node) {
+    }
+
     default void langChanged(SvgNode node) {
     }
 

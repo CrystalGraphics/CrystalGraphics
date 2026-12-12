@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.style;
 
+import javax.annotation.Nullable;
 import com.crystalgraphics.svg.SvgNode;
 import java.util.ArrayList;
 import java.util.List;
@@ -74,15 +75,20 @@ final class SvgBasicSheet {
 
         /** Whether {@code node} is what the selector picks. */
         boolean matches(SvgNode node) {
-            return matches(node, chain.size() - 1);
+            return matches(node, chain.size() - 1, null);
         }
 
-        private boolean matches(SvgNode node, int at) {
+        /** As {@link #matches}, in a tree that ends at {@code root}: nothing above it is an ancestor. */
+        boolean matches(SvgNode node, @Nullable SvgNode root) {
+            return matches(node, chain.size() - 1, root);
+        }
+
+        private boolean matches(SvgNode node, int at, @Nullable SvgNode root) {
             if (!chain.get(at).matches(node)) return false;
             if (at == 0) return true;
-            SvgNode up = node.parent();
-            if (child.get(at)) return up != null && matches(up, at - 1);
-            for (; up != null; up = up.parent()) if (matches(up, at - 1)) return true;
+            SvgNode up = node == root ? null : node.parent();
+            if (child.get(at)) return up != null && matches(up, at - 1, root);
+            for (; up != null; up = up == root ? null : up.parent()) if (matches(up, at - 1, root)) return true;
             return false;
         }
     }

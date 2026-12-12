@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.style;
 
+import com.crystalgraphics.svg.SvgNode;
 import com.crystalgraphics.api.paint.CgPaint;
 import com.crystalgraphics.api.font.CgFontFamily;
 import com.crystalgraphics.api.material.CgBlendMode;
@@ -238,6 +239,15 @@ public interface SvgStyle {
      * {@code {x, y, width, height}}. Empty for no mask. {@code stroke} is {@code fill} grown by the stroke.
      */
     List<SvgMaskLayer> maskLayers(float[] fill, float[] stroke);
+
+    /**
+     * On a {@code use}'s style: the style of this {@code use}'s own copy of {@code node}, where selectors see only the
+     * copied subtree, as in a browser. Null where the source keeps no copies, and the node's own style stands.
+     */
+    @Nullable
+    default SvgStyle instance(SvgNode node) {
+        return null;
+    }
 
     // -- value types
 

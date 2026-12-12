@@ -473,6 +473,8 @@ public final class SvgPainter {
     private static final SvgStyle.Paint NO_PAINT = new SvgStyle.Paint(0, null);
 
     private SvgStyle.Paint contextual(@Nullable String written, SvgStyle.Paint own) {
+        // A sheet's rule says it as the paint itself
+        if (written == null && own.server() != null && own.server().startsWith("context-")) written = own.server();
         if (written == null) return own;
         SvgStyle.Paint from = written.equals("context-fill") ? contextFill : contextStroke;
         return from == null ? NO_PAINT : from;

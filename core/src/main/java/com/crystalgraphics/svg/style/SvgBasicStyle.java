@@ -1,5 +1,7 @@
 package com.crystalgraphics.svg.style;
 
+import com.crystalgraphics.svg.element.SvgUse;
+import java.util.IdentityHashMap;
 import com.crystalgraphics.api.material.CgBlendMode;
 import com.crystalgraphics.svg.SvgDocument;
 import com.crystalgraphics.svg.SvgNode;
@@ -57,9 +59,31 @@ final class SvgBasicStyle implements SvgStyle {
     private CgFontFamily family;
     private int familyKey = -1;
 
+    /** Where a {@code use}'s copy starts, for a style of one; else null. */
+    @Nullable
+    private final SvgNode copyRoot;
+    @Nullable
+    private Map<SvgNode, SvgStyle> instances;
+
     SvgBasicStyle(SvgNode node, SvgBasicStyleSource source) {
+        this(node, source, null);
+    }
+
+    private SvgBasicStyle(SvgNode node, SvgBasicStyleSource source, @Nullable SvgNode copyRoot) {
         this.node = node;
         this.source = source;
+        this.copyRoot = copyRoot;
+    }
+
+    @Override
+    @Nullable
+    public SvgStyle instance(SvgNode inside) {
+        SvgDocument document = node.document();
+        if (!(node instanceof SvgUse use) || document == null || source.rules(document).isEmpty()) return null;
+        SvgNode target = document.find(use.href());
+        if (target == null) return null;
+        if (instances == null) instances = new IdentityHashMap<>();
+        return instances.computeIfAbsent(inside, n -> new SvgCachedStyle(new SvgBasicStyle(n, source, target)));
     }
 
     /** The basic style of {@code node}, under its cache. */
@@ -78,7 +102,7 @@ final class SvgBasicStyle implements SvgStyle {
         SvgDocument document = node.document();
         if (document != null) {
             List<SvgBasicSheet.Rule> matching = new ArrayList<>();
-            for (SvgBasicSheet.Rule rule : source.rules(document)) if (rule.matches(node)) matching.add(rule);
+            for (SvgBasicSheet.Rule rule : source.rules(document)) if (rule.matches(node, copyRoot)) matching.add(rule);
             matching.sort((a, b) -> a.specificity() != b.specificity() ? Integer.compare(a.specificity(), b.specificity())
                     : Integer.compare(a.order(), b.order()));
             for (SvgBasicSheet.Rule rule : matching) {

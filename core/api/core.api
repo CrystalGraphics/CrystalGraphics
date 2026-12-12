@@ -21217,6 +21217,7 @@ com/crystalgraphics/svg/SvgListener
   method public idChanged (Lcom/crystalgraphics/svg/SvgNode;)V
   method public inlineDeclared (Lcom/crystalgraphics/svg/SvgNode;Ljava/lang/String;)V
   method public langChanged (Lcom/crystalgraphics/svg/SvgNode;)V
+  method public referenceChanged (Lcom/crystalgraphics/svg/SvgNode;)V
   method public repaint ()V
   method public sheetChanged (Lcom/crystalgraphics/svg/SvgNode;)V
   method public targetChanged (Lcom/crystalgraphics/svg/SvgNode;Lcom/crystalgraphics/svg/SvgNode;)V
@@ -21971,6 +21972,7 @@ com/crystalgraphics/svg/style/SvgMaskLayer
 com/crystalgraphics/svg/style/SvgStyle
   access public,abstract,interface
   extends java/lang/Object
+  method public instance (Lcom/crystalgraphics/svg/SvgNode;)Lcom/crystalgraphics/svg/style/SvgStyle;
   method public stable ()Z
   method public,abstract alphaMask ()Z
   method public,abstract applyText (Lcom/crystalgraphics/text/render/CgTextDraw;Lcom/crystalgraphics/api/font/CgFontFamily;)V
@@ -22173,6 +22175,7 @@ com/crystalgraphics/svg/style/SvgUsedStyle
   method public font ()Lcom/crystalgraphics/api/font/CgFontFamily;
   method public height ()Lcom/crystalgraphics/svg/style/SvgStyle$Size;
   method public hidden ()Z
+  method public instance (Lcom/crystalgraphics/svg/SvgNode;)Lcom/crystalgraphics/svg/style/SvgStyle;
   method public isolated ()Z
   method public lightingColor ()I
   method public lineCap ()Lcom/crystalgraphics/api/vector/CgStrokeCap;

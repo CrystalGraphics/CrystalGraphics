@@ -23,7 +23,7 @@ import com.crystalgraphics.text.render.CgTextDraw;
  * }</pre>
  *
  * <ul>
- *   <li>Rules still match the node where it sits in the document, not under the {@code use}.</li>
+ *   <li>Rules match the {@code use}'s own copy ({@link SvgStyle#instance}) where the source keeps one.</li>
  *   <li>Never {@link #stable}: the same node is drawn with a different style by each {@code use}.</li>
  * </ul>
  */
@@ -38,14 +38,25 @@ public final class SvgUsedStyle implements SvgStyle {
     public SvgUsedStyle(SvgNode node, SvgNode target, SvgStyle from) {
         this.node = node;
         this.target = target;
-        this.own = node.svgStyle();
+        this.own = copied(node, from);
         this.from = from;
+    }
+
+    private static SvgStyle copied(SvgNode node, SvgStyle from) {
+        SvgStyle copy = from.instance(node);
+        return copy != null ? copy : node.svgStyle();
+    }
+
+    @Override
+    @Nullable
+    public SvgStyle instance(SvgNode inside) {
+        return own.instance(inside);
     }
 
     @Override
     public boolean declares(Inherited property) {
         for (SvgNode n = node; n != null; n = n.parent()) {
-            if (n.svgStyle().declares(property)) return true;
+            if (copied(n, from).declares(property)) return true;
             if (n == target) break;
         }
         return false;

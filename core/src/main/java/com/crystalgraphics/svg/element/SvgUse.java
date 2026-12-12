@@ -45,6 +45,7 @@ public final class SvgUse extends SvgNode {
     /** The id it names. */
     public SvgUse href(String id) {
         href = clean(id);
+        if (document() != null) document().listener().referenceChanged(this);
         repaint();
         return this;
     }

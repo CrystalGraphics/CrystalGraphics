@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.style;
 
+import com.crystalgraphics.svg.SvgNode;
 import java.util.List;
 import com.crystalgraphics.api.material.CgBlendMode;
 import javax.annotation.Nullable;
@@ -631,5 +632,11 @@ final class SvgCachedStyle implements SvgStyle {
     @Override
     public boolean preservesSpace() {
         return in.preservesSpace();
+    }
+
+    @Override
+    @Nullable
+    public SvgStyle instance(SvgNode node) {
+        return in.instance(node);
     }
 }
