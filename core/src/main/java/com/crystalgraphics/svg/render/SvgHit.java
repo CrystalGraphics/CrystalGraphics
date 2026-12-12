@@ -1,5 +1,9 @@
 package com.crystalgraphics.svg.render;
 
+import com.crystalgraphics.svg.element.SvgText;
+import com.crystalgraphics.svg.element.SvgImage;
+import com.crystalgraphics.image.CgImages;
+import com.crystalgraphics.image.CgImage;
 import com.crystalgraphics.svg.SvgDocument;
 import com.crystalgraphics.svg.SvgNode;
 import com.crystalgraphics.svg.element.SvgGroup;
@@ -92,6 +96,8 @@ public final class SvgHit {
         if (node instanceof SvgShape shape) {
             return over(shape, style, geometry, at.x, at.y) ? shape : null;
         }
+        if (node instanceof SvgText text) return text.tag().equals(SvgText.TEXT) ? text(text, at.x, at.y) : null;
+        if (node instanceof SvgImage image) return over(image, style, at.x, at.y) ? image : null;
         if (node instanceof SvgUse use) return use(use, style, at.x, at.y);
         if (node instanceof SvgViewport viewport) return viewport(viewport, style, at.x, at.y);
         return children(node, at.x, at.y);
@@ -185,9 +191,52 @@ public final class SvgHit {
         return false;
     }
 
+    /** The run of {@code text} whose character box holds the point: the last drawn where they overlap. */
+    @Nullable
+    private SvgNode text(SvgText text, float x, float y) {
+        SvgNode found = null;
+        for (SvgTextLayout.Glyph glyph : SvgTextLayout.of(text, this::styleOf, vw, vh)) {
+            if (!glyph.contains(x, y)) continue;
+            SvgStyle style = styleOf(glyph.owner());
+            SvgStyle.SvgPointerEvents events = style.pointerEvents();
+            if (events == SvgStyle.SvgPointerEvents.NONE) continue;
+            if (answers(events, style.visible(), (style.fill().argb() >>> 24) != 0, (style.stroke().argb() >>> 24) != 0)) {
+                found = glyph.owner();
+            }
+        }
+        return found;
+    }
+
+    private boolean over(SvgImage image, SvgStyle style, float x, float y) {
+        SvgStyle.SvgPointerEvents events = style.pointerEvents();
+        if (events == SvgStyle.SvgPointerEvents.NONE || !answers(events, style.visible(), true, false)) return false;
+        float w = image.width(), h = image.height();
+        if ((w <= 0f || h <= 0f) && !image.href().isEmpty() && !image.href().contains("://")) {
+            CgImage picture = CgImages.of(image.href());
+            if (picture.ready()) {
+                if (w <= 0f) w = picture.width();
+                if (h <= 0f) h = picture.height();
+            }
+        }
+        return x >= image.x() && y >= image.y() && x <= image.x() + w && y <= image.y() + h;
+    }
+
+    /** Whether something painted only in part answers: text and images have no separate fill and stroke to hit. */
+    private static boolean answers(SvgStyle.SvgPointerEvents events, boolean visible, boolean filled, boolean stroked) {
+        return switch (events) {
+            case VISIBLEFILL, VISIBLESTROKE, VISIBLE -> visible;
+            case PAINTED -> filled || stroked;
+            case FILL, STROKE, ALL, BOUNDING_BOX -> true;
+            default -> visible && (filled || stroked);
+        };
+    }
+
     private boolean over(SvgShape shape, SvgStyle style, CgVectorPath geometry, float x, float y) {
         SvgStyle.SvgPointerEvents events = style.pointerEvents();
         if (events == SvgStyle.SvgPointerEvents.NONE || geometry == null || geometry.isEmpty()) return false;
+        if (events == SvgStyle.SvgPointerEvents.BOUNDING_BOX) {
+            return x >= geometry.minX() && x <= geometry.maxX() && y >= geometry.minY() && y <= geometry.maxY();
+        }
         boolean visible = style.visible();
         boolean painted = (style.fill().argb() >>> 24) != 0;
         float width = style.strokeWidth(SvgPaths.diagonal(vw, vh));
@@ -207,6 +256,6 @@ public final class SvgHit {
         CgFillRule rule = style.evenOdd() ? CgFillRule.EVEN_ODD
                 : CgFillRule.NON_ZERO;
         if (fill && SvgPaths.contains(contours, x, y, rule)) return true;
-        return stroke && SvgPaths.near(contours, x, y, width / 2f, style.lineCap());
+        return stroke && width > 0f && SvgPaths.onStroke(geometry, SvgPaths.pen(style, geometry, width, SvgPaths.diagonal(vw, vh)), x, y);
     }
 }

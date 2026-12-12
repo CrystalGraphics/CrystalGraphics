@@ -1,6 +1,9 @@
 package com.crystalgraphics.svg.render;
 
-import com.crystalgraphics.api.vector.CgStrokeCap;
+import com.crystalgraphics.svg.style.SvgStyle;
+import com.crystalgraphics.render.ui.path.CgPathStroker;
+import com.crystalgraphics.render.ui.path.CgPathFlattener;
+import com.crystalgraphics.api.vector.CgStroke;
 import com.crystalgraphics.api.vector.CgFillRule;
 import java.util.List;
 import java.util.ArrayList;
@@ -145,7 +148,7 @@ public final class SvgPaths {
      * <pre>{@code
      * List<float[][]> line = SvgPaths.flatten(path);
      * float[] mid = SvgPaths.along(line, 0.5f);                    // x, y, direction in radians
-     * boolean over = SvgPaths.near(line, x, y, 2f, CgStrokeCap.ROUND);
+     * boolean over = SvgPaths.contains(line, x, y, CgFillRule.NON_ZERO);
      * }</pre>
      */
     public static List<float[][]> flatten(CgVectorPath path) {
@@ -224,31 +227,26 @@ public final class SvgPaths {
         return rule == CgFillRule.EVEN_ODD ? (crossings & 1) == 1 : winding != 0;
     }
 
-    /** Whether the point is within {@code half} of the path, where a butt or square cap ends it as it is drawn. */
-    public static boolean near(List<float[][]> contours, float x, float y, float half, CgStrokeCap cap) {
-        float limit = half * half;
-        for (float[][] contour : contours) {
-            int segments = contour.length - 1;
-            boolean closed = contour.length > 2 && contour[0][0] == contour[segments][0] && contour[0][1] == contour[segments][1];
-            for (int i = 0; i < segments; i++) {
-                float[] a = contour[i], b = contour[i + 1];
-                float dx = b[0] - a[0], dy = b[1] - a[1], length = dx * dx + dy * dy;
-                float t = length == 0f ? 0f : ((x - a[0]) * dx + (y - a[1]) * dy) / length;
-                boolean first = !closed && i == 0, last = !closed && i == segments - 1;
-                float reach = cap == CgStrokeCap.SQUARE && length > 0f ? half / (float) Math.sqrt(length) : 0f;
-                // Round caps and every join are discs: the clamp. Butt stops flat at the end, square runs on by half a pen
-                if (cap == CgStrokeCap.ROUND || length == 0f) {
-                    t = Math.max(0f, Math.min(1f, t));
-                } else {
-                    if (first && t < -reach || last && t > 1f + reach) continue;
-                    if (!first) t = Math.max(0f, t);
-                    if (!last) t = Math.min(1f, t);
-                    if (cap == CgStrokeCap.BUTT) t = Math.max(0f, Math.min(1f, t));
-                }
-                float ex = a[0] + t * dx - x, ey = a[1] + t * dy - y;
-                if (ex * ex + ey * ey <= limit) return true;
-            }
+    /** The style's pen {@code width} wide on {@code geometry}: its caps, joins, miter limit and dashes. */
+    public static CgStroke pen(SvgStyle style, CgVectorPath geometry, float width, float diagonal) {
+        CgStroke out = CgStroke.of(width).cap(style.lineCap()).join(style.lineJoin()).miterLimit(Math.max(1f, style.miterLimit()));
+        float[] dashes = style.dashes(diagonal);
+        if (dashes.length == 0) return out;
+        // `path-length` rescales the pattern, so a dash of 10 is a tenth of a path-length of 100
+        float declared = style.pathLength();
+        float scale = Float.isNaN(declared) || declared <= 0f ? 1f : geometry.length() / declared;
+        float[] scaled = new float[dashes.length];
+        for (int i = 0; i < dashes.length; i++) scaled[i] = dashes[i] * scale;
+        return out.dash(scaled).dashOffset(style.dashOffset(diagonal) * scale);
+    }
+
+    /** Whether {@code (x, y)} is on what {@code pen} draws of {@code geometry}: inside the outline that is filled for it. */
+    public static boolean onStroke(CgVectorPath geometry, CgStroke pen, float x, float y) {
+        List<float[][]> outline = new ArrayList<>();
+        for (CgPathFlattener.Contour contour : CgPathStroker.outline(CgPathFlattener.flatten(geometry, 1f, 0f, 0f, 1f, 0f, 0f), pen,
+                CgPathFlattener.TOLERANCE / 4f)) {
+            outline.add(contour.points().toArray(new float[0][]));
         }
-        return false;
+        return contains(outline, x, y, CgFillRule.NON_ZERO);
     }
 }

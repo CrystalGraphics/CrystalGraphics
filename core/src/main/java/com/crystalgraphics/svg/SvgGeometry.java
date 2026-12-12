@@ -35,8 +35,7 @@ import com.crystalgraphics.api.vector.CgVectorPath;
  * <ul>
  *   <li>Lengths and points are of the path itself, curves measured as sixteen pieces each.</li>
  *   <li>{@code percent} lengths resolve against the document's viewBox, or 100 by 100 where it has none.</li>
- *   <li>{@link #isPointInStroke} counts a butt or square cap where the path ends and joins as round, as
- *       {@link SvgHit} does.</li>
+ *   <li>{@link #isPointInStroke} asks the outline that is drawn: caps, joins, miters and dashes.</li>
  * </ul>
  */
 public final class SvgGeometry {
@@ -121,7 +120,9 @@ public final class SvgGeometry {
         SvgStyle style = shape.svgStyle();
         float[] v = viewport(shape);
         float width = style.strokeWidth(SvgPaths.diagonal(v[0], v[1]));
-        return width > 0f && SvgPaths.near(SvgPaths.flatten(pathOf(shape)), x, y, width / 2f, style.lineCap());
+        if (!(width > 0f)) return false;
+        CgVectorPath path = pathOf(shape);
+        return SvgPaths.onStroke(path, SvgPaths.pen(style, path, width, SvgPaths.diagonal(v[0], v[1])), x, y);
     }
 
     /**

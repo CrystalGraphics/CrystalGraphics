@@ -21769,6 +21769,7 @@ com/crystalgraphics/svg/render/SvgPainter
   method public paintUnits (FFFF)V
   method public penDependsOnPaint (Lcom/crystalgraphics/svg/style/SvgStyle;)Z
   method public stroke (Lcom/crystalgraphics/svg/style/SvgStyle;Lcom/crystalgraphics/api/vector/CgVectorPath;F)Lcom/crystalgraphics/api/vector/CgStroke;
+  method public underText (Ljava/util/function/Consumer;)Lcom/crystalgraphics/svg/render/SvgPainter;
   method public,static fit (FFFFLjava/lang/String;FFFF)[F
   method public,static scaleAlpha (IF)I
 com/crystalgraphics/svg/render/SvgPaths
@@ -21779,7 +21780,8 @@ com/crystalgraphics/svg/render/SvgPaths
   method public,static diagonal (FF)F
   method public,static flatten (Lcom/crystalgraphics/api/vector/CgVectorPath;)Ljava/util/List;
   method public,static length (Ljava/util/List;)F
-  method public,static near (Ljava/util/List;FFFLcom/crystalgraphics/api/vector/CgStrokeCap;)Z
+  method public,static onStroke (Lcom/crystalgraphics/api/vector/CgVectorPath;Lcom/crystalgraphics/api/vector/CgStroke;FF)Z
+  method public,static pen (Lcom/crystalgraphics/svg/style/SvgStyle;Lcom/crystalgraphics/api/vector/CgVectorPath;FF)Lcom/crystalgraphics/api/vector/CgStroke;
 com/crystalgraphics/svg/render/SvgTextLayout
   access public,final
   extends java/lang/Object
@@ -21791,6 +21793,7 @@ com/crystalgraphics/svg/render/SvgTextLayout$Glyph
   extends java/lang/Record
   method public <init> (Lcom/crystalgraphics/svg/element/SvgText;Ljava/lang/String;IFFFFFFFFF)V
   method public advance ()F
+  method public contains (FF)Z
   method public height ()F
   method public index ()I
   method public left ()F
@@ -21956,6 +21959,7 @@ com/crystalgraphics/svg/style/SvgStyle$SvgPointerEvents
   extends java/lang/Enum
   field public,static,final ALL Lcom/crystalgraphics/svg/style/SvgStyle$SvgPointerEvents;
   field public,static,final AUTO Lcom/crystalgraphics/svg/style/SvgStyle$SvgPointerEvents;
+  field public,static,final BOUNDING_BOX Lcom/crystalgraphics/svg/style/SvgStyle$SvgPointerEvents;
   field public,static,final FILL Lcom/crystalgraphics/svg/style/SvgStyle$SvgPointerEvents;
   field public,static,final NONE Lcom/crystalgraphics/svg/style/SvgStyle$SvgPointerEvents;
   field public,static,final PAINTED Lcom/crystalgraphics/svg/style/SvgStyle$SvgPointerEvents;

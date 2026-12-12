@@ -41,6 +41,14 @@ public final class SvgTextLayout {
     public record Glyph(SvgText owner, String text, int index, float x, float y, float rotate, float advance,
                         float scale, float left, float top, float width, float height) {
 
+        /** Whether {@code (px, py)}, in the text's units, is in the character's box: its advance by its line's height. */
+        public boolean contains(float px, float py) {
+            float cos = (float) Math.cos(rotate), sin = (float) Math.sin(rotate);
+            float dx = px - x, dy = py - y;
+            float lx = dx * cos + dy * sin, ly = dy * cos - dx * sin;
+            return lx >= left * scale && lx <= (left + width) * scale && ly >= top && ly <= top + height;
+        }
+
         private Glyph moved(float dx, float dy) {
             return new Glyph(owner, text, index, x + dx, y + dy, rotate, advance, scale, left, top, width, height);
         }

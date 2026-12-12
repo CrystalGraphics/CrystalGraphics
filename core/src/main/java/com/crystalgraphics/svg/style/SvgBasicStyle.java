@@ -367,7 +367,7 @@ final class SvgBasicStyle implements SvgStyle {
     @Override
     public SvgPointerEvents pointerEvents() {
         try {
-            return SvgPointerEvents.valueOf(keyword("pointer-events", "auto").toUpperCase(Locale.ROOT).replace("-", ""));
+            return SvgPointerEvents.valueOf(keyword("pointer-events", "auto").toUpperCase(Locale.ROOT).replace('-', '_'));
         } catch (IllegalArgumentException unknown) {
             return SvgPointerEvents.AUTO;
         }

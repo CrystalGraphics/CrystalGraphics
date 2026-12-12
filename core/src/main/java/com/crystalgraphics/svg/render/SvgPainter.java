@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.render;
 
+import java.util.function.Consumer;
 import com.crystalgraphics.image.CgImages;
 import java.util.HashSet;
 import java.util.Set;
@@ -89,6 +90,7 @@ public final class SvgPainter {
         this.uses = 0;
         this.drawn = 0;
         this.savedDepth = 0;
+        this.underText = null;
         return this;
     }
 
@@ -259,6 +261,22 @@ public final class SvgPainter {
         }
     }
 
+    @Nullable
+    private Consumer<SvgText> underText;
+
+    /**
+     * Calls {@code paint} before each {@code text} is drawn, the canvas in that text's own units: what a selection or a
+     * highlight is drawn with. Null for nothing.
+     *
+     * <pre>{@code
+     * painter.underText(text -> canvas.box(0, 0, 10, 10).fill(0x5533AAFF).draw());
+     * }</pre>
+     */
+    public SvgPainter underText(@Nullable Consumer<SvgText> paint) {
+        underText = paint;
+        return this;
+    }
+
     /** The size a {@code use} gives the viewport it names, NaN where it gives none. */
     private float useWidth = Float.NaN, useHeight = Float.NaN;
 
@@ -329,7 +347,10 @@ public final class SvgPainter {
             CgCanvasLayer filterLayer = filter(style, geometry);
             try {
                 if (node instanceof SvgShape shape) draw(shape, style, geometry);
-                else if (node instanceof SvgText text) drawText(text);
+                else if (node instanceof SvgText text) {
+                    if (underText != null) underText.accept(text);
+                    drawText(text);
+                }
                 else if (node instanceof SvgImage image) drawImage(image);
                 else if (node instanceof SvgUse use) use(use, style);
                 else if (node instanceof SvgViewport viewport) viewport(viewport, style);
@@ -814,17 +835,7 @@ public final class SvgPainter {
             float scale = (float) Math.sqrt(Math.abs(ctm.m00() * ctm.m11() - ctm.m10() * ctm.m01()));
             if (scale > 0f) w /= scale;
         }
-        CgStroke out = CgStroke.of(w).cap(style.lineCap()).join(style.lineJoin()).miterLimit(Math.max(1f, style.miterLimit()));
-        float[] dashes = style.dashes(diagonal);
-        if (dashes.length > 0) {
-            // `path-length` rescales the pattern, so a dash of 10 is a tenth of a path-length of 100
-            float declared = style.pathLength();
-            float scale = Float.isNaN(declared) || declared <= 0f ? 1f : geometry.length() / declared;
-            float[] scaled = new float[dashes.length];
-            for (int i = 0; i < dashes.length; i++) scaled[i] = dashes[i] * scale;
-            out = out.dash(scaled).dashOffset(style.dashOffset(diagonal) * scale);
-        }
-        return out;
+        return SvgPaths.pen(style, geometry, w, diagonal);
     }
 
     /** {@code argb} with its alpha times {@code opacity}. */
