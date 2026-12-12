@@ -148,4 +148,16 @@ public class SvgBasicStyleTest {
         svg.find("x").svgStyle();
         assertEquals("a later read does not warn again", 1, warnings.size());
     }
+
+    @Test
+    public void whatAUseHandsDownReachesACopyThatSaysNothingItself() {
+        SvgDocument svg = load("<defs><g id='g'><rect id='bare' width='4' height='4'/><rect id='own' fill='red'/></g></defs>"
+                + "<use id='u' href='#g' fill='gold' stroke-width='3'/>");
+        SvgStyle from = svg.find("u").svgStyle();
+        SvgStyle bare = new SvgUsedStyle(svg.find("bare"), svg.find("g"), from);
+        assertEquals(from.fill(), bare.fill());
+        assertEquals(3f, bare.strokeWidth(10f), 0f);
+        SvgStyle own = new SvgUsedStyle(svg.find("own"), svg.find("g"), from);
+        assertEquals(svg.find("own").svgStyle().fill(), own.fill());
+    }
 }

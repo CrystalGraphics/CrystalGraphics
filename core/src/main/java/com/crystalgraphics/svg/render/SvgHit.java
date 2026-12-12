@@ -9,6 +9,7 @@ import com.crystalgraphics.svg.element.SvgUse;
 import com.crystalgraphics.svg.element.SvgViewport;
 import com.crystalgraphics.svg.paint.SvgClipPath;
 import com.crystalgraphics.svg.style.SvgStyle;
+import com.crystalgraphics.svg.style.SvgUsedStyle;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -66,9 +67,20 @@ public final class SvgHit {
         return null;
     }
 
+    /** The element the {@code use} being tested names, and the style it hands down: null outside one. */
+    private SvgNode usedRoot;
+    private SvgStyle usedFrom;
+
+    private SvgStyle styleOf(SvgNode node) {
+        for (SvgNode n = node; usedRoot != null && n != null; n = n.parent()) {
+            if (n == usedRoot) return new SvgUsedStyle(node, usedRoot, usedFrom);
+        }
+        return node.svgStyle();
+    }
+
     @Nullable
     private SvgNode node(SvgNode node, float x, float y, Matrix4f to) {
-        SvgStyle style = node.svgStyle();
+        SvgStyle style = styleOf(node);
         if (style.hidden()) return null;
         CgVectorPath geometry = node instanceof SvgShape shape ? shape.geometry(style, vw, vh) : null;
         Matrix4f m = style.transform(geometry, vw, vh);
@@ -96,6 +108,10 @@ public final class SvgHit {
         if (target == null || target == use || depth >= 8) return null;
         float ox = x - style.x(vw), oy = y - style.y(vh);
         depth++;
+        SvgNode outerRoot = usedRoot;
+        SvgStyle outerFrom = usedFrom;
+        usedRoot = target;
+        usedFrom = style;
         try {
             if (target instanceof SvgSymbol symbol) {
                 float w = !Float.isNaN(use.width()) ? use.width() : style.width().isAuto() ? vw : style.width().resolve(vw);
@@ -112,6 +128,8 @@ public final class SvgHit {
             return node(target, ox, oy, to) != null ? use : null;
         } finally {
             depth--;
+            usedRoot = outerRoot;
+            usedFrom = outerFrom;
         }
     }
 

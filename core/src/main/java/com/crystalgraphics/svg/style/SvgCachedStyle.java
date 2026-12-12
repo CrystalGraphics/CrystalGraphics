@@ -43,6 +43,11 @@ final class SvgCachedStyle implements SvgStyle {
         return true;
     }
 
+    @Override
+    public boolean declares(Inherited property) {
+        return in.declares(property);
+    }
+
     private boolean v_hidden;
     @Override
     public boolean hidden() {

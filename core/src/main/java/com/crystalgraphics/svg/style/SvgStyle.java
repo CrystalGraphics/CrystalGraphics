@@ -49,6 +49,16 @@ public interface SvgStyle {
         return false;
     }
 
+    /** The properties an SVG passes down to what is inside a node, which a {@code use} hands its copy. */
+    enum Inherited {
+        COLOR, FILL, STROKE, FILL_OPACITY, STROKE_OPACITY, FILL_RULE, CLIP_RULE, STROKE_WIDTH, LINE_CAP, LINE_JOIN,
+        MITER_LIMIT, DASHES, DASH_OFFSET, PAINT_ORDER, VISIBILITY, POINTER_EVENTS, MARKER_START, MARKER_MID, MARKER_END,
+        TEXT_ANCHOR, DOMINANT_BASELINE, FONT
+    }
+
+    /** Whether the node says {@code property} itself, by a rule or an attribute, instead of taking its parent's. */
+    boolean declares(Inherited property);
+
     // -- the node
 
     /** {@code display: none}, on the node or what it is inside. */

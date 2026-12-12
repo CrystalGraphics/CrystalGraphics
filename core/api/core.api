@@ -21724,6 +21724,7 @@ com/crystalgraphics/svg/style/SvgStyle
   method public,abstract cy (F)F
   method public,abstract dashOffset (F)F
   method public,abstract dashes (F)[F
+  method public,abstract declares (Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;)Z
   method public,abstract dominantBaseline ()Lcom/crystalgraphics/svg/style/SvgStyle$Baseline;
   method public,abstract evenOdd ()Z
   method public,abstract fill ()Lcom/crystalgraphics/svg/style/SvgStyle$Paint;
@@ -21786,6 +21787,33 @@ com/crystalgraphics/svg/style/SvgStyle$Filters
   method public,abstract isNone ()Z
   method public,abstract references ()Ljava/util/List;
   method public,abstract toCg (ILjava/util/function/Function;)Lcom/crystalgraphics/api/paint/effect/CgFilter;
+com/crystalgraphics/svg/style/SvgStyle$Inherited
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final CLIP_RULE Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
+  field public,static,final COLOR Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
+  field public,static,final DASHES Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
+  field public,static,final DASH_OFFSET Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
+  field public,static,final DOMINANT_BASELINE Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
+  field public,static,final FILL Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
+  field public,static,final FILL_OPACITY Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
+  field public,static,final FILL_RULE Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
+  field public,static,final FONT Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
+  field public,static,final LINE_CAP Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
+  field public,static,final LINE_JOIN Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
+  field public,static,final MARKER_END Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
+  field public,static,final MARKER_MID Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
+  field public,static,final MARKER_START Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
+  field public,static,final MITER_LIMIT Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
+  field public,static,final PAINT_ORDER Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
+  field public,static,final POINTER_EVENTS Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
+  field public,static,final STROKE Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
+  field public,static,final STROKE_OPACITY Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
+  field public,static,final STROKE_WIDTH Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
+  field public,static,final TEXT_ANCHOR Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
+  field public,static,final VISIBILITY Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
+  method public,static values ()[Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
 com/crystalgraphics/svg/style/SvgStyle$Paint
   access public,final,record
   extends java/lang/Record
@@ -21846,6 +21874,64 @@ com/crystalgraphics/svg/style/SvgStyleSource
   method public skipped (Lcom/crystalgraphics/svg/SvgDocument;Ljava/lang/String;)V
   method public,abstract animated (Ljava/lang/String;)Lcom/crystalgraphics/svg/anim/SvgAnimatedProperty;
   method public,abstract styleOf (Lcom/crystalgraphics/svg/SvgNode;)Lcom/crystalgraphics/svg/style/SvgStyle;
+com/crystalgraphics/svg/style/SvgUsedStyle
+  access public,final
+  extends java/lang/Object
+  implements com/crystalgraphics/svg/style/SvgStyle
+  method public <init> (Lcom/crystalgraphics/svg/SvgNode;Lcom/crystalgraphics/svg/SvgNode;Lcom/crystalgraphics/svg/style/SvgStyle;)V
+  method public alphaMask ()Z
+  method public applyText (Lcom/crystalgraphics/text/render/CgTextDraw;Lcom/crystalgraphics/api/font/CgFontFamily;)V
+  method public blendMode ()Lcom/crystalgraphics/api/material/CgBlendMode;
+  method public clipEvenOdd ()Z
+  method public clipPathId ()Ljava/lang/String;
+  method public currentColor ()I
+  method public cx (F)F
+  method public cy (F)F
+  method public dashOffset (F)F
+  method public dashes (F)[F
+  method public declares (Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;)Z
+  method public dominantBaseline ()Lcom/crystalgraphics/svg/style/SvgStyle$Baseline;
+  method public evenOdd ()Z
+  method public fill ()Lcom/crystalgraphics/svg/style/SvgStyle$Paint;
+  method public fillOpacity ()F
+  method public filter ()Lcom/crystalgraphics/svg/style/SvgStyle$Filters;
+  method public floodColor ()I
+  method public floodOpacity ()F
+  method public font ()Lcom/crystalgraphics/api/font/CgFontFamily;
+  method public height ()Lcom/crystalgraphics/svg/style/SvgStyle$Size;
+  method public hidden ()Z
+  method public isolated ()Z
+  method public lightingColor ()I
+  method public lineCap ()Lcom/crystalgraphics/api/vector/CgStrokeCap;
+  method public lineJoin ()Lcom/crystalgraphics/api/vector/CgStrokeJoin;
+  method public linearRgb ()Z
+  method public markerEnd ()Ljava/lang/String;
+  method public markerMid ()Ljava/lang/String;
+  method public markerStart ()Ljava/lang/String;
+  method public maskId ()Ljava/lang/String;
+  method public miterLimit ()F
+  method public nonScalingStroke ()Z
+  method public opacity ()F
+  method public overflowVisible ()Z
+  method public path ()Lcom/crystalgraphics/api/vector/CgVectorPath;
+  method public pathLength ()F
+  method public pointerEvents ()Lcom/crystalgraphics/svg/style/SvgStyle$SvgPointerEvents;
+  method public r (F)F
+  method public rx (F)F
+  method public ry (F)F
+  method public stopColor ()I
+  method public stopOpacity ()F
+  method public stroke ()Lcom/crystalgraphics/svg/style/SvgStyle$Paint;
+  method public strokeFirst ()Z
+  method public strokeOpacity ()F
+  method public strokeWidth (F)F
+  method public textAnchor ()Lcom/crystalgraphics/svg/style/SvgStyle$TextAnchor;
+  method public textHidden ()Z
+  method public transform (Lcom/crystalgraphics/api/vector/CgVectorPath;FF)Lorg/joml/Matrix4f;
+  method public visible ()Z
+  method public width ()Lcom/crystalgraphics/svg/style/SvgStyle$Size;
+  method public x (F)F
+  method public y (F)F
 com/crystalgraphics/tag/CgGameplayTag
   access public,final
   extends java/lang/Object

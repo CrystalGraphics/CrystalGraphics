@@ -19,6 +19,7 @@ import com.crystalgraphics.svg.paint.SvgMask;
 import com.crystalgraphics.svg.paint.SvgPattern;
 import com.crystalgraphics.svg.parse.SvgReader;
 import com.crystalgraphics.svg.style.SvgStyle;
+import com.crystalgraphics.svg.style.SvgUsedStyle;
 import java.util.Locale;
 
 import org.joml.Matrix4f;
@@ -162,11 +163,30 @@ public final class SvgPainter {
     private static final int MAX_NODES = 100_000;
     private int drawn;
 
+    /** The {@code use} being drawn, the element it names and the style it hands down: null outside one. */
+    private SvgNode usedBy, usedRoot;
+    private SvgStyle usedFrom;
+
+    /** The style {@code node} is drawn with: under a {@code use}, what is inherited comes from the {@code use}. */
+    private SvgStyle styleOf(SvgNode node) {
+        for (SvgNode n = node; usedRoot != null && n != null; n = n.parent()) {
+            if (n == usedRoot) return new SvgUsedStyle(node, usedRoot, usedFrom);
+        }
+        return node.svgStyle();
+    }
+
+    /** {@code paint-order} as written: the {@code use}'s where nothing in what it draws writes one. */
+    private SvgNode paintOrderSource(SvgNode shape) {
+        return usedBy != null && !styleOf(shape).declares(SvgStyle.Inherited.PAINT_ORDER) ? usedBy : shape;
+    }
+
     /** {@code use}: what it names drawn here, a symbol fitted into the use's size. */
     private void use(SvgUse use, SvgStyle style) {
         SvgNode target = root.find(use.href());
         if (target == null || target == use || uses >= 8 || ++drawn > MAX_NODES) return;
         uses++;
+        SvgNode outerBy = usedBy, outerRoot = usedRoot;
+        SvgStyle outerFrom = usedFrom;
         SvgStyle.Paint outerFill = contextFill, outerStroke = contextStroke;
         contextFill = resolved(style.fill(), use);
         contextStroke = resolved(style.stroke(), use);
@@ -176,6 +196,9 @@ public final class SvgPainter {
             float x = style.x(vw), y = style.y(vh);
             canvas.translate(x, y);
             ctm.translate(x, y, 0f);
+            usedBy = use;
+            usedRoot = target;
+            usedFrom = style;
             if (target instanceof SvgSymbol symbol) {
                 float w = !Float.isNaN(use.width()) ? use.width() : style.width().isAuto() ? vw : style.width().resolve(vw);
                 float h = !Float.isNaN(use.height()) ? use.height() : style.height().isAuto() ? vh : style.height().resolve(vh);
@@ -200,6 +223,9 @@ public final class SvgPainter {
             canvas.restore();
             contextFill = outerFill;
             contextStroke = outerStroke;
+            usedBy = outerBy;
+            usedRoot = outerRoot;
+            usedFrom = outerFrom;
             uses--;
         }
     }
@@ -259,7 +285,7 @@ public final class SvgPainter {
     }
 
     private void nodeBody(SvgNode node) {
-        SvgStyle style = node.svgStyle();
+        SvgStyle style = styleOf(node);
         if (style.hidden()) return;
         canvas.save();
         pushCtm();
@@ -309,7 +335,7 @@ public final class SvgPainter {
     private void draw(SvgShape shape, SvgStyle style, CgVectorPath geometry) {
         if (geometry.isEmpty() || !style.visible()) return;
         float diagonal = (float) (Math.sqrt(vw * vw + vh * vh) / Math.sqrt(2.0));
-        ownColor = shape.declaresColor();
+        ownColor = shape.declaresColor() || usedBy != null && usedBy.declaresColor();
         SvgStyle.Paint fillPaintSpec = contextual(shape.contextPaint("fill"), style.fill());
         SvgStyle.Paint linePaintSpec = contextual(shape.contextPaint("stroke"), style.stroke());
         float fillOpacity = style.fillOpacity(), strokeOpacity = style.strokeOpacity();
@@ -327,7 +353,7 @@ public final class SvgPainter {
         CgFillRule rule = style.evenOdd() ? CgFillRule.EVEN_ODD : CgFillRule.NON_ZERO;
         CgVectorPath filled = shape.filled(style, geometry, rule);
         CgPaint linePaintOrColour = linePaint != null ? linePaint : CgPaint.color(line);
-        int[] order = paintOrder(shape, style.strokeFirst());
+        int[] order = paintOrder(paintOrderSource(shape), style.strokeFirst());
         for (int step : order) {
             if (step == 0) {
                 if (pattern != null) tiles(pattern, geometry.fillRule(rule), null, geometry, fillOpacity);
@@ -434,7 +460,7 @@ public final class SvgPainter {
             while (end < glyphs.size() && !glyphs.get(end).chunk()) end++;
             Glyph first = glyphs.get(i), last = glyphs.get(end - 1);
             float span = last.x() + last.width() - first.x();
-            float shift = switch (first.owner().svgStyle().textAnchor()) {
+            float shift = switch (styleOf(first.owner()).textAnchor()) {
                 case MIDDLE -> -span / 2f;
                 case END -> -span;
                 default -> 0f;
@@ -457,7 +483,7 @@ public final class SvgPainter {
     }
 
     private void collect(SvgText text) {
-        SvgStyle style = text.svgStyle();
+        SvgStyle style = styleOf(text);
         if (style.hidden()) return;
         openRuns.add(text);
         openBases.add(charIndex);
@@ -509,7 +535,7 @@ public final class SvgPainter {
     }
 
     private void drawGlyph(Glyph g, float shift) {
-        SvgStyle style = g.owner().svgStyle();
+        SvgStyle style = styleOf(g.owner());
         if (!style.visible() || style.textHidden() || g.text().isBlank()) return;
         var face = style.font();
         var layout = com.crystalgraphics.api.text.CgTextLayout.of(g.text(), face).build();
@@ -571,7 +597,7 @@ public final class SvgPainter {
     }
 
     private void run(SvgText text) {
-        SvgStyle style = text.svgStyle();
+        SvgStyle style = styleOf(text);
         if (!style.visible() || style.hidden() || style.textHidden()) return;
         if (!Float.isNaN(text.x())) penX = text.x();
         if (!Float.isNaN(text.y())) penY = text.y();

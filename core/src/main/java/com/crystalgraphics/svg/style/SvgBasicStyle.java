@@ -124,6 +124,37 @@ final class SvgBasicStyle implements SvgStyle {
         };
     }
 
+    @Override
+    public boolean declares(Inherited property) {
+        for (String name : switch (property) {
+            case COLOR -> new String[] {"color"};
+            case FILL -> new String[] {"fill-color", "fill-server"};
+            case STROKE -> new String[] {"stroke-color", "stroke-server"};
+            case FILL_OPACITY -> new String[] {"fill-opacity"};
+            case STROKE_OPACITY -> new String[] {"stroke-opacity"};
+            case FILL_RULE -> new String[] {"fill-rule"};
+            case CLIP_RULE -> new String[] {"clip-rule"};
+            case STROKE_WIDTH -> new String[] {"stroke-width"};
+            case LINE_CAP -> new String[] {"stroke-linecap"};
+            case LINE_JOIN -> new String[] {"stroke-linejoin"};
+            case MITER_LIMIT -> new String[] {"stroke-miterlimit"};
+            case DASHES -> new String[] {"stroke-dasharray"};
+            case DASH_OFFSET -> new String[] {"stroke-dashoffset"};
+            case PAINT_ORDER -> new String[] {"paint-order"};
+            case VISIBILITY -> new String[] {"visibility"};
+            case POINTER_EVENTS -> new String[] {"pointer-events"};
+            case MARKER_START -> new String[] {"marker-start"};
+            case MARKER_MID -> new String[] {"marker-mid"};
+            case MARKER_END -> new String[] {"marker-end"};
+            case TEXT_ANCHOR -> new String[] {"text-anchor"};
+            case DOMINANT_BASELINE -> new String[] {"dominant-baseline"};
+            case FONT -> new String[] {"font-size", "font-weight", "font-family", "font-style"};
+        }) {
+            if (own().containsKey(name)) return true;
+        }
+        return false;
+    }
+
     /** The value of {@code property} for this node: its own, else the nearest ancestor's where it inherits. */
     @Nullable
     String value(String property) {

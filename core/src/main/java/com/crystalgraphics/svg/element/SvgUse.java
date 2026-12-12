@@ -14,8 +14,9 @@ import com.crystalgraphics.svg.SvgNode;
  *
  * <ul>
  *   <li>The element is found by its id among the {@code svg}'s own; a name that finds nothing draws nothing.</li>
- *   <li>The copy is the element itself drawn again: it takes the styles it has where it is, not the ones of the
- *       {@code use}, and a chain of uses that comes round to itself stops after eight.</li>
+ *   <li>The copy inherits from the {@code use}: {@code <use fill="gold">} colours what names no fill of its own.
+ *       Rules match the element where it sits.</li>
+ *   <li>A chain of uses that comes round to itself stops after eight.</li>
  * </ul>
  */
 public final class SvgUse extends SvgNode {
