@@ -299,8 +299,8 @@ public final class SvgDocument extends SvgNode {
     public SvgNode find(String id) {
         if (id == null || id.isEmpty()) return null;
         int hash = id.indexOf('#');
-        if (hash < 0) return find(this, id);
-        if (hash == 0) return find(this, id.substring(1));
+        if (hash < 0) return id.equals(id()) ? this : find(this, id);
+        if (hash == 0) return find(id.substring(1));
         SvgDocument other = external(id.substring(0, hash));
         return other == null ? null : other.find(id.substring(hash + 1));
     }
