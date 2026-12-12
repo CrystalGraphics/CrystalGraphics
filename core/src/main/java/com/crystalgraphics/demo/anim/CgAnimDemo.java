@@ -73,7 +73,7 @@ public final class CgAnimDemo {
 
     /**
      * The characters of every mounted namespace carrying an {@code actor.yaml} at its root ({@code CgKitActorFile.readActor}):
-     * the engine's own {@code kk} in a dev run (Goku), and a mod's kit the same way. The shipped jar leaves {@code kk}
+     * the engine's own {@code gokukit} in a dev run (Goku), and a mod's kit the same way. The shipped jar leaves {@code gokukit}
      * out, so a release has none of its own.
      *
      * <pre>{@code

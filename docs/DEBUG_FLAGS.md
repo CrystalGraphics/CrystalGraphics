@@ -49,7 +49,7 @@ The 1.7.10 hotswap plugin and integration test run before CrystalGraphics' class
 
 | Variable | Takes | Default | |
 |---|---|---|---|
-| `crystalgraphics.assets.skip` | text | empty | Namespaces left unmounted, comma separated: a run that plays none of a library's content (the docs' picture studio and the engine's own kit, kk) does not wait on its load. Read at launch. |
+| `crystalgraphics.assets.skip` | text | empty | Namespaces left unmounted, comma separated: a run that plays none of a library's content (the docs' picture studio and the engine's own kit, gokukit) does not wait on its load. Read at launch. |
 
 ## `crystalgraphics.bindless`
 

@@ -2,15 +2,15 @@
 (materials and their parents, textures, shaders and what they include), the clip folders asked for, and an actor.yaml
 the animation demo reads. The kit's namespace is renamed in every text file it copies.
 
-    python -I tools/cut_kit_character.py --kit <kit folder> --namespace kakarot_kit --to kk \
-        --shading-from kakarot --shading kk --name Goku --mesh models/.../Cpl001p1c01s1.glb \
+    python -I tools/cut_kit_character.py --kit <kit folder> --namespace kakarot_kit --to gokukit \
+        --shading-from kakarot --shading gokukit --name Goku --mesh models/.../Cpl001p1c01s1.glb \
         --skeleton skeletons/.../Cpl001p1_Skeleton.yaml --prefab prefabs/.../AT_Character_cpl001_BP.yaml \
         --clips models/Art/ANM/cpl/C001A/BAS ... --post kakarot_kit:Art/BG/Area02/PostProcess/Area02_CharaColor \
-        --out core/src/main/resources/assets/kk
+        --out core/src/main/resources/assets/gokukit
 
 Its shading models' ids (--shading-from:) become --shading's too. --post names the kit's post materials drawn on the
 character alone, in its kit's look (a stage's character colour): cut with it and listed in actor.yaml's post. Prints what it copied and the size. Run it again to
-refresh the cut: the output folder is replaced, so keep anything else of the namespace (kk's humanoid/ and
+refresh the cut: the output folder is replaced, so keep anything else of the namespace (gokukit's humanoid/ and
 preload.yaml) aside first.
 """
 import argparse

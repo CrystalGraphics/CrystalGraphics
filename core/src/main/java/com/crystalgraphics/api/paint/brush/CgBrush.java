@@ -29,7 +29,7 @@ import com.crystalgraphics.api.vector.svg.CgSvg;
  * static final CgBrush FLOOR = CgBrush.texture(tile).tiling(CgTiling.REPEAT);
  * static final CgBrush SEVEN = CgBrush.texture(digitArray).layer(7);                    // a layer of a 2D array
  * static final CgBrush SAVE = CgBrush.svg(CgSvg.of("mymod:ui/icons/save.svg"));               // fitted, centred
- * static final CgBrush BANNER = CgBrush.texture("kk:textures/hud/banner.png").size(224, 56);   // by path, loaded at first draw
+ * static final CgBrush BANNER = CgBrush.texture("gokukit:textures/hud/banner.png").size(224, 56);   // by path, loaded at first draw
  * static final CgBrush SHADED = CgBrush.material(bannerMaterial).size(224, 56);              // a UI-domain material
  *
  * canvas.image(ICON).at(x, y).size(16, 16).submit();

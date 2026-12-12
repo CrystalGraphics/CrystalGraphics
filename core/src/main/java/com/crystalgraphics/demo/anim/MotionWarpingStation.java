@@ -304,7 +304,7 @@ final class MotionWarpingStation implements AnimDemoStation {
         return CgSequenceDefinition.compile(CgAssetData.of(id, CgSequenceKinds.SEQUENCE, (Map<?, ?>) CgAssetYaml.read(
                 "_v: 1\ntick_resolution: 1000\ndisplay_rate: 60\nrange: [0, " + ms + "]\nroles:\n  - { id: b1, name: caster, kind: caster }\n"
                         + "tracks:\n  - { id: t1, kind: animation, binding: { role: caster }, sections: [ { id: s1, range: [0, " + ms
-                        + "], clip: kk:lunge, ease: { in: 150, out: 300 } } ] }\n"), null));
+                        + "], clip: gokukit:lunge, ease: { in: 150, out: 300 } } ] }\n"), null));
     }
 
     /** A round: both Gokus back at their marks, the opponents somewhere new, at the same distance and angle. */

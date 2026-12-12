@@ -22,8 +22,8 @@ import com.crystalgraphics.render.post.settings.CgPostSettings;
  * {@code SURFACES} point.
  *
  * <pre>{@code
- * List<CgMaterialDefinition> stage = List.of(kit.material(chara).get());   // kk:Art/BG/Area02/PostProcess/Area02_CharaColor
- * goku.grade(CgVfxKitLook.grade("kk", stage));                              // Kakarot's tone, the arena's character colour
+ * List<CgMaterialDefinition> stage = List.of(kit.material(chara).get());   // gokukit:Art/BG/Area02/PostProcess/Area02_CharaColor
+ * goku.grade(CgVfxKitLook.grade("gokukit", stage));                              // Kakarot's tone, the arena's character colour
  * }</pre>
  *
  * <p>A look's materials at {@code SCENE}, {@code HDR} and {@code DISPLAY} draw after the look weights, on a copy of the

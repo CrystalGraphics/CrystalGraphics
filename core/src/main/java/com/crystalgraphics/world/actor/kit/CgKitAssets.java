@@ -48,7 +48,7 @@ import java.util.List;
  * <ul>
  *   <li>The kit is scanned on the workers: {@link #ref}, {@link #material} and {@link #sequence} answer null until
  *       {@link #declared()}, a frame or more later. A namespace the game mounted already (a mod's, the engine's own
- *       {@code kk}) is not scanned again: its refs are declared at once.</li>
+ *       {@code gokukit}) is not scanned again: its refs are declared at once.</li>
  *   <li>Made in a scene's {@code init}, its scan and load are the loading screen's tasks ({@code <namespace>:scan},
  *       {@code :load}), so the bundle is ready before the hide; what a scene asks for after the hide loads in play.</li>
  *   <li>The kit's folder answers for its namespace's files ({@code CgIO.mount}): {@code <namespace>:textures/...}

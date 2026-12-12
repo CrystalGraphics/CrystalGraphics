@@ -38,7 +38,7 @@ import com.crystalgraphics.sequence.definition.CgSequenceDefinition;
  */
 public class CgMotionWarpingKakarotTest {
 
-    private static final Path KK = Paths.get("src/main/resources/assets/kk");
+    private static final Path KK = Paths.get("src/main/resources/assets/gokukit");
     private static final float DT = 1f / 60f;
     /** Where the rush ends in the clip: its travel is over by then. */
     private static final float RUSH_END = 1.0f;
@@ -154,7 +154,7 @@ public class CgMotionWarpingKakarotTest {
                 (Map<?, ?>) CgAssetYaml.read("_v: 1\ntick_resolution: 1000\ndisplay_rate: 60\nrange: [0, " + ms + "]\n"
                         + "roles:\n  - { id: b1, name: caster, kind: caster }\n"
                         + "tracks:\n  - { id: t1, kind: animation, binding: { role: caster }, sections: "
-                        + "[ { id: s1, range: [0, " + ms + "], clip: kk:rush } ] }\n"), null));
+                        + "[ { id: s1, range: [0, " + ms + "], clip: gokukit:rush } ] }\n"), null));
         sequencer.play(d, Map.of("caster", g));
         Matrix4f step = new Matrix4f();
         Vector3f t = new Vector3f();

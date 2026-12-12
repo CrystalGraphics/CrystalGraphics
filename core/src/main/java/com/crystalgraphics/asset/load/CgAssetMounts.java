@@ -74,7 +74,7 @@ public final class CgAssetMounts {
 
     private static final Set<String> SKIPPED = new HashSet<>(Arrays.asList(CgVar.text("crystalgraphics.assets.skip", "",
             CgVar.DEV | CgVar.RESTART, "Namespaces left unmounted, comma separated: a run that plays none of a library's "
-                    + "content (the docs' picture studio and the engine's own kit, kk) does not wait on its load.")
+                    + "content (the docs' picture studio and the engine's own kit, gokukit) does not wait on its load.")
             .get().split(",")));
 
     private static boolean mounted, loaded;

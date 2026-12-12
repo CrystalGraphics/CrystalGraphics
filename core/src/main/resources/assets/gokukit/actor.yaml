@@ -1,0 +1,16 @@
+# The animation demo's character: this folder is its kit (namespace gokukit).
+name: Goku
+namespace: gokukit
+shading: gokukit
+mesh: models/Art/MDL/Cpl/Cpl001/Model/Cpl001p1c01s1.glb
+skeleton: skeletons/Art/MDL/Cpl/Cpl001/Model/Cpl001p1_Skeleton.yaml
+prefab: prefabs/Blueprints/Character/C001A/AT_Character_cpl001_BP.yaml
+clips:
+  - models/Art/ANM/cpl/C001A/BAS
+  - models/Art/ANM/cpl/C001A/FLD
+  - models/Art/ANM/cpl/C001A/BTL
+  - models/Art/ANM/cpl/C001A/BTL/CMB
+outline: gokukit:Renderer/BattleOutline   # Kakarot's battle outline round him, shared with his actor (actors/goku.yaml)
+stencil: 1
+post:                                # drawn on him alone, in his kit's look: the ocean arena's character colour
+  - gokukit:Art/BG/Area02/PostProcess/Area02_CharaColor

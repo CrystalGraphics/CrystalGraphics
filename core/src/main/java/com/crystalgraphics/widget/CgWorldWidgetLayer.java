@@ -29,7 +29,7 @@ import com.crystalgraphics.world.CgWorldQueries;
  * <pre>{@code
  * // once, client side: Kakarot's damage numbers, eight at once, sixteen more waiting
  * static final CgWorldWidgetLayer NUMBERS = CgWorldWidgetLayer.builder("mymod:damage_numbers")
- *         .kit("kk")                        // its ui.yaml scales it, as the game's DPI curve does
+ *         .kit("gokukit")                        // its ui.yaml scales it, as the game's DPI curve does
  *         .most(8, 16)
  *         .build();
  *

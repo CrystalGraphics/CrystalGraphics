@@ -136,7 +136,7 @@ registerSingleJarPipeline(SingleJarSpec(
         // SnakeYAML's Java 9 module-info, which would name an org.yaml module this jar does not have
         exclude("META-INF/versions/**")
         // The animation demo's characters: dev runs and the harness read them from the source tree
-        exclude("assets/kk/**")
+        exclude("assets/gokukit/**")
         // The text library's natives, which the client downloads once (CgFontNatives): 8 MB of a jar that needs one of five
         exclude("natives/**")
 
@@ -330,13 +330,13 @@ val jomlJar by tasks.registering(Jar::class) {
 // It is part of building the artefacts, not an extra step somebody has to remember.
 tasks.named("singleJar") { dependsOn(jomlJar) }
 
-// The animation demo's characters (Goku and the humanoids), left out of the single jar (`exclude("assets/kk/**")` above): models and
+// The animation demo's characters (Goku and the humanoids), left out of the single jar (`exclude("assets/gokukit/**")` above): models and
 // textures only, no code. Not part of `singleJar`; build it with `animDemoKitJar`.
 val animDemoKitJar by tasks.registering(Jar::class) {
     group = "single jar"
-    description = "The animation demo's characters (assets/kk), shipped apart from the single jar."
+    description = "The animation demo's characters (assets/gokukit), shipped apart from the single jar."
     archiveFileName.set("anim-demo-kit-${project.version}.jar")
-    from(project.rootProject.file("core/src/main/resources/assets/kk")) { into("assets/kk") }
+    from(project.rootProject.file("core/src/main/resources/assets/gokukit")) { into("assets/gokukit") }
     from(layout.buildDirectory.file("generated/anim-demo-kit/pack.mcmeta"))
     doFirst {
         val meta = layout.buildDirectory.file("generated/anim-demo-kit/pack.mcmeta").get().asFile

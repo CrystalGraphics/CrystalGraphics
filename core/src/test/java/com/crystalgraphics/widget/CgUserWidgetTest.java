@@ -32,9 +32,9 @@ import com.crystalgraphics.widget.CgWidgetSlot.Align;
 /** A widget tree laid out by Slate's rules, painted onto a canvas with UMG's tints, animated by name. */
 public class CgUserWidgetTest {
 
-    private static final String BANNER = "kk:textures/hud/damage_number/base_critical";
-    private static final String WORD = "kk:textures/hud/damage_number/lang_critical";
-    private static final String DIGIT = "kk:textures/hud/damage_number/digit";
+    private static final String BANNER = "gokukit:textures/hud/damage_number/base_critical";
+    private static final String WORD = "gokukit:textures/hud/damage_number/lang_critical";
+    private static final String DIGIT = "gokukit:textures/hud/damage_number/digit";
     private static final String FONT = Paths.get("src/test/resources/fonts/IBMPlexSans-Regular.ttf").toAbsolutePath().toString();
 
     /** Kakarot's Battle_Dmg, its critical branch and its nine digits, at the values its widget tree holds. */

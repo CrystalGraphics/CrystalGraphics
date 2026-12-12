@@ -36,7 +36,7 @@ import static org.junit.Assert.assertTrue;
  */
 public class CgLocomotionWarpingKakarotTest {
 
-    private static final Path KK = Paths.get("src/main/resources/assets/kk");
+    private static final Path KK = Paths.get("src/main/resources/assets/gokukit");
     /** The foot-slide tolerance: how much more than the clip's own a planted foot may move in a stance, metres. */
     static final float SLIDE = 0.02f;
     private static final float DT = 1f / 240f;

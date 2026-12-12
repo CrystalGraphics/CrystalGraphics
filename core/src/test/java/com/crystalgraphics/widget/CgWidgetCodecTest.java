@@ -33,7 +33,7 @@ public class CgWidgetCodecTest {
     }
 
     private static final String FONT = Paths.get("src/test/resources/fonts/IBMPlexSans-Regular.ttf").toAbsolutePath().toString();
-    private static final CgTextStyle GOLD = CgTextStyle.builder("kk:text_styles/hud/gold").font(FONT).size(24f).build();
+    private static final CgTextStyle GOLD = CgTextStyle.builder("gokukit:text_styles/hud/gold").font(FONT).size(24f).build();
 
     /** Kakarot's damage pop as its importer writes it: the digits material instances, the critical a texture. */
     private static final String BATTLE_DMG = """
@@ -54,11 +54,11 @@ public class CgWidgetCodecTest {
               Ins_Dmg00_01:
                 kind: image
                 slot: { padding: [-13, 0, -13, 0], vertical_alignment: centre }
-                brush: { material: kk:materials/Art/UI/Num_S/Material/Ins_Dmg00_00, image_size: [64, 60] }
+                brush: { material: gokukit:materials/Art/UI/Num_S/Material/Ins_Dmg00_00, image_size: [64, 60] }
               Ins_Dmg00_00:
                 kind: image
                 slot: { padding: [-13, 0, -13, 0], vertical_alignment: centre }
-                brush: { material: kk:materials/Art/UI/Num_S/Material/Ins_Dmg00_02, image_size: [64, 60] }
+                brush: { material: gokukit:materials/Art/UI/Num_S/Material/Ins_Dmg00_02, image_size: [64, 60] }
               Pnl_Lang_Critical:
                 kind: canvas
                 slot: { anchors: [[0, 0.5], [1, 0.5]], offsets: [0, 0, 0, 60], alignment: [0, 0.5] }
@@ -69,15 +69,15 @@ public class CgWidgetCodecTest {
                 slot: { anchors: [1, 1], offsets: [115, 48, 224, 56], alignment: [1, 1] }
                 transform: { scale: [1.5, 1.5], angle: 2 }
                 colour_and_opacity: [1, 1, 1, 0]
-                brush: { texture: kk:textures/hud/damage_number/base_critical.png, image_size: [224, 56] }
+                brush: { texture: gokukit:textures/hud/damage_number/base_critical.png, image_size: [224, 56] }
             """;
 
     /** A mod's pop: the digits one text block in a style, the images it held removed. */
     private static final String POP = """
             _v: 1
-            parent: kk:widgets/hud/damage_number/battle_dmg
+            parent: gokukit:widgets/hud/damage_number/battle_dmg
             widgets:
-              Number_Center: { kind: text_block, style: kk:text_styles/hud/gold, text: "1,250" }
+              Number_Center: { kind: text_block, style: gokukit:text_styles/hud/gold, text: "1,250" }
             remove: [Ins_Dmg00_01, Ins_Dmg00_00]
             """;
 
@@ -99,14 +99,14 @@ public class CgWidgetCodecTest {
     @Test
     public void aMissingMaterialFailsAtLoadByName() {
         CgAssetException e = assertThrows(CgAssetException.class, () -> CgWidgetCodec.compile(
-                asset("kk:widgets/hud/damage_number/battle_dmg", BATTLE_DMG, null), DEPS));
+                asset("gokukit:widgets/hud/damage_number/battle_dmg", BATTLE_DMG, null), DEPS));
         assertTrue(e.getMessage(), e.getMessage().contains("Ins_Dmg00_01.brush.material"));
     }
 
     /** A child replaces a widget of another kind whole and removes what nothing reaches now; the critical keeps its place. */
     @Test
     public void aChildReplacesTheDigitsByName() {
-        CgAssetData parent = asset("kk:widgets/hud/damage_number/battle_dmg", BATTLE_DMG, null);
+        CgAssetData parent = asset("gokukit:widgets/hud/damage_number/battle_dmg", BATTLE_DMG, null);
         CgWidgetTree pop = CgWidgetCodec.compile(asset("mymod:widgets/pop", POP, parent), DEPS);
         assertEquals(-1, pop.index("Ins_Dmg00_00"));
         CgWidget number = pop.widget(pop.index("Number_Center"));
@@ -128,14 +128,14 @@ public class CgWidgetCodecTest {
                 .child(CgWidget.border("Glow")
                         .slot(CgWidgetSlot.builder().anchors(0.5f, 0.5f).alignment(0.5f, 0.5f).autoSize(true).zOrder(2).build())
                         .brush(CgBrush.NONE).contentColour(new CgColor(0.5f, 0.1f, 0f, 0.5f))
-                        .child(CgWidget.text("Num").style(GOLD).text("kk:text/dmg").wrap(300f)
+                        .child(CgWidget.text("Num").style(GOLD).text("gokukit:text/dmg").wrap(300f)
                                 .justification(CgWidget.Justification.CENTRE)
                                 .slot(CgWidgetSlot.builder().padding(2f, 0f, 2f, 0f).vertical(CgWidgetSlot.Align.BOTTOM).build())))
                 .child(CgWidget.horizontalBox("Row")
                         .slot(CgWidgetSlot.builder().anchors(0f, 0.5f, 1f, 0.5f).offsets(0f, 0f, 0f, 60f).build())
                         .translation(45f, 0f).scale(1.5f, 1f).shear(10f, 0f).angle(-5f).pivot(0f, 0f)
                         .renderOpacity(0.25f).visibility(CgWidget.Visibility.HIDDEN)
-                        .child(CgWidget.image("Img").brush(CgBrush.texture("kk:textures/a.png").size(224f, 56f)
+                        .child(CgWidget.image("Img").brush(CgBrush.texture("gokukit:textures/a.png").size(224f, 56f)
                                         .tint(new CgColor(1f, 0.5f, 0.25f, 1f)))
                                 .colour(new CgColor(1f, 1f, 1f, 0f))
                                 .slot(CgWidgetSlot.builder().size(CgWidgetSlot.Size.FILL, 2f).build()))
@@ -218,7 +218,7 @@ public class CgWidgetCodecTest {
 
     @Test
     public void brushRegionSlicesAndTilingRoundTrip() {
-        CgBrush panel = CgBrush.texture("kk:textures/hud/frame.png").region(8, 0, 24, 24)
+        CgBrush panel = CgBrush.texture("gokukit:textures/hud/frame.png").region(8, 0, 24, 24)
                 .nineSlice(CgNineSlice.of(4, 4, 4, 4)).tiling(CgTiling.REPEAT).size(96f, 48f)
                 .tint(new CgColor(0.5f, 0.25f, 1f, 1f));
         CgWidgetTree built = CgWidgetTree.of("mymod:widgets/panel", CgWidget.canvas("Root")

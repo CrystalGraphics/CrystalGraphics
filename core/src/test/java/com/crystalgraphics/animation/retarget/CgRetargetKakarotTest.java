@@ -39,7 +39,7 @@ import static org.junit.Assert.assertTrue;
  */
 public class CgRetargetKakarotTest {
 
-    private static final Path KK = Paths.get("src/main/resources/assets/kk");
+    private static final Path KK = Paths.get("src/main/resources/assets/gokukit");
     /** For the hands' own placing: the IK's reach, 1 cm. */
     private static final float SLACK = 0.01f;
 
@@ -130,7 +130,7 @@ public class CgRetargetKakarotTest {
         CgSkeleton goku = gokuMesh.skeleton();
         Map<?, ?> units = (Map<?, ?>) CgAssetYaml.read(Files.readString(KK.resolve("units.yaml")));
         Map<?, ?> tree = (Map<?, ?>) CgAssetYaml.read(Files.readString(KK.resolve("skeletons/Art/MDL/Cpl/Cpl001/Model/Cpl001p1_Skeleton.yaml")));
-        List<CgSocket> sockets = CgSkeletonDefinition.compile("kk:goku", tree, CgUnits.of(units.get("units"), CgUnits.HOST)).socketsOn(goku);
+        List<CgSocket> sockets = CgSkeletonDefinition.compile("gokukit:goku", tree, CgUnits.of(units.get("units"), CgUnits.HOST)).socketsOn(goku);
         Path geo = KK.resolve("humanoid/geo/model.geo.json");
         CgSkeletalMesh humanoidMesh = CgGeckoModel.read(Files.readString(geo), geo.toString()).mesh();
         CgRig from = CgRigs.detect(goku, CgRigAdapters.CRYSTALGRAPHICS).toBuilder()

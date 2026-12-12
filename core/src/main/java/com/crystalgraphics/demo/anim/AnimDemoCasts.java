@@ -23,14 +23,10 @@ import org.apache.logging.log4j.Logger;
 import org.joml.Matrix4f;
 
 import javax.annotation.Nullable;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * The demo's characters: the engine's bundled humanoid bodies, GeckoLib models with their clips, and any kit
@@ -46,7 +42,7 @@ import java.util.Locale;
 final class AnimDemoCasts {
 
     private static final Logger LOGGER = LogManager.getLogger(AnimDemoCasts.class);
-    private static final String HUMANOID = "kk:humanoid/";
+    private static final String HUMANOID = "gokukit:humanoid/";
     private static final List<String> BODIES = List.of("model", "skinny_model", "female_model", "skinny_female_model");
     private static final List<String> HUMANOID_CLIPS = List.of("grabs/default", "styles/default/idle",
             "styles/default/movement", "styles/default/melee", "styles/default/defense", "styles/default/guarding",
@@ -116,7 +112,7 @@ final class AnimDemoCasts {
     /** Starts loading the humanoids and every character of {@code specs}. Render thread. */
     static AnimDemoCasts load(List<CgKitActor.Spec> specs) {
         AnimDemoCasts casts = new AnimDemoCasts();
-        CgMaterial look = CgMaterial.of(CgMaterialDefinition.of("kk:humanoid",
+        CgMaterial look = CgMaterial.of(CgMaterialDefinition.of("gokukit:humanoid",
                         "crystalgraphics:shaders/materials/entity.shader")
                 .cull(CgCullState.NONE)   // GeckoLib's entities draw as entityCutoutNoCull
                 .texture("_MainTex", CgTextures.of(HUMANOID + "textures/base.png"), CgSampler.Filter.NEAREST,
@@ -219,21 +215,7 @@ final class AnimDemoCasts {
             throw new IllegalStateException(s.name() + "'s prefab names " + kit.materials.size() + " materials for "
                     + mesh.mesh().submeshCount() + " slots");
         }
-        List<String> files = new ArrayList<>();
-        for (String folder : s.clips()) {
-            Path dir = s.kit().resolve(folder);
-            if (!Files.isDirectory(dir)) throw new IllegalStateException(s.name() + "'s clips folder " + folder + " is missing");
-            try (DirectoryStream<Path> in = Files.newDirectoryStream(dir)) {
-                for (Path p : in) {
-                    // Java 8's zip file system lists a folder with a trailing slash
-                    String file = p.getFileName().toString().replace("/", "");
-                    if (file.toLowerCase(Locale.ROOT).endsWith(".glb")) files.add(ns + folder + "/" + file);
-                }
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
-        }
-        files.sort(null);
+        List<String> files = CgKitModels.clipFiles(s);
         List<List<CgAnimSequence>> read = new ArrayList<>();
         for (int i = 0; i < files.size(); i++) read.add(null);
         CgJob.forEach(files.size(), i -> read.set(i, CgMeshLoader.sequences(files.get(i))));

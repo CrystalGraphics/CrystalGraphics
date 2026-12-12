@@ -39,7 +39,7 @@ import static com.crystalgraphics.widget.CgUserWidget.TRANSLATION;
  *         .translation(45f, 0f)
  *         .child(CgWidget.image("Img_Base_Critical")
  *                 .slot(CgWidgetSlot.builder().anchors(1f, 1f).alignment(1f, 1f).offsets(115f, 48f, 224f, 56f).build())
- *                 .brush(CgBrush.texture("kk:textures/hud/damage_number/base_critical.png").size(224f, 56f))
+ *                 .brush(CgBrush.texture("gokukit:textures/hud/damage_number/base_critical.png").size(224f, 56f))
  *                 .scale(1.5f, 1.5f).angle(2f).colour(new CgColor(1f, 1f, 1f, 0f)))
  *         .build();
  * }</pre>

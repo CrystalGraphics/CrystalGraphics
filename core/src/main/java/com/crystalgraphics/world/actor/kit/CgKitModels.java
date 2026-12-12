@@ -7,10 +7,12 @@ import com.crystalgraphics.object.value.CgUnits;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -69,5 +71,33 @@ public final class CgKitModels {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    /**
+     * The {@code .glb} clips of {@code spec}'s {@code clips} folders, by id ({@code namespace:folder/file.glb}) and in
+     * name order, for {@code CgMeshLoader.sequences}. Throws where a folder is missing.
+     *
+     * <pre>{@code
+     * for (String id : CgKitModels.clipFiles(spec)) clips.addAll(CgMeshLoader.sequences(id));
+     * }</pre>
+     */
+    public static List<String> clipFiles(CgKitActor.Spec spec) {
+        String ns = spec.namespace() + ":";
+        List<String> files = new ArrayList<>();
+        for (String folder : spec.clips()) {
+            Path dir = spec.kit().resolve(folder);
+            if (!Files.isDirectory(dir)) throw new IllegalStateException(spec.name() + "'s clips folder " + folder + " is missing");
+            try (DirectoryStream<Path> in = Files.newDirectoryStream(dir)) {
+                for (Path p : in) {
+                    // Java 8's zip file system lists a folder with a trailing slash
+                    String file = p.getFileName().toString().replace("/", "");
+                    if (file.toLowerCase(Locale.ROOT).endsWith(".glb")) files.add(ns + folder + "/" + file);
+                }
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+        files.sort(null);
+        return files;
     }
 }

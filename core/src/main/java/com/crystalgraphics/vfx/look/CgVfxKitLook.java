@@ -60,7 +60,7 @@ public record CgVfxKitLook(CgPostSettings settings, float exposure) {
      * alone, the world around it keeping the frame's look. Null for a kit without one.
      *
      * <pre>{@code
-     * goku.grade(CgVfxKitLook.grade("kk"));   // a kit character graded as its game grades it
+     * goku.grade(CgVfxKitLook.grade("gokukit"));   // a kit character graded as its game grades it
      * }</pre>
      */
     @Nullable
@@ -75,8 +75,8 @@ public record CgVfxKitLook(CgPostSettings settings, float exposure) {
      * for a kit without a look.
      *
      * <pre>{@code
-     * List<CgMaterialDefinition> stage = List.of(kit.material(chara).get());   // kk:Art/BG/Area02/PostProcess/Area02_CharaColor
-     * goku.grade(CgVfxKitLook.grade("kk", stage));                              // toned by Kakarot, coloured by its arena
+     * List<CgMaterialDefinition> stage = List.of(kit.material(chara).get());   // gokukit:Art/BG/Area02/PostProcess/Area02_CharaColor
+     * goku.grade(CgVfxKitLook.grade("gokukit", stage));                              // toned by Kakarot, coloured by its arena
      * }</pre>
      *
      * <ul>
