@@ -68,6 +68,19 @@ public interface SvgStyle {
     /** The inherited {@code color}, as 0xAARRGGBB: what {@code currentcolor} is. */
     int currentColor();
 
+    /** {@code clip-rule: evenodd}: how a shape inside a {@code clipPath} is filled. */
+    boolean clipEvenOdd();
+
+    /** {@code mix-blend-mode} as a blend mode, null for {@code normal}. */
+    @Nullable
+    com.crystalgraphics.api.material.CgBlendMode blendMode();
+
+    /** {@code isolation: isolate}. */
+    boolean isolated();
+
+    /** {@code overflow: visible} (or {@code auto}): what a viewport draws outside itself stays. */
+    boolean overflowVisible();
+
     // -- geometry
 
     float x(float vw);

@@ -190,6 +190,68 @@ public abstract class SvgNode {
         return Collections.unmodifiableList(presentations);
     }
 
+    /** The nearest {@code paint-order} written as an attribute or in {@code style=""} at or above this node, or null. */
+    @Nullable
+    public final String writtenPaintOrder() {
+        for (SvgNode n = this; n != null; n = n.parent) {
+            String written = null;
+            for (String declaration : n.inlineStyle.split(";")) {
+                int colon = declaration.indexOf(':');
+                if (colon > 0 && declaration.substring(0, colon).trim().equals("paint-order")) written = declaration.substring(colon + 1).trim();
+            }
+            if (written == null) {
+                for (Presentation each : n.presentations) if (each.property().equals("paint-order")) written = each.css().trim();
+            }
+            if (written != null) return written;
+        }
+        return null;
+    }
+
+    private int colorVersion = -1;
+    private boolean colorDeclared;
+
+    /**
+     * Whether this node or one above it writes {@code color} as an attribute or in {@code style=""}: {@code currentcolor}
+     * is then that colour, where otherwise it is the colour the picture is drawn in. Rules in a sheet are not read.
+     */
+    public final boolean declaresColor() {
+        int version = document == null ? 0 : document.styleVersion();
+        if (colorVersion != version) {
+            boolean found = false;
+            for (SvgNode n = this; n != null && !found; n = n.parent) {
+                for (Presentation each : n.presentations) found |= each.property().equals("color");
+                for (String declaration : n.inlineStyle.split(";")) found |= declaration.trim().startsWith("color");
+            }
+            colorDeclared = found;
+            colorVersion = version;
+        }
+        return colorDeclared;
+    }
+
+    /**
+     * What {@code property} ({@code fill} or {@code stroke}) names as {@code context-fill} or {@code context-stroke}, from the
+     * nearest node at or above this that writes it as an attribute or in {@code style=""}; null where it names neither.
+     * Rules in a sheet are not read.
+     */
+    @Nullable
+    public final String contextPaint(String property) {
+        for (SvgNode n = this; n != null; n = n.parent) {
+            String written = null;
+            for (String declaration : n.inlineStyle.split(";")) {
+                int colon = declaration.indexOf(':');
+                if (colon > 0 && declaration.substring(0, colon).trim().equals(property)) written = declaration.substring(colon + 1).trim();
+            }
+            if (written == null) {
+                // A colour is stored as the colour longhand, a server as the shorthand
+                for (Presentation each : n.presentations) {
+                    if (each.property().equals(property) || each.property().equals(property + "-color")) written = each.css().trim();
+                }
+            }
+            if (written != null) return written.equals("context-fill") || written.equals("context-stroke") ? written : null;
+        }
+        return null;
+    }
+
     /** {@code style="..."}: declarations that beat the sheets' rules. */
     public SvgNode inlineStyle(String declarations) {
         inlineStyle = declarations == null ? "" : declarations;

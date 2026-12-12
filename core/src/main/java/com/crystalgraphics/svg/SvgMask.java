@@ -23,7 +23,45 @@ public final class SvgMask extends SvgNode {
 
     public static final String NAME = "mask";
 
+    private float x = -0.1f, y = -0.1f, width = 1.2f, height = 1.2f;
+    private boolean userSpace, contentBoundingBox;
+
     public SvgMask() {
         super(NAME);
+    }
+
+    /**
+     * The region the mask covers: fractions of the masked shape's bounds, or the {@code svg}'s units where
+     * {@code userSpace}. Outside it the masked picture is gone.
+     */
+    public SvgMask region(float x, float y, float width, float height, boolean userSpace) {
+        this.x = x;
+        this.y = y;
+        this.width = width;
+        this.height = height;
+        this.userSpace = userSpace;
+        repaint();
+        return this;
+    }
+
+    /** {@code maskContentUnits="objectBoundingBox"}: the content is in fractions of the masked shape's bounds. */
+    public SvgMask contentBoundingBox(boolean on) {
+        contentBoundingBox = on;
+        repaint();
+        return this;
+    }
+
+    public boolean userSpace() {
+        return userSpace;
+    }
+
+    public boolean contentBoundingBox() {
+        return contentBoundingBox;
+    }
+
+    /** The region as {@code x, y, width, height} in the masked shape's units, for bounds {@code (bx, by, bw, bh)}. */
+    public float[] regionFor(float bx, float by, float bw, float bh) {
+        return userSpace ? new float[] {x, y, width, height}
+                : new float[] {bx + x * bw, by + y * bh, width * bw, height * bh};
     }
 }

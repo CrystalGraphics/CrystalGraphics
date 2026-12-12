@@ -529,6 +529,46 @@ final class SvgCachedStyle implements SvgStyle {
         return v_linearRgb;
     }
 
+    private com.crystalgraphics.api.material.CgBlendMode v_blendMode;
+    @Override
+    public com.crystalgraphics.api.material.CgBlendMode blendMode() {
+        if ((done & (1L << 48)) == 0) {
+            v_blendMode = in.blendMode();
+            done |= 1L << 48;
+        }
+        return v_blendMode;
+    }
+
+    private boolean v_clipEvenOdd;
+    @Override
+    public boolean clipEvenOdd() {
+        if ((done & (1L << 50)) == 0) {
+            v_clipEvenOdd = in.clipEvenOdd();
+            done |= 1L << 50;
+        }
+        return v_clipEvenOdd;
+    }
+
+    private boolean v_isolated;
+    @Override
+    public boolean isolated() {
+        if ((done & (1L << 49)) == 0) {
+            v_isolated = in.isolated();
+            done |= 1L << 49;
+        }
+        return v_isolated;
+    }
+
+    private boolean v_overflowVisible;
+    @Override
+    public boolean overflowVisible() {
+        if ((done & (1L << 47)) == 0) {
+            v_overflowVisible = in.overflowVisible();
+            done |= 1L << 47;
+        }
+        return v_overflowVisible;
+    }
+
     private boolean v_alphaMask;
     @Override
     public boolean alphaMask() {

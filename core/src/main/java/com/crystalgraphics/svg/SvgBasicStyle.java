@@ -513,6 +513,34 @@ final class SvgBasicStyle implements SvgStyle {
         return "non-scaling-stroke".equals(own().getOrDefault("vector-effect", "").trim().toLowerCase(Locale.ROOT));
     }
 
+    @Override
+    public boolean clipEvenOdd() {
+        return keyword("clip-rule", "nonzero").equals("evenodd");
+    }
+
+    @Override
+    @Nullable
+    public com.crystalgraphics.api.material.CgBlendMode blendMode() {
+        String value = own().getOrDefault("mix-blend-mode", "").trim().toLowerCase(Locale.ROOT);
+        if (value.isEmpty() || value.equals("normal")) return null;
+        try {
+            return com.crystalgraphics.api.material.CgBlendMode.valueOf(value.replace('-', '_').toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException unknown) {
+            return null;
+        }
+    }
+
+    @Override
+    public boolean isolated() {
+        return "isolate".equals(own().getOrDefault("isolation", "").trim().toLowerCase(Locale.ROOT));
+    }
+
+    @Override
+    public boolean overflowVisible() {
+        String value = own().getOrDefault("overflow", "").trim().toLowerCase(Locale.ROOT);
+        return value.equals("visible") || value.equals("auto");
+    }
+
     // -- references
 
     @Override

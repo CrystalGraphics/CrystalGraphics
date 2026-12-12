@@ -43,6 +43,27 @@ public final class SvgUse extends SvgNode {
         return this;
     }
 
+    private float width = Float.NaN, height = Float.NaN;
+
+    /**
+     * The size written as the {@code width} and {@code height} attributes, NaN where not written. It sizes what the use
+     * names ahead of any CSS {@code width}.
+     */
+    public SvgUse attributeSize(float width, float height) {
+        this.width = width;
+        this.height = height;
+        repaint();
+        return this;
+    }
+
+    public float width() {
+        return width;
+    }
+
+    public float height() {
+        return height;
+    }
+
     public SvgUse at(float x, float y) {
         presentation("x", px(x));
         presentation("y", px(y));
@@ -50,6 +71,8 @@ public final class SvgUse extends SvgNode {
     }
 
     public SvgUse size(float width, float height) {
+        this.width = width;
+        this.height = height;
         presentation("width", px(width));
         presentation("height", px(height));
         return this;

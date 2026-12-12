@@ -28,7 +28,8 @@ import com.crystalgraphics.api.paint.gradient.CgSpread;
  *       {@code svg}'s own units.</li>
  *   <li>A gradient with no stops of its own takes those of the one {@link #href} names.</li>
  *   <li>{@code gradientTransform} moves the line or the centre and scales a radius; a turn or skew of the ramp's
- *       bands is not drawn, nor is a radial {@code fx}/{@code fy}.</li>
+ *       bands is not drawn, nor is a radial {@code fx}/{@code fy}. {@code fr}, the radius inside which the first colour
+ *       is solid, is read.</li>
 
  *   <li>Its tags are {@code lineargradient} and {@code radialgradient}: a name here is lowercase, so a selector writes
  *       them so.</li>
@@ -50,7 +51,7 @@ public final class SvgGradient extends SvgNode {
     private SvgGradient(String name, boolean radial) {
         super(name);
         this.radial = radial;
-        this.at = radial ? new Coord[] {half(), half(), half()} : new Coord[] {zero(), zero(), new Coord(1f, true), zero()};
+        this.at = radial ? new Coord[] {half(), half(), half(), zero()} : new Coord[] {zero(), zero(), new Coord(1f, true), zero()};
     }
 
     private static Coord zero() {
@@ -78,6 +79,7 @@ public final class SvgGradient extends SvgNode {
             case "y1", "cy" -> 1;
             case "x2", "r" -> 2;
             case "y2" -> radial ? -1 : 3;
+            case "fr" -> radial ? 3 : -1;
             default -> -1;
         };
         if (i >= 0 && i < at.length) at[i] = new Coord(value, percent);
@@ -125,6 +127,12 @@ public final class SvgGradient extends SvgNode {
         for (int i = 0; i < positions.length; i++) {
             last = Math.max(last, offsets.get(i));
             positions[i] = last;
+            if (radial && at[3].value > 0f) {
+                // The ramp starts at fr: the colour before it is the first stop's
+                float r = at[2].value;
+                float ratio = r > 0f ? Math.min(1f, at[3].value / r) : 0f;
+                positions[i] = ratio + last * (1f - ratio);
+            }
             colours[i] = scale(stops.get(i)[0], opacity);
         }
         CgGradient g;

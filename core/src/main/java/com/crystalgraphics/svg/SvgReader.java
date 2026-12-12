@@ -43,7 +43,8 @@ public final class SvgReader {
             "stroke-width", "stroke-dashoffset", "font-size", "letter-spacing", "word-spacing");
 
     /** An XML parser feature name, which looks like an address and is not one. */
-    private static final String DOCTYPE_FEATURE = "http:" + "//apache.org/xml/features/disallow-doctype-decl";
+    private static final String APACHE = "http:" + "//apache.org/xml/features/";
+    private static final String DOCTYPE_FEATURE = APACHE + "disallow-doctype-decl";
 
     private final Set<String> warned = new HashSet<>();
 
@@ -70,7 +71,12 @@ public final class SvgReader {
         {
             DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
             factory.setNamespaceAware(true);
-            factory.setFeature(DOCTYPE_FEATURE, true);
+            // A DOCTYPE is read (W3C's files carry one), but nothing it names is fetched
+            factory.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
+            factory.setFeature(DOCTYPE_FEATURE, false);
+            factory.setFeature("http:" + "//xml.org/sax/features/external-general-entities", false);
+            factory.setFeature("http:" + "//xml.org/sax/features/external-parameter-entities", false);
+            factory.setFeature(APACHE + "nonvalidating/load-external-dtd", false);
             factory.setXIncludeAware(false);
             factory.setExpandEntityReferences(false);
             Document document = factory.newDocumentBuilder().parse(new InputSource(new StringReader(text)));
@@ -100,8 +106,24 @@ public final class SvgReader {
         }
     }
 
+    /** The language {@code systemLanguage} is matched against. */
+    private static final String USER_LANGUAGE = "en-US";
+
+    /** SVG's conditional processing: an element whose {@code systemLanguage} or {@code requiredExtensions} fails is not rendered. */
+    static boolean conditionsPass(Element e) {
+        if (e.hasAttribute("requiredExtensions")) return false;
+        if (!e.hasAttribute("systemLanguage")) return true;
+        for (String tag : e.getAttribute("systemLanguage").split(",")) {
+            tag = tag.trim();
+            if (!tag.isEmpty() && (tag.equalsIgnoreCase(USER_LANGUAGE)
+                    || USER_LANGUAGE.regionMatches(true, 0, tag + "-", 0, tag.length() + 1))) return true;
+        }
+        return false;
+    }
+
     @Nullable
     private SvgNode readElement(Element e, boolean root) {
+        if (!root && !conditionsPass(e)) return null;
         String tag = e.getLocalName();
         SvgNode made;
         switch (tag) {
@@ -110,8 +132,14 @@ public final class SvgReader {
                 float[] box = numbers(e.getAttribute("viewBox"));
                 if (box.length == 4) svg.viewBox(box[0], box[1], box[2], box[3]);
                 if (e.hasAttribute("preserveAspectRatio")) svg.preserveAspectRatio(e.getAttribute("preserveAspectRatio"));
-                // An svg inside an svg is a group here: it is not a box of its own
-                made = root ? svg : new SvgGroup();
+                if (root) {
+                    made = svg;
+                } else {
+                    SvgViewport inner = new SvgViewport();
+                    if (box.length == 4) inner.viewBox(box[0], box[1], box[2], box[3]);
+                    if (e.hasAttribute("preserveAspectRatio")) inner.preserveAspectRatio(e.getAttribute("preserveAspectRatio"));
+                    made = inner;
+                }
             }
             case "g" -> made = new SvgGroup();
             case "a" -> made = SvgGroup.link();
@@ -126,7 +154,10 @@ public final class SvgReader {
             }
             case "use" -> {
                 String href = e.hasAttribute("href") ? e.getAttribute("href") : e.getAttribute("xlink:href");
-                made = new SvgUse(href);
+                SvgUse use = new SvgUse(href);
+                use.attributeSize(e.hasAttribute("width") && !e.getAttribute("width").endsWith("%") ? number(e, "width") : Float.NaN,
+                        e.hasAttribute("height") && !e.getAttribute("height").endsWith("%") ? number(e, "height") : Float.NaN);
+                made = use;
             }
             case "foreignObject" -> {
                 // Its content is markup the UI cannot read: build the elements in Java and append them to it
@@ -158,7 +189,18 @@ public final class SvgReader {
                 clip.boundingBox("objectBoundingBox".equals(e.getAttribute("clipPathUnits")));
                 made = clip;
             }
-            case "mask" -> made = new SvgMask();
+            case "mask" -> {
+                SvgMask mask = new SvgMask();
+                boolean user = "userSpaceOnUse".equals(e.getAttribute("maskUnits"));
+                if (e.hasAttribute("x") || e.hasAttribute("y") || e.hasAttribute("width") || e.hasAttribute("height") || user) {
+                    mask.region(e.hasAttribute("x") ? fractionOf(e, "x") : user ? 0f : -0.1f,
+                            e.hasAttribute("y") ? fractionOf(e, "y") : user ? 0f : -0.1f,
+                            e.hasAttribute("width") ? fractionOf(e, "width") : user ? 1e6f : 1.2f,
+                            e.hasAttribute("height") ? fractionOf(e, "height") : user ? 1e6f : 1.2f, user);
+                }
+                mask.contentBoundingBox("objectBoundingBox".equals(e.getAttribute("maskContentUnits")));
+                made = mask;
+            }
             case "pattern" -> {
                 SvgPattern pattern = new SvgPattern();
                 pattern.tile(number(e, "x"), number(e, "y"), fractionOf(e, "width"), fractionOf(e, "height"));
@@ -359,6 +401,9 @@ public final class SvgReader {
                 case "d" -> node.presentation("d", "path(\"" + value.replace("\"", "'") + "\")");
                 case "transform" -> node.presentation("transform", transform(value));
                 case "pathLength" -> node.presentation("path-length", value);
+                case "fr" -> {
+                    if (node instanceof SvgGradient gradient) gradient.set(name, fraction(value), value.endsWith("%"));
+                }
                 case "cx", "cy", "r" -> {
                     if (node instanceof SvgGradient gradient) {
                         gradient.set(name, fraction(value), value.endsWith("%"));
