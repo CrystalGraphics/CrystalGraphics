@@ -14,6 +14,7 @@ import com.crystalgraphics.svg.element.SvgStyleNode;
 import com.crystalgraphics.svg.element.SvgSymbol;
 import com.crystalgraphics.svg.element.SvgText;
 import com.crystalgraphics.svg.element.SvgUse;
+import com.crystalgraphics.svg.element.SvgView;
 import com.crystalgraphics.svg.element.SvgViewport;
 import com.crystalgraphics.svg.paint.SvgClipPath;
 import com.crystalgraphics.svg.paint.SvgFilter;
@@ -175,6 +176,13 @@ public final class SvgReader {
                 if (box.length == 4) symbol.viewBox(box[0], box[1], box[2], box[3]);
                 if (e.hasAttribute("preserveAspectRatio")) symbol.preserveAspectRatio(e.getAttribute("preserveAspectRatio"));
                 made = symbol;
+            }
+            case "view" -> {
+                SvgView view = new SvgView();
+                float[] box = numbers(e.getAttribute("viewBox"));
+                if (box.length == 4) view.viewBox(box[0], box[1], box[2], box[3]);
+                view.preserveAspectRatio(e.getAttribute("preserveAspectRatio"));
+                made = view;
             }
             case "use" -> {
                 String href = e.hasAttribute("href") ? e.getAttribute("href") : e.getAttribute("xlink:href");

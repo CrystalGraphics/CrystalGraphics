@@ -1,6 +1,12 @@
 package com.crystalgraphics.svg;
 
 
+import com.crystalgraphics.svg.element.SvgView;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import com.crystalgraphics.svg.anim.SmilContainer;
 import com.crystalgraphics.svg.anim.SmilTime;
 import com.crystalgraphics.svg.anim.SvgAnimation;
@@ -53,6 +59,88 @@ public final class SvgDocument extends SvgNode {
     public static SvgDocument parse(String text, SvgStyleSource source) {
         return SvgReader.parse(text, source);
     }
+
+    @Nullable
+    private String base;
+
+    /**
+     * The path this document was read from, which lets {@code file.svg#id} name another file beside it. Null for text,
+     * and for a file from outside the game, which reaches no other.
+     *
+     * <pre>{@code
+     * document.base("mymod:ui/map.svg");                      // url(shapes.svg#glow) now finds mymod:ui/shapes.svg
+     * }</pre>
+     */
+    public SvgDocument base(@Nullable String path) {
+        base = path;
+        return this;
+    }
+
+    /** The document at {@code path}, beside this one; null where there is none or it may not be reached. */
+    @Nullable
+    private SvgDocument external(String path) {
+        if (base == null || path.isEmpty() || path.startsWith("data:") || path.contains("://")) return null;
+        String resolved = path;
+        if (path.indexOf(':') < 0) {
+            int colon = base.indexOf(':');
+            String space = base.substring(0, colon + 1);
+            List<String> parts = new ArrayList<>(Arrays.asList(base.substring(colon + 1).split("/")));
+            if (!parts.isEmpty()) parts.remove(parts.size() - 1);
+            for (String part : path.split("/")) {
+                if (part.equals("..")) {
+                    if (parts.isEmpty()) return null;
+                    parts.remove(parts.size() - 1);
+                } else if (!part.equals(".") && !part.isEmpty()) {
+                    parts.add(part);
+                }
+            }
+            resolved = space + String.join("/", parts);
+        }
+        SvgPicture picture = SvgPicture.of(resolved);
+        return picture == null ? null : picture.document();
+    }
+
+    /** The {@code viewBox} and aspect written on the root, which {@link #showView} goes back to. */
+    @Nullable
+    private float[] rootBox;
+    private String rootAspect;
+
+    /**
+     * Shows a part of the picture, as a URL's fragment does: a {@code view}'s id, {@code svgView(viewBox(0,0,10,10))} with
+     * an optional {@code preserveAspectRatio(...)}, or null for the whole picture again.
+     *
+     * @return false where the fragment names no view
+     */
+    public boolean showView(@Nullable String fragment) {
+        if (rootAspect == null) {
+            rootBox = viewBox;
+            rootAspect = preserveAspectRatio;
+        }
+        float[] box = rootBox;
+        String aspect = rootAspect;
+        if (fragment != null && !fragment.isEmpty()) {
+            if (fragment.startsWith("svgView(")) {
+                Matcher box4 = VIEW_BOX.matcher(fragment), shape = VIEW_ASPECT.matcher(fragment);
+                if (box4.find()) {
+                    float[] n = SvgReader.numbersOf(box4.group(1));
+                    if (n.length == 4 && n[2] > 0f && n[3] > 0f) box = n;
+                }
+                if (shape.find()) aspect = shape.group(1).trim();
+            } else if (find(fragment) instanceof SvgView view) {
+                if (view.viewBox() != null) box = view.viewBox();
+                if (view.aspect() != null) aspect = view.aspect();
+            } else {
+                return false;
+            }
+        }
+        viewBox = box;
+        preserveAspectRatio = aspect;
+        repaint();
+        return true;
+    }
+
+    private static final Pattern VIEW_BOX = Pattern.compile("viewBox\\(([^)]*)\\)");
+    private static final Pattern VIEW_ASPECT = Pattern.compile("preserveAspectRatio\\(([^)]*)\\)");
 
     /** {@code viewBox="x y w h"}: the part of the coordinates shown in the box. Nothing for a zero size. */
     public SvgDocument viewBox(float x, float y, float width, float height) {
@@ -210,7 +298,11 @@ public final class SvgDocument extends SvgNode {
     @Nullable
     public SvgNode find(String id) {
         if (id == null || id.isEmpty()) return null;
-        return find(this, id);
+        int hash = id.indexOf('#');
+        if (hash < 0) return find(this, id);
+        if (hash == 0) return find(this, id.substring(1));
+        SvgDocument other = external(id.substring(0, hash));
+        return other == null ? null : other.find(id.substring(hash + 1));
     }
 
     @Nullable

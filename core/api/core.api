@@ -21131,6 +21131,7 @@ com/crystalgraphics/svg/SvgDocument
   method public animated ()Z
   method public applyAnimations ()I
   method public aspect ()Ljava/lang/String;
+  method public base (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgDocument;
   method public currentTime ()F
   method public dispatchEvent (Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgDocument;
   method public find (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgNode;
@@ -21141,6 +21142,7 @@ com/crystalgraphics/svg/SvgDocument
   method public paused ()Z
   method public preserveAspectRatio (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgDocument;
   method public setCurrentTime (F)Lcom/crystalgraphics/svg/SvgDocument;
+  method public showView (Ljava/lang/String;)Z
   method public smil ()Lcom/crystalgraphics/svg/anim/SmilContainer;
   method public source ()Lcom/crystalgraphics/svg/style/SvgStyleSource;
   method public source (Lcom/crystalgraphics/svg/style/SvgStyleSource;)Lcom/crystalgraphics/svg/SvgDocument;
@@ -21568,6 +21570,16 @@ com/crystalgraphics/svg/element/SvgUse
   method public href (Ljava/lang/String;)Lcom/crystalgraphics/svg/element/SvgUse;
   method public size (FF)Lcom/crystalgraphics/svg/element/SvgUse;
   method public width ()F
+com/crystalgraphics/svg/element/SvgView
+  access public,final
+  extends com/crystalgraphics/svg/SvgNode
+  field public,static,final NAME Ljava/lang/String;
+  method public <init> ()V
+  method public aspect ()Ljava/lang/String;
+  method public drawn ()Z
+  method public preserveAspectRatio (Ljava/lang/String;)Lcom/crystalgraphics/svg/element/SvgView;
+  method public viewBox ()[F
+  method public viewBox (FFFF)Lcom/crystalgraphics/svg/element/SvgView;
 com/crystalgraphics/svg/element/SvgViewport
   access public,final
   extends com/crystalgraphics/svg/SvgNode

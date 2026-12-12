@@ -34,7 +34,7 @@ import com.crystalgraphics.api.vector.CgVectorPath;
  */
 public final class SvgHit {
 
-    private final SvgDocument root;
+    private SvgDocument root;
     private float vw, vh;
 
     private SvgHit(SvgDocument root) {
@@ -108,6 +108,8 @@ public final class SvgHit {
         if (target == null || target == use || depth >= 8) return null;
         float ox = x - style.x(vw), oy = y - style.y(vh);
         depth++;
+        SvgDocument outerDocument = root;
+        if (target.document() != null) root = target.document();
         SvgNode outerRoot = usedRoot;
         SvgStyle outerFrom = usedFrom;
         usedRoot = target;
@@ -130,6 +132,7 @@ public final class SvgHit {
             depth--;
             usedRoot = outerRoot;
             usedFrom = outerFrom;
+            root = outerDocument;
         }
     }
 

@@ -185,6 +185,8 @@ public final class SvgPainter {
         SvgNode target = root.find(use.href());
         if (target == null || target == use || uses >= 8 || ++drawn > MAX_NODES) return;
         uses++;
+        SvgDocument outerDocument = root;
+        if (target.document() != null) root = target.document();
         SvgNode outerBy = usedBy, outerRoot = usedRoot;
         SvgStyle outerFrom = usedFrom;
         SvgStyle.Paint outerFill = contextFill, outerStroke = contextStroke;
@@ -226,6 +228,7 @@ public final class SvgPainter {
             usedBy = outerBy;
             usedRoot = outerRoot;
             usedFrom = outerFrom;
+            root = outerDocument;
             uses--;
         }
     }

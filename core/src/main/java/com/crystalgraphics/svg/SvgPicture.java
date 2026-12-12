@@ -6,6 +6,7 @@ import com.crystalgraphics.svg.element.SvgStyleNode;
 import com.crystalgraphics.svg.element.SvgSymbol;
 import com.crystalgraphics.svg.element.SvgText;
 import com.crystalgraphics.svg.element.SvgUse;
+import com.crystalgraphics.svg.element.SvgView;
 import com.crystalgraphics.svg.parse.SvgReader;
 import com.crystalgraphics.svg.parse.SvgRemote;
 import com.crystalgraphics.svg.style.SvgBasicStyleSource;
@@ -39,7 +40,8 @@ import com.crystalgraphics.util.trace.CgChannels;
  * canvas.image(CgBrush.svg(SAVE).color(text).tint(0x80FFFFFF), x, y, 16, 16);  // and everything at half alpha
  * }</pre>
  *
- * <p>A sprite sheet's entries are its {@code <symbol>}s:</p>
+ * <p>A sprite sheet's entries are its {@code <symbol>}s, and a {@code <view>} or {@code svgView(...)} fragment shows a part
+ * of the whole:</p>
  *
  * <pre>{@code
  * SvgPicture arrow = SvgPicture.of("mymod:ui/icons/sheet.svg#arrow");   // or SvgPicture.of("mymod:ui/icons/sheet.svg").symbol("arrow")
@@ -165,7 +167,9 @@ public final class SvgPicture {
     private static SvgPicture parse(String svg, @Nullable String path) {
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.MISC, "svg.parse")) {
             SvgDocument document = SvgDocument.parse(svg, SOURCE);
-            return document == null ? null : new SvgPicture(document, svg, path);
+            if (document == null) return null;
+            document.base(path);
+            return new SvgPicture(document, svg, path);
         }
     }
 
@@ -248,6 +252,12 @@ public final class SvgPicture {
     public SvgPicture symbol(String id) {
         SvgPicture base = symbolOf != null ? symbolOf : this;
         SvgDocument fresh = SvgDocument.parse(base.text, SOURCE);
+        if (fresh != null) fresh.base(base.source);
+        if (fresh != null && (id.startsWith("svgView(") || fresh.find(id) instanceof SvgView) && fresh.showView(id)) {
+            SvgPicture view = new SvgPicture(fresh, base.text, base.source == null ? null : base.source + "#" + id);
+            view.symbolOf = base;
+            return view;
+        }
         SvgNode target = fresh == null ? null : fresh.find(id);
         if (target == null) {
             throw new IllegalArgumentException("SVG " + (base.source == null ? "(parsed text)" : base.source) + " has no element id=\"" + id + "\"");

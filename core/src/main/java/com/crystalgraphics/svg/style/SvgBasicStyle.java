@@ -46,7 +46,7 @@ final class SvgBasicStyle implements SvgStyle {
 
     private static final Pattern LENGTH = Pattern.compile("([+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?)(px|%|em|rem|pt|pc|mm|cm|in|q)?");
     private static final Pattern FUNCTION = Pattern.compile("([A-Za-z]+)\\s*\\(([^)]*)\\)");
-    private static final Pattern URL = Pattern.compile("(?i)url\\(\\s*['\"]?#([^'\")\\s]+)['\"]?\\s*\\)");
+    private static final Pattern URL = Pattern.compile("(?i)url\\(\\s*['\"]?([^#'\")\\s]*)#([^'\")\\s]+)['\"]?\\s*\\)");
 
     private final SvgNode node;
     private final SvgBasicStyleSource source;
@@ -96,7 +96,7 @@ final class SvgBasicStyle implements SvgStyle {
             case "fill", "stroke" -> {
                 Matcher url = URL.matcher(value);
                 if (url.find()) {
-                    into.put(property + "-server", url.group(1));
+                    into.put(property + "-server", referred(url));
                     String rest = value.substring(url.end()).trim();
                     if (!rest.isEmpty()) into.put(property + "-color", rest);
                 } else {
@@ -216,11 +216,16 @@ final class SvgBasicStyle implements SvgStyle {
         return parsed == null ? initial : parsed;
     }
 
+    /** What a {@code url()} names: an id, or {@code file.svg#id}. */
+    private static String referred(Matcher url) {
+        return url.group(1).isEmpty() ? url.group(2) : url.group(1) + '#' + url.group(2);
+    }
+
     @Nullable
     private static String urlId(@Nullable String text) {
         if (text == null) return null;
         Matcher m = URL.matcher(text);
-        return m.find() ? m.group(1) : null;
+        return m.find() ? referred(m) : null;
     }
 
     float fontSize() {
@@ -613,7 +618,7 @@ final class SvgBasicStyle implements SvgStyle {
         String v = own().get("filter");
         if (v != null) {
             Matcher m = URL.matcher(v);
-            while (m.find()) ids.add(m.group(1));
+            while (m.find()) ids.add(referred(m));
         }
         return new Filters() {
             @Override

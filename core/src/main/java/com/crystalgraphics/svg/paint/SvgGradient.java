@@ -210,7 +210,7 @@ public final class SvgGradient extends SvgNode {
                 stops.add(new int[] {argb});
             }
         }
-        if (stops.isEmpty() && !href.isEmpty() && root.find(href) instanceof SvgGradient other && other != this) {
+        if (stops.isEmpty() && !href.isEmpty() && (document() == null ? root : document()).find(href) instanceof SvgGradient other && other != this) {
             other.collect(root, depth + 1, offsets, stops);
         }
     }
