@@ -40,11 +40,6 @@ public class SvgAnimationTimingTest {
                 }
 
                 @Override
-                public boolean takesBarePixels() {
-                    return false;
-                }
-
-                @Override
                 public Object parse(String css) {
                     try {
                         return Float.parseFloat(css.trim());
