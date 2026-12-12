@@ -29,8 +29,19 @@ public final class PermissionsLegacy implements CgPermissions.Host {
         for (CgPermissions.Declared d : CgPermissions.declared()) declared(d.node(), d.level(), d.description(), d.byDefault());
     }
 
+    /** Nodes declared before Forge's Init, which refuses them: registered by the first answer after it. */
+    private final java.util.List<CgPermissions.Declared> early = new java.util.concurrent.CopyOnWriteArrayList<>();
+
     @Override
     public void declared(String node, CgPermissions.Level level, String description, Predicate<UUID> byDefault) {
+        try {
+            register(node, level, description);
+        } catch (IllegalStateException beforeInit) {
+            early.add(new CgPermissions.Declared(node, level, description, byDefault));
+        }
+    }
+
+    private void register(String node, CgPermissions.Level level, String description) {
         String name = node.replace(':', '.');
         PermissionAPI.registerNode(name, level == CgPermissions.Level.EVERYONE ? DefaultPermissionLevel.ALL : DefaultPermissionLevel.OP,
                 description);
@@ -39,6 +50,16 @@ public final class PermissionsLegacy implements CgPermissions.Host {
 
     @Override
     public Boolean has(UUID player, String node) {
+        if (!early.isEmpty()) {
+            for (CgPermissions.Declared d : early) {
+                try {
+                    register(d.node(), d.level(), d.description());
+                    early.remove(d);
+                } catch (IllegalStateException stillBeforeInit) {
+                    break;
+                }
+            }
+        }
         if (PermissionAPI.getPermissionHandler() == DefaultPermissionHandler.INSTANCE) return null;
         String name = nodes.get(node);
         EntityPlayer online = CgPlayers.player(player);
