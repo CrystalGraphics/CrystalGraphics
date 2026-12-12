@@ -617,4 +617,19 @@ final class SvgCachedStyle implements SvgStyle {
     public CgPaint maskPaint(float width, float height) {
         return in.maskPaint(width, height);
     }
+
+    @Override
+    public boolean rtl() {
+        return in.rtl();
+    }
+
+    @Override
+    public boolean bidiOverride() {
+        return in.bidiOverride();
+    }
+
+    @Override
+    public boolean preservesSpace() {
+        return in.preservesSpace();
+    }
 }

@@ -213,6 +213,15 @@ public interface SvgStyle {
     /** {@code shape-rendering: crispEdges} or {@code optimizeSpeed}: a shape's edges are not smoothed. */
     boolean crispEdges();
 
+    /** {@code direction: rtl}: {@code text-anchor}'s start is the right edge. */
+    boolean rtl();
+
+    /** {@code unicode-bidi: bidi-override}: characters are set in {@code direction}'s order whatever their script. */
+    boolean bidiOverride();
+
+    /** Whether spaces and line ends are kept: {@code white-space: pre} and its kin, or {@code xml:space="preserve"}. */
+    boolean preservesSpace();
+
     /** {@code image-rendering: pixelated} or {@code crisp-edges}: an {@code image} is drawn texel for texel. */
     boolean pixelated();
 

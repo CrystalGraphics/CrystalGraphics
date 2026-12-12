@@ -359,4 +359,19 @@ public final class SvgUsedStyle implements SvgStyle {
     public CgPaint maskPaint(float width, float height) {
         return own.maskPaint(width, height);
     }
+
+    @Override
+    public boolean rtl() {
+        return own.rtl();
+    }
+
+    @Override
+    public boolean bidiOverride() {
+        return own.bidiOverride();
+    }
+
+    @Override
+    public boolean preservesSpace() {
+        return own.preservesSpace();
+    }
 }

@@ -146,6 +146,15 @@ public final class SvgReader {
         return false;
     }
 
+    /** {@code xml:space="preserve"} here or on the nearest element above that says. */
+    private static boolean preservesSpace(Element e) {
+        for (Node n = e; n instanceof Element each; n = each.getParentNode()) {
+            String space = each.getAttribute("xml:space");
+            if (!space.isEmpty()) return space.equals("preserve");
+        }
+        return false;
+    }
+
     @Nullable
     private SvgNode readElement(Element e, boolean root) {
         if (!root && !conditionsPass(e)) return null;
@@ -284,9 +293,12 @@ public final class SvgReader {
                     else if (!seenElement && c.getNodeType() == Node.TEXT_NODE) own.append(c.getNodeValue());
                 }
                 // Runs of space collapse to one, and a text's edges are trimmed, as SVG's default does
-                String collapsed = own.toString().replaceAll("\\s+", " ");
+                String written = own.toString().replaceAll("[\\t\\r\\n]", " ");
+                String collapsed = written.replaceAll(" +", " ");
                 if (tag.equals("text")) collapsed = seenElement ? collapsed.stripLeading() : collapsed.strip();
+                if (preservesSpace(e)) collapsed = written;
                 text.content(collapsed);
+                if (!written.equals(collapsed)) text.preserved(written);
                 text.lists(list(e, "x"), list(e, "y"), list(e, "dx"), list(e, "dy"), list(e, "rotate"));
                 if (e.hasAttribute("textLength")) {
                     text.textLength(number(e, "textLength"), "spacingAndGlyphs".equals(e.getAttribute("lengthAdjust")));

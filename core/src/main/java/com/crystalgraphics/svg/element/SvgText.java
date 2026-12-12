@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.element;
 
+import javax.annotation.Nullable;
 import com.crystalgraphics.svg.SvgNode;
 import java.util.ArrayList;
 import java.util.List;
@@ -125,11 +126,20 @@ public final class SvgText extends SvgNode {
         return rotates;
     }
 
-    /** Whether this element or one inside it needs a place for each character, not one for the run. */
-    public boolean perCharacter() {
-        if (xs.length > 1 || ys.length > 1 || dxs.length > 1 || dys.length > 1 || rotates.length > 0 || !Float.isNaN(textLength)) return true;
-        for (SvgNode child : children()) if (child instanceof SvgText run && run.perCharacter()) return true;
-        return false;
+    @Nullable
+    private String preserved;
+
+    /** The content with its spaces as written, line ends and tabs as spaces; null where that is {@link #content()}. */
+    @Nullable
+    public String preserved() {
+        return preserved;
+    }
+
+    /** Sets what {@code white-space: pre} draws in place of the collapsed {@link #content()}. */
+    public SvgText preserved(String written) {
+        preserved = written;
+        repaint();
+        return this;
     }
 
     /** {@code dx} and {@code dy}: moved from where the pen is. */

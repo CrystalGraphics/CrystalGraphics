@@ -122,7 +122,7 @@ final class SvgBasicStyle implements SvgStyle {
                  "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-miterlimit", "stroke-dasharray",
                  "stroke-dashoffset", "visibility", "color", "pointer-events", "paint-order", "marker-start", "marker-mid",
                  "marker-end", "text-anchor", "font-size", "font-weight", "color-interpolation-filters", "shape-rendering",
-                 "image-rendering", "color-interpolation" -> true;
+                 "image-rendering", "color-interpolation", "direction", "white-space" -> true;
             default -> false;
         };
     }
@@ -256,6 +256,22 @@ final class SvgBasicStyle implements SvgStyle {
     }
 
     // -- SvgStyle: the node
+
+    @Override
+    public boolean rtl() {
+        return keyword("direction", "ltr").equals("rtl");
+    }
+
+    @Override
+    public boolean bidiOverride() {
+        return own().getOrDefault("unicode-bidi", "").trim().toLowerCase(Locale.ROOT).endsWith("override");
+    }
+
+    @Override
+    public boolean preservesSpace() {
+        String v = keyword("white-space", "normal");
+        return v.startsWith("pre") || v.equals("break-spaces");
+    }
 
     @Override
     public boolean crispEdges() {

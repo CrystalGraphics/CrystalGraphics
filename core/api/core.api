@@ -5493,6 +5493,8 @@ com/crystalgraphics/api/text/CgShapedRun
   method public bakedGlyphCount ()I
   method public baselineShift ()F
   method public baselineShift (F)Lcom/crystalgraphics/api/text/CgShapedRun;
+  method public bidiLevel ()I
+  method public bidiLevel (I)Lcom/crystalgraphics/api/text/CgShapedRun;
   method public clusterIds ()[I
   method public clusterIds ([I)Lcom/crystalgraphics/api/text/CgShapedRun;
   method public decorationArgb ()I
@@ -21581,8 +21583,9 @@ com/crystalgraphics/svg/element/SvgText
   method public pathData ()Ljava/lang/String;
   method public pathData (Ljava/lang/String;)Lcom/crystalgraphics/svg/element/SvgText;
   method public pathId ()Ljava/lang/String;
-  method public perCharacter ()Z
   method public plainText ()Ljava/lang/String;
+  method public preserved ()Ljava/lang/String;
+  method public preserved (Ljava/lang/String;)Lcom/crystalgraphics/svg/element/SvgText;
   method public rightSide ()Z
   method public rightSide (Z)Lcom/crystalgraphics/svg/element/SvgText;
   method public rotates ()[F
@@ -21818,15 +21821,17 @@ com/crystalgraphics/svg/render/SvgTextLayout
   extends java/lang/Object
   method public,static of (Lcom/crystalgraphics/svg/element/SvgText;Ljava/util/function/Function;FF)Ljava/util/List;
   method public,static onPath (Lcom/crystalgraphics/svg/element/SvgText;)Z
+  method public,static ordered (Lcom/crystalgraphics/svg/style/SvgStyle;Ljava/lang/String;)Ljava/lang/String;
   method public,static vertical (Lcom/crystalgraphics/svg/SvgNode;)Z
 com/crystalgraphics/svg/render/SvgTextLayout$Glyph
   access public,final,record
   extends java/lang/Record
-  method public <init> (Lcom/crystalgraphics/svg/element/SvgText;Ljava/lang/String;IFFFFFFFFF)V
+  method public <init> (Lcom/crystalgraphics/svg/element/SvgText;Ljava/lang/String;IFFFFFFFFFZ)V
   method public advance ()F
   method public contains (FF)Z
   method public height ()F
   method public index ()I
+  method public joined ()Z
   method public left ()F
   method public owner ()Lcom/crystalgraphics/svg/element/SvgText;
   method public rotate ()F
@@ -21856,6 +21861,7 @@ com/crystalgraphics/svg/style/SvgStyle
   method public stable ()Z
   method public,abstract alphaMask ()Z
   method public,abstract applyText (Lcom/crystalgraphics/text/render/CgTextDraw;Lcom/crystalgraphics/api/font/CgFontFamily;)V
+  method public,abstract bidiOverride ()Z
   method public,abstract blendMode ()Lcom/crystalgraphics/api/material/CgBlendMode;
   method public,abstract clipEvenOdd ()Z
   method public,abstract clipPathId ()Ljava/lang/String;
@@ -21896,7 +21902,9 @@ com/crystalgraphics/svg/style/SvgStyle
   method public,abstract pathLength ()F
   method public,abstract pixelated ()Z
   method public,abstract pointerEvents ()Lcom/crystalgraphics/svg/style/SvgStyle$SvgPointerEvents;
+  method public,abstract preservesSpace ()Z
   method public,abstract r (F)F
+  method public,abstract rtl ()Z
   method public,abstract rx (F)F
   method public,abstract ry (F)F
   method public,abstract stopColor ()I
@@ -22031,6 +22039,7 @@ com/crystalgraphics/svg/style/SvgUsedStyle
   method public <init> (Lcom/crystalgraphics/svg/SvgNode;Lcom/crystalgraphics/svg/SvgNode;Lcom/crystalgraphics/svg/style/SvgStyle;)V
   method public alphaMask ()Z
   method public applyText (Lcom/crystalgraphics/text/render/CgTextDraw;Lcom/crystalgraphics/api/font/CgFontFamily;)V
+  method public bidiOverride ()Z
   method public blendMode ()Lcom/crystalgraphics/api/material/CgBlendMode;
   method public clipEvenOdd ()Z
   method public clipPathId ()Ljava/lang/String;
@@ -22071,7 +22080,9 @@ com/crystalgraphics/svg/style/SvgUsedStyle
   method public pathLength ()F
   method public pixelated ()Z
   method public pointerEvents ()Lcom/crystalgraphics/svg/style/SvgStyle$SvgPointerEvents;
+  method public preservesSpace ()Z
   method public r (F)F
+  method public rtl ()Z
   method public rx (F)F
   method public ry (F)F
   method public stopColor ()I

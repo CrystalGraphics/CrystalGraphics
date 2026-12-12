@@ -498,60 +498,41 @@ public final class SvgPainter {
         ctm.set(saved[--savedDepth]);
     }
 
-    private float penX, penY;
-
-    /** A {@code text} and the runs in it, drawn left to right from its point. */
+    /** A {@code text} and the runs in it, a joined stretch at a time. */
     private void drawText(SvgText text) {
         if (text.tag().equals(SvgText.SPAN)) return;   // drawn by its text
-        penX = penY = 0f;
-        if (text.perCharacter() || SvgTextLayout.onPath(text) || SvgTextLayout.vertical(text)) {
-            for (SvgTextLayout.Glyph glyph : SvgTextLayout.of(text, this::styleOf, vw, vh)) drawGlyph(glyph);
-            return;
+        List<SvgTextLayout.Glyph> glyphs = SvgTextLayout.of(text, this::styleOf, vw, vh);
+        for (int i = 0; i < glyphs.size(); ) {
+            SvgTextLayout.Glyph first = glyphs.get(i);
+            int end = i + 1;
+            while (end < glyphs.size() && glyphs.get(end).joined() && glyphs.get(end).owner() == first.owner()) end++;
+            if (end == i + 1) {
+                drawString(first, first.text());
+            } else {
+                StringBuilder stretch = new StringBuilder();
+                for (int k = i; k < end; k++) stretch.append(glyphs.get(k).text());
+                drawString(first, stretch.toString());
+            }
+            i = end;
         }
-        run(text);
     }
 
-    private void drawGlyph(SvgTextLayout.Glyph g) {
+    /** {@code content} drawn where {@code g} stands, by the CSS text style: fill, stroke and shadows are the element's. */
+    private void drawString(SvgTextLayout.Glyph g, String content) {
         SvgStyle style = styleOf(g.owner());
-        if (!style.visible() || style.textHidden() || g.text().isBlank()) return;
+        if (!style.visible() || style.textHidden() || content.isBlank()) return;
         var face = style.font();
         canvas.save();
         pushCtm();
         try {
             concat(step.identity().translate(g.x(), g.y(), 0f).rotateZ(g.rotate()).scale(g.scale(), 1f, 1f));
-            var draw = canvas.textDraw().text(g.text()).family(face);
+            var draw = canvas.textDraw().text(SvgTextLayout.ordered(style, content)).family(face);
             style.applyText(draw, face);
             draw.at(g.left(), g.top()).submit();
         } finally {
             popCtm();
             canvas.restore();
         }
-    }
-
-    private void run(SvgText text) {
-        SvgStyle style = styleOf(text);
-        if (!style.visible() || style.hidden() || style.textHidden()) return;
-        if (!Float.isNaN(text.x())) penX = text.x();
-        if (!Float.isNaN(text.y())) penY = text.y();
-        penX += text.dx();
-        penY += text.dy();
-        String content = text.content();
-        if (!content.isEmpty()) {
-            var face = style.font();
-            var layout = CgTextLayout.of(content, face).build();
-            float w = layout.totalWidth();
-            float left = switch (style.textAnchor()) {
-                case MIDDLE -> penX - w / 2f;
-                case END -> penX - w;
-                default -> penX;
-            };
-            // The CSS text style draws it: fill (a colour or a gradient), stroke and shadows are the element's own
-            var draw = canvas.textDraw().text(content).family(face);
-            style.applyText(draw, face);
-            draw.at(left, penY + SvgTextLayout.baselineTop(style, text, layout)).submit();
-            penX += w;
-        }
-        for (SvgText child : text.runs()) run(child);
     }
 
     private void drawImage(SvgImage node, SvgStyle style) {
