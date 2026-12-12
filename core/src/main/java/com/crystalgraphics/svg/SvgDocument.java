@@ -1,0 +1,180 @@
+package com.crystalgraphics.svg;
+
+
+import javax.annotation.Nullable;
+
+/**
+ * An {@code <svg>}: the root of a tree of {@link SvgNode}s, the coordinate system they are drawn in, the clock their
+ * animations run on and the {@link SvgStyleSource} that styles them.
+ *
+ * <pre>{@code
+ * SvgDocument icon = SvgDocument.parse("<svg viewBox='0 0 24 24'><path d='M3 12 L10 19 L21 5' stroke='gold'/></svg>", source);
+ *
+ * SvgDocument spinner = new SvgDocument().viewBox(0, 0, 100, 100);
+ * spinner.append(SvgShape.circle(50, 50, 40).addClass("track"));
+ * }</pre>
+ *
+ * <ul>
+ *   <li>A document needs a style source and a listener before it draws: a UI host supplies both.</li>
+ *   <li>With no {@code viewBox}, one unit is one pixel, from the top-left.</li>
+ *   <li>{@link #advance} moves the animation clock; {@link #setCurrentTime} puts it somewhere.</li>
+ * </ul>
+ */
+public final class SvgDocument extends SvgNode {
+
+    public static final String NAME = "svg";
+
+    @Nullable
+    private float[] viewBox;
+    private String preserveAspectRatio = "xMidYMid meet";
+    private SvgListener listener = SvgListener.NONE;
+    @Nullable
+    private SvgStyleSource source;
+    private float time;
+    private boolean paused;
+
+    public SvgDocument() {
+        super(NAME);
+        setDocument(this);
+    }
+
+    /**
+     * The document {@code text} holds, styled by {@code source}, or null (with a warning) where it is not SVG.
+     * Attributes that are style become presentation attributes; elements this engine has not got are skipped, each
+     * named once in a warning.
+     */
+    @Nullable
+    public static SvgDocument parse(String text, SvgStyleSource source) {
+        return SvgReader.parse(text, source);
+    }
+
+    /** {@code viewBox="x y w h"}: the part of the coordinates shown in the box. Nothing for a zero size. */
+    public SvgDocument viewBox(float x, float y, float width, float height) {
+        viewBox = width > 0f && height > 0f ? new float[] {x, y, width, height} : null;
+        repaint();
+        return this;
+    }
+
+    /** {@code preserveAspectRatio}: {@code none}, or an alignment and {@code meet} or {@code slice}. */
+    public SvgDocument preserveAspectRatio(String value) {
+        preserveAspectRatio = value == null || value.isBlank() ? "xMidYMid meet" : value.trim();
+        repaint();
+        return this;
+    }
+
+    @Nullable
+    public float[] viewBox() {
+        return viewBox;
+    }
+
+    public String aspect() {
+        return preserveAspectRatio;
+    }
+
+    public SvgDocument source(SvgStyleSource source) {
+        this.source = source;
+        return this;
+    }
+
+    public SvgStyleSource source() {
+        if (source == null) throw new IllegalStateException("the svg document has no style source");
+        return source;
+    }
+
+    /**
+     * Sets who hears this document. The nodes already in it are announced to it at once, so a host that stands up an
+     * element for each node ({@link SvgListener#attached}) sees a parsed tree as it sees one built later.
+     */
+    public SvgDocument listener(SvgListener listener) {
+        this.listener = listener == null ? SvgListener.NONE : listener;
+        if (this.listener != SvgListener.NONE) announce(this);
+        return this;
+    }
+
+    private void announce(SvgNode node) {
+        listener.attached(node);
+        for (SvgNode child : node.children()) announce(child);
+    }
+
+    SvgListener listener() {
+        return listener;
+    }
+
+    /** Seconds of the document's animation clock: what {@link SvgAnimation}'s times are measured on. */
+    public float currentTime() {
+        return time;
+    }
+
+    /** Moves the animation clock to {@code seconds}; every animation shows what it gives then. */
+    public SvgDocument setCurrentTime(float seconds) {
+        time = Math.max(0f, seconds);
+        applyAnimations();
+        return this;
+    }
+
+    public SvgDocument pauseAnimations() {
+        paused = true;
+        return this;
+    }
+
+    public SvgDocument unpauseAnimations() {
+        paused = false;
+        return this;
+    }
+
+    public boolean paused() {
+        return paused;
+    }
+
+    /** Runs the clock {@code delta} seconds unless paused; the number of animations in the document. */
+    public int advance(float delta) {
+        if (!paused) time += delta;
+        return applyAnimations();
+    }
+
+    /** The number of animations in the document, each now showing its value. */
+    public int applyAnimations() {
+        return applyAnimations(this);
+    }
+
+    private int applyAnimations(SvgNode from) {
+        int count = 0;
+        for (SvgNode child : from.children()) {
+            if (child instanceof SvgAnimation animation) {
+                animation.apply(time);
+                count++;
+            }
+            count += applyAnimations(child);
+        }
+        return count;
+    }
+
+    /** Called by a host when an animation is added and its clock should start: nothing here. */
+    public boolean animated() {
+        return hasAnimation(this);
+    }
+
+    private static boolean hasAnimation(SvgNode from) {
+        for (SvgNode child : from.children()) {
+            if (child instanceof SvgAnimation || hasAnimation(child)) return true;
+        }
+        return false;
+    }
+
+    /** The node of this document whose id is {@code id}, or null. What {@link SvgUse} and the painting servers look up. */
+    @Nullable
+    public SvgNode find(String id) {
+        if (id == null || id.isEmpty()) return null;
+        return find(this, id);
+    }
+
+    @Nullable
+    private static SvgNode find(SvgNode from, String id) {
+        for (SvgNode child : from.children()) {
+            if (id.equals(child.id())) return child;
+            SvgNode deeper = find(child, id);
+            if (deeper != null) return deeper;
+        }
+        return null;
+    }
+}

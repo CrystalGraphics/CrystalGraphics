@@ -1,0 +1,439 @@
+package com.crystalgraphics.svg;
+
+import java.io.StringReader;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import javax.annotation.Nullable;
+import javax.xml.parsers.DocumentBuilderFactory;
+
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NamedNodeMap;
+import org.w3c.dom.Node;
+import org.xml.sax.InputSource;
+
+
+/**
+ * Reads SVG text into an {@link SvgDocument} and the nodes inside it: what {@link SvgDocument#parse} does.
+ *
+ * <ul>
+ *   <li>An attribute that is style ({@code fill}, {@code stroke-width}, {@code transform}, {@code d}, {@code cx}...)
+ *       becomes a presentation attribute: a rule of no specificity before every rule of a sheet, so a sheet's own rule
+ *       beats it. A bare number is pixels. {@code style="..."} is inline.</li>
+ *   <li>{@code fill} and {@code stroke} are this engine's {@code fill-color} and {@code stroke-color}; {@code none} is
+ *       {@code transparent}. A {@code url(#id)} paint is read when the painting servers are.</li>
+ *   <li>{@code transform} is SVG's list: {@code rotate(30 50 50)}, {@code translate(10,20)} and the rest, with no
+ *       units.</li>
+ *   <li>An element this engine has not got yet ({@code text}, {@code image}, {@code filter}, the gradients...) is
+ *       skipped with one warning, and what is inside it with it.</li>
+ *   <li>A document type declaration is refused, so no entity is read.</li>
+ * </ul>
+ */
+public final class SvgReader {
+
+    private static final Pattern NUMBER = Pattern.compile("[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?");
+    private static final Pattern FUNCTION = Pattern.compile("([A-Za-z]+)\\s*\\(([^)]*)\\)");
+    private static final Set<String> LENGTHS = Set.of("x", "y", "cx", "cy", "r", "rx", "ry", "width", "height",
+            "stroke-width", "stroke-dashoffset", "font-size", "letter-spacing", "word-spacing");
+
+    /** An XML parser feature name, which looks like an address and is not one. */
+    private static final String DOCTYPE_FEATURE = "http:" + "//apache.org/xml/features/disallow-doctype-decl";
+
+    private final Set<String> warned = new HashSet<>();
+
+    private SvgReader() {
+    }
+
+    /** The {@code svg} {@code text} holds, or null where it is not SVG or not well formed. */
+    @Nullable
+    static SvgDocument parse(String text, SvgStyleSource source) {
+        try {
+            DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+            factory.setNamespaceAware(true);
+            factory.setFeature(DOCTYPE_FEATURE, true);
+            factory.setXIncludeAware(false);
+            factory.setExpandEntityReferences(false);
+            Document document = factory.newDocumentBuilder().parse(new InputSource(new StringReader(text)));
+            Element root = document.getDocumentElement();
+            if (!"svg".equals(root.getLocalName())) {
+                SvgLog.warn("svg: the document's root is '{}', not svg", root.getLocalName());
+                return null;
+            }
+            return ((SvgDocument) new SvgReader().read(root, true)).source(source);
+        } catch (Exception wrong) {
+            SvgLog.warn("svg is not well formed: {}", wrong.getMessage());
+            return null;
+        }
+    }
+
+    @Nullable
+    private SvgNode read(Element e, boolean root) {
+        String tag = e.getLocalName();
+        SvgNode made;
+        switch (tag) {
+            case "svg" -> {
+                SvgDocument svg = new SvgDocument();
+                float[] box = numbers(e.getAttribute("viewBox"));
+                if (box.length == 4) svg.viewBox(box[0], box[1], box[2], box[3]);
+                if (e.hasAttribute("preserveAspectRatio")) svg.preserveAspectRatio(e.getAttribute("preserveAspectRatio"));
+                // An svg inside an svg is a group here: it is not a box of its own
+                made = root ? svg : new SvgGroup();
+            }
+            case "g" -> made = new SvgGroup();
+            case "a" -> made = SvgGroup.link();
+            case "switch" -> made = SvgGroup.switching();
+            case "defs" -> made = new SvgDefs();
+            case "symbol" -> {
+                SvgSymbol symbol = new SvgSymbol();
+                float[] box = numbers(e.getAttribute("viewBox"));
+                if (box.length == 4) symbol.viewBox(box[0], box[1], box[2], box[3]);
+                if (e.hasAttribute("preserveAspectRatio")) symbol.preserveAspectRatio(e.getAttribute("preserveAspectRatio"));
+                made = symbol;
+            }
+            case "use" -> {
+                String href = e.hasAttribute("href") ? e.getAttribute("href") : e.getAttribute("xlink:href");
+                made = new SvgUse(href);
+            }
+            case "foreignObject" -> {
+                // Its content is markup the UI cannot read: build the elements in Java and append them to it
+                if (warned.add("foreignObject-content") && e.hasChildNodes()) {
+                    SvgLog.warn("svg: the content of a foreignObject is not read from text; append elements in Java");
+                }
+                SvgForeignObject object = new SvgForeignObject().at(number(e, "x"), number(e, "y"), number(e, "width"), number(e, "height"));
+                return object;
+            }
+            case "image" -> {
+                String href = e.hasAttribute("href") ? e.getAttribute("href") : e.getAttribute("xlink:href");
+                SvgImage image = new SvgImage(href);
+                image.at(number(e, "x"), number(e, "y"), number(e, "width"), number(e, "height"));
+                if (e.hasAttribute("preserveAspectRatio")) image.preserveAspectRatio(e.getAttribute("preserveAspectRatio"));
+                made = image;
+            }
+            case "path" -> made = SvgShape.path("");
+            case "rect" -> made = SvgShape.rect(0, 0, 0, 0);
+            case "circle" -> made = SvgShape.circle(0, 0, 0);
+            case "ellipse" -> made = SvgShape.ellipse(0, 0, 0, 0);
+            case "line" -> {
+                float[] ends = {number(e, "x1"), number(e, "y1"), number(e, "x2"), number(e, "y2")};
+                made = SvgShape.line(ends[0], ends[1], ends[2], ends[3]);
+            }
+            case "polyline" -> made = SvgShape.polyline(numbers(e.getAttribute("points")));
+            case "polygon" -> made = SvgShape.polygon(numbers(e.getAttribute("points")));
+            case "clipPath" -> {
+                SvgClipPath clip = new SvgClipPath();
+                clip.boundingBox("objectBoundingBox".equals(e.getAttribute("clipPathUnits")));
+                made = clip;
+            }
+            case "mask" -> made = new SvgMask();
+            case "pattern" -> {
+                SvgPattern pattern = new SvgPattern();
+                pattern.tile(number(e, "x"), number(e, "y"), fractionOf(e, "width"), fractionOf(e, "height"));
+                pattern.userSpace("userSpaceOnUse".equals(e.getAttribute("patternUnits")));
+                pattern.contentBoundingBox("objectBoundingBox".equals(e.getAttribute("patternContentUnits")));
+                float[] box = numbers(e.getAttribute("viewBox"));
+                if (box.length == 4) pattern.viewBox(box[0], box[1], box[2], box[3]);
+                if (e.hasAttribute("preserveAspectRatio")) pattern.preserveAspectRatio(e.getAttribute("preserveAspectRatio"));
+                if (e.hasAttribute("patternTransform")) pattern.patternTransform(e.getAttribute("patternTransform"));
+                made = pattern;
+            }
+            case "filter" -> {
+                SvgFilter filter = new SvgFilter();
+                boolean user = "userSpaceOnUse".equals(e.getAttribute("filterUnits"));
+                if (e.hasAttribute("x") || e.hasAttribute("y") || e.hasAttribute("width") || e.hasAttribute("height") || user) {
+                    filter.region(e.hasAttribute("x") ? fractionOf(e, "x") : user ? 0f : -0.1f,
+                            e.hasAttribute("y") ? fractionOf(e, "y") : user ? 0f : -0.1f,
+                            e.hasAttribute("width") ? fractionOf(e, "width") : 1.2f,
+                            e.hasAttribute("height") ? fractionOf(e, "height") : 1.2f, user);
+                }
+                filter.primitiveBox("objectBoundingBox".equals(e.getAttribute("primitiveUnits")));
+                made = filter;
+            }
+            case "marker" -> {
+                SvgMarker marker = new SvgMarker();
+                float[] box = numbers(e.getAttribute("viewBox"));
+                if (box.length == 4) marker.viewBox(box[0], box[1], box[2], box[3]);
+                marker.ref(number(e, "refX"), number(e, "refY"));
+                marker.size(e.hasAttribute("markerWidth") ? number(e, "markerWidth") : 3f,
+                        e.hasAttribute("markerHeight") ? number(e, "markerHeight") : 3f);
+                marker.userSpaceUnits("userSpaceOnUse".equals(e.getAttribute("markerUnits")));
+                marker.orient(e.getAttribute("orient"));
+                if (e.hasAttribute("preserveAspectRatio")) marker.preserveAspectRatio(e.getAttribute("preserveAspectRatio"));
+                made = marker;
+            }
+            case "text", "tspan" -> {
+                StringBuilder own = new StringBuilder();
+                boolean seenElement = false;
+                SvgText text = tag.equals("text") ? SvgText.text("") : SvgText.span("");
+                for (Node c = e.getFirstChild(); c != null; c = c.getNextSibling()) {
+                    if (c instanceof Element) seenElement = true;
+                    else if (!seenElement && c.getNodeType() == Node.TEXT_NODE) own.append(c.getNodeValue());
+                }
+                // Runs of space collapse to one, and a text's edges are trimmed, as SVG's default does
+                String collapsed = own.toString().replaceAll("\\s+", " ");
+                if (tag.equals("text")) collapsed = seenElement ? collapsed.stripLeading() : collapsed.strip();
+                text.content(collapsed);
+                text.at(e.hasAttribute("x") ? number(e, "x") : Float.NaN, e.hasAttribute("y") ? number(e, "y") : Float.NaN);
+                text.shift(number(e, "dx"), number(e, "dy"));
+                made = text;
+            }
+            case "linearGradient" -> made = SvgGradient.linear();
+            case "radialGradient" -> made = SvgGradient.radial();
+            case "stop" -> made = new SvgStop(offset(e.getAttribute("offset")));
+            case "animate", "set", "animateTransform" -> made = animation(e, tag);
+            case "mpath" -> {
+                return null;   // read by its animateMotion
+            }
+            case "animateMotion" -> {
+                SvgAnimation motion = SvgAnimation.animateMotion(e.getAttribute("path"));
+                motion.begin(clock(e.getAttribute("begin"), 0f));
+                motion.dur(clock(e.getAttribute("dur"), Float.NaN));
+                String repeat = e.getAttribute("repeatCount");
+                if (repeat.equals("indefinite")) motion.repeatIndefinitely();
+                else if (!repeat.isBlank() && numbers(repeat).length > 0) motion.repeatCount(numbers(repeat)[0]);
+                motion.freeze("freeze".equals(e.getAttribute("fill")));
+                motion.rotateAuto("auto".equals(e.getAttribute("rotate")));
+                for (Node c = e.getFirstChild(); c != null; c = c.getNextSibling()) {
+                    if (c instanceof Element inner && "mpath".equals(inner.getLocalName())) {
+                        motion.motionPath(inner.hasAttribute("href") ? inner.getAttribute("href") : inner.getAttribute("xlink:href"));
+                    }
+                }
+                made = motion;
+            }
+            case "textPath" -> {
+                String href = e.hasAttribute("href") ? e.getAttribute("href") : e.getAttribute("xlink:href");
+                SvgText run = SvgText.onPath(e.getTextContent().replaceAll("\\s+", " ").strip(), href);
+                String offset = e.getAttribute("startOffset");
+                if (!offset.isBlank() && numbers(offset).length > 0) {
+                    run.startOffset(offset.trim().endsWith("%") ? numbers(offset)[0] / 100f : numbers(offset)[0], offset.trim().endsWith("%"));
+                }
+                made = run;
+            }
+            case "title" -> made = SvgInfo.title(e.getTextContent());
+            case "desc" -> made = SvgInfo.desc(e.getTextContent());
+            case "metadata" -> made = SvgInfo.metadata(e.getTextContent());
+            case "style" -> made = new SvgStyleNode(e.getTextContent());
+            default -> {
+                if (tag.startsWith("fe")) {
+                    SvgFilterPrimitive primitive = new SvgFilterPrimitive(tag);
+                    NamedNodeMap own = e.getAttributes();
+                    for (int i = 0; i < own.getLength(); i++) primitive.attribute(own.item(i).getNodeName(), own.item(i).getNodeValue().trim());
+                    made = primitive;
+                    break;
+                }
+                if (warned.add(tag)) SvgLog.warn("svg: no '{}' element yet, skipped with what is inside it", tag);
+                return null;
+            }
+        }
+        attributes(made, e, tag);
+        if (made instanceof SvgInfo || made instanceof SvgStyleNode) return made;
+        boolean afterElement = false;
+        for (Node child = e.getFirstChild(); child != null; child = child.getNextSibling()) {
+            if (child instanceof Element inner) {
+                afterElement = true;
+                SvgNode read = read(inner, false);
+                if (read != null) made.append(read);
+            } else if (afterElement && made instanceof SvgText && child.getNodeType() == Node.TEXT_NODE) {
+                // Words after a run are a run of their own, in the style of the text round them
+                String words = child.getNodeValue().replaceAll("\\s+", " ");
+                if (!words.isBlank() || words.length() > 0) made.append(SvgText.span(words));
+            }
+        }
+        return made;
+    }
+
+    private static SvgAnimation animation(Element e, String tag) {
+        String name = e.getAttribute("attributeName");
+        SvgAnimation a = tag.equals("set") ? SvgAnimation.set(name, e.getAttribute("to"))
+                : tag.equals("animateTransform") ? SvgAnimation.animateTransform(e.hasAttribute("type") ? e.getAttribute("type") : "translate")
+                : SvgAnimation.animate(name);
+        if (!tag.equals("set")) {
+            String values = e.getAttribute("values");
+            if (!values.isBlank()) {
+                a.values(java.util.Arrays.stream(values.split(";")).map(String::trim).toArray(String[]::new));
+            } else if (e.hasAttribute("to")) {
+                a.fromTo(e.hasAttribute("from") ? e.getAttribute("from") : "", e.getAttribute("to"));
+            }
+            if (e.hasAttribute("keyTimes")) a.keyTimes(numbers(e.getAttribute("keyTimes")));
+        }
+        a.begin(clock(e.getAttribute("begin"), 0f));
+        a.dur(clock(e.getAttribute("dur"), Float.NaN));
+        String repeat = e.getAttribute("repeatCount");
+        if (repeat.equals("indefinite")) a.repeatIndefinitely();
+        else if (!repeat.isBlank()) a.repeatCount(numbers(repeat).length > 0 ? numbers(repeat)[0] : 1f);
+        a.freeze("freeze".equals(e.getAttribute("fill")) || tag.equals("set"));
+        a.discrete("discrete".equals(e.getAttribute("calcMode")));
+        String href = e.hasAttribute("href") ? e.getAttribute("href") : e.getAttribute("xlink:href");
+        if (!href.isEmpty()) a.target(href);
+        return a;
+    }
+
+    /** SMIL clock values: {@code 2s}, {@code 500ms}, {@code 1.5}; null where it is not an offset ({@code indefinite}, an event). */
+    static float clock(String text, float fallback) {
+        String t = text == null ? "" : text.trim();
+        if (t.isEmpty() || t.equals("indefinite")) return t.isEmpty() ? fallback : Float.NaN;
+        float[] n = numbers(t);
+        if (n.length == 0) return fallback;
+        return t.endsWith("ms") ? n[0] / 1000f : t.endsWith("min") ? n[0] * 60f : t.endsWith("h") ? n[0] * 3600f : n[0];
+    }
+
+    private void attributes(SvgNode node, Element e, String tag) {
+        NamedNodeMap all = e.getAttributes();
+        for (int i = 0; i < all.getLength(); i++) {
+            String name = all.item(i).getLocalName() == null ? all.item(i).getNodeName() : all.item(i).getLocalName();
+            String value = all.item(i).getNodeValue().trim();
+            // A primitive keeps its own attributes (stdDeviation, in, type...); only these are style
+            if (node instanceof SvgAnimation && !Set.of("id", "class").contains(name)) continue;
+            if (node instanceof SvgFilterPrimitive && !Set.of("id", "class", "style", "flood-color", "flood-opacity").contains(name)) {
+                continue;
+            }
+            switch (name) {
+                case "id" -> node.id(value);
+                case "class" -> {
+                    for (String each : value.split("\\s+")) if (!each.isEmpty()) node.addClass(each);
+                }
+                case "style" -> node.inlineStyle(value);
+                case "viewBox", "preserveAspectRatio", "points", "xmlns", "version", "offset", "clipPathUnits", "maskUnits", "maskContentUnits", "refX", "refY", "filterUnits", "primitiveUnits",  "startOffset", "method", "spacing", "side",  "path", "rotate",  "attributeName", "values", "keyTimes", "keySplines", "begin", "dur", "repeatCount", "calcMode", "type", "from", "to", "by", "additive", "accumulate", "fill-mode",  "dx", "dy", "textLength", "lengthAdjust",  "patternUnits", "patternContentUnits", "patternTransform",  "markerWidth", "markerHeight", "markerUnits", "orient" -> {
+                    // read with the element, or nothing to style
+                }
+                case "href", "xlink:href", "gradientUnits", "spreadMethod", "gradientTransform", "fx", "fy" -> {
+                    if (node instanceof SvgGradient gradient) {
+                        switch (name) {
+                            case "href", "xlink:href" -> gradient.href(value);
+                            case "gradientUnits" -> gradient.userSpace("userSpaceOnUse".equals(value));
+                            case "spreadMethod" -> gradient.spread(value);
+                            case "gradientTransform" -> gradient.gradientTransform(value);
+                            default -> warnOnce(name + " on a gradient");
+                        }
+                    }
+                }
+                case "x1", "y1", "x2", "y2" -> {
+                    if (node instanceof SvgGradient gradient) gradient.set(name, fraction(value), value.endsWith("%"));
+                }
+                case "d" -> node.presentation("d", "path(\"" + value.replace("\"", "'") + "\")");
+                case "transform" -> node.presentation("transform", transform(value));
+                case "pathLength" -> node.presentation("path-length", value);
+                case "cx", "cy", "r" -> {
+                    if (node instanceof SvgGradient gradient) {
+                        gradient.set(name, fraction(value), value.endsWith("%"));
+                    } else {
+                        node.presentation(name, pixels(value));
+                    }
+                }
+                default -> {
+                    boolean server = (name.equals("fill") || name.equals("stroke")) && value.toLowerCase(Locale.ROOT).startsWith("url(");
+                    // A paint server is the shorthand's image; a colour is its colour
+                    String property = server ? name : name.equals("fill") ? "fill-color" : name.equals("stroke") ? "stroke-color" : name;
+                    String css = paint(name, value);
+                    if (css == null) continue;
+                    // x, y and the sizes of a shape or a use are style; on a use they move it, on an svg they size it
+                    node.presentation(property, lengths(name, css));
+                }
+            }
+        }
+    }
+
+    /** A paint attribute's value as CSS: {@code none} is transparent; a reference to a painting server waits for them. */
+    @Nullable
+    private static String paint(String name, String value) {
+        if (!name.equals("fill") && !name.equals("stroke")) return value;
+        if (value.equalsIgnoreCase("none")) return "transparent";
+        return value;
+    }
+
+    private static String lengths(String name, String value) {
+        if (name.equals("stroke-dasharray")) {
+            StringBuilder out = new StringBuilder();
+            for (String token : value.split("[\\s,]+")) {
+                if (token.isEmpty()) continue;
+                if (!out.isEmpty()) out.append(' ');
+                out.append(pixels(token));
+            }
+            return out.toString();
+        }
+        return LENGTHS.contains(name) ? pixels(value) : value;
+    }
+
+    private static String pixels(String token) {
+        return NUMBER.matcher(token).matches() && !token.matches("[+-]?0+(\\.0*)?") ? token + "px" : token;
+    }
+
+    /** SVG's transform list as CSS's: units added, {@code rotate(a cx cy)} about its centre. */
+    public static String transform(String list) {
+        StringBuilder out = new StringBuilder();
+        Matcher found = FUNCTION.matcher(list);
+        while (found.find()) {
+            String name = found.group(1);
+            float[] n = numbers(found.group(2));
+            if (!out.isEmpty()) out.append(' ');
+            switch (name) {
+                case "translate" -> out.append("translate(").append(n.length > 0 ? n[0] : 0).append("px, ")
+                        .append(n.length > 1 ? n[1] : 0).append("px)");
+                case "scale" -> out.append("scale(").append(n.length > 0 ? n[0] : 1).append(", ")
+                        .append(n.length > 1 ? n[1] : n.length > 0 ? n[0] : 1).append(')');
+                case "rotate" -> {
+                    float angle = n.length > 0 ? n[0] : 0;
+                    if (n.length >= 3) {
+                        out.append("translate(").append(n[1]).append("px, ").append(n[2]).append("px) rotate(").append(angle)
+                                .append("deg) translate(").append(-n[1]).append("px, ").append(-n[2]).append("px)");
+                    } else {
+                        out.append("rotate(").append(angle).append("deg)");
+                    }
+                }
+                case "skewX", "skewY" -> out.append(name).append('(').append(n.length > 0 ? n[0] : 0).append("deg)");
+                case "matrix" -> out.append("matrix(").append(found.group(2).trim().replaceAll("[\\s,]+", ", ")).append(')');
+                default -> {
+                }
+            }
+        }
+        return out.isEmpty() ? "none" : out.toString();
+    }
+
+    /** {@code 0.5} or {@code 50%}, as a fraction. */
+    private static float fraction(String value) {
+        float[] n = numbers(value);
+        if (n.length == 0) return 0f;
+        return value.trim().endsWith("%") ? n[0] / 100f : n[0];
+    }
+
+    private static float offset(String value) {
+        return Math.max(0f, Math.min(1f, fraction(value)));
+    }
+
+    private void warnOnce(String what) {
+        if (warned.add(what)) SvgLog.warn("svg: {} is not drawn yet", what);
+    }
+
+    /** A length or percentage as a number: {@code 25%} is 0.25, for a pattern's size in fractions of the shape. */
+    private static float fractionOf(Element e, String name) {
+        String value = e.getAttribute(name);
+        if (value.isBlank()) return 0f;
+        float[] n = numbers(value);
+        return n.length == 0 ? 0f : value.trim().endsWith("%") ? n[0] / 100f : n[0];
+    }
+
+    private static float number(Element e, String name) {
+        float[] n = numbers(e.getAttribute(name));
+        return n.length > 0 ? n[0] : 0f;
+    }
+
+    /** The numbers in {@code text}, for what lives beside the reader. */
+    static float[] numbersOf(String text) {
+        return numbers(text);
+    }
+
+    private static float[] numbers(String text) {
+        if (text == null || text.isBlank()) return new float[0];
+        List<Float> out = new ArrayList<>();
+        Matcher found = NUMBER.matcher(text);
+        while (found.find()) out.add(Float.parseFloat(found.group()));
+        float[] result = new float[out.size()];
+        for (int i = 0; i < result.length; i++) result[i] = out.get(i);
+        return result;
+    }
+}

@@ -1,0 +1,215 @@
+package com.crystalgraphics.svg;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+import javax.annotation.Nullable;
+
+/**
+ * A node of an SVG tree: its tag, id, classes, children and the presentation attributes written on it. A node holds no
+ * style of its own; what its style resolves to is answered by the document's {@link SvgStyleSource}.
+ *
+ * <pre>{@code
+ * SvgDocument svg = new SvgDocument().viewBox(0, 0, 100, 100);
+ * svg.append(SvgShape.circle(50, 50, 40).id("dot").addClass("track"));
+ * svg.find("dot");                       // the circle
+ * }</pre>
+ *
+ * <ul>
+ *   <li>A value set from Java ({@code corners(4, 4)}, {@code fill}) is a <i>presentation attribute</i>: CSS text the
+ *       style source reads as a declaration weaker than every rule of a sheet.</li>
+ *   <li>A node outside a document draws nothing and has no style; append it to one first.</li>
+ *   <li>Changing a node repaints the document it is in.</li>
+ * </ul>
+ */
+public abstract class SvgNode {
+
+    /** One presentation attribute: a property's CSS name and its value as CSS text. */
+    public record Presentation(String property, String css) {
+    }
+
+    private final String tag;
+    private String id = "";
+    private final Set<String> classes = new LinkedHashSet<>();
+    private final List<Presentation> presentations = new ArrayList<>();
+    private String inlineStyle = "";
+    @Nullable
+    private SvgNode parent;
+    private final List<SvgNode> children = new ArrayList<>();
+    @Nullable
+    private SvgStyle style;
+    @Nullable
+    private SvgDocument document;
+    @Nullable
+    private Object host;
+
+    protected SvgNode(String tag) {
+        this.tag = tag;
+    }
+
+    /** The element's name: {@code circle}, {@code g}, {@code lineargradient}. */
+    public final String tag() {
+        return tag;
+    }
+
+    public final String id() {
+        return id;
+    }
+
+    /** {@code id="..."}: what {@code use}, paint servers and {@code url(#id)} name. */
+    public SvgNode id(String id) {
+        this.id = id == null ? "" : id;
+        if (document != null) document.listener().idChanged(this);
+        return this;
+    }
+
+    public final Set<String> classes() {
+        return Collections.unmodifiableSet(classes);
+    }
+
+    public SvgNode addClass(String name) {
+        if (name != null && !name.isEmpty() && classes.add(name) && document != null) document.listener().classesChanged(this);
+        return this;
+    }
+
+    public SvgNode removeClass(String name) {
+        if (classes.remove(name) && document != null) document.listener().classesChanged(this);
+        return this;
+    }
+
+    @Nullable
+    public final SvgNode parent() {
+        return parent;
+    }
+
+    /** The children in order; read-only. */
+    public final List<SvgNode> children() {
+        return Collections.unmodifiableList(children);
+    }
+
+    /** Appends {@code child} last; it leaves a parent it had. */
+    public SvgNode append(SvgNode child) {
+        if (child.parent != null) child.parent.remove(child);
+        child.parent = this;
+        children.add(child);
+        SvgDocument in = document();
+        if (in != null) child.enter(in);
+        return this;
+    }
+
+    public SvgNode remove(SvgNode child) {
+        if (children.remove(child)) {
+            SvgDocument in = child.document;
+            child.parent = null;
+            if (in != null) child.leave(in);
+            in = document();
+            if (in != null) in.listener().repaint();
+        }
+        return this;
+    }
+
+    /** The {@link SvgDocument} this is in, or null. */
+    @Nullable
+    public final SvgDocument document() {
+        return document;
+    }
+
+    private void enter(SvgDocument in) {
+        document = in;
+        style = null;
+        in.listener().attached(this);
+        for (SvgNode child : new ArrayList<>(children)) child.enter(in);
+        attached();
+        in.listener().repaint();
+    }
+
+    private void leave(SvgDocument in) {
+        for (SvgNode child : new ArrayList<>(children)) child.leave(in);
+        detached();
+        in.listener().detached(this);
+        document = null;
+        style = null;
+    }
+
+    /** Called once this and its subtree are in a document. */
+    protected void attached() {
+    }
+
+    /** Called as this leaves its document. */
+    protected void detached() {
+    }
+
+    final void setDocument(@Nullable SvgDocument in) {
+        document = in;
+    }
+
+    /** What the painter reads of this node's style, as the document's style source resolves it. */
+    public final SvgStyle svgStyle() {
+        SvgStyle cached = style;
+        if (cached == null) {
+            if (document == null) throw new IllegalStateException(tag + " is not in an svg document");
+            cached = style = document.source().styleOf(this);
+        }
+        return cached;
+    }
+
+    /** Sets {@code property} to the CSS {@code css} as a presentation attribute. */
+    protected final void presentation(String property, String css) {
+        for (int i = 0; i < presentations.size(); i++) {
+            if (presentations.get(i).property().equals(property)) {
+                presentations.remove(i);
+                break;
+            }
+        }
+        presentations.add(new Presentation(property, css));
+        if (document != null) document.listener().declared(this, property, css);
+    }
+
+    /** The presentation attributes in the order they were written. */
+    public final List<Presentation> presentations() {
+        return Collections.unmodifiableList(presentations);
+    }
+
+    /** {@code style="..."}: declarations that beat the sheets' rules. */
+    public SvgNode inlineStyle(String declarations) {
+        inlineStyle = declarations == null ? "" : declarations;
+        if (document != null) document.listener().inlineDeclared(this, inlineStyle);
+        return this;
+    }
+
+    public final String inlineStyle() {
+        return inlineStyle;
+    }
+
+    /** What this node is in the host that drew it: the element that stands for it, or null. */
+    @Nullable
+    public final Object host() {
+        return host;
+    }
+
+    public final void host(@Nullable Object host) {
+        this.host = host;
+    }
+
+    /** Whether the {@code svg} draws this where it is: false for what is kept to be used or only describes. */
+    boolean drawn() {
+        return !(this instanceof SvgDefs || this instanceof SvgSymbol || this instanceof SvgGradient
+                || this instanceof SvgStop || this instanceof SvgClipPath || this instanceof SvgAnimation
+                || this instanceof SvgPattern || this instanceof SvgFilter || this instanceof SvgFilterPrimitive
+                || this instanceof SvgMarker || this instanceof SvgMask || this instanceof SvgInfo
+                || this instanceof SvgStyleNode);
+    }
+
+    /** Draws the document this is in again. */
+    public void repaint() {
+        if (document != null) document.listener().repaint();
+    }
+
+    /** {@code value} in pixels as CSS text: never in an exponent form, which CSS does not read. */
+    static String px(float value) {
+        return new java.math.BigDecimal(Float.toString(value)).toPlainString() + "px";
+    }
+}
