@@ -96,6 +96,37 @@ public abstract class SvgNode {
         return this;
     }
 
+    /** Every class at once: the {@code class} attribute's value. */
+    public SvgNode classes(String value) {
+        Set<String> now = new LinkedHashSet<>();
+        for (String each : value.trim().split("\\s+")) if (!each.isEmpty()) now.add(each);
+        if (!now.equals(classes)) {
+            classes.clear();
+            classes.addAll(now);
+            if (document != null) {
+                document.listener().classesChanged(this);
+                document.restyle();
+            }
+        }
+        return this;
+    }
+
+    /** What an animation of the attribute {@code name} is writing over, or null where none is. */
+    @Nullable
+    public final Object shadowed(String name) {
+        return shadowed == null ? null : shadowed.get(name);
+    }
+
+    /** Keeps what an animation writes over, to give back when it ends; null forgets it. */
+    public final void shadow(String name, @Nullable Object value) {
+        if (shadowed == null) shadowed = new java.util.HashMap<>(2);
+        if (value == null) shadowed.remove(name);
+        else shadowed.put(name, value);
+    }
+
+    @Nullable
+    private java.util.Map<String, Object> shadowed;
+
     public SvgNode removeClass(String name) {
         if (classes.remove(name) && document != null) {
             document.listener().classesChanged(this);

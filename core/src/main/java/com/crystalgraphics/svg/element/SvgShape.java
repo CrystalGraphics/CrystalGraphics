@@ -125,6 +125,11 @@ public final class SvgShape extends SvgNode {
         return this;
     }
 
+    /** A poly's or a line's points, x, y, x, y. */
+    public float[] pointList() {
+        return points.clone();
+    }
+
     /** Moves a line's ends, or a poly's points, and draws again. */
     public SvgShape points(float... points) {
         this.points = points.clone();

@@ -482,7 +482,8 @@ public final class SvgAnimation extends SvgNode {
             String name = propertyName();
             // A document still being read has no style source, and nothing to animate yet
             if (in == null || !in.hasSource()) return null;
-            if (name != null) property = in.source().animated(name);
+            if (name != null) property = SvgAttributeProperty.named(name);
+            if (property == null && name != null) property = in.source().animated(name);
             if (property == null && in != null && !warned && name != null) {
                 warned = true;
                 in.source().skipped(in, "attributeName '" + attribute + "' is not a property here");

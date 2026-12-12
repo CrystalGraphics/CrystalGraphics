@@ -21201,6 +21201,7 @@ com/crystalgraphics/svg/SvgNode
   method protected detached ()V
   method public addClass (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgNode;
   method public append (Lcom/crystalgraphics/svg/SvgNode;)Lcom/crystalgraphics/svg/SvgNode;
+  method public classes (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgNode;
   method public drawn ()Z
   method public id (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgNode;
   method public inlineStyle (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgNode;
@@ -21219,6 +21220,8 @@ com/crystalgraphics/svg/SvgNode
   method public,final parent ()Lcom/crystalgraphics/svg/SvgNode;
   method public,final presentation (Ljava/lang/String;Ljava/lang/String;)V
   method public,final presentations ()Ljava/util/List;
+  method public,final shadow (Ljava/lang/String;Ljava/lang/Object;)V
+  method public,final shadowed (Ljava/lang/String;)Ljava/lang/Object;
   method public,final svgStyle ()Lcom/crystalgraphics/svg/style/SvgStyle;
   method public,final tabIndex ()Ljava/lang/Integer;
   method public,final tabIndex (Ljava/lang/Integer;)Lcom/crystalgraphics/svg/SvgNode;
@@ -21490,6 +21493,7 @@ com/crystalgraphics/svg/element/SvgShape
   method public geometry (Lcom/crystalgraphics/svg/style/SvgStyle;FF)Lcom/crystalgraphics/api/vector/CgVectorPath;
   method public kind ()Lcom/crystalgraphics/svg/element/SvgShape$Kind;
   method public markable ()Z
+  method public pointList ()[F
   method public points ([F)Lcom/crystalgraphics/svg/element/SvgShape;
   method public stroke (Lcom/crystalgraphics/svg/render/SvgPainter;Lcom/crystalgraphics/svg/style/SvgStyle;Lcom/crystalgraphics/api/vector/CgVectorPath;F)Lcom/crystalgraphics/api/vector/CgStroke;
   method public,static circle (FFF)Lcom/crystalgraphics/svg/element/SvgShape;
