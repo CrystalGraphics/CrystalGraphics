@@ -21717,8 +21717,10 @@ com/crystalgraphics/svg/render/SvgPainter
   extends java/lang/Object
   method public <init> (Lcom/crystalgraphics/api/canvas/CgCanvas;)V
   method public <init> (Lcom/crystalgraphics/api/canvas/CgCanvas;Lcom/crystalgraphics/svg/SvgDocument;)V
+  method public clipOutline (Lcom/crystalgraphics/svg/paint/SvgClipPath;Lcom/crystalgraphics/api/vector/CgVectorPath;)Lcom/crystalgraphics/api/vector/CgVectorPath;
   method public colors (IZIF)Lcom/crystalgraphics/svg/render/SvgPainter;
   method public document (Lcom/crystalgraphics/svg/SvgDocument;)Lcom/crystalgraphics/svg/render/SvgPainter;
+  method public masked (Lcom/crystalgraphics/svg/paint/SvgMask;Lcom/crystalgraphics/api/vector/CgVectorPath;Ljava/lang/Runnable;)V
   method public paint (FFFF)V
   method public paintNode (Lcom/crystalgraphics/svg/SvgNode;)V
   method public paintUnits (FFFF)V

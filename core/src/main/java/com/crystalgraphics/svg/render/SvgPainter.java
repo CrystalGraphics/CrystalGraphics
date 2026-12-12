@@ -724,11 +724,26 @@ public final class SvgPainter {
     private void clip(SvgStyle style, @javax.annotation.Nullable CgVectorPath geometry) {
         String id = style.clipPathId();
         if (id == null || !(root.find(id) instanceof SvgClipPath clip)) return;
+        CgVectorPath outline = clipOutline(clip, geometry);
+        if (outline != null) canvas.clip(outline);
+    }
+
+    /**
+     * The area {@code clip} leaves, for something whose bounds are {@code geometry} (what {@code objectBoundingBox} units
+     * are fractions of); empty where nothing is left, null where it cannot be told.
+     */
+    @javax.annotation.Nullable
+    public CgVectorPath clipOutline(SvgClipPath clip, @javax.annotation.Nullable CgVectorPath geometry) {
+        // Asked from outside a paint, a percentage is of the thing clipped
+        if (vw <= 0f && geometry != null) {
+            vw = geometry.maxX() - geometry.minX();
+            vh = geometry.maxY() - geometry.minY();
+        }
         CgVectorPath.Builder union = CgVectorPath.builder();
         boolean any = false;
         Matrix4f toBox = null;
         if (clip.boundingBox()) {
-            if (geometry == null || geometry.isEmpty()) return;
+            if (geometry == null || geometry.isEmpty()) return null;
             toBox = new Matrix4f().translate(geometry.minX(), geometry.minY(), 0f)
                     .scale(geometry.maxX() - geometry.minX(), geometry.maxY() - geometry.minY(), 1f);
         }
@@ -764,8 +779,8 @@ public final class SvgPainter {
             any = true;
         }
         // A clip with nothing in it clips everything away
-        canvas.clip(any ? union.build().fillRule(evenOdd ? CgFillRule.EVEN_ODD : CgFillRule.NON_ZERO)
-                : CgVectorPath.builder().addRect(0f, 0f, 0f, 0f).build());
+        return any ? union.build().fillRule(evenOdd ? CgFillRule.EVEN_ODD : CgFillRule.NON_ZERO)
+                : CgVectorPath.builder().addRect(0f, 0f, 0f, 0f).build();
     }
 
     /** A layer the node's {@code filter} is applied to, or null where it has none. */
@@ -794,6 +809,23 @@ public final class SvgPainter {
     private SvgMask mask(SvgStyle style) {
         String id = style.maskId();
         return id != null && root.find(id) instanceof SvgMask mask ? mask : null;
+    }
+
+    /**
+     * Draws {@code content} cut by {@code mask}, for something outside this document whose bounds are {@code geometry}, in
+     * the canvas's current space.
+     */
+    public void masked(SvgMask mask, CgVectorPath geometry, Runnable content) {
+        vw = geometry.maxX() - geometry.minX();
+        vh = geometry.maxY() - geometry.minY();
+        ctm = new Matrix4f();
+        CgCanvasLayer layer = canvas.layer();
+        try {
+            content.run();
+            applyMask(mask, geometry);
+        } finally {
+            layer.close();
+        }
     }
 
     /** Cuts the picture drawn since {@code content} opened by what the mask's own content shows. */
