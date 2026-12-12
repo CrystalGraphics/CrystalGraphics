@@ -1,7 +1,6 @@
 package com.crystalgraphics.svg.style;
 
 import com.crystalgraphics.svg.SvgNode;
-import com.crystalgraphics.api.paint.CgPaint;
 import com.crystalgraphics.api.font.CgFontFamily;
 import com.crystalgraphics.api.material.CgBlendMode;
 import java.util.List;
