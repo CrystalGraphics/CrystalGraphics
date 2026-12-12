@@ -32,9 +32,8 @@ import com.crystalgraphics.api.paint.gradient.CgSpread;
  *       {@code svg}'s own units.</li>
  *   <li>A gradient with no stops of its own takes those of the one {@link #href} names.</li>
  *   <li>{@code gradientTransform} moves the line or the centre and scales a radius; a turn or skew of the ramp's
- *       bands is not drawn, nor is a radial {@code fx}/{@code fy}. {@code fr}, the radius inside which the first colour
- *       is solid, is read.</li>
-
+ *       bands is not drawn.</li>
+ *   <li>A radial's {@code fx}, {@code fy} and {@code fr} are a focal circle the first colour starts from.</li>
  *   <li>Its tags are {@code lineargradient} and {@code radialgradient}: a name here is lowercase, so a selector writes
  *       them so.</li>
  *   <li>One stop paints that colour; none paints nothing.</li>
@@ -55,7 +54,7 @@ public final class SvgGradient extends SvgNode {
     private SvgGradient(String name, boolean radial) {
         super(name);
         this.radial = radial;
-        this.at = radial ? new Coord[] {half(), half(), half(), zero()} : new Coord[] {zero(), zero(), new Coord(1f, true), zero()};
+        this.at = radial ? new Coord[] {half(), half(), half(), zero(), null, null} : new Coord[] {zero(), zero(), new Coord(1f, true), zero()};
     }
 
     private static Coord zero() {
@@ -76,7 +75,10 @@ public final class SvgGradient extends SvgNode {
         return new SvgGradient("radialgradient", true);
     }
 
-    /** Sets one of {@code x1 y1 x2 y2} (linear) or {@code cx cy r} (radial); a fraction, or a percentage of the span. */
+    /**
+     * Sets one of {@code x1 y1 x2 y2} (linear) or {@code cx cy r fx fy fr} (radial); a fraction, or a percentage of the
+     * span. An unset {@code fx} or {@code fy} is the centre's.
+     */
     public SvgGradient set(String name, float value, boolean percent) {
         int i = switch (name) {
             case "x1", "cx" -> 0;
@@ -84,6 +86,8 @@ public final class SvgGradient extends SvgNode {
             case "x2", "r" -> 2;
             case "y2" -> radial ? -1 : 3;
             case "fr" -> radial ? 3 : -1;
+            case "fx" -> radial ? 4 : -1;
+            case "fy" -> radial ? 5 : -1;
             default -> -1;
         };
         if (i >= 0 && i < at.length) at[i] = new Coord(value, percent);
@@ -131,12 +135,6 @@ public final class SvgGradient extends SvgNode {
         for (int i = 0; i < positions.length; i++) {
             last = Math.max(last, offsets.get(i));
             positions[i] = last;
-            if (radial && at[3].value > 0f) {
-                // The ramp starts at fr: the colour before it is the first stop's
-                float r = at[2].value;
-                float ratio = r > 0f ? Math.min(1f, at[3].value / r) : 0f;
-                positions[i] = ratio + last * (1f - ratio);
-            }
             colours[i] = scale(stops.get(i)[0], opacity);
         }
         CgGradient g;
@@ -144,17 +142,21 @@ public final class SvgGradient extends SvgNode {
         if (radial) {
             float diagonal = (float) (Math.sqrt(vw * vw + vh * vh) / Math.sqrt(2.0));
             float[] c = {raw(0, vw), raw(1, vh)};
+            float[] focus = {at[4] == null ? c[0] : raw(4, vw), at[5] == null ? c[1] : raw(5, vh)};
+            boolean focal = at[3].value > 0f || focus[0] != c[0] || focus[1] != c[1];
+            float inner = at[2].value > 0f ? at[3].value / at[2].value : 0f;
             float radius = userSpace ? (at[2].percent ? at[2].value * diagonal : at[2].value) : at[2].value;
             if (m != null) {
                 float det = Math.abs(m.m00() * m.m11() - m.m10() * m.m01());
-                float cx = m.m00() * c[0] + m.m10() * c[1] + m.m30(), cy = m.m01() * c[0] + m.m11() * c[1] + m.m31();
-                c[0] = cx;
-                c[1] = cy;
+                move(m, c);
+                move(m, focus);
                 // A turn or skew of a circle is not drawn: only its scale is kept
                 radius *= (float) Math.sqrt(det);
             }
             float cx = userSpace ? (c[0] - x) / w : c[0], cy = userSpace ? (c[1] - y) / h : c[1];
-            g = userSpace ? CgGradient.radial(cx, cy, radius / w, radius / h) : CgGradient.radial(cx, cy, radius, radius);
+            float rx = userSpace ? radius / w : radius, ry = userSpace ? radius / h : radius;
+            float px = userSpace ? (focus[0] - x) / w : focus[0], py = userSpace ? (focus[1] - y) / h : focus[1];
+            g = focal ? CgGradient.focal(cx, cy, rx, ry, px, py, inner) : CgGradient.radial(cx, cy, rx, ry);
         } else {
             float[] p = {raw(0, vw), raw(1, vh), raw(2, vw), raw(3, vh)};
             if (m != null) {
@@ -175,6 +177,12 @@ public final class SvgGradient extends SvgNode {
     private float raw(int i, float view) {
         Coord c = at[i];
         return userSpace && c.percent ? c.value * view : c.value;
+    }
+
+    private static void move(Matrix4f m, float[] point) {
+        float x = m.m00() * point[0] + m.m10() * point[1] + m.m30(), y = m.m01() * point[0] + m.m11() * point[1] + m.m31();
+        point[0] = x;
+        point[1] = y;
     }
 
     private String transformText = "";

@@ -423,7 +423,7 @@ public final class SvgReader {
                 case "viewBox", "preserveAspectRatio", "points", "xmlns", "version", "offset", "clipPathUnits", "maskUnits", "maskContentUnits", "refX", "refY", "filterUnits", "primitiveUnits",  "startOffset", "method", "spacing", "side",  "path", "rotate",  "attributeName", "values", "keyTimes", "keySplines", "begin", "dur", "repeatCount", "calcMode", "type", "from", "to", "by", "additive", "accumulate", "fill-mode",  "dx", "dy", "textLength", "lengthAdjust",  "patternUnits", "patternContentUnits", "patternTransform",  "markerWidth", "markerHeight", "markerUnits", "orient" -> {
                     // read with the element, or nothing to style
                 }
-                case "href", "xlink:href", "gradientUnits", "spreadMethod", "gradientTransform", "fx", "fy" -> {
+                case "href", "xlink:href", "gradientUnits", "spreadMethod", "gradientTransform" -> {
                     if (node instanceof SvgGroup link && (name.equals("href") || name.equals("xlink:href"))) link.href(value);
                     if (node instanceof SvgGradient gradient) {
                         switch (name) {
@@ -441,7 +441,7 @@ public final class SvgReader {
                 case "d" -> node.presentation("d", "path(\"" + value.replace("\"", "'") + "\")");
                 case "transform" -> node.presentation("transform", transform(value));
                 case "pathLength" -> node.presentation("path-length", value);
-                case "fr" -> {
+                case "fr", "fx", "fy" -> {
                     if (node instanceof SvgGradient gradient) gradient.set(name, fraction(value), value.endsWith("%"));
                 }
                 case "cx", "cy", "r" -> {

@@ -170,6 +170,7 @@ public final class CgEffectCompiler {
             case DIAMOND -> CgGradient.diamond(a, b, c, d);
             case CONIC -> CgGradient.conic(a, b, c);
             case TWO_POINT -> CgGradient.between(a, b, c, d);
+            case FOCAL -> throw new IllegalArgumentException("a layer effect's paint draws no focal gradient");
         };
     }
 

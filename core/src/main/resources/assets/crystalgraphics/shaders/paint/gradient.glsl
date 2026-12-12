@@ -17,6 +17,7 @@
 #define CG_GRADIENT_TWO_POINT 3
 #define CG_GRADIENT_REFLECTED 4
 #define CG_GRADIENT_DIAMOND 5
+#define CG_GRADIENT_FOCAL 6
 
 #define CG_SPREAD_PAD 0
 #define CG_SPREAD_REPEAT 1
@@ -38,6 +39,23 @@ float cg_gradient_linear_t(vec2 uv, vec2 axis) {
 // t outward from `centre` over `radii`, all in one space.
 float cg_gradient_radial_t(vec2 p, vec2 centre, vec2 radii) {
     return length((p - centre) / max(radii, vec2(1e-4)));
+}
+
+// t from the focal circle (`focus`, radius `fr` of the end circle) to the ellipse of `radii` about `centre`: SVG's
+// radial gradient with fx, fy, fr. The focal circle is brought inside the ellipse, so every point has one t.
+float cg_gradient_focal_t(vec2 p, vec2 centre, vec2 radii, vec2 focus, float fr) {
+    vec2 r = max(radii, vec2(1e-4));
+    vec2 f = (focus - centre) / r;
+    float reach = max(0.998 - fr, 0.0);
+    float len = length(f);
+    if (len > reach) f *= reach / len;
+    vec2 d = -f;
+    vec2 q = (p - centre) / r - f;
+    float dr = 1.0 - fr;
+    float a = dot(d, d) - dr * dr;   // negative: the focal circle is inside
+    float b = dot(q, d) + fr * dr;
+    float c = dot(q, q) - fr * fr;
+    return (b - sqrt(max(b * b - a * c, 0.0))) / a;
 }
 
 // t round `centre`, one clockwise turn from `startTurns`; p and centre in the box's own units, so it turns evenly.

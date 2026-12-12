@@ -184,9 +184,10 @@ public final class CgGradientTable {
 
     private void write(CgGradient g) {
         int n = g.stopCount();
-        ensure(2 + n + (n + 3) / 4);
+        ensure(3 + n + (n + 3) / 4);
         word(g.shape().ordinal(), g.spread().ordinal(), n, g.dithered() ? 1f : 0f);
         word(g.geometry(0), g.geometry(1), g.geometry(2), g.geometry(3));
+        if (g.shape() == CgGradient.Shape.FOCAL) word(g.geometry(4), g.geometry(5), g.geometry(6), 0f);
         for (int k = 0; k < n; k++) {
             int argb = g.color(k);
             float a = (argb >>> 24) / 255f;

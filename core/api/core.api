@@ -5014,6 +5014,7 @@ com/crystalgraphics/api/paint/gradient/CgGradient
   method public,static between (FFFF)Lcom/crystalgraphics/api/paint/gradient/CgGradient;
   method public,static conic (FFF)Lcom/crystalgraphics/api/paint/gradient/CgGradient;
   method public,static diamond (FFFF)Lcom/crystalgraphics/api/paint/gradient/CgGradient;
+  method public,static focal (FFFFFFF)Lcom/crystalgraphics/api/paint/gradient/CgGradient;
   method public,static linear (F)Lcom/crystalgraphics/api/paint/gradient/CgGradient;
   method public,static radial (FFFF)Lcom/crystalgraphics/api/paint/gradient/CgGradient;
   method public,static reflected (F)Lcom/crystalgraphics/api/paint/gradient/CgGradient;
@@ -5022,6 +5023,7 @@ com/crystalgraphics/api/paint/gradient/CgGradient$Shape
   extends java/lang/Enum
   field public,static,final CONIC Lcom/crystalgraphics/api/paint/gradient/CgGradient$Shape;
   field public,static,final DIAMOND Lcom/crystalgraphics/api/paint/gradient/CgGradient$Shape;
+  field public,static,final FOCAL Lcom/crystalgraphics/api/paint/gradient/CgGradient$Shape;
   field public,static,final LINEAR Lcom/crystalgraphics/api/paint/gradient/CgGradient$Shape;
   field public,static,final RADIAL Lcom/crystalgraphics/api/paint/gradient/CgGradient$Shape;
   field public,static,final REFLECTED Lcom/crystalgraphics/api/paint/gradient/CgGradient$Shape;

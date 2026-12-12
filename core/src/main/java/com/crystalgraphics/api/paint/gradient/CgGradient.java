@@ -57,7 +57,9 @@ public final class CgGradient implements CgPaint {
         /** A linear gradient mirrored about the box's centre line, Photoshop's Reflected. */
         REFLECTED,
         /** Outward from a centre in a diamond, Photoshop's Diamond. */
-        DIAMOND
+        DIAMOND,
+        /** From a small circle about a focal point to an ellipse, SVG's {@code fx fy fr}. */
+        FOCAL
     }
 
     private static final float[] NO_POSITIONS = {};
@@ -65,6 +67,8 @@ public final class CgGradient implements CgPaint {
 
     private final Shape shape;
     private final float a, b, c, d;
+    /** FOCAL only: the focal point and the focal radius. */
+    private final float fx, fy, fr;
     private final CgSpread spread;
     private final boolean dither;
     private final float[] positions;
@@ -75,6 +79,14 @@ public final class CgGradient implements CgPaint {
 
     private CgGradient(Shape shape, float a, float b, float c, float d, CgSpread spread, boolean dither,
                        float[] positions, int[] colours) {
+        this(shape, a, b, c, d, 0f, 0f, 0f, spread, dither, positions, colours);
+    }
+
+    private CgGradient(Shape shape, float a, float b, float c, float d, float fx, float fy, float fr,
+                       CgSpread spread, boolean dither, float[] positions, int[] colours) {
+        this.fx = fx;
+        this.fy = fy;
+        this.fr = fr;
         this.shape = shape;
         this.a = a;
         this.b = b;
@@ -97,6 +109,28 @@ public final class CgGradient implements CgPaint {
         return new CgGradient(Shape.RADIAL, finite(centreX, "centreX"), finite(centreY, "centreY"),
                 positive(radiusX, "radiusX"), positive(radiusY, "radiusY"), CgSpread.PAD, true, NO_POSITIONS,
                 NO_COLOURS);
+    }
+
+    /**
+     * {@link #radial} with a focal circle: 0 on the circle of radius {@code focalRadius} about ({@code focusX},
+     * {@code focusY}), 1 on the ellipse. A focus outside the ellipse is brought just inside it.
+     *
+     * <pre>{@code
+     * CgGradient lit = CgGradient.focal(0.5f, 0.5f, 0.5f, 0.5f, 0.3f, 0.3f, 0f)    // the highlight up and left
+     *         .stop(0f, 0xFFFFFFFF).stop(1f, 0xFF203060);
+     * }</pre>
+     *
+     * <ul>
+     *   <li>{@code focalRadius} is a fraction of the ellipse's radius, 0..1.</li>
+     *   <li>Shape fills and strokes only: a layer effect's paint refuses it.</li>
+     * </ul>
+     */
+    public static CgGradient focal(float centreX, float centreY, float radiusX, float radiusY, float focusX, float focusY,
+                                   float focalRadius) {
+        return new CgGradient(Shape.FOCAL, finite(centreX, "centreX"), finite(centreY, "centreY"),
+                positive(radiusX, "radiusX"), positive(radiusY, "radiusY"), finite(focusX, "focusX"),
+                finite(focusY, "focusY"), Math.max(0f, Math.min(0.999f, finite(focalRadius, "focalRadius"))),
+                CgSpread.PAD, true, NO_POSITIONS, NO_COLOURS);
     }
 
     /** One clockwise turn about ({@code centreX}, {@code centreY}), starting {@code fromDegrees} clockwise from up. */
@@ -133,7 +167,7 @@ public final class CgGradient implements CgPaint {
         int[] col = Arrays.copyOf(colours, n + 1);
         p[n] = ascend(finite(position, "position"), n == 0 ? 0f : positions[n - 1]);
         col[n] = argb;
-        return new CgGradient(shape, a, b, c, d, spread, dither, p, col);
+        return new CgGradient(shape, a, b, c, d, fx, fy, fr, spread, dither, p, col);
     }
 
     /** This gradient with {@code positions} and {@code argb} as its stops, replacing any it had. */
@@ -143,7 +177,7 @@ public final class CgGradient implements CgPaint {
         }
         float[] p = new float[positions.length];
         for (int i = 0; i < p.length; i++) p[i] = ascend(finite(positions[i], "position"), i == 0 ? 0f : p[i - 1]);
-        return new CgGradient(shape, a, b, c, d, spread, dither, p, argb.clone());
+        return new CgGradient(shape, a, b, c, d, fx, fy, fr, spread, dither, p, argb.clone());
     }
 
     /** This gradient repeating past its stops (CSS's repeating gradients). */
@@ -159,7 +193,7 @@ public final class CgGradient implements CgPaint {
     /** This gradient with {@code spread} past its stops. */
     public CgGradient spread(CgSpread spread) {
         if (spread == null) throw new NullPointerException("spread");
-        return new CgGradient(shape, a, b, c, d, spread, dither, positions, colours);
+        return new CgGradient(shape, a, b, c, d, fx, fy, fr, spread, dither, positions, colours);
     }
 
     /**
@@ -167,7 +201,7 @@ public final class CgGradient implements CgPaint {
      * shader reads as data rather than shows.
      */
     public CgGradient dither(boolean dither) {
-        return new CgGradient(shape, a, b, c, d, spread, dither, positions, colours);
+        return new CgGradient(shape, a, b, c, d, fx, fy, fr, spread, dither, positions, colours);
     }
 
     public Shape shape() {
@@ -199,7 +233,8 @@ public final class CgGradient implements CgPaint {
 
     /**
      * Its geometry's four numbers, by shape: LINEAR and REFLECTED the angle in degrees; RADIAL and DIAMOND centre x, y
-     * and radii x, y; CONIC centre x, y and the start in degrees; TWO_POINT x0, y0, x1, y1. Fractions of the box.
+     * and radii x, y; CONIC centre x, y and the start in degrees; TWO_POINT x0, y0, x1, y1. FOCAL is RADIAL's four, then
+     * (4 to 6) the focus x, y and radius. Fractions of the box.
      */
     public float geometry(int i) {
         return switch (i) {
@@ -207,7 +242,10 @@ public final class CgGradient implements CgPaint {
             case 1 -> b;
             case 2 -> c;
             case 3 -> d;
-            default -> throw new IndexOutOfBoundsException("geometry " + i + " of 4");
+            case 4 -> fx;
+            case 5 -> fy;
+            case 6 -> fr;
+            default -> throw new IndexOutOfBoundsException("geometry " + i + " of 7");
         };
     }
 
@@ -223,7 +261,7 @@ public final class CgGradient implements CgPaint {
         if (turned != null && turnedRatio == ratio) return turned;
         double r = Math.toRadians(a);
         float degrees = (float) Math.toDegrees(Math.atan2(Math.sin(r) / kx, Math.cos(r) / ky));
-        turned = new CgGradient(shape, degrees, b, c, d, spread, dither, positions, colours);
+        turned = new CgGradient(shape, degrees, b, c, d, fx, fy, fr, spread, dither, positions, colours);
         this.turnedRatio = ratio;
         this.turned = turned;
         return turned;
@@ -290,7 +328,8 @@ public final class CgGradient implements CgPaint {
         if (this == o) return true;
         if (!(o instanceof CgGradient g)) return false;
         return shape == g.shape && Float.compare(a, g.a) == 0 && Float.compare(b, g.b) == 0
-                && Float.compare(c, g.c) == 0 && Float.compare(d, g.d) == 0 && spread == g.spread
+                && Float.compare(c, g.c) == 0 && Float.compare(d, g.d) == 0 && Float.compare(fx, g.fx) == 0
+                && Float.compare(fy, g.fy) == 0 && Float.compare(fr, g.fr) == 0 && spread == g.spread
                 && dither == g.dither && Arrays.equals(positions, g.positions) && Arrays.equals(colours, g.colours);
     }
 

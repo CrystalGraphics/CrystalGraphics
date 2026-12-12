@@ -138,6 +138,9 @@ public final class CgEffectPaint {
         if (!gradient.isComplete()) {
             throw new IllegalArgumentException("a gradient needs at least two stops to draw: " + gradient);
         }
+        if (gradient.shape() == CgGradient.Shape.FOCAL) {
+            throw new IllegalArgumentException("a layer effect's paint draws no focal gradient: " + gradient);
+        }
         return new CgEffectPaint(Kind.GRADIENT, gradient.color(0), Objects.requireNonNull(space, "space"), gradient,
                 null, null, null, null);
     }
