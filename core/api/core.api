@@ -21376,6 +21376,7 @@ com/crystalgraphics/svg/anim/SmilTiming$State
 com/crystalgraphics/svg/anim/SvgAnimatedProperty
   access public,abstract,interface
   extends java/lang/Object
+  method public accumulate (Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
   method public add (Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
   method public base (Lcom/crystalgraphics/svg/SvgNode;)Ljava/lang/Object;
   method public distance (Ljava/lang/Object;Ljava/lang/Object;)F

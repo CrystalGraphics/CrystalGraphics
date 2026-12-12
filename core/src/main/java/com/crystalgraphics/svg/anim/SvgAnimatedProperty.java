@@ -45,6 +45,12 @@ public interface SvgAnimatedProperty {
         return null;
     }
 
+    /** {@code a} with one more repeat's end {@code b} on top, for {@code accumulate}: the sum, unless a property says. */
+    @Nullable
+    default Object accumulate(Object a, Object b) {
+        return add(a, b);
+    }
+
     /** What adds nothing: the {@code from} of a {@code by} animation. Null where values do not add. */
     @Nullable
     default Object zero() {

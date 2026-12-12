@@ -585,7 +585,8 @@ public final class SvgAnimation extends SvgNode {
                     parsed.add(sum);
                 }
                 case BY -> {
-                    Object zero = p.zero(), b = parse(p, by);
+                    // A transform's nothing is its own function at 0: a scale grows from no size
+                    Object zero = kind == Kind.TRANSFORM ? parse(p, "0") : p.zero(), b = parse(p, by);
                     if (zero == null || b == null) return false;
                     parsed.add(zero);
                     parsed.add(b);
@@ -738,7 +739,7 @@ public final class SvgAnimation extends SvgNode {
         if (cumulative && repeat > 0) {
             Object atEnd = mode == Mode.VALUES ? parsed.get(parsed.size() - 1) : toValue;
             for (int i = 0; i < repeat; i++) {
-                Object sum = p.add(result, atEnd);
+                Object sum = p.accumulate(result, atEnd);
                 if (sum == null) break;
                 result = sum;
             }
