@@ -1,5 +1,8 @@
 package com.crystalgraphics.svg;
 
+import com.crystalgraphics.svg.style.SvgStyleSource;
+import com.crystalgraphics.platform.CgPlatform;
+import java.util.Set;
 import java.util.IdentityHashMap;
 import com.crystalgraphics.svg.element.SvgImage;
 import com.crystalgraphics.svg.element.SvgShape;
@@ -47,6 +50,9 @@ import com.crystalgraphics.util.trace.CgChannels;
  * SvgPicture arrow = SvgPicture.of("mymod:ui/icons/sheet.svg#arrow");   // or SvgPicture.of("mymod:ui/icons/sheet.svg").symbol("arrow")
  * }</pre>
  *
+ * <p>A file with CSS beyond presentation attributes and simple rules, or with animation, is drawn by the
+ * {@link SvgPictureEngine} where there is one, as it is now; {@link #document()} stays the plain reading of it.</p>
+ *
  * <p>An {@code http(s)} or {@code data:} URL is fetched and read on a worker: {@link #of} answers null until it has
  * landed, and for good where it fails.</p>
  *
@@ -64,7 +70,7 @@ import com.crystalgraphics.util.trace.CgChannels;
  */
 public final class SvgPicture {
 
-    private static final SvgBasicStyleSource SOURCE = new SvgBasicStyleSource();
+    private static final SvgBasicStyleSource SOURCE = new SvgBasicStyleSource(SvgPictureEngine::present);
 
     /** Path to picture. Threads: any; a racing double load parses twice and keeps one. */
     private static final Map<String, SvgPicture> CACHE = new ConcurrentHashMap<>();
@@ -86,6 +92,15 @@ public final class SvgPicture {
     private long fingerprint;
     @Nullable
     private SvgPicture symbolOf;
+    /** The element or view of {@link #symbolOf} this shows. */
+    @Nullable
+    private String part;
+    /** What the basic source cannot give of it; empty for a file it draws whole. */
+    private final Set<String> missing;
+    private boolean outside;
+    @Nullable
+    private SvgPictureEngine.Live live;
+    private boolean opened;
 
     private SvgPicture(SvgDocument document, String text, @Nullable String source) {
         this.document = document;
@@ -106,6 +121,7 @@ public final class SvgPicture {
             h = height.kind() == SvgStyle.Size.Kind.LENGTH && height.value() > 0f ? height.value() : DEFAULT_HEIGHT;
         }
         this.usesCurrentColor = anyCurrentColor(document);
+        this.missing = SOURCE.missing(document);
     }
 
     // -- Loading
@@ -200,6 +216,7 @@ public final class SvgPicture {
             for (float edge : box) if (!(Math.abs(edge) <= MAX_EXTENT)) throw new IllegalArgumentException("its size is not one that draws");
         }
         SvgPicture picture = new SvgPicture(document, svg, name);
+        picture.outside = true;
         return id == null ? picture : picture.symbol(id);
     }
 
@@ -243,24 +260,28 @@ public final class SvgPicture {
         return out;
     }
 
-    /**
-     * This file's {@code <symbol>} (or any element) {@code id} alone, in its own {@code viewBox}.
-     *
-     * @throws IllegalArgumentException naming the file and id when there is none
-     */
     public SvgPicture symbol(String id) {
         SvgPicture base = symbolOf != null ? symbolOf : this;
         SvgDocument fresh = SvgDocument.parse(base.text, SOURCE);
-        if (fresh != null) fresh.base(base.source);
-        if (fresh != null && (id.startsWith("svgView(") || fresh.find(id) instanceof SvgView) && fresh.showView(id)) {
-            SvgPicture view = new SvgPicture(fresh, base.text, base.source == null ? null : base.source + "#" + id);
-            view.symbolOf = base;
-            return view;
-        }
-        SvgNode target = fresh == null ? null : fresh.find(id);
-        if (target == null) {
-            throw new IllegalArgumentException("SVG " + (base.source == null ? "(parsed text)" : base.source) + " has no element id=\"" + id + "\"");
-        }
+        if (fresh == null) throw new IllegalArgumentException("SVG " + base.name() + " has no element id=\"" + id + "\"");
+        fresh.base(base.source);
+        base.show(fresh, id);
+        SvgPicture picture = new SvgPicture(fresh, base.text, base.source == null ? null : base.source + "#" + id);
+        picture.symbolOf = base;
+        picture.part = id;
+        picture.outside = base.outside;
+        return picture;
+    }
+
+    private String name() {
+        return source == null ? "(parsed text)" : source;
+    }
+
+    /** Leaves {@code document}, a fresh reading of this file, showing the element or view {@code id} alone. */
+    private void show(SvgDocument document, String id) {
+        if ((id.startsWith("svgView(") || document.find(id) instanceof SvgView) && document.showView(id)) return;
+        SvgNode target = document.find(id);
+        if (target == null) throw new IllegalArgumentException("SVG " + name() + " has no element id=\"" + id + "\"");
         // Only the element is drawn: its siblings, and its ancestors' siblings, go
         for (SvgNode node = target; node.parent() != null; node = node.parent()) {
             SvgNode up = node.parent();
@@ -268,16 +289,60 @@ public final class SvgPicture {
         }
         if (target instanceof SvgSymbol symbol && symbol.viewBox() != null) {
             float[] box = symbol.viewBox();
-            fresh.viewBox(box[0], box[1], box[2], box[3]);
-            fresh.append(new SvgUse(id));
+            document.viewBox(box[0], box[1], box[2], box[3]);
+            document.append(new SvgUse(id));
         }
-        SvgPicture picture = new SvgPicture(fresh, base.text, base.source == null ? null : base.source + "#" + id);
-        picture.symbolOf = base;
-        return picture;
+    }
+
+    // -- Running
+
+    /**
+     * A second reading of this picture's document under {@code style}: what an engine draws it from, since this one's is
+     * shared and styled by the basic source. Null where the text no longer reads.
+     *
+     * <pre>{@code
+     * SvgDocument mine = picture.styled(myStyleSource);
+     * }</pre>
+     */
+    @Nullable
+    public SvgDocument styled(SvgStyleSource style) {
+        SvgPicture base = symbolOf != null ? symbolOf : this;
+        SvgDocument fresh = SvgDocument.parse(base.text, style);
+        if (fresh == null) return null;
+        // A file from outside the game reaches no other
+        fresh.base(outside ? null : base.source);
+        if (part != null) base.show(fresh, part);
+        return fresh;
+    }
+
+    /**
+     * The running view a {@link SvgPictureEngine} draws this from, or null: for a file the basic source draws whole, one
+     * from outside the game, and where there is no engine. Opened at the first ask, on the thread that paints.
+     */
+    @Nullable
+    public SvgPictureEngine.Live live() {
+        if (missing.isEmpty() || outside) return null;
+        if (!opened) {
+            opened = true;
+            live = CgPlatform.get(SvgPictureEngine.SERVICE).open(this);
+        }
+        return live;
+    }
+
+    /** Whether it moves: a place that draws it draws it again each frame. */
+    public boolean animates() {
+        return missing.contains("SMIL animation") || missing.contains("@keyframes") || missing.contains("the animation property");
+    }
+
+    private void close() {
+        if (live != null) live.close();
+        live = null;
+        opened = false;
     }
 
     /** Every cached picture dropped. A resource reload wants {@link #revalidate} instead. */
     public static void invalidateCache() {
+        CACHE.values().forEach(SvgPicture::close);
         CACHE.clear();
         generation++;
     }
@@ -309,6 +374,7 @@ public final class SvgPicture {
             long held = picture.symbolOf != null ? picture.symbolOf.fingerprint : picture.fingerprint;
             if (now == null || fingerprint(now) != held) {
                 CACHE.remove(path, picture);
+                picture.close();
                 dropped++;
             }
         }

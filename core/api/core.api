@@ -21243,14 +21243,17 @@ com/crystalgraphics/svg/SvgNode$Presentation
 com/crystalgraphics/svg/SvgPicture
   access public,final
   extends java/lang/Object
+  method public animates ()Z
   method public document ()Lcom/crystalgraphics/svg/SvgDocument;
   method public height ()F
   method public isEmpty ()Z
+  method public live ()Lcom/crystalgraphics/svg/SvgPictureEngine$Live;
   method public maxX ()F
   method public maxY ()F
   method public minX ()F
   method public minY ()F
   method public source ()Ljava/lang/String;
+  method public styled (Lcom/crystalgraphics/svg/style/SvgStyleSource;)Lcom/crystalgraphics/svg/SvgDocument;
   method public symbol (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgPicture;
   method public toString ()Ljava/lang/String;
   method public usesCurrentColor ()Z
@@ -21264,6 +21267,18 @@ com/crystalgraphics/svg/SvgPicture
   method public,static preload (Ljava/util/Collection;)Ljava/util/concurrent/CompletableFuture;
   method public,static revalidate ()I
   method public,static untrusted (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgPicture;
+com/crystalgraphics/svg/SvgPictureEngine
+  access public,abstract,interface
+  extends java/lang/Object
+  field public,static,final NONE Lcom/crystalgraphics/svg/SvgPictureEngine;
+  field public,static,final SERVICE Lcom/crystalgraphics/platform/CgService;
+  method public,abstract open (Lcom/crystalgraphics/svg/SvgPicture;)Lcom/crystalgraphics/svg/SvgPictureEngine$Live;
+  method public,static present ()Z
+com/crystalgraphics/svg/SvgPictureEngine$Live
+  access public,abstract,interface
+  extends java/lang/Object
+  method public close ()V
+  method public,abstract frame (FF)Lcom/crystalgraphics/svg/SvgDocument;
 com/crystalgraphics/svg/anim/SmilContainer
   access public,final
   extends java/lang/Object
@@ -21795,8 +21810,10 @@ com/crystalgraphics/svg/style/SvgBasicStyleSource
   extends java/lang/Object
   implements com/crystalgraphics/svg/style/SvgStyleSource
   method public <init> ()V
+  method public <init> (Ljava/util/function/BooleanSupplier;)V
   method public animated (Ljava/lang/String;)Lcom/crystalgraphics/svg/anim/SvgAnimatedProperty;
   method public loaded (Lcom/crystalgraphics/svg/SvgDocument;)V
+  method public missing (Lcom/crystalgraphics/svg/SvgDocument;)Ljava/util/Set;
   method public skipped (Lcom/crystalgraphics/svg/SvgDocument;Ljava/lang/String;)V
   method public styleOf (Lcom/crystalgraphics/svg/SvgNode;)Lcom/crystalgraphics/svg/style/SvgStyle;
 com/crystalgraphics/svg/style/SvgStyle

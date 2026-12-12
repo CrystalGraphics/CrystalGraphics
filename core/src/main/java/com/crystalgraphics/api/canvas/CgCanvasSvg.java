@@ -1,5 +1,7 @@
 package com.crystalgraphics.api.canvas;
 
+import com.crystalgraphics.svg.SvgPictureEngine;
+import com.crystalgraphics.svg.SvgDocument;
 import com.crystalgraphics.api.paint.brush.CgBrush;
 import com.crystalgraphics.api.paint.brush.CgFit;
 import com.crystalgraphics.render.ui.path.CgPathCache;
@@ -53,7 +55,13 @@ final class CgCanvasSvg {
         try {
             cv.translate(ox - doc.minX() * sx, oy - doc.minY() * sy);
             cv.scale(sx, sy);
-            painter.document(doc.document()).colors(brush.color(), brush.flat(), tint, stroke)
+            SvgPictureEngine.Live live = doc.live();
+            SvgDocument shown = doc.document();
+            if (live != null) {
+                shown = live.frame(w, h);
+                if (doc.animates()) cv.live();
+            }
+            painter.document(shown).colors(brush.color(), brush.flat(), tint, stroke)
                     .paintUnits(dw, dh, sx, sy);
         } finally {
             cv.subpixelPaths = subpixel;

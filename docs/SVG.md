@@ -67,8 +67,11 @@ filters (as one GPU graph), SMIL and text. A document type declaration is read a
 
 ## Limits that the source decides
 
-The basic source skips, with one warning when a file loads, what needs a UI engine's cascade: `var()`, `calc()`, `attr()`, selectors
-beyond type, class, id, descendant and child, at-rules, `foreignObject`, CSS filter functions. Anything `currentcolor` paints in the
+The basic source skips what needs a UI engine's cascade: `var()`, `calc()`, `attr()`, selectors beyond type, class, id,
+descendant and child, at-rules, animation, `foreignObject`, CSS filter functions. Where a UI engine fills
+`SvgPictureEngine.SERVICE` (CrystalGUI does), a file that needs any of these is drawn by it, moving, with `@media` asking the
+size it is drawn at; otherwise it is skipped with one warning when the file loads. A file from outside the game is always
+the basic source's. Anything `currentcolor` paints in the
 picture's colour unless a `color` is written at or above the node. `context-fill` and `context-stroke` are read where written as an
 attribute or in `style=""`, not from a sheet rule.
 

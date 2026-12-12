@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.style;
 
+import java.util.function.BooleanSupplier;
 import java.util.Locale;
 import java.util.Collections;
 import com.crystalgraphics.svg.SvgDocument;
@@ -54,6 +55,25 @@ public final class SvgBasicStyleSource implements SvgStyleSource {
     private final Map<SvgDocument, Set<String>> found = new WeakHashMap<>();
     private final Set<SvgDocument> warned = Collections.newSetFromMap(new WeakHashMap<>());
 
+    /** Whether something else draws what this skips, so there is nothing to warn of. */
+    private final BooleanSupplier handled;
+
+    /** A source that warns of what it skips. */
+    public SvgBasicStyleSource() {
+        this(() -> false);
+    }
+
+    /** A source that stays quiet while {@code handled} answers true. */
+    public SvgBasicStyleSource(BooleanSupplier handled) {
+        this.handled = handled;
+    }
+
+    /** What {@code document} was read to hold that this cannot give, by name; empty for one it draws whole. */
+    public synchronized Set<String> missing(SvgDocument document) {
+        Set<String> features = found.get(document);
+        return features == null ? Set.of() : Set.copyOf(features);
+    }
+
     @Override
     public SvgStyle styleOf(SvgNode node) {
         return new SvgCachedStyle(new SvgBasicStyle(node, this));
@@ -93,7 +113,7 @@ public final class SvgBasicStyleSource implements SvgStyleSource {
     public synchronized void loaded(SvgDocument document) {
         Set<String> features = found.computeIfAbsent(document, d -> new LinkedHashSet<>());
         scan(document, features);
-        if (!features.isEmpty() && warned.add(document)) {
+        if (!features.isEmpty() && !handled.getAsBoolean() && warned.add(document)) {
             SvgLog.warn("svg: this document uses {} that only CrystalGUI provides; they are skipped. Install CrystalGUI to draw them.",
                     String.join(", ", features));
         }
