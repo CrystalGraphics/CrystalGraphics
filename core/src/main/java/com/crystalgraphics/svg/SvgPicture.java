@@ -83,6 +83,7 @@ public final class SvgPicture {
     private static final int MAX_BYTES = 1 << 20, MAX_ELEMENTS = 10_000, MAX_NESTING = 64;
     private static final long MAX_PATH_NUMBERS = 16_000L, MAX_TOTAL_NUMBERS = 400_000L;
     private static final float MAX_EXTENT = 1e7f;
+    private static final int MAX_STYLED_BYTES = 1 << 18, MAX_STYLED_ELEMENTS = 2_000;
     private static final float DEFAULT_WIDTH = 300f, DEFAULT_HEIGHT = 150f;
 
     private final SvgDocument document;
@@ -100,6 +101,8 @@ public final class SvgPicture {
     /** What the basic source cannot give of it; empty for a file it draws whole. */
     private final Set<String> missing;
     private boolean outside;
+    /** A file from outside too large to run a cascade over: it is drawn by the basic source. */
+    private boolean heavy;
     @Nullable
     private SvgPictureEngine.Live live;
     private boolean opened;
@@ -244,6 +247,7 @@ public final class SvgPicture {
         }
         SvgPicture picture = new SvgPicture(document, svg, name);
         picture.outside = true;
+        picture.heavy = svg.length() > MAX_STYLED_BYTES || expanded(document, new IdentityHashMap<>(), 0) > MAX_STYLED_ELEMENTS;
         return id == null ? picture : picture.symbol(id);
     }
 
@@ -297,6 +301,7 @@ public final class SvgPicture {
         picture.symbolOf = base;
         picture.part = id;
         picture.outside = base.outside;
+        picture.heavy = base.heavy;
         return picture;
     }
 
@@ -334,7 +339,13 @@ public final class SvgPicture {
     @Nullable
     public SvgDocument styled(SvgStyleSource style) {
         SvgPicture base = symbolOf != null ? symbolOf : this;
-        SvgDocument fresh = SvgDocument.parse(base.text, style);
+        SvgDocument fresh;
+        try {
+            // Read again as it was first: a file from outside the game keeps its limits and its CSS stays harmless
+            fresh = outside ? SvgReader.parseStrict(base.text, style, MAX_ELEMENTS, MAX_NESTING) : SvgDocument.parse(base.text, style);
+        } catch (Exception refused) {
+            return null;
+        }
         if (fresh == null) return null;
         // A file from outside the game reaches no other
         fresh.base(outside ? null : base.source);
@@ -347,11 +358,11 @@ public final class SvgPicture {
 
     /**
      * The running view a {@link SvgPictureEngine} draws this from, or null: for a file the basic source draws whole, one
-     * from outside the game, and where there is no engine. Opened at the first ask, on the thread that paints.
+     * from outside the game too large to style, and where there is no engine. Opened at the first ask, on the thread that paints.
      */
     @Nullable
     public SvgPictureEngine.Live live() {
-        if (missing.isEmpty() || outside) return null;
+        if (missing.isEmpty() || heavy) return null;
         if (!opened) {
             opened = true;
             live = CgPlatform.get(SvgPictureEngine.SERVICE).open(this);

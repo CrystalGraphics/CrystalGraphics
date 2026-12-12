@@ -112,6 +112,7 @@ public final class SvgReader {
         }
         SvgReader reader = new SvgReader();
         reader.maxElements = maxElements;
+        reader.outside = maxElements != Integer.MAX_VALUE;
         reader.maxDepth = maxDepth;
         SvgDocument read = ((SvgDocument) reader.read(root, true)).source(source);
         source.loaded(read);
@@ -119,6 +120,12 @@ public final class SvgReader {
     }
 
     private int maxElements = Integer.MAX_VALUE, maxDepth = Integer.MAX_VALUE, elements, depth;
+    /** Whether the file is from outside the game, whose CSS names no resource. */
+    private boolean outside;
+
+    private String css(String written) {
+        return outside ? SvgOutsideCss.clean(written) : written;
+    }
 
     @Nullable
     private SvgNode read(Element e, boolean root) {
@@ -350,7 +357,7 @@ public final class SvgReader {
             case "desc" -> made = SvgInfo.desc(e.getTextContent());
             case "metadata" -> made = SvgInfo.metadata(e.getTextContent());
             case "style" -> {
-                SvgStyleNode sheet = new SvgStyleNode(e.getTextContent());
+                SvgStyleNode sheet = new SvgStyleNode(css(e.getTextContent()));
                 for (String each : new String[] {"type", "media", "title"}) if (e.hasAttribute(each)) sheet.attribute(each, e.getAttribute(each));
                 made = sheet;
             }
@@ -429,7 +436,7 @@ public final class SvgReader {
         NamedNodeMap all = e.getAttributes();
         for (int i = 0; i < all.getLength(); i++) {
             String name = all.item(i).getLocalName() == null ? all.item(i).getNodeName() : all.item(i).getLocalName();
-            String value = all.item(i).getNodeValue().trim();
+            String value = css(all.item(i).getNodeValue().trim());
             // A primitive keeps its own attributes (stdDeviation, in, type...); only these are style
             if (node instanceof SvgAnimation && !Set.of("id", "class").contains(name)) continue;
             if (node instanceof SvgFilterPrimitive && !Set.of("id", "class", "style", "flood-color", "flood-opacity").contains(name)) {

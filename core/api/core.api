@@ -21859,6 +21859,10 @@ com/crystalgraphics/svg/paint/SvgStop
   method public drawn ()Z
   method public offset ()F
   method public offset (F)Lcom/crystalgraphics/svg/paint/SvgStop;
+com/crystalgraphics/svg/parse/SvgOutsideCss
+  access public,final
+  extends java/lang/Object
+  method public,static clean (Ljava/lang/String;)Ljava/lang/String;
 com/crystalgraphics/svg/parse/SvgPathData
   access public,final
   extends java/lang/Object
