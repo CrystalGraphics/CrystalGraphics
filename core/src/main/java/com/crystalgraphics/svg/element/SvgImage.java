@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.element;
 
+import com.crystalgraphics.image.CgImages;
 import com.crystalgraphics.svg.SvgNode;
 
 /**
@@ -83,5 +84,17 @@ public final class SvgImage extends SvgNode {
     /** The {@code preserveAspectRatio} as written. */
     public String aspect() {
         return aspect;
+    }
+
+    /**
+     * Decodes the picture now, on this thread, so the next draw shows it: {@code decode()}. Nothing for a web address.
+     *
+     * <pre>{@code
+     * image.decode();
+     * }</pre>
+     */
+    public SvgImage decode() {
+        if (!href().isEmpty() && !href().contains("://")) CgImages.of(href()).loadNow(1 << 24);
+        return this;
     }
 }

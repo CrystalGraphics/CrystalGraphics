@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg;
 
+import com.crystalgraphics.svg.element.SvgPathSegment;
 import com.crystalgraphics.svg.render.SvgPaths;
 import com.crystalgraphics.api.text.CgTextLayout;
 import java.util.ArrayList;
@@ -43,7 +44,8 @@ public final class SvgGeometry {
     private SvgGeometry() {
     }
 
-    private static float[] viewport(SvgNode node) {
+    /** The {@code width} and {@code height} percentages in {@code node} are of: the viewBox's, or 100 by 100. */
+    public static float[] viewport(SvgNode node) {
         SvgDocument root = node.document();
         float[] box = root == null ? null : root.viewBox();
         return box == null ? new float[] {100f, 100f} : new float[] {box[2], box[3]};
@@ -249,5 +251,91 @@ public final class SvgGeometry {
     public static float[] fromDocument(SvgNode node, float x, float y) {
         Vector3f at = new Matrix4f(ctm(node)).invert().transformPosition(new Vector3f(x, y, 0f));
         return new float[] {at.x, at.y};
+    }
+
+    /**
+     * The shapes of {@code svg} whose boxes meet the rectangle {@code x, y, width, height} in viewBox units:
+     * {@code getIntersectionList}.
+     *
+     * <pre>{@code
+     * List<SvgNode> inMarquee = SvgGeometry.intersectionList(document, x, y, w, h);
+     * }</pre>
+     */
+    public static List<SvgNode> intersectionList(SvgDocument svg, float x, float y, float width, float height) {
+        List<SvgNode> out = new java.util.ArrayList<>();
+        collect(svg, x, y, width, height, false, out);
+        return out;
+    }
+
+    /** The shapes whose boxes lie wholly inside the rectangle: {@code getEnclosureList}. */
+    public static List<SvgNode> enclosureList(SvgDocument svg, float x, float y, float width, float height) {
+        List<SvgNode> out = new java.util.ArrayList<>();
+        collect(svg, x, y, width, height, true, out);
+        return out;
+    }
+
+    /** Whether {@code node}'s box meets the rectangle, in viewBox units. */
+    public static boolean checkIntersection(SvgNode node, float x, float y, float width, float height) {
+        float[] box = documentBox(node);
+        return box != null && box[0] <= x + width && box[2] >= x && box[1] <= y + height && box[3] >= y;
+    }
+
+    /** Whether {@code node}'s box lies wholly inside the rectangle. */
+    public static boolean checkEnclosure(SvgNode node, float x, float y, float width, float height) {
+        float[] box = documentBox(node);
+        return box != null && box[0] >= x && box[2] <= x + width && box[1] >= y && box[3] <= y + height;
+    }
+
+    private static void collect(SvgNode from, float x, float y, float width, float height, boolean whole, List<SvgNode> out) {
+        for (SvgNode child : from.children()) {
+            if (!child.drawn() || child.svgStyle().hidden()) continue;
+            if (child instanceof SvgShape) {
+                if (whole ? checkEnclosure(child, x, y, width, height) : checkIntersection(child, x, y, width, height)) out.add(child);
+            } else {
+                collect(child, x, y, width, height, whole, out);
+            }
+        }
+    }
+
+    /** {@code minX, minY, maxX, maxY} of the node's geometry in viewBox units, or null for none. */
+    private static float[] documentBox(SvgNode node) {
+        float[] own = bounds(node);
+        if (!(own[2] > 0f || own[3] > 0f)) return null;
+        Matrix4f m = ctm(node);
+        float[] box = {Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
+        for (int c = 0; c < 4; c++) {
+            Vector3f at = m.transformPosition(new Vector3f(own[0] + ((c & 1) == 0 ? 0f : own[2]), own[1] + ((c & 2) == 0 ? 0f : own[3]), 0f));
+            box[0] = Math.min(box[0], at.x);
+            box[1] = Math.min(box[1], at.y);
+            box[2] = Math.max(box[2], at.x);
+            box[3] = Math.max(box[3], at.y);
+        }
+        return box;
+    }
+
+    /** The advance of {@code count} characters of a text from its {@code from}th: {@code getSubStringLength}. */
+    public static float subStringLength(SvgText text, int from, int count) {
+        float total = 0f;
+        for (SvgTextLayout.Glyph g : glyphs(text)) if (g.index() >= from && g.index() < from + count) total += g.advance();
+        return total;
+    }
+
+    /** Which command of the outline the point {@code distance} along it is on: {@code getPathSegmentAtLength}. */
+    public static int pathSegmentAtLength(SvgShape shape, float distance) {
+        List<SvgPathSegment> segments = shape.getPathData();
+        CgVectorPath.Builder so_far = CgVectorPath.builder();
+        float x = 0f, y = 0f;
+        for (int i = 0; i < segments.size(); i++) {
+            float[] v = segments.get(i).values();
+            switch (segments.get(i).type()) {
+                case 'M' -> so_far.moveTo(v[0], v[1]);
+                case 'L' -> so_far.lineTo(v[0], v[1]);
+                case 'Q' -> so_far.quadTo(v[0], v[1], v[2], v[3]);
+                case 'C' -> so_far.cubicTo(v[0], v[1], v[2], v[3], v[4], v[5]);
+                default -> so_far.close();
+            }
+            if (i > 0 && SvgPaths.length(SvgPaths.flatten(so_far.build())) >= distance) return i;
+        }
+        return Math.max(0, segments.size() - 1);
     }
 }

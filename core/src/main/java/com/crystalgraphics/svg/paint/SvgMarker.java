@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.paint;
 
+import com.crystalgraphics.svg.parse.SvgReader;
 import com.crystalgraphics.svg.SvgNode;
 import javax.annotation.Nullable;
 
@@ -125,5 +126,21 @@ public final class SvgMarker extends SvgNode {
     @Override
     public boolean drawn() {
         return false;
+    }
+
+    /** {@code orient}'s angle in degrees; 0 for {@code auto}. */
+    public float orientAngle() {
+        float[] n = SvgReader.numbersOf(orient);
+        return n.length > 0 ? n[0] : 0f;
+    }
+
+    /** {@code setOrientToAuto}: turned to face along the path. */
+    public SvgMarker setOrientToAuto() {
+        return orient("auto");
+    }
+
+    /** {@code setOrientToAngle}: turned a fixed number of degrees. */
+    public SvgMarker setOrientToAngle(float degrees) {
+        return orient(Float.toString(degrees));
     }
 }

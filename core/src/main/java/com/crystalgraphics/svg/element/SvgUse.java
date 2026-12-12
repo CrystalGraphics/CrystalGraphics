@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.element;
 
+import com.crystalgraphics.svg.SvgGeometry;
 import com.crystalgraphics.svg.style.SvgStyle;
 import com.crystalgraphics.svg.SvgNode;
 
@@ -98,5 +99,29 @@ public final class SvgUse extends SvgNode {
     /** As {@link #sizedWidth}, for the height. */
     public float sizedHeight(SvgStyle style, float reference) {
         return Float.isNaN(height) ? style.height().or(reference, Float.NaN) : height;
+    }
+
+    /** {@code x} as it is now, an animation included, in the {@code svg}'s units. */
+    public float x() {
+        float[] v = SvgGeometry.viewport(this);
+        return svgStyle().x(v[0]);
+    }
+
+    /** Sets the {@code x} attribute, in units. */
+    public SvgUse x(float value) {
+        presentation("x", px(value));
+        return this;
+    }
+
+    /** {@code y} as it is now, an animation included, in the {@code svg}'s units. */
+    public float y() {
+        float[] v = SvgGeometry.viewport(this);
+        return svgStyle().y(v[1]);
+    }
+
+    /** Sets the {@code y} attribute, in units. */
+    public SvgUse y(float value) {
+        presentation("y", px(value));
+        return this;
     }
 }

@@ -64,4 +64,9 @@ public final class SvgFilterPrimitive extends SvgNode {
     public boolean drawn() {
         return false;
     }
+
+    /** {@code stdDeviation} along each axis: {@code setStdDeviation}. */
+    public SvgFilterPrimitive setStdDeviation(float x, float y) {
+        return attribute("stdDeviation", x + " " + y);
+    }
 }

@@ -1,5 +1,8 @@
 package com.crystalgraphics.svg;
 
+import com.crystalgraphics.svg.parse.SvgReader;
+import com.crystalgraphics.svg.element.SvgViewport;
+import org.joml.Matrix4f;
 import com.crystalgraphics.svg.element.SvgText;
 import java.util.Map;
 import java.util.HashMap;
@@ -402,6 +405,50 @@ public abstract class SvgNode {
             if (!(each instanceof SvgInfo)) out.append(words(each));
         }
         return out.toString();
+    }
+
+    /** The nearest {@code svg} above this one: {@code nearestViewportElement}; null for the root. */
+    @Nullable
+    public final SvgNode viewportElement() {
+        for (SvgNode n = parent; n != null; n = n.parent) if (n instanceof SvgViewport || n instanceof SvgDocument) return n;
+        return null;
+    }
+
+    /** The outermost {@code svg} above this one: {@code farthestViewportElement}; null for the root. */
+    @Nullable
+    public final SvgNode farthestViewportElement() {
+        return document == this ? null : document;
+    }
+
+    /** The node's own transform as it is now, or null for none. */
+    @Nullable
+    public Matrix4f transform() {
+        float[] v = SvgGeometry.viewport(this);
+        return svgStyle().transform(null, v[0], v[1]);
+    }
+
+    /** Sets the {@code transform} attribute, in SVG's list syntax: {@code "rotate(45 10 10) scale(2)"}. */
+    public SvgNode transform(String list) {
+        presentation("transform", SvgReader.transform(list));
+        return this;
+    }
+
+    private String requiredExtensions = "", systemLanguage = "";
+
+    /** The {@code requiredExtensions} written, or empty. */
+    public final String requiredExtensions() {
+        return requiredExtensions;
+    }
+
+    /** The {@code systemLanguage} written, or empty. A node whose condition failed was never read. */
+    public final String systemLanguage() {
+        return systemLanguage;
+    }
+
+    /** What a reader keeps of the conditions a node passed. */
+    public final void conditions(String extensions, String language) {
+        requiredExtensions = extensions;
+        systemLanguage = language;
     }
 
     /** {@code style="..."}: declarations that beat the sheets' rules. */

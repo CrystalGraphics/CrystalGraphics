@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.element;
 
+import com.crystalgraphics.svg.SvgGeometry;
 import com.crystalgraphics.svg.SvgNode;
 import javax.annotation.Nullable;
 
@@ -49,5 +50,53 @@ public final class SvgViewport extends SvgNode {
     /** The {@code preserveAspectRatio} as written. */
     public String aspect() {
         return preserveAspectRatio;
+    }
+
+    /** {@code x} as it is now, an animation included, in the {@code svg}'s units. */
+    public float x() {
+        float[] v = SvgGeometry.viewport(this);
+        return svgStyle().x(v[0]);
+    }
+
+    /** Sets the {@code x} attribute, in units. */
+    public SvgViewport x(float value) {
+        presentation("x", px(value));
+        return this;
+    }
+
+    /** {@code y} as it is now, an animation included, in the {@code svg}'s units. */
+    public float y() {
+        float[] v = SvgGeometry.viewport(this);
+        return svgStyle().y(v[1]);
+    }
+
+    /** Sets the {@code y} attribute, in units. */
+    public SvgViewport y(float value) {
+        presentation("y", px(value));
+        return this;
+    }
+
+    /** {@code width} as it is now, an animation included, in the {@code svg}'s units. */
+    public float width() {
+        float[] v = SvgGeometry.viewport(this);
+        return svgStyle().width().or(v[0], 0f);
+    }
+
+    /** Sets the {@code width} attribute, in units. */
+    public SvgViewport width(float value) {
+        presentation("width", px(value));
+        return this;
+    }
+
+    /** {@code height} as it is now, an animation included, in the {@code svg}'s units. */
+    public float height() {
+        float[] v = SvgGeometry.viewport(this);
+        return svgStyle().height().or(v[1], 0f);
+    }
+
+    /** Sets the {@code height} attribute, in units. */
+    public SvgViewport height(float value) {
+        presentation("height", px(value));
+        return this;
     }
 }

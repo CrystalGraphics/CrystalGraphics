@@ -43,6 +43,10 @@ public interface SvgListener {
     default void classesChanged(SvgNode node) {
     }
 
+    /** A {@code <style>}'s sheet was changed or switched. */
+    default void sheetChanged(SvgNode node) {
+    }
+
     default void langChanged(SvgNode node) {
     }
 

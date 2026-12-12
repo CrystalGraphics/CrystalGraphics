@@ -49,8 +49,8 @@ public final class SvgHit {
         float[] box = svg.viewBox();
         hit.vw = box == null ? w : box[2];
         hit.vh = box == null ? h : box[3];
-        float[] fit = SvgPainter.fit(box == null ? 0f : box[0], box == null ? 0f : box[1], hit.vw, hit.vh, svg.aspect(),
-                0f, 0f, w, h);
+        float[] fit = svg.panned(SvgPainter.fit(box == null ? 0f : box[0], box == null ? 0f : box[1], hit.vw, hit.vh, svg.aspect(),
+                0f, 0f, w, h), 0f, 0f);
         // The point in the viewBox's units
         float px = (x - fit[0]) / fit[2], py = (y - fit[1]) / fit[3];
         return hit.children(svg, px, py);

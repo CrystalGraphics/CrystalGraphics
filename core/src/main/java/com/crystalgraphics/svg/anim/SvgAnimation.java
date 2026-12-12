@@ -893,4 +893,22 @@ public final class SvgAnimation extends SvgNode {
     public boolean drawn() {
         return false;
     }
+
+    /** The node it animates, or null: {@code targetElement}. */
+    @Nullable
+    public SvgNode targetElement() {
+        return resolveTarget();
+    }
+
+    /** When the interval it is in, or will be, begins: seconds on the document's clock; NaN for none. */
+    public float getStartTime() {
+        SmilTiming.Interval interval = timing.interval();
+        return interval.resolved() ? (float) SmilTime.toSeconds(interval.begin) : Float.NaN;
+    }
+
+    /** The document's clock in seconds: {@code getCurrentTime}; 0 outside a document. */
+    public float getCurrentTime() {
+        SvgDocument in = document();
+        return in == null ? 0f : in.currentTime();
+    }
 }

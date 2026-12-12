@@ -349,7 +349,11 @@ public final class SvgReader {
             case "title" -> made = SvgInfo.title(e.getTextContent());
             case "desc" -> made = SvgInfo.desc(e.getTextContent());
             case "metadata" -> made = SvgInfo.metadata(e.getTextContent());
-            case "style" -> made = new SvgStyleNode(e.getTextContent());
+            case "style" -> {
+                SvgStyleNode sheet = new SvgStyleNode(e.getTextContent());
+                for (String each : new String[] {"type", "media", "title"}) if (e.hasAttribute(each)) sheet.attribute(each, e.getAttribute(each));
+                made = sheet;
+            }
             default -> {
                 if (tag.startsWith("fe")) {
                     SvgFilterPrimitive primitive = new SvgFilterPrimitive(tag);
@@ -363,6 +367,7 @@ public final class SvgReader {
             }
         }
         attributes(made, e, tag);
+        made.conditions(e.getAttribute("requiredExtensions"), e.getAttribute("systemLanguage"));
         // Text of its own, or markup the UI cannot read
         if (made instanceof SvgInfo || made instanceof SvgStyleNode || made instanceof SvgForeignObject) return made;
         boolean afterElement = false;
@@ -434,6 +439,7 @@ public final class SvgReader {
                 node.aria(name, value);
                 continue;
             }
+            if (node instanceof SvgStyleNode && (name.equals("type") || name.equals("media") || name.equals("title"))) continue;
             switch (name) {
                 case "lang" -> node.lang(value);
                 case "target", "rel", "download" -> {
@@ -448,7 +454,7 @@ public final class SvgReader {
                     for (String each : value.split("\\s+")) if (!each.isEmpty()) node.addClass(each);
                 }
                 case "style" -> node.inlineStyle(value);
-                case "viewBox", "preserveAspectRatio", "points", "xmlns", "version", "offset", "clipPathUnits", "maskUnits", "maskContentUnits", "refX", "refY", "filterUnits", "primitiveUnits",  "startOffset", "method", "spacing", "side",  "path", "rotate",  "attributeName", "values", "keyTimes", "keySplines", "begin", "dur", "repeatCount", "calcMode", "type", "from", "to", "by", "additive", "accumulate", "fill-mode",  "dx", "dy", "textLength", "lengthAdjust",  "patternUnits", "patternContentUnits", "patternTransform",  "markerWidth", "markerHeight", "markerUnits", "orient" -> {
+                case "requiredExtensions", "systemLanguage", "viewBox", "preserveAspectRatio", "points", "xmlns", "version", "offset", "clipPathUnits", "maskUnits", "maskContentUnits", "refX", "refY", "filterUnits", "primitiveUnits",  "startOffset", "method", "spacing", "side",  "path", "rotate",  "attributeName", "values", "keyTimes", "keySplines", "begin", "dur", "repeatCount", "calcMode", "type", "from", "to", "by", "additive", "accumulate", "fill-mode",  "dx", "dy", "textLength", "lengthAdjust",  "patternUnits", "patternContentUnits", "patternTransform",  "markerWidth", "markerHeight", "markerUnits", "orient" -> {
                     // read with the element, or nothing to style
                 }
                 case "href", "xlink:href", "gradientUnits", "spreadMethod", "gradientTransform" -> {

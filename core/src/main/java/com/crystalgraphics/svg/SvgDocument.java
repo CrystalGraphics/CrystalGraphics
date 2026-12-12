@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg;
 
+import com.crystalgraphics.svg.render.SvgPainter;
 import java.util.Map;
 import java.util.HashMap;
 import com.crystalgraphics.svg.element.SvgView;
@@ -212,6 +213,11 @@ public final class SvgDocument extends SvgNode {
         return styleVersion;
     }
 
+    /** As {@link #restyle}, for what changes a sheet from outside this package. */
+    public void restyled() {
+        restyle();
+    }
+
     /** Drops every node's resolved style, and draws again: what a change to a node's declarations calls. */
     void restyle() {
         styleVersion++;
@@ -329,6 +335,47 @@ public final class SvgDocument extends SvgNode {
         return this;
     }
 
+    private float currentScale = 1f, currentTranslateX, currentTranslateY;
+
+    /** {@code currentScale}: how far the player has zoomed the picture; 1 for not. */
+    public float currentScale() {
+        return currentScale;
+    }
+
+    /** {@code currentTranslate}: how far it has been moved, {@code {x, y}} in the box's units. */
+    public float[] currentTranslate() {
+        return new float[] {currentTranslateX, currentTranslateY};
+    }
+
+    public SvgDocument currentScale(float scale) {
+        if (scale > 0f) currentScale = scale;
+        repaint();
+        return this;
+    }
+
+    /**
+     * Pans the picture, after it is fitted into its box.
+     *
+     * <pre>{@code
+     * document.currentScale(2f).currentTranslate(-40f, 0f);
+     * }</pre>
+     */
+    public SvgDocument currentTranslate(float x, float y) {
+        currentTranslateX = x;
+        currentTranslateY = y;
+        repaint();
+        return this;
+    }
+
+    /** {@code fit} ({@link SvgPainter#fit}'s answer for a box at {@code left, top}) with the pan and zoom applied. */
+    public float[] panned(float[] fit, float left, float top) {
+        fit[0] = left + currentTranslateX + (fit[0] - left) * currentScale;
+        fit[1] = top + currentTranslateY + (fit[1] - top) * currentScale;
+        fit[2] *= currentScale;
+        fit[3] *= currentScale;
+        return fit;
+    }
+
     /** The first node of each id, built at the first ask after the tree changes: paint servers are looked up each draw. */
     @Nullable
     private Map<String, SvgNode> ids;
@@ -367,5 +414,53 @@ public final class SvgDocument extends SvgNode {
             if (!child.id().isEmpty()) ids.putIfAbsent(child.id(), child);
             index(child);
         }
+    }
+
+    /** {@code x} as it is now, an animation included, in the {@code svg}'s units. */
+    public float x() {
+        float[] v = SvgGeometry.viewport(this);
+        return svgStyle().x(v[0]);
+    }
+
+    /** Sets the {@code x} attribute, in units. */
+    public SvgDocument x(float value) {
+        presentation("x", px(value));
+        return this;
+    }
+
+    /** {@code y} as it is now, an animation included, in the {@code svg}'s units. */
+    public float y() {
+        float[] v = SvgGeometry.viewport(this);
+        return svgStyle().y(v[1]);
+    }
+
+    /** Sets the {@code y} attribute, in units. */
+    public SvgDocument y(float value) {
+        presentation("y", px(value));
+        return this;
+    }
+
+    /** {@code width} as it is now, an animation included, in the {@code svg}'s units. */
+    public float width() {
+        float[] v = SvgGeometry.viewport(this);
+        return svgStyle().width().or(v[0], 0f);
+    }
+
+    /** Sets the {@code width} attribute, in units. */
+    public SvgDocument width(float value) {
+        presentation("width", px(value));
+        return this;
+    }
+
+    /** {@code height} as it is now, an animation included, in the {@code svg}'s units. */
+    public float height() {
+        float[] v = SvgGeometry.viewport(this);
+        return svgStyle().height().or(v[1], 0f);
+    }
+
+    /** Sets the {@code height} attribute, in units. */
+    public SvgDocument height(float value) {
+        presentation("height", px(value));
+        return this;
     }
 }

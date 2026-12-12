@@ -103,7 +103,7 @@ public final class SvgBasicStyleSource implements SvgStyleSource {
 
     private void readSheets(SvgDocument document, SvgNode from, List<SvgBasicSheet.Rule> into, int[] order) {
         if (from instanceof SvgStyleNode style) {
-            SvgBasicSheet sheet = SvgBasicSheet.parse(style.css(), what -> {});
+            SvgBasicSheet sheet = SvgBasicSheet.parse(style.applied(), what -> {});
             for (SvgBasicSheet.Rule rule : sheet.rules()) into.add(rule);
         }
         for (SvgNode child : from.children()) readSheets(document, child, into, order);
@@ -128,7 +128,7 @@ public final class SvgBasicStyleSource implements SvgStyleSource {
     private void scan(SvgNode node, Set<String> features) {
         if (node instanceof SvgForeignObject) features.add("foreignObject");
         else if (node instanceof SvgAnimation) features.add("SMIL animation");
-        else if (node instanceof SvgStyleNode style) SvgBasicSheet.parse(style.css(), features::add).rules().forEach(rule -> {
+        else if (node instanceof SvgStyleNode style) SvgBasicSheet.parse(style.applied(), features::add).rules().forEach(rule -> {
             for (SvgBasicSheet.Declaration each : rule.declarations()) check(each.property(), each.value(), features);
         });
         for (SvgNode.Presentation each : node.presentations()) check(each.property(), each.css(), features);

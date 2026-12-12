@@ -1,5 +1,7 @@
 package com.crystalgraphics.svg.element;
 
+import com.crystalgraphics.svg.SvgGeometry;
+import java.util.List;
 import com.crystalgraphics.svg.render.SvgPaths;
 import com.crystalgraphics.svg.SvgDocument;
 import com.crystalgraphics.svg.SvgNode;
@@ -249,5 +251,191 @@ public final class SvgShape extends SvgNode {
         for (int i = 2; i + 1 < points.length; i += 2) out.lineTo(points[i], points[i + 1]);
         if (kind == Kind.POLYGON) out.close();
         return out.build();
+    }
+
+    /** {@code cx} as it is now, an animation included, in the {@code svg}'s units. */
+    public float cx() {
+        float[] v = SvgGeometry.viewport(this);
+        return svgStyle().cx(v[0]);
+    }
+
+    /** Sets the {@code cx} attribute, in units. */
+    public SvgShape cx(float value) {
+        presentation("cx", px(value));
+        return this;
+    }
+
+    /** {@code cy} as it is now, an animation included, in the {@code svg}'s units. */
+    public float cy() {
+        float[] v = SvgGeometry.viewport(this);
+        return svgStyle().cy(v[1]);
+    }
+
+    /** Sets the {@code cy} attribute, in units. */
+    public SvgShape cy(float value) {
+        presentation("cy", px(value));
+        return this;
+    }
+
+    /** {@code r} as it is now, an animation included, in the {@code svg}'s units. */
+    public float r() {
+        float[] v = SvgGeometry.viewport(this);
+        return svgStyle().r(SvgPaths.diagonal(v[0], v[1]));
+    }
+
+    /** Sets the {@code r} attribute, in units. */
+    public SvgShape r(float value) {
+        presentation("r", px(value));
+        return this;
+    }
+
+    /** {@code rx} as it is now, an animation included, in the {@code svg}'s units. */
+    public float rx() {
+        float[] v = SvgGeometry.viewport(this);
+        return svgStyle().rx(v[0]);
+    }
+
+    /** Sets the {@code rx} attribute, in units. */
+    public SvgShape rx(float value) {
+        presentation("rx", px(value));
+        return this;
+    }
+
+    /** {@code ry} as it is now, an animation included, in the {@code svg}'s units. */
+    public float ry() {
+        float[] v = SvgGeometry.viewport(this);
+        return svgStyle().ry(v[1]);
+    }
+
+    /** Sets the {@code ry} attribute, in units. */
+    public SvgShape ry(float value) {
+        presentation("ry", px(value));
+        return this;
+    }
+
+    /** {@code x} as it is now, an animation included, in the {@code svg}'s units. */
+    public float x() {
+        float[] v = SvgGeometry.viewport(this);
+        return svgStyle().x(v[0]);
+    }
+
+    /** Sets the {@code x} attribute, in units. */
+    public SvgShape x(float value) {
+        presentation("x", px(value));
+        return this;
+    }
+
+    /** {@code y} as it is now, an animation included, in the {@code svg}'s units. */
+    public float y() {
+        float[] v = SvgGeometry.viewport(this);
+        return svgStyle().y(v[1]);
+    }
+
+    /** Sets the {@code y} attribute, in units. */
+    public SvgShape y(float value) {
+        presentation("y", px(value));
+        return this;
+    }
+
+    /** {@code width} as it is now, an animation included, in the {@code svg}'s units. */
+    public float width() {
+        float[] v = SvgGeometry.viewport(this);
+        return svgStyle().width().or(v[0], 0f);
+    }
+
+    /** Sets the {@code width} attribute, in units. */
+    public SvgShape width(float value) {
+        presentation("width", px(value));
+        return this;
+    }
+
+    /** {@code height} as it is now, an animation included, in the {@code svg}'s units. */
+    public float height() {
+        float[] v = SvgGeometry.viewport(this);
+        return svgStyle().height().or(v[1], 0f);
+    }
+
+    /** Sets the {@code height} attribute, in units. */
+    public SvgShape height(float value) {
+        presentation("height", px(value));
+        return this;
+    }
+
+    /** A line's {@code x1}. */
+    public float x1() {
+        return x1;
+    }
+
+    /** Moves a line's {@code x1} and draws again. */
+    public SvgShape x1(float value) {
+        x1 = value;
+        kept = null;
+        keptStrokeFor = null;
+        keptFilledOf = null;
+        repaint();
+        return this;
+    }
+
+    /** A line's {@code y1}. */
+    public float y1() {
+        return y1;
+    }
+
+    /** Moves a line's {@code y1} and draws again. */
+    public SvgShape y1(float value) {
+        y1 = value;
+        kept = null;
+        keptStrokeFor = null;
+        keptFilledOf = null;
+        repaint();
+        return this;
+    }
+
+    /** A line's {@code x2}. */
+    public float x2() {
+        return x2;
+    }
+
+    /** Moves a line's {@code x2} and draws again. */
+    public SvgShape x2(float value) {
+        x2 = value;
+        kept = null;
+        keptStrokeFor = null;
+        keptFilledOf = null;
+        repaint();
+        return this;
+    }
+
+    /** A line's {@code y2}. */
+    public float y2() {
+        return y2;
+    }
+
+    /** Moves a line's {@code y2} and draws again. */
+    public SvgShape y2(float value) {
+        y2 = value;
+        kept = null;
+        keptStrokeFor = null;
+        keptFilledOf = null;
+        repaint();
+        return this;
+    }
+
+    /** The shape's outline as commands, an animation of {@code d} included: {@code getPathData}. */
+    public List<SvgPathSegment> getPathData() {
+        float[] v = SvgGeometry.viewport(this);
+        return SvgPathSegment.of(geometry(svgStyle(), v[0], v[1]));
+    }
+
+    /** Sets a path's {@code d} from commands: {@code setPathData}. */
+    public SvgShape setPathData(List<SvgPathSegment> segments) {
+        return d(SvgPathSegment.text(segments));
+    }
+
+    /** Sets a path's {@code d} attribute. */
+    public SvgShape d(String data) {
+        presentation("d", "path(\"" + data.replace("\"", "'") + "\")");
+        kept = null;
+        return this;
     }
 }

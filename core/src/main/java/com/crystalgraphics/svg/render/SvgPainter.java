@@ -165,7 +165,7 @@ public final class SvgPainter {
         float bx = box == null ? 0f : box[0], by = box == null ? 0f : box[1];
         vw = box == null ? w : box[2];
         vh = box == null ? h : box[3];
-        float[] fit = fit(bx, by, vw, vh, root.aspect(), x, y, w, h);
+        float[] fit = root.panned(fit(bx, by, vw, vh, root.aspect(), x, y, w, h), x, y);
         float tx = fit[0], ty = fit[1], sx = fit[2], sy = fit[3];
         canvas.save();
         try {
