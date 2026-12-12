@@ -246,4 +246,14 @@ public class SvgAnimationTimingTest {
         add(SvgAnimation.animate("v").values("0", "10", "20").keyTimes("0; 1").dur("2s"));
         assertNull(at(1f));
     }
+
+    @Test
+    public void aDocumentWithAnimationsReadsFromText() {
+        // The style source is set after the tree is built, so an animation cannot ask it while it is read
+        SvgDocument read = SvgDocument.parse("<svg xmlns='http://www.w3.org/2000/svg'><circle id='c' r='1'>"
+                + "<animate attributeName='v' from='0' to='10' dur='2s' fill='freeze'/></circle></svg>", source);
+        org.junit.Assert.assertNotNull(read);
+        read.setCurrentTime(1f);
+        assertEquals(5f, source.shown.get(read.find("c")), DELTA);
+    }
 }

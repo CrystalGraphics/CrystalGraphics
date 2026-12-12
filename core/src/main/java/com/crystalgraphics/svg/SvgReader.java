@@ -264,6 +264,14 @@ public final class SvgReader {
             case "animateMotion" -> {
                 SvgAnimation motion = SvgAnimation.animateMotion(e.getAttribute("path"));
                 timing(motion, e);
+                if (e.hasAttribute("values")) {
+                    motion.values(java.util.Arrays.stream(e.getAttribute("values").split(";")).map(String::trim).filter(v -> !v.isEmpty()).toArray(String[]::new));
+                } else if (e.hasAttribute("to")) {
+                    motion.fromTo(e.hasAttribute("from") ? e.getAttribute("from") : "", e.getAttribute("to"));
+                } else if (e.hasAttribute("by")) {
+                    if (e.hasAttribute("from")) motion.fromTo(e.getAttribute("from"), null);
+                    motion.by(e.getAttribute("by"));
+                }
                 if (e.hasAttribute("keyTimes")) motion.keyTimes(e.getAttribute("keyTimes"));
                 if (e.hasAttribute("keyPoints")) motion.keyPoints(e.getAttribute("keyPoints"));
                 if (e.hasAttribute("keySplines")) motion.keySplines(e.getAttribute("keySplines"));

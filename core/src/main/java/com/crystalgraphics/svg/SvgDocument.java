@@ -76,6 +76,11 @@ public final class SvgDocument extends SvgNode {
         return this;
     }
 
+    /** Whether a style source has been set: a document being read has none until it is done. */
+    boolean hasSource() {
+        return source != null;
+    }
+
     public SvgStyleSource source() {
         if (source == null) throw new IllegalStateException("the svg document has no style source");
         return source;

@@ -84,6 +84,9 @@ public final class SvgAnimation extends SvgNode {
     private boolean warned;
     @Nullable
     private List<float[][]> contours;
+    /** {@code animateMotion}'s {@code values}, {@code from}/{@code to}/{@code by}: points {@code x,y}, in place of a path. */
+    @Nullable
+    private List<float[]> motionPoints;
     private Consumer<SmilTiming.Event> listener = e -> { };
 
     private SvgAnimation(String name, Kind kind) {
@@ -447,7 +450,9 @@ public final class SvgAnimation extends SvgNode {
         if (property == null) {
             SvgDocument in = document();
             String name = propertyName();
-            if (in != null && name != null) property = in.source().animated(name);
+            // A document still being read has no style source, and nothing to animate yet
+            if (in == null || !in.hasSource()) return null;
+            if (name != null) property = in.source().animated(name);
             if (property == null && in != null && !warned && name != null) {
                 warned = true;
                 in.source().skipped(in, "attributeName '" + attribute + "' is not a property here");
@@ -675,37 +680,10 @@ public final class SvgAnimation extends SvgNode {
         if (!p.supportsAddition() && mode == Mode.VALUES) c = Calc.DISCRETE;
         int n = parsed.size();
         if (mode == Mode.VALUES) {
-            if (percent == 1f || n == 1) {
-                fromIndex = toIndex = n - 1;
-                effective = 1f;
-            } else if (keyPoints.length > 0 && c != Calc.PACED) {
-                effective = percentFromKeyPoints(percent);
-                int index = effective == 1f ? n - 2 : (int) (effective * (n - 1));
-                fromIndex = index;
-                toIndex = index + 1;
-            } else {
-                int index = keyTimesIndex(percent);
-                if (c == Calc.DISCRETE) {
-                    if (times().length == 0) index = (int) (percent * n);
-                    fromIndex = toIndex = Math.min(index, n - 1);
-                    effective = 0f;
-                } else {
-                    float fromPercent, toPercent;
-                    if (times().length > 0) {
-                        fromPercent = times()[index];
-                        toPercent = times()[index + 1];
-                    } else {
-                        index = (int) Math.floor(percent * (n - 1));
-                        fromPercent = (float) index / (n - 1);
-                        toPercent = (float) (index + 1) / (n - 1);
-                    }
-                    if (index == n - 1) index--;
-                    fromIndex = index;
-                    toIndex = index + 1;
-                    effective = toPercent > fromPercent ? (percent - fromPercent) / (toPercent - fromPercent) : 1f;
-                    if (c == Calc.SPLINE) effective = spline(effective, index);
-                }
-            }
+            float[] picked = pick(percent, n, c);
+            fromIndex = (int) picked[0];
+            toIndex = (int) picked[1];
+            effective = picked[2];
         } else {
             fromIndex = 0;
             toIndex = 1;
@@ -742,10 +720,50 @@ public final class SvgAnimation extends SvgNode {
         return result;
     }
 
+    /** The two values {@code percent} of the way through lies between, and how far between them, for {@code n} values. */
+    private float[] pick(float percent, int n, Calc c) {
+        int fromIndex, toIndex;
+        float effective;
+        if (percent == 1f || n == 1) {
+            fromIndex = toIndex = n - 1;
+            effective = 1f;
+        } else if (keyPoints.length > 0 && c != Calc.PACED) {
+            effective = percentFromKeyPoints(percent);
+            int index = effective == 1f ? n - 2 : (int) (effective * (n - 1));
+            fromIndex = index;
+            toIndex = index + 1;
+        } else {
+            int index = keyTimesIndex(percent);
+            if (c == Calc.DISCRETE) {
+                if (times().length == 0) index = (int) (percent * n);
+                fromIndex = toIndex = Math.min(index, n - 1);
+                effective = 0f;
+            } else {
+                float fromPercent, toPercent;
+                if (times().length > 0) {
+                    fromPercent = times()[index];
+                    toPercent = times()[index + 1];
+                } else {
+                    index = (int) Math.floor(percent * (n - 1));
+                    fromPercent = (float) index / (n - 1);
+                    toPercent = (float) (index + 1) / (n - 1);
+                }
+                if (index == n - 1) index--;
+                fromIndex = index;
+                toIndex = index + 1;
+                effective = toPercent > fromPercent ? (percent - fromPercent) / (toPercent - fromPercent) : 1f;
+                if (c == Calc.SPLINE) effective = spline(effective, index);
+            }
+        }
+        return new float[] {fromIndex, toIndex, effective};
+    }
+
     // ── animateMotion ──
 
     @Nullable
     private Object motionValue(SvgAnimatedProperty p, @Nullable Object underlying) {
+        List<float[]> points = motionPoints();
+        if (points != null) return motionPointValue(p, underlying, points);
         List<float[][]> path = motionContours();
         if (path == null || path.isEmpty()) return null;
         float percent = timing.progress();
@@ -756,6 +774,44 @@ public final class SvgAnimation extends SvgNode {
         Object motion = p.parse(css);
         if (motion == null) return null;
         // Added after the element's own transform, as the specification says
+        if (underlying != null) {
+            Object sum = p.add(underlying, motion);
+            if (sum != null) return sum;
+        }
+        return motion;
+    }
+
+    /** The points of {@code values}, or of {@code from} and {@code to} or {@code by}; null where the animation moves along a path. */
+    @Nullable
+    private List<float[]> motionPoints() {
+        if (motionData != null && !motionData.isBlank() || motionId != null) return null;
+        if (motionPoints != null) return motionPoints;
+        List<String> written = !values.isEmpty() ? values : to != null ? java.util.Arrays.asList(from == null ? "0,0" : from, to)
+                : by != null ? java.util.Arrays.asList(from == null ? "0,0" : from, by) : null;
+        if (written == null) return null;
+        List<float[]> out = new ArrayList<>();
+        for (String each : written) {
+            float[] n = numbers(each);
+            if (n == null || n.length != 2) return null;
+            out.add(n);
+        }
+        if (to == null && by != null && values.isEmpty() && out.size() == 2) {
+            out.set(1, new float[] {out.get(0)[0] + out.get(1)[0], out.get(0)[1] + out.get(1)[1]});
+        }
+        motionPoints = out;
+        return out;
+    }
+
+    @Nullable
+    private Object motionPointValue(SvgAnimatedProperty p, @Nullable Object underlying, List<float[]> points) {
+        int n = points.size();
+        if (n == 0) return null;
+        float[] picked = pick(timing.progress(), n, calcMode() == Calc.PACED ? Calc.LINEAR : calcMode());
+        float[] a = points.get((int) picked[0]), b = points.get((int) picked[1]);
+        float t = picked[2];
+        float x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t;
+        Object motion = p.parse("translate(" + x + "px, " + y + "px)");
+        if (motion == null) return null;
         if (underlying != null) {
             Object sum = p.add(underlying, motion);
             if (sum != null) return sum;
