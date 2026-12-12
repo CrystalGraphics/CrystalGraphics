@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.paint;
 
+import com.crystalgraphics.svg.SvgDocument;
 import org.joml.Matrix4f;
 import com.crystalgraphics.svg.SvgNode;
 import com.crystalgraphics.svg.parse.SvgTransforms;
@@ -27,18 +28,21 @@ public final class SvgPattern extends SvgNode {
 
     public static final String NAME = "pattern";
 
-    private float x, y, width, height;
-    private boolean userSpace, contentBoundingBox;
+    private float x = Float.NaN, y = Float.NaN, width = Float.NaN, height = Float.NaN;
+    @Nullable
+    private Boolean userSpace, contentBoundingBox;
     @Nullable
     private float[] viewBox;
-    private String aspect = "xMidYMid meet";
+    @Nullable
+    private String aspect;
+    private String transformText = "";
+    private String href = "";
 
-    /** A {@code <pattern>}: its content repeated as a paint, named by {@code fill: url(#id)}. */
     public SvgPattern() {
         super(NAME);
     }
 
-    /** The tile's corner and size. */
+    /** The tile's grid: {@code x, y} and its size; NaN leaves one to the pattern {@link #href} names, else 0. */
     public SvgPattern tile(float x, float y, float width, float height) {
         this.x = x;
         this.y = y;
@@ -48,7 +52,7 @@ public final class SvgPattern extends SvgNode {
         return this;
     }
 
-    /** {@code patternUnits="userSpaceOnUse"}: the tile is in the {@code svg}'s units rather than fractions of the shape. */
+    /** {@code patternUnits="userSpaceOnUse"}: the tile is in the {@code svg}'s units, not fractions of the shape. */
     public SvgPattern userSpace(boolean on) {
         userSpace = on;
         repaint();
@@ -62,7 +66,7 @@ public final class SvgPattern extends SvgNode {
         return this;
     }
 
-    /** {@code viewBox="x y w h"}: the part of the coordinates shown; nothing for a zero size. */
+    /** {@code viewBox="x y w h"}: the content's coordinates fitted into a tile; nothing for a zero size. */
     public SvgPattern viewBox(float x, float y, float w, float h) {
         viewBox = w > 0f && h > 0f ? new float[] {x, y, w, h} : null;
         repaint();
@@ -71,65 +75,62 @@ public final class SvgPattern extends SvgNode {
 
     /** {@code preserveAspectRatio}: {@code none}, or an alignment and {@code meet} or {@code slice}. */
     public SvgPattern preserveAspectRatio(String value) {
-        aspect = value == null || value.isBlank() ? "xMidYMid meet" : value.trim();
+        aspect = value == null || value.isBlank() ? null : value.trim();
         repaint();
         return this;
     }
 
-    private String transformText = "";
-
-    /** {@code patternTransform}, as the attribute writes it: {@code rotate(30)}. */
+    /** {@code patternTransform}: an SVG transform list the whole tile grid goes through. */
     public SvgPattern patternTransform(String list) {
         transformText = list == null ? "" : list.trim();
         repaint();
         return this;
     }
 
-    /** The tile grid's transform, or null for none. */
-    @Nullable
-    public Matrix4f matrix() {
-        return transformText.isEmpty() ? null : SvgTransforms.parse(transformText);
+    /**
+     * {@code href="#id"}: another pattern, which gives what this one does not say: any attribute, and its content where
+     * this has none.
+     *
+     * <pre>{@code
+     * new SvgPattern().href("dots").patternTransform("rotate(45)");
+     * }</pre>
+     */
+    public SvgPattern href(String id) {
+        href = id == null ? "" : id.startsWith("#") ? id.substring(1) : id;
+        repaint();
+        return this;
     }
 
-    /** The tile grid's x. */
-    public float x() {
-        return x;
+    /** A pattern as it draws: this one's attributes, the rest from what it refers to; {@code content} holds the nodes. */
+    public record Tile(float x, float y, float width, float height, boolean userSpace, boolean contentBoundingBox,
+                       @Nullable float[] viewBox, String aspect, @Nullable Matrix4f matrix, SvgPattern content) {
     }
 
-    /** The tile grid's y. */
-    public float y() {
-        return y;
-    }
-
-    /** A tile's width. */
-    public float width() {
-        return width;
-    }
-
-    /** A tile's height. */
-    public float height() {
-        return height;
-    }
-
-    /** Whether the tile is in the {@code svg}'s units rather than fractions of the shape. */
-    public boolean userSpace() {
-        return userSpace;
-    }
-
-    /** Whether the content is in fractions of the shape. */
-    public boolean contentBoundingBox() {
-        return contentBoundingBox;
-    }
-
-    /** The {@code viewBox} as {@code x, y, w, h}, or null for none. */
-    @Nullable
-    public float[] viewBox() {
-        return viewBox;
-    }
-
-    /** The {@code preserveAspectRatio} as written. */
-    public String aspect() {
-        return aspect;
+    /** This pattern resolved along its {@code href}s, looked up in {@code svg}. */
+    public Tile resolve(SvgDocument svg) {
+        float x = Float.NaN, y = Float.NaN, width = Float.NaN, height = Float.NaN;
+        Boolean user = null, box = null;
+        float[] view = null;
+        String fit = null, turn = "";
+        SvgPattern content = null;
+        SvgPattern from = this;
+        for (int depth = 0; from != null && depth < 8; depth++) {
+            if (Float.isNaN(x)) x = from.x;
+            if (Float.isNaN(y)) y = from.y;
+            if (Float.isNaN(width)) width = from.width;
+            if (Float.isNaN(height)) height = from.height;
+            if (user == null) user = from.userSpace;
+            if (box == null) box = from.contentBoundingBox;
+            if (view == null) view = from.viewBox;
+            if (fit == null) fit = from.aspect;
+            if (turn.isEmpty()) turn = from.transformText;
+            if (content == null && !from.children().isEmpty()) content = from;
+            from = !from.href.isEmpty() && svg.find(from.href) instanceof SvgPattern next && next != from ? next : null;
+        }
+        return new Tile(Float.isNaN(x) ? 0f : x, Float.isNaN(y) ? 0f : y, Float.isNaN(width) ? 0f : width,
+                Float.isNaN(height) ? 0f : height, user != null && user, box != null && box, view,
+                fit == null ? "xMidYMid meet" : fit, turn.isEmpty() ? null : SvgTransforms.parse(turn),
+                content == null ? this : content);
     }
 
     @Override

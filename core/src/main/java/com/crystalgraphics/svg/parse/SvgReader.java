@@ -235,9 +235,16 @@ public final class SvgReader {
             }
             case "pattern" -> {
                 SvgPattern pattern = new SvgPattern();
-                pattern.tile(number(e, "x"), number(e, "y"), fractionOf(e, "width"), fractionOf(e, "height"));
-                pattern.userSpace("userSpaceOnUse".equals(e.getAttribute("patternUnits")));
-                pattern.contentBoundingBox("objectBoundingBox".equals(e.getAttribute("patternContentUnits")));
+                // What is not written is left for the pattern an href names
+                pattern.tile(e.hasAttribute("x") ? number(e, "x") : Float.NaN, e.hasAttribute("y") ? number(e, "y") : Float.NaN,
+                        e.hasAttribute("width") ? fractionOf(e, "width") : Float.NaN,
+                        e.hasAttribute("height") ? fractionOf(e, "height") : Float.NaN);
+                if (e.hasAttribute("patternUnits")) pattern.userSpace("userSpaceOnUse".equals(e.getAttribute("patternUnits")));
+                if (e.hasAttribute("patternContentUnits")) {
+                    pattern.contentBoundingBox("objectBoundingBox".equals(e.getAttribute("patternContentUnits")));
+                }
+                String inherits = e.hasAttribute("href") ? e.getAttribute("href") : e.getAttribute("xlink:href");
+                if (!inherits.isEmpty()) pattern.href(inherits);
                 float[] box = numbers(e.getAttribute("viewBox"));
                 if (box.length == 4) pattern.viewBox(box[0], box[1], box[2], box[3]);
                 if (e.hasAttribute("preserveAspectRatio")) pattern.preserveAspectRatio(e.getAttribute("preserveAspectRatio"));

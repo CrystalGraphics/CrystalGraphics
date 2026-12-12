@@ -1,5 +1,9 @@
 package com.crystalgraphics.svg.render;
 
+import com.crystalgraphics.svg.SvgGeometry;
+import com.crystalgraphics.api.texture.CgSampler;
+import com.crystalgraphics.api.paint.effect.CgFilterGraph;
+import java.util.ArrayList;
 import java.util.function.Consumer;
 import com.crystalgraphics.image.CgImages;
 import java.util.HashSet;
@@ -330,7 +334,7 @@ public final class SvgPainter {
         if (style.hidden()) return;
         canvas.save();
         pushCtm();
-        CgCanvasLayer layer = null, maskLayer = null, blendLayer = null;
+        CgCanvasLayer layer = null, maskLayer = null, blendLayer = null, paintLayer = null, crispLayer = null;
         try {
             CgVectorPath geometry = node instanceof SvgShape shape ? shape.geometry(style, vw, vh) : null;
             transform(style, geometry);
@@ -340,10 +344,14 @@ public final class SvgPainter {
             else if (style.isolated()) blendLayer = canvas.layer();
             float opacity = style.opacity();
             if (opacity < 1f) layer = canvas.layer().opacity(Math.max(0f, opacity));
-            clip(style, geometry);
+            SvgClipPath textClip = clip(style, geometry);
+            if (textClip != null) paintLayer = canvas.layer();
+            if (node instanceof SvgShape && style.crispEdges()) crispLayer = canvas.layer().filter(CRISP);
+            CgPaint masking = maskPaintOf(node, style, geometry);
+            if (masking != null) maskLayer = canvas.layer().mask(masking);
             SvgMask mask = mask(style);
             // The picture is drawn into a layer of its own, which the mask then cuts
-            if (mask != null) maskLayer = canvas.layer();
+            if (mask != null && maskLayer == null) maskLayer = canvas.layer();
             CgCanvasLayer filterLayer = filter(style, geometry);
             try {
                 if (node instanceof SvgShape shape) draw(shape, style, geometry);
@@ -351,16 +359,19 @@ public final class SvgPainter {
                     if (underText != null) underText.accept(text);
                     drawText(text);
                 }
-                else if (node instanceof SvgImage image) drawImage(image);
+                else if (node instanceof SvgImage image) drawImage(image, style);
                 else if (node instanceof SvgUse use) use(use, style);
                 else if (node instanceof SvgViewport viewport) viewport(viewport, style);
                 else children(node);
             } finally {
                 if (filterLayer != null) filterLayer.close();
             }
-            if (mask != null) applyMask(mask, geometry);
+            if (mask != null) applyMask(mask, geometry, style.maskAlpha());
+            if (textClip != null) applyClip(textClip, geometry);
         } finally {
+            if (crispLayer != null) crispLayer.close();
             if (maskLayer != null) maskLayer.close();
+            if (paintLayer != null) paintLayer.close();
             if (layer != null) layer.close();
             if (blendLayer != null) blendLayer.close();
             popCtm();
@@ -389,13 +400,19 @@ public final class SvgPainter {
         SvgStyle.Paint linePaintSpec = contextual(shape.contextPaint("stroke"), style.stroke());
         float fillOpacity = style.fillOpacity(), strokeOpacity = style.strokeOpacity();
         String fillServer = flat ? null : fillPaintSpec.server();
-        CgPaint fillPaint = server(fillServer, geometry, fillOpacity * alphaOf(tint));
+        boolean linear = style.linearColor();
+        Matrix4f fillSpace = space(fillServer, geometry);
+        CgPaint fillPaint = server(fillServer, geometry, fillSpace, fillOpacity * alphaOf(tint), linear);
         SvgPattern pattern = pattern(fillServer);
         int fill = fillPaint != null ? 0xFFFFFFFF
                 : pattern != null ? 0 : paintArgb(fillPaintSpec, fillOpacity);
         CgStroke stroke = shape.stroke(this, style, geometry, diagonal);
         String lineServer = flat ? null : linePaintSpec.server();
-        CgPaint linePaint = stroke == null ? null : server(lineServer, geometry, strokeOpacity * alphaOf(tint));
+        Matrix4f lineSpace = stroke == null ? null : space(lineServer, geometry);
+        // Given in a space of its own, the stroke is filled: the paint maps onto what is filled
+        CgVectorPath outline = lineSpace == null ? null : SvgPaths.outline(geometry, stroke);
+        CgPaint linePaint = stroke == null ? null
+                : server(lineServer, outline != null ? outline : geometry, lineSpace, strokeOpacity * alphaOf(tint), linear);
         SvgPattern strokePattern = stroke == null ? null : pattern(lineServer);
         int line = stroke == null ? 0 : linePaint != null ? 0xFFFFFFFF : strokePattern != null ? 0
                 : paintArgb(linePaintSpec, strokeOpacity);
@@ -406,11 +423,17 @@ public final class SvgPainter {
         for (int step : order) {
             if (step == 0) {
                 if (pattern != null) tiles(pattern, geometry.fillRule(rule), null, geometry, fillOpacity);
-                if ((fill >>> 24) != 0) canvas.fill(filled, fillPaint != null ? fillPaint : CgPaint.color(fill));
+                if ((fill >>> 24) != 0) {
+                    if (fillPaint != null && fillSpace != null) fillIn(fillSpace, filled, fillPaint);
+                    else canvas.fill(filled, fillPaint != null ? fillPaint : CgPaint.color(fill));
+                }
             } else if (step == 1) {
                 if (strokePattern != null) tiles(strokePattern, geometry, stroke, geometry, strokeOpacity);
-                if (stroke != null && (line >>> 24) != 0) canvas.stroke(geometry, stroke, linePaintOrColour);
-            } else if (shape.markable() && !inMarker) {
+                if (stroke != null && (line >>> 24) != 0) {
+                    if (linePaint != null && lineSpace != null) fillIn(lineSpace, outline, linePaint);
+                    else canvas.stroke(geometry, stroke, linePaintOrColour);
+                }
+            } else if (shape.markable() && marking.size() < 4) {
                 markers(shape, style, geometry, stroke == null ? 1f : style.strokeWidth(diagonal));
             }
         }
@@ -531,7 +554,7 @@ public final class SvgPainter {
         for (SvgText child : text.runs()) run(child);
     }
 
-    private void drawImage(SvgImage node) {
+    private void drawImage(SvgImage node, SvgStyle style) {
         if (node.href().isEmpty()) return;
         // A picture inside the text is drawn; a file does not get to reach the network
         if (node.href().contains("://")) {
@@ -539,15 +562,23 @@ public final class SvgPainter {
             return;
         }
         CgImage image = CgImages.of(node.href());
-        if (!image.ready() || image.width() <= 0 || image.height() <= 0) return;
+        if (!image.ready()) {
+            // Decoding: drawn at a later frame
+            canvas.loading();
+            return;
+        }
+        if (image.width() <= 0 || image.height() <= 0) return;
         float w = node.width() > 0f ? node.width() : image.width(), h = node.height() > 0f ? node.height() : image.height();
         // The picture's own size fitted into the rectangle: a viewBox the size of the picture
         float[] f = fit(0f, 0f, image.width(), image.height(), node.aspect(), node.x(), node.y(), w, h);
-        canvas.image(CgBrush.image(image), f[0], f[1], image.width() * f[2],
+        CgBrush brush = CgBrush.image(image);
+        if (style.pixelated()) brush = brush.sampler(CgSampler.NEAREST_CLAMP);
+        canvas.image(brush, f[0], f[1], image.width() * f[2],
                 image.height() * f[3]);
     }
 
-    private boolean inMarker;
+    /** The markers being drawn, so one that marks itself stops. */
+    private final List<SvgMarker> marking = new ArrayList<>(2);
     private final Set<String> warned = new HashSet<>();
 
     @Nullable
@@ -556,9 +587,11 @@ public final class SvgPainter {
     }
 
     /** The pattern's tile drawn at every place it repeats over the shape's bounds, clipped to the shape. */
-    private void tiles(SvgPattern pattern, CgVectorPath shape, @Nullable CgStroke pen, CgVectorPath bounds,
+    private void tiles(SvgPattern named, CgVectorPath shape, @Nullable CgStroke pen, CgVectorPath bounds,
                        float opacity) {
-        float bx = bounds.minX(), by = bounds.minY(), bw = bounds.maxX() - bx, bh = bounds.maxY() - by;
+        SvgPattern.Tile pattern = named.resolve(root);
+        float[] tight = SvgPaths.bounds(bounds);
+        float bx = tight[0], by = tight[1], bw = tight[2] - bx, bh = tight[3] - by;
         float reach = pen == null ? 0f : pen.width() / 2f;
         float tw = pattern.userSpace() ? pattern.width() : pattern.width() * bw;
         float th = pattern.userSpace() ? pattern.height() : pattern.height() * bh;
@@ -607,7 +640,7 @@ public final class SvgPainter {
                     pushCtm();
                     try {
                         concat(m);
-                        children(pattern);
+                        children(pattern.content());
                     } finally {
                         popCtm();
                         canvas.restore();
@@ -636,12 +669,11 @@ public final class SvgPainter {
         SvgStyle.Paint outerFill = contextFill, outerStroke = contextStroke;
         contextFill = resolved(style.fill(), shape);
         contextStroke = resolved(style.stroke(), shape);
-        inMarker = true;
         try {
             for (int i = 0; i < vertices.size(); i++) {
                 SvgPaths.Vertex vertex = vertices.get(i);
                 SvgMarker marker = i == 0 ? start : i == vertices.size() - 1 ? end : mid;
-                if (marker == null) continue;
+                if (marker == null || marking.contains(marker)) continue;
                 float turn = vertex.out();
                 if (i == vertices.size() - 1) {
                     turn = vertex.in();
@@ -652,10 +684,14 @@ public final class SvgPainter {
                     while (d < -Math.PI) d += 2 * Math.PI;
                     turn = vertex.in() + d / 2f;
                 }
-                drawMarker(marker, vertex.x(), vertex.y(), turn, strokeWidth, i == 0);
+                marking.add(marker);
+                try {
+                    drawMarker(marker, vertex.x(), vertex.y(), turn, strokeWidth, i == 0);
+                } finally {
+                    marking.remove(marking.size() - 1);
+                }
             }
         } finally {
-            inMarker = false;
             contextFill = outerFill;
             contextStroke = outerStroke;
         }
@@ -703,12 +739,64 @@ public final class SvgPainter {
         }
     }
 
-    /** The clip the node names, applied until the canvas level it is drawn at is restored. */
-    private void clip(SvgStyle style, @Nullable CgVectorPath geometry) {
+    /**
+     * The clip the node names, and the clips that clip itself names, applied until the canvas level is restored. A clip
+     * holding text cannot be a path: it is returned, to cut the drawn picture by what it paints.
+     */
+    @Nullable
+    private SvgClipPath clip(SvgStyle style, @Nullable CgVectorPath geometry) {
         String id = style.clipPathId();
-        if (id == null || !(root.find(id) instanceof SvgClipPath clip)) return;
-        CgVectorPath outline = clipOutline(clip, geometry);
-        if (outline != null) canvas.clip(outline);
+        for (int depth = 0; id != null && depth < 8; depth++) {
+            if (!(root.find(id) instanceof SvgClipPath clip)) return null;
+            if (holdsText(clip)) return clip;
+            CgVectorPath outline = clipOutline(clip, geometry);
+            if (outline != null) canvas.clip(outline);
+            id = clip.svgStyle().clipPathId();
+        }
+        return null;
+    }
+
+    private static boolean holdsText(SvgClipPath clip) {
+        for (SvgNode child : clip.children()) if (child instanceof SvgText) return true;
+        return false;
+    }
+
+    /** Cuts what was drawn by everything the clip's shapes and text cover. */
+    private void applyClip(SvgClipPath clip, @Nullable CgVectorPath geometry) {
+        try (CgCanvasLayer cut = canvas.layer().blend(CgBlendMode.MASK)) {
+            canvas.save();
+            pushCtm();
+            try {
+                if (clip.boundingBox() && geometry != null && !geometry.isEmpty()) {
+                    canvas.translate(geometry.minX(), geometry.minY());
+                    canvas.scale(geometry.maxX() - geometry.minX(), geometry.maxY() - geometry.minY());
+                }
+                for (SvgNode child : clip.children()) {
+                    if (child instanceof SvgText) {
+                        nodeBody(child);
+                    } else if (child instanceof SvgShape shape) {
+                        SvgStyle own = shape.svgStyle();
+                        if (own.hidden()) continue;
+                        CgVectorPath path = shape.geometry(own, vw, vh);
+                        Matrix4f turn = own.transform(path, vw, vh);
+                        canvas.fill(turn == null ? path : SvgPaths.transformed(path, turn), 0xFFFFFFFF);
+                    }
+                }
+            } finally {
+                popCtm();
+                canvas.restore();
+            }
+        }
+    }
+
+    /** The paint of a {@code mask-image} that is a gradient or a picture, over the node's bounds; null for none. */
+    @Nullable
+    private CgPaint maskPaintOf(SvgNode node, SvgStyle style, @Nullable CgVectorPath geometry) {
+        if (geometry != null) {
+            return geometry.isEmpty() ? null : style.maskPaint(geometry.maxX() - geometry.minX(), geometry.maxY() - geometry.minY());
+        }
+        float[] box = SvgGeometry.bounds(node);
+        return box[2] > 0f && box[3] > 0f ? style.maskPaint(box[2], box[3]) : null;
     }
 
     /**
@@ -771,15 +859,15 @@ public final class SvgPainter {
         CgCanvasLayer layer = canvas.layer();
         try {
             content.run();
-            applyMask(mask, geometry);
+            applyMask(mask, geometry, null);
         } finally {
             layer.close();
         }
     }
 
     /** Cuts the picture drawn since {@code content} opened by what the mask's own content shows. */
-    private void applyMask(SvgMask mask, @Nullable CgVectorPath geometry) {
-        boolean alpha = mask.svgStyle().alphaMask();
+    private void applyMask(SvgMask mask, @Nullable CgVectorPath geometry, @Nullable Boolean mode) {
+        boolean alpha = mode != null ? mode : mask.svgStyle().alphaMask();
         boolean bounds = geometry != null && !geometry.isEmpty();
         float bx = bounds ? geometry.minX() : 0f, by = bounds ? geometry.minY() : 0f;
         float bw = bounds ? geometry.maxX() - bx : 0f, bh = bounds ? geometry.maxY() - by : 0f;
@@ -807,6 +895,16 @@ public final class SvgPainter {
         }
     }
 
+    /** Alpha to all or nothing at the half: {@code shape-rendering: crispEdges}. */
+    private static final CgFilter CRISP = crisp();
+
+    private static CgFilter crisp() {
+        CgFilterGraph.Builder graph = CgFilterGraph.builder().space(false);
+        graph.transfer(CgFilterGraph.SOURCE_GRAPHIC, CgFilterGraph.Transfer.IDENTITY, CgFilterGraph.Transfer.IDENTITY,
+                CgFilterGraph.Transfer.IDENTITY, new CgFilterGraph.Transfer(CgFilterGraph.TransferType.DISCRETE, new float[] {0f, 1f}, 0f, 0f, 0f));
+        return CgFilter.graph(graph.build());
+    }
+
     /** Luminance to alpha, SVG's: the colour goes, and the alpha is the weighted sum of red, green and blue. */
     private static final float[] LUMINANCE = {
             0f, 0f, 0f, 0f, 0f,
@@ -814,12 +912,29 @@ public final class SvgPainter {
             0f, 0f, 0f, 0f, 0f,
             0.2125f, 0.7154f, 0.0721f, 0f, 0f};
 
+    /** The space the gradient {@code id} names is given in, where it is not the shape's own. */
+    @Nullable
+    private Matrix4f space(@Nullable String id, CgVectorPath geometry) {
+        return id != null && root.find(id) instanceof SvgGradient gradient ? gradient.space(geometry) : null;
+    }
+
     /** The paint a {@code url(#id)} names among the {@code svg}'s gradients, or null where it names none. */
     @Nullable
-    private CgPaint server(@Nullable String id, CgVectorPath geometry, float opacity) {
+    private CgPaint server(@Nullable String id, CgVectorPath geometry, @Nullable Matrix4f space, float opacity, boolean linear) {
         if (id == null || !(root.find(id) instanceof SvgGradient gradient)) return null;
-        return gradient.paint(root, geometry.minX(), geometry.minY(), geometry.maxX() - geometry.minX(),
-                geometry.maxY() - geometry.minY(), vw, vh, opacity);
+        CgVectorPath in = space == null || space.determinant() == 0f ? geometry : SvgPaths.transformed(geometry, new Matrix4f(space).invert());
+        float[] units = gradient.relative() ? SvgPaths.bounds(geometry) : null;
+        return gradient.paint(root, in.minX(), in.minY(), in.maxX() - in.minX(), in.maxY() - in.minY(), units, vw, vh, opacity, linear);
+    }
+
+    /** {@code path} filled with a paint that is given in {@code space}. */
+    private void fillIn(Matrix4f space, CgVectorPath path, CgPaint paint) {
+        if (space.determinant() == 0f) return;
+        CgVectorPath local = SvgPaths.transformed(path, new Matrix4f(space).invert());
+        canvas.save();
+        canvas.concat(space.m00(), space.m01(), space.m10(), space.m11(), space.m30(), space.m31());
+        canvas.fill(local, paint);
+        canvas.restore();
     }
 
     /** The pen the style asks for on {@code geometry}, or null for none: kept by the shape where it cannot change. */

@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.style;
 
+import com.crystalgraphics.api.paint.CgPaint;
 import com.crystalgraphics.api.material.CgBlendMode;
 import javax.annotation.Nullable;
 
@@ -588,5 +589,32 @@ final class SvgCachedStyle implements SvgStyle {
     @Override
     public void applyText(CgTextDraw draw, CgFontFamily face) {
         in.applyText(draw, face);
+    }
+
+    @Override
+    public boolean crispEdges() {
+        return in.crispEdges();
+    }
+
+    @Override
+    public boolean pixelated() {
+        return in.pixelated();
+    }
+
+    @Override
+    public boolean linearColor() {
+        return in.linearColor();
+    }
+
+    @Override
+    @Nullable
+    public Boolean maskAlpha() {
+        return in.maskAlpha();
+    }
+
+    @Override
+    @Nullable
+    public CgPaint maskPaint(float width, float height) {
+        return in.maskPaint(width, height);
     }
 }

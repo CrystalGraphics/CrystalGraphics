@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.style;
 
+import com.crystalgraphics.api.paint.CgPaint;
 import com.crystalgraphics.api.material.CgBlendMode;
 import com.crystalgraphics.svg.SvgDocument;
 import com.crystalgraphics.svg.SvgNode;
@@ -120,7 +121,8 @@ final class SvgBasicStyle implements SvgStyle {
             case "fill-color", "fill-server", "stroke-color", "stroke-server", "fill-opacity", "stroke-opacity", "fill-rule",
                  "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-miterlimit", "stroke-dasharray",
                  "stroke-dashoffset", "visibility", "color", "pointer-events", "paint-order", "marker-start", "marker-mid",
-                 "marker-end", "text-anchor", "font-size", "font-weight", "color-interpolation-filters" -> true;
+                 "marker-end", "text-anchor", "font-size", "font-weight", "color-interpolation-filters", "shape-rendering",
+                 "image-rendering", "color-interpolation" -> true;
             default -> false;
         };
     }
@@ -149,6 +151,9 @@ final class SvgBasicStyle implements SvgStyle {
             case MARKER_END -> new String[] {"marker-end"};
             case TEXT_ANCHOR -> new String[] {"text-anchor"};
             case DOMINANT_BASELINE -> new String[] {"dominant-baseline"};
+            case SHAPE_RENDERING -> new String[] {"shape-rendering"};
+            case IMAGE_RENDERING -> new String[] {"image-rendering"};
+            case COLOR_INTERPOLATION -> new String[] {"color-interpolation"};
             case FONT -> new String[] {"font-size", "font-weight", "font-family", "font-style"};
         }) {
             if (own().containsKey(name)) return true;
@@ -251,6 +256,37 @@ final class SvgBasicStyle implements SvgStyle {
     }
 
     // -- SvgStyle: the node
+
+    @Override
+    public boolean crispEdges() {
+        String v = keyword("shape-rendering", "auto");
+        return v.equals("crispedges") || v.equals("optimizespeed");
+    }
+
+    @Override
+    public boolean pixelated() {
+        String v = keyword("image-rendering", "auto");
+        return v.equals("pixelated") || v.equals("crisp-edges") || v.equals("optimizespeed");
+    }
+
+    @Override
+    public boolean linearColor() {
+        return keyword("color-interpolation", "srgb").equals("linearrgb");
+    }
+
+    @Override
+    @Nullable
+    public Boolean maskAlpha() {
+        String v = own().get("mask-mode");
+        return v == null ? null : v.trim().equalsIgnoreCase("alpha") ? Boolean.TRUE : v.trim().equalsIgnoreCase("luminance") ? Boolean.FALSE : null;
+    }
+
+    /** No pictures or gradients without a UI engine. */
+    @Override
+    @Nullable
+    public CgPaint maskPaint(float width, float height) {
+        return null;
+    }
 
     @Override
     public boolean hidden() {

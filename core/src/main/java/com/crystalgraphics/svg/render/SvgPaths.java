@@ -240,6 +240,44 @@ public final class SvgPaths {
         return out.dash(scaled).dashOffset(style.dashOffset(diagonal) * scale);
     }
 
+    /**
+     * The box the curves themselves reach, {@code minX, minY, maxX, maxY}: what {@code objectBoundingBox} units are
+     * fractions of. A path's own bounds are its control points', which can be larger.
+     */
+    public static float[] bounds(CgVectorPath path) {
+        float[] box = {Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
+        for (float[][] contour : flatten(path)) {
+            for (float[] p : contour) {
+                box[0] = Math.min(box[0], p[0]);
+                box[1] = Math.min(box[1], p[1]);
+                box[2] = Math.max(box[2], p[0]);
+                box[3] = Math.max(box[3], p[1]);
+            }
+        }
+        return box[0] > box[2] ? new float[4] : box;
+    }
+
+    /** {@code path} through {@code m}'s 2D part, its fill rule kept. */
+    public static CgVectorPath transformed(CgVectorPath path, Matrix4f m) {
+        CgVectorPath.Builder out = CgVectorPath.builder();
+        append(out, path, m);
+        return out.build().fillRule(path.fillRule());
+    }
+
+    /** What {@code pen} draws of {@code geometry}, as a path to fill. */
+    public static CgVectorPath outline(CgVectorPath geometry, CgStroke pen) {
+        CgVectorPath.Builder out = CgVectorPath.builder();
+        for (CgPathFlattener.Contour contour : CgPathStroker.outline(CgPathFlattener.flatten(geometry, 1f, 0f, 0f, 1f, 0f, 0f), pen,
+                CgPathFlattener.TOLERANCE / 4f)) {
+            List<float[]> points = contour.points();
+            if (points.size() < 3) continue;
+            out.moveTo(points.get(0)[0], points.get(0)[1]);
+            for (int i = 1; i < points.size(); i++) out.lineTo(points.get(i)[0], points.get(i)[1]);
+            out.close();
+        }
+        return out.build();
+    }
+
     /** Whether {@code (x, y)} is on what {@code pen} draws of {@code geometry}: inside the outline that is filled for it. */
     public static boolean onStroke(CgVectorPath geometry, CgStroke pen, float x, float y) {
         List<float[][]> outline = new ArrayList<>();

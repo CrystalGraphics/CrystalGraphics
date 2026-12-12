@@ -1,5 +1,7 @@
 package com.crystalgraphics.svg.paint;
 
+import com.crystalgraphics.svg.render.SvgPaths;
+import com.crystalgraphics.api.vector.CgVectorPath;
 import com.crystalgraphics.svg.SvgDocument;
 import com.crystalgraphics.svg.SvgNode;
 import com.crystalgraphics.svg.parse.SvgTransforms;
@@ -117,11 +119,31 @@ public final class SvgGradient extends SvgNode {
     }
 
     /**
-     * The paint for a shape whose bounds are {@code (x, y, w, h)} in an {@code svg} {@code vw} by {@code vh}, every
-     * stop's alpha times {@code opacity}; null where there is nothing to paint.
+     * Where this gradient's coordinates sit in the shape's units for a shape of {@code bounds}, or null where they are the
+     * shape's own: with a {@code gradientTransform}, the shape is drawn through this matrix so a turn or a skew of the
+     * bands is exact.
      */
     @Nullable
-    public CgPaint paint(SvgDocument root, float x, float y, float w, float h, float vw, float vh, float opacity) {
+    public Matrix4f space(CgVectorPath shape) {
+        Matrix4f m = matrix();
+        if (m == null) return null;
+        if (userSpace) return m;
+        float[] box = SvgPaths.bounds(shape);
+        return new Matrix4f().translate(box[0], box[1], 0f).scale(box[2] - box[0], box[3] - box[1], 1f).mul(m);
+    }
+
+    /** Whether its coordinates are fractions of the shape's box, rather than units or a space of their own. */
+    public boolean relative() {
+        return !userSpace && transformText.isEmpty();
+    }
+
+    /**
+     * The paint for a shape whose bounds, in this gradient's space ({@link #space}), are {@code x, y, w, h}, in a viewport
+     * {@code vw} by {@code vh}; {@code linear} mixes its colours in linear light. Null where it has no stops.
+     */
+    @Nullable
+    public CgPaint paint(SvgDocument root, float x, float y, float w, float h, @Nullable float[] units, float vw, float vh,
+                         float opacity, boolean linear) {
         List<int[]> stops = new ArrayList<>();
         List<Float> offsets = new ArrayList<>();
         collect(root, 0, offsets, stops);
@@ -129,16 +151,30 @@ public final class SvgGradient extends SvgNode {
         if (stops.size() == 1) {
             return CgPaint.color(scale(stops.get(0)[0], opacity));
         }
-        float[] positions = new float[offsets.size()];
+        // Between two stops in linear light, the colours a browser would pass through, as stops of their own
+        int between = linear ? 8 : 1;
+        float[] positions = new float[(offsets.size() - 1) * between + 1];
         int[] colours = new int[positions.length];
         float last = 0f;
-        for (int i = 0; i < positions.length; i++) {
-            last = Math.max(last, offsets.get(i));
-            positions[i] = last;
-            colours[i] = scale(stops.get(i)[0], opacity);
+        for (int i = 0, n = 0; i < offsets.size(); i++) {
+            float at = Math.max(last, offsets.get(i));
+            int colour = scale(stops.get(i)[0], opacity);
+            for (int k = 1; n > 0 && k < between; k++, n++) {
+                float share = k / (float) between;
+                positions[n] = last + (at - last) * share;
+                colours[n] = mixLinear(colours[n - k], colour, share);
+            }
+            positions[n] = at;
+            colours[n++] = colour;
+            last = at;
         }
+        // Fractions of the shape's box are put in its units first, where that box is not the one painted over
+        boolean relative = units != null && relative();
+        float ux = relative ? units[0] : 0f, uy = relative ? units[1] : 0f;
+        float uw = relative ? units[2] - units[0] : 1f, uh = relative ? units[3] - units[1] : 1f;
+        // Mapped, the coordinates are in the gradient's space and the bounds with them
+        boolean absolute = userSpace || matrix() != null || relative;
         CgGradient g;
-        Matrix4f m = matrix();
         if (radial) {
             float diagonal = (float) (Math.sqrt(vw * vw + vh * vh) / Math.sqrt(2.0));
             float[] c = {raw(0, vw), raw(1, vh)};
@@ -146,43 +182,31 @@ public final class SvgGradient extends SvgNode {
             boolean focal = at[3].value > 0f || focus[0] != c[0] || focus[1] != c[1];
             float inner = at[2].value > 0f ? at[3].value / at[2].value : 0f;
             float radius = userSpace ? (at[2].percent ? at[2].value * diagonal : at[2].value) : at[2].value;
-            if (m != null) {
-                float det = Math.abs(m.m00() * m.m11() - m.m10() * m.m01());
-                move(m, c);
-                move(m, focus);
-                // A turn or skew of a circle is not drawn: only its scale is kept
-                radius *= (float) Math.sqrt(det);
-            }
-            float cx = userSpace ? (c[0] - x) / w : c[0], cy = userSpace ? (c[1] - y) / h : c[1];
-            float rx = userSpace ? radius / w : radius, ry = userSpace ? radius / h : radius;
-            float px = userSpace ? (focus[0] - x) / w : focus[0], py = userSpace ? (focus[1] - y) / h : focus[1];
+            float cx = absolute ? (ux + c[0] * uw - x) / w : c[0], cy = absolute ? (uy + c[1] * uh - y) / h : c[1];
+            float rx = absolute ? radius * uw / w : radius, ry = absolute ? radius * uh / h : radius;
+            float px = absolute ? (ux + focus[0] * uw - x) / w : focus[0], py = absolute ? (uy + focus[1] * uh - y) / h : focus[1];
             g = focal ? CgGradient.focal(cx, cy, rx, ry, px, py, inner) : CgGradient.radial(cx, cy, rx, ry);
         } else {
             float[] p = {raw(0, vw), raw(1, vh), raw(2, vw), raw(3, vh)};
-            if (m != null) {
-                for (int i = 0; i < 4; i += 2) {
-                    float px = p[i], py = p[i + 1];
-                    p[i] = m.m00() * px + m.m10() * py + m.m30();
-                    p[i + 1] = m.m01() * px + m.m11() * py + m.m31();
-                }
-            }
-            g = userSpace ? CgGradient.between((p[0] - x) / w, (p[1] - y) / h, (p[2] - x) / w, (p[3] - y) / h)
+            g = absolute ? CgGradient.between((ux + p[0] * uw - x) / w, (uy + p[1] * uh - y) / h, (ux + p[2] * uw - x) / w,
+                    (uy + p[3] * uh - y) / h)
                     : CgGradient.between(p[0], p[1], p[2], p[3]);
         }
         return g.stops(positions, colours).spread(spread);
     }
 
-    /** Coordinate {@code i} as a fraction of the shape's span {@code size} that starts at {@code from}. */
-    /** Coordinate {@code i} in the gradient's own space: a fraction of the shape, or the {@code svg}'s units. */
+    private static int mixLinear(int a, int b, float t) {
+        int out = Math.round((a >>> 24) + ((b >>> 24) - (a >>> 24)) * t) << 24;
+        for (int shift = 0; shift <= 16; shift += 8) {
+            double x = Math.pow(((a >> shift) & 255) / 255d, 2.2), y = Math.pow(((b >> shift) & 255) / 255d, 2.2);
+            out |= (int) Math.round(Math.pow(x + (y - x) * t, 1d / 2.2) * 255d) << shift;
+        }
+        return out;
+    }
+
     private float raw(int i, float view) {
         Coord c = at[i];
         return userSpace && c.percent ? c.value * view : c.value;
-    }
-
-    private static void move(Matrix4f m, float[] point) {
-        float x = m.m00() * point[0] + m.m10() * point[1] + m.m30(), y = m.m01() * point[0] + m.m11() * point[1] + m.m31();
-        point[0] = x;
-        point[1] = y;
     }
 
     private String transformText = "";

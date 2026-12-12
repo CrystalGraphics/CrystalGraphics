@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.style;
 
+import com.crystalgraphics.api.paint.CgPaint;
 import com.crystalgraphics.api.font.CgFontFamily;
 import com.crystalgraphics.api.material.CgBlendMode;
 import java.util.List;
@@ -55,7 +56,7 @@ public interface SvgStyle {
     enum Inherited {
         COLOR, FILL, STROKE, FILL_OPACITY, STROKE_OPACITY, FILL_RULE, CLIP_RULE, STROKE_WIDTH, LINE_CAP, LINE_JOIN,
         MITER_LIMIT, DASHES, DASH_OFFSET, PAINT_ORDER, VISIBILITY, POINTER_EVENTS, MARKER_START, MARKER_MID, MARKER_END,
-        TEXT_ANCHOR, DOMINANT_BASELINE, FONT
+        TEXT_ANCHOR, DOMINANT_BASELINE, FONT, SHAPE_RENDERING, IMAGE_RENDERING, COLOR_INTERPOLATION
     }
 
     /** Whether the node says {@code property} itself, by a rule or an attribute, instead of taking its parent's. */
@@ -208,6 +209,26 @@ public interface SvgStyle {
 
     /** {@code mask-type: alpha}. */
     boolean alphaMask();
+
+    /** {@code shape-rendering: crispEdges} or {@code optimizeSpeed}: a shape's edges are not smoothed. */
+    boolean crispEdges();
+
+    /** {@code image-rendering: pixelated} or {@code crisp-edges}: an {@code image} is drawn texel for texel. */
+    boolean pixelated();
+
+    /** {@code color-interpolation: linearRGB}: a gradient's colours mix in linear light. */
+    boolean linearColor();
+
+    /** {@code mask-mode} on the masked node: true by alpha, false by luminance, null as the {@code mask} says. */
+    @Nullable
+    Boolean maskAlpha();
+
+    /**
+     * {@code mask-image} that is a gradient or a picture, not a {@code url(#id)}: the paint whose alpha cuts a node
+     * {@code width} by {@code height}, or null.
+     */
+    @Nullable
+    CgPaint maskPaint(float width, float height);
 
     // -- value types
 
