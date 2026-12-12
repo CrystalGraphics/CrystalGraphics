@@ -4883,6 +4883,7 @@ com/crystalgraphics/api/paint/effect/CgFilterGraph$Builder
   method public merge ([I)I
   method public morphology (IFF)I
   method public offset (IFF)I
+  method public premultipliedImage (Lcom/crystalgraphics/api/texture/CgTexture;FFFF)I
   method public space (Z)Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$Builder;
   method public tile (IFFFF)I
   method public transfer (ILcom/crystalgraphics/api/paint/effect/CgFilterGraph$Transfer;Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$Transfer;Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$Transfer;Lcom/crystalgraphics/api/paint/effect/CgFilterGraph$Transfer;)I
@@ -21287,6 +21288,7 @@ com/crystalgraphics/svg/SvgPicture
   access public,final
   extends java/lang/Object
   method public animates ()Z
+  method public asksSize ()Z
   method public document ()Lcom/crystalgraphics/svg/SvgDocument;
   method public height ()F
   method public isEmpty ()Z
@@ -21918,16 +21920,16 @@ com/crystalgraphics/svg/render/SvgTextLayout
   method public,static of (Lcom/crystalgraphics/svg/element/SvgText;Ljava/util/function/Function;FF)Ljava/util/List;
   method public,static onPath (Lcom/crystalgraphics/svg/element/SvgText;)Z
   method public,static ordered (Lcom/crystalgraphics/svg/style/SvgStyle;Ljava/lang/String;)Ljava/lang/String;
+  method public,static runs (Lcom/crystalgraphics/svg/element/SvgText;Ljava/util/function/Function;FF)Ljava/util/List;
   method public,static vertical (Lcom/crystalgraphics/svg/SvgNode;)Z
 com/crystalgraphics/svg/render/SvgTextLayout$Glyph
   access public,final,record
   extends java/lang/Record
-  method public <init> (Lcom/crystalgraphics/svg/element/SvgText;Ljava/lang/String;IFFFFFFFFFZ)V
+  method public <init> (Lcom/crystalgraphics/svg/element/SvgText;Ljava/lang/String;IFFFFFFFFF)V
   method public advance ()F
   method public contains (FF)Z
   method public height ()F
   method public index ()I
-  method public joined ()Z
   method public left ()F
   method public owner ()Lcom/crystalgraphics/svg/element/SvgText;
   method public rotate ()F

@@ -496,7 +496,24 @@ public final class CgFilterGraph {
          * {@code feImage}: {@code picture} (straight RGBA, sRGB) stretched over the rect, in the filter's units.
          */
         public int image(CgTexture picture, float x, float y, float width, float height) {
+            return image(picture, x, y, width, height, false);
+        }
+
+        /**
+         * As {@link #image}, for a picture drawn here, whose colours are already multiplied by its alpha: a target's
+         * colour texture.
+         *
+         * <pre>{@code
+         * graph.premultipliedImage(target.color(), 0f, 0f, 64f, 64f);
+         * }</pre>
+         */
+        public int premultipliedImage(CgTexture picture, float x, float y, float width, float height) {
+            return image(picture, x, y, width, height, true);
+        }
+
+        private int image(CgTexture picture, float x, float y, float width, float height, boolean premultiplied) {
             float[] v = shaderValues();
+            v[5] = premultiplied ? 1f : 0f;
             v[0] = x;
             v[1] = y;
             v[2] = width;

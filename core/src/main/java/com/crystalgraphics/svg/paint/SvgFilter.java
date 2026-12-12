@@ -272,11 +272,12 @@ public final class SvgFilter extends SvgNode {
         if (href != null && href.startsWith("#")) {
             SvgNode named = document() == null ? null : document().find(href.substring(1));
             if (named == null) return g.flood(0x00000000);
-            // Twice the units, so it stays sharp at a moderate zoom
-            var drawn = CgVectorTiles.element(named, sub[0], sub[1], sub[2], sub[3], (int) Math.ceil(sub[2] * 2f),
+            // Its own user space, moved to the subregion's corner as Blink places it; twice the units, so it stays
+            // sharp at a moderate zoom
+            var drawn = CgVectorTiles.element(named, 0f, 0f, sub[2], sub[3], (int) Math.ceil(sub[2] * 2f),
                     (int) Math.ceil(sub[3] * 2f));
             pending = drawn == null;
-            return drawn == null ? g.flood(0x00000000) : g.image(drawn, sub[0], sub[1], sub[2], sub[3]);
+            return drawn == null ? g.flood(0x00000000) : g.premultipliedImage(drawn, sub[0], sub[1], sub[2], sub[3]);
         }
         if (href == null || href.contains("://")) {
             warn("feImage href=" + href, "a web address; it draws nothing");

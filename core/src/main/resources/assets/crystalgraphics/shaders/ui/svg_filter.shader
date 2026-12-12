@@ -269,6 +269,7 @@ void surface(in CgUiInput i, inout CgUiSurface s) {
     } else if (mode == 10) {
         vec2 uv = (at - _A.xy) / max(_A.zw, vec2(1e-4));
         c = uv.x >= 0.0 && uv.y >= 0.0 && uv.x < 1.0 && uv.y < 1.0 ? texture(_Map, uv) : vec4(0.0);
+        if (_B.y > 0.5) c = cg_f_unpremultiply(c);
         if (_B.x > 0.5) c.rgb = cg_f_toLinear(c.rgb);
         c.rgb *= c.a;
     } else if (mode == 11) c = cg_f_morphology(t, false);
