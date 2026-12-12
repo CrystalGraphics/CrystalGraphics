@@ -9,6 +9,7 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 import com.crystalgraphics.api.vector.CgFillRule;
+import com.crystalgraphics.api.vector.CgStrokeCap;
 import com.crystalgraphics.api.vector.CgVectorPath;
 
 
@@ -16,7 +17,10 @@ import com.crystalgraphics.api.vector.CgVectorPath;
  * Which shape of an {@link SvgDocument} a point is over: the topmost in paint order whose fill or stroke the point
  * falls in, as {@code pointer-events} says, under the transforms the painter applies.
  *
- * <p>A stroke is hit within half its width of the path; its caps and joins are not measured.</p>
+ * <p>A stroke is hit within half its width of the path, a butt or square cap where the path ends as the cap draws it. Joins
+ * are taken as round: a miter's corner is not hit. A nested {@code svg} is a viewport (its content is hit only inside it
+ * unless {@code overflow} shows), a {@code use} is hit where what it names is, and a {@code clip-path} limits where its
+ * node can be hit.</p>
  */
 public final class SvgHit {
 
@@ -65,11 +69,107 @@ public final class SvgHit {
             Matrix4f inverse = new Matrix4f(m).invert();
             inverse.transformPosition(at);
         }
+        if (!clipAllows(style, geometry, at.x, at.y)) return null;
         if (node instanceof SvgShape shape) {
             return over(shape, style, geometry, at.x, at.y) ? shape : null;
         }
-        if (node instanceof SvgUse) return null;
+        if (node instanceof SvgUse use) return use(use, style, at.x, at.y, to);
+        if (node instanceof SvgViewport viewport) return viewport(viewport, style, at.x, at.y, to);
         return children(node, at.x, at.y, to);
+    }
+
+    private int depth;
+
+    /** What a {@code use} names, moved by the use's x and y and a symbol fitted into its size; the use is the hit. */
+    @Nullable
+    private SvgNode use(SvgUse use, SvgStyle style, float x, float y, Matrix4f to) {
+        SvgNode target = root.find(use.href());
+        if (target == null || target == use || depth >= 8) return null;
+        float ox = x - style.x(vw), oy = y - style.y(vh);
+        depth++;
+        try {
+            if (target instanceof SvgSymbol symbol) {
+                float w = !Float.isNaN(use.width()) ? use.width() : style.width().isAuto() ? vw : style.width().resolve(vw);
+                float h = !Float.isNaN(use.height()) ? use.height() : style.height().isAuto() ? vh : style.height().resolve(vh);
+                if (!symbol.svgStyle().overflowVisible() && (ox < 0f || oy < 0f || ox > w || oy > h)) return null;
+                float[] box = symbol.viewBox();
+                if (box != null && w > 0f && h > 0f) {
+                    float[] f = SvgPainter.fit(box[0], box[1], box[2], box[3], symbol.aspect(), 0f, 0f, w, h);
+                    ox = (ox - f[0]) / f[2];
+                    oy = (oy - f[1]) / f[3];
+                }
+                return children(symbol, ox, oy, to) != null ? use : null;
+            }
+            return node(target, ox, oy, to) != null ? use : null;
+        } finally {
+            depth--;
+        }
+    }
+
+    @Nullable
+    private SvgNode viewport(SvgViewport viewport, SvgStyle style, float x, float y, Matrix4f to) {
+        float w = style.width().isAuto() ? vw : style.width().resolve(vw);
+        float h = style.height().isAuto() ? vh : style.height().resolve(vh);
+        float ox = x - style.x(vw), oy = y - style.y(vh);
+        if (!style.overflowVisible() && (ox < 0f || oy < 0f || ox > w || oy > h)) return null;
+        float outerW = vw, outerH = vh;
+        float[] box = viewport.viewBox();
+        if (box != null) {
+            float[] f = SvgPainter.fit(box[0], box[1], box[2], box[3], viewport.aspect(), 0f, 0f, w, h);
+            ox = (ox - f[0]) / f[2];
+            oy = (oy - f[1]) / f[3];
+            vw = box[2];
+            vh = box[3];
+        } else {
+            vw = w;
+            vh = h;
+        }
+        try {
+            return children(viewport, ox, oy, to);
+        } finally {
+            vw = outerW;
+            vh = outerH;
+        }
+    }
+
+    /** Whether the node's {@code clip-path} lets the point (in the node's own space) through. */
+    private boolean clipAllows(SvgStyle style, @Nullable CgVectorPath geometry, float x, float y) {
+        String id = style.clipPathId();
+        if (id == null || !(root.find(id) instanceof SvgClipPath clip)) return true;
+        float px = x, py = y;
+        if (clip.boundingBox()) {
+            if (geometry == null || geometry.isEmpty()) return true;
+            float w = geometry.maxX() - geometry.minX(), h = geometry.maxY() - geometry.minY();
+            if (!(w > 0f) || !(h > 0f)) return true;
+            px = (x - geometry.minX()) / w;
+            py = (y - geometry.minY()) / h;
+        }
+        for (SvgNode child : clip.children()) {
+            SvgShape shape;
+            float qx = px, qy = py;
+            if (child instanceof SvgShape own) {
+                shape = own;
+            } else if (child instanceof SvgUse use && root.find(use.href()) instanceof SvgShape named) {
+                shape = named;
+                qx -= use.svgStyle().x(vw);
+                qy -= use.svgStyle().y(vh);
+            } else {
+                continue;
+            }
+            SvgStyle shapeStyle = shape.svgStyle();
+            if (shapeStyle.hidden()) continue;
+            CgVectorPath path = shape.geometry(shapeStyle, vw, vh);
+            Matrix4f m = shapeStyle.transform(path, vw, vh);
+            if (m != null) {
+                Vector3f at = new Vector3f(qx, qy, 0f);
+                new Matrix4f(m).invert().transformPosition(at);
+                qx = at.x;
+                qy = at.y;
+            }
+            CgFillRule rule = shapeStyle.clipEvenOdd() ? CgFillRule.EVEN_ODD : CgFillRule.NON_ZERO;
+            if (!path.isEmpty() && inside(flatten(path), qx, qy, rule)) return true;
+        }
+        return false;
     }
 
     private boolean over(SvgShape shape, SvgStyle style, CgVectorPath geometry, float x, float y) {
@@ -94,7 +194,7 @@ public final class SvgHit {
         CgFillRule rule = style.evenOdd() ? CgFillRule.EVEN_ODD
                 : CgFillRule.NON_ZERO;
         if (fill && inside(contours, x, y, rule)) return true;
-        return stroke && near(contours, x, y, width / 2f);
+        return stroke && near(contours, x, y, width / 2f, style.lineCap());
     }
 
     private float diagonal() {
@@ -160,6 +260,10 @@ public final class SvgHit {
     }
 
     /** Whether {@code (x, y)} is inside the contours, each closed implicitly, by {@code rule}. */
+    static boolean contains(List<float[][]> contours, float x, float y, CgFillRule rule) {
+        return inside(contours, x, y, rule);
+    }
+
     private static boolean inside(List<float[][]> contours, float x, float y, CgFillRule rule) {
         int winding = 0, crossings = 0;
         for (float[][] contour : contours) {
@@ -178,13 +282,27 @@ public final class SvgHit {
         return rule == CgFillRule.EVEN_ODD ? (crossings & 1) == 1 : winding != 0;
     }
 
-    private static boolean near(List<float[][]> contours, float x, float y, float half) {
+    /** Whether the point is within {@code half} of the path, where a butt or square cap ends it as it is drawn. */
+    static boolean near(List<float[][]> contours, float x, float y, float half, CgStrokeCap cap) {
         float limit = half * half;
         for (float[][] contour : contours) {
-            for (int i = 0; i + 1 < contour.length; i++) {
+            int segments = contour.length - 1;
+            boolean closed = contour.length > 2 && contour[0][0] == contour[segments][0] && contour[0][1] == contour[segments][1];
+            for (int i = 0; i < segments; i++) {
                 float[] a = contour[i], b = contour[i + 1];
                 float dx = b[0] - a[0], dy = b[1] - a[1], length = dx * dx + dy * dy;
-                float t = length == 0f ? 0f : Math.max(0f, Math.min(1f, ((x - a[0]) * dx + (y - a[1]) * dy) / length));
+                float t = length == 0f ? 0f : ((x - a[0]) * dx + (y - a[1]) * dy) / length;
+                boolean first = !closed && i == 0, last = !closed && i == segments - 1;
+                float reach = cap == CgStrokeCap.SQUARE && length > 0f ? half / (float) Math.sqrt(length) : 0f;
+                // Round caps and every join are discs: the clamp. Butt stops flat at the end, square runs on by half a pen
+                if (cap == CgStrokeCap.ROUND || length == 0f) {
+                    t = Math.max(0f, Math.min(1f, t));
+                } else {
+                    if (first && t < -reach || last && t > 1f + reach) continue;
+                    if (!first) t = Math.max(0f, t);
+                    if (!last) t = Math.min(1f, t);
+                    if (cap == CgStrokeCap.BUTT) t = Math.max(0f, Math.min(1f, t));
+                }
                 float ex = a[0] + t * dx - x, ey = a[1] + t * dy - y;
                 if (ex * ex + ey * ey <= limit) return true;
             }

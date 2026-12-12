@@ -376,6 +376,10 @@ public final class SvgReader {
                 continue;
             }
             switch (name) {
+                case "tabindex" -> {
+                    float[] n = numbers(value);
+                    if (n.length > 0) node.tabIndex((int) n[0]);
+                }
                 case "id" -> node.id(value);
                 case "class" -> {
                     for (String each : value.split("\\s+")) if (!each.isEmpty()) node.addClass(each);
@@ -385,6 +389,7 @@ public final class SvgReader {
                     // read with the element, or nothing to style
                 }
                 case "href", "xlink:href", "gradientUnits", "spreadMethod", "gradientTransform", "fx", "fy" -> {
+                    if (node instanceof SvgGroup link && (name.equals("href") || name.equals("xlink:href"))) link.href(value);
                     if (node instanceof SvgGradient gradient) {
                         switch (name) {
                             case "href", "xlink:href" -> gradient.href(value);

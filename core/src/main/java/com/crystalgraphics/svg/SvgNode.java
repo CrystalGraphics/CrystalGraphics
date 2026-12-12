@@ -207,6 +207,20 @@ public abstract class SvgNode {
         return null;
     }
 
+    @Nullable
+    private Integer tabIndex;
+
+    /** {@code tabindex}: null where the node is not focusable; below zero it takes focus by click and not by Tab. */
+    @Nullable
+    public final Integer tabIndex() {
+        return tabIndex;
+    }
+
+    public final SvgNode tabIndex(@Nullable Integer index) {
+        tabIndex = index;
+        return this;
+    }
+
     private int colorVersion = -1;
     private boolean colorDeclared;
 

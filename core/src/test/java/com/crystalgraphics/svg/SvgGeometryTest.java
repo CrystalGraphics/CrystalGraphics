@@ -1,0 +1,87 @@
+package com.crystalgraphics.svg;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Test;
+
+/** The geometry questions and the pointer hit test, on the basic style source: no UI, no GL. */
+public class SvgGeometryTest {
+
+    private static SvgDocument parse(String body) {
+        SvgDocument doc = SvgDocument.parse("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'>" + body + "</svg>",
+                new SvgBasicStyleSource());
+        assertNotNull(doc);
+        return doc;
+    }
+
+    @Test
+    public void aLineHasALengthAndAPointAlongIt() {
+        SvgDocument doc = parse("<line id='l' x1='0' y1='0' x2='30' y2='40' stroke='black' stroke-width='4'/>");
+        SvgShape line = (SvgShape) doc.find("l");
+        assertEquals(50f, SvgGeometry.totalLength(line), 0.01f);
+        float[] mid = SvgGeometry.pointAtLength(line, 25f);
+        assertEquals(15f, mid[0], 0.01f);
+        assertEquals(20f, mid[1], 0.01f);
+    }
+
+    @Test
+    public void fillAndStrokeAreTestedWithTheShapesOwnRuleAndPen() {
+        SvgDocument doc = parse("<rect id='r' x='10' y='10' width='20' height='20' fill='red' stroke='black' stroke-width='4'/>"
+                + "<polygon id='star' points='50,5 79,95 5,38 95,38 21,95' fill-rule='evenodd'/>");
+        SvgShape rect = (SvgShape) doc.find("r");
+        assertTrue(SvgGeometry.isPointInFill(rect, 20, 20));
+        assertFalse(SvgGeometry.isPointInFill(rect, 5, 5));
+        assertTrue("two units out is under a four-wide pen", SvgGeometry.isPointInStroke(rect, 9, 20));
+        assertFalse(SvgGeometry.isPointInStroke(rect, 20, 20));
+        assertFalse("the star's middle is a hole by the even-odd rule", SvgGeometry.isPointInFill((SvgShape) doc.find("star"), 50, 55));
+    }
+
+    @Test
+    public void aGroupsBoundsCoverItsChildrenUnderTheirTransforms() {
+        SvgDocument doc = parse("<g id='g'><rect width='10' height='10'/><rect width='10' height='10' transform='translate(30 20)'/></g>");
+        float[] box = SvgGeometry.bounds(doc.find("g"));
+        assertEquals(0f, box[0], 0.01f);
+        assertEquals(40f, box[2], 0.01f);
+        assertEquals(30f, box[3], 0.01f);
+    }
+
+    @Test
+    public void aPointCrossesIntoTheDocumentThroughTransformsAndViewports() {
+        SvgDocument doc = parse("<g transform='translate(10 20)'><svg id='in' x='5' y='5' width='40' height='40' viewBox='0 0 10 10'>"
+                + "<circle id='c' r='1' cx='5' cy='5'/></svg></g>");
+        SvgNode circle = doc.find("c");
+        float[] at = SvgGeometry.toDocument(circle, 5, 5);
+        assertEquals(10f + 5f + 20f, at[0], 0.01f);
+        assertEquals(20f + 5f + 20f, at[1], 0.01f);
+        float[] back = SvgGeometry.fromDocument(circle, at[0], at[1]);
+        assertEquals(5f, back[0], 0.01f);
+    }
+
+    @Test
+    public void aButtCapStopsFlatAndASquareOneRunsOn() {
+        SvgDocument doc = parse("<line id='b' x1='20' y1='20' x2='60' y2='20' stroke='black' stroke-width='10' stroke-linecap='butt'/>"
+                + "<line id='q' x1='20' y1='50' x2='60' y2='50' stroke='black' stroke-width='10' stroke-linecap='square'/>"
+                + "<line id='r' x1='20' y1='80' x2='60' y2='80' stroke='black' stroke-width='10' stroke-linecap='round'/>");
+        assertFalse(SvgGeometry.isPointInStroke((SvgShape) doc.find("b"), 17, 20));
+        assertTrue(SvgGeometry.isPointInStroke((SvgShape) doc.find("q"), 17, 50));
+        assertFalse("a square cap's corner is a corner", SvgGeometry.isPointInStroke((SvgShape) doc.find("r"), 16, 84));
+        assertTrue(SvgGeometry.isPointInStroke((SvgShape) doc.find("r"), 17, 80));
+    }
+
+    @Test
+    public void thePointerHitsThroughAViewportAUseAndAClip() {
+        SvgDocument doc = parse("<defs><clipPath id='half'><rect width='10' height='20'/></clipPath><rect id='t' width='20' height='20' fill='red'/></defs>"
+                + "<svg x='50' y='50' width='20' height='20'><rect width='100' height='100' fill='blue'/></svg>"
+                + "<use id='u' href='#t' x='0' y='60'/>"
+                + "<rect id='clipped' x='0' y='0' width='20' height='20' fill='green' clip-path='url(#half)'/>");
+        assertNotNull("inside the viewport", SvgHit.shapeAt(doc, 60, 60, 100, 100));
+        assertNull("the viewport clips what the rect covers outside it", SvgHit.shapeAt(doc, 80, 80, 100, 100));
+        assertEquals("the use is the hit", doc.find("u"), SvgHit.shapeAt(doc, 10, 70, 100, 100));
+        assertNotNull("the left half of the clipped rect", SvgHit.shapeAt(doc, 5, 10, 100, 100));
+        assertNull("its right half is clipped away", SvgHit.shapeAt(doc, 15, 10, 100, 100));
+    }
+}

@@ -1,0 +1,168 @@
+package com.crystalgraphics.svg;
+
+import java.util.List;
+
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+
+import com.crystalgraphics.api.vector.CgFillRule;
+import com.crystalgraphics.api.vector.CgVectorPath;
+
+/**
+ * Questions about the shapes of a picture, answered in its own units: the part of the SVG DOM that measures, without
+ * script. Every point and length is in the node's own user space unless a method says otherwise.
+ *
+ * <pre>{@code
+ * SvgDocument doc = SvgPicture.parse(text).document();
+ * SvgShape track = (SvgShape) doc.find("track");
+ * float length = SvgGeometry.totalLength(track);
+ * float[] mid = SvgGeometry.pointAtLength(track, length / 2f);          // x, y, direction in radians
+ * boolean over = SvgGeometry.isPointInFill(track, 12f, 30f);
+ * float[] box = SvgGeometry.bounds(doc.find("group"));                  // x, y, width, height
+ * float[] inDocument = SvgGeometry.toDocument(track, mid[0], mid[1]);   // x, y in the root's viewBox
+ * }</pre>
+ *
+ * <ul>
+ *   <li>Lengths and points are of the path itself, curves measured as sixteen pieces each.</li>
+ *   <li>{@code percent} lengths resolve against the document's viewBox, or 100 by 100 where it has none.</li>
+ *   <li>{@link #isPointInStroke} counts a butt or square cap where the path ends and joins as round, as
+ *       {@link SvgHit} does.</li>
+ * </ul>
+ */
+public final class SvgGeometry {
+
+    private SvgGeometry() {
+    }
+
+    private static float[] viewport(SvgNode node) {
+        SvgDocument root = node.document();
+        float[] box = root == null ? null : root.viewBox();
+        return box == null ? new float[] {100f, 100f} : new float[] {box[2], box[3]};
+    }
+
+    private static CgVectorPath pathOf(SvgShape shape) {
+        float[] v = viewport(shape);
+        return shape.geometry(shape.svgStyle(), v[0], v[1]);
+    }
+
+    /** {@code x, y, width, height} of a node's geometry in its own space: a shape's path, or what its children cover. */
+    public static float[] bounds(SvgNode node) {
+        float[] box = box(node, new Matrix4f());
+        return box == null ? new float[] {0f, 0f, 0f, 0f} : new float[] {box[0], box[1], box[2] - box[0], box[3] - box[1]};
+    }
+
+    private static float[] box(SvgNode node, Matrix4f into) {
+        float[] v = viewport(node);
+        float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
+        boolean any = false;
+        if (node instanceof SvgShape shape) {
+            CgVectorPath path = shape.geometry(shape.svgStyle(), v[0], v[1]);
+            if (!path.isEmpty()) {
+                for (float[][] contour : SvgHit.flatten(path)) {
+                    for (float[] p : contour) {
+                        Vector3f at = into.transformPosition(new Vector3f(p[0], p[1], 0f));
+                        minX = Math.min(minX, at.x);
+                        minY = Math.min(minY, at.y);
+                        maxX = Math.max(maxX, at.x);
+                        maxY = Math.max(maxY, at.y);
+                        any = true;
+                    }
+                }
+            }
+        } else {
+            for (SvgNode child : node.children()) {
+                if (!child.drawn() || child.svgStyle().hidden()) continue;
+                Matrix4f m = new Matrix4f(into);
+                CgVectorPath path = child instanceof SvgShape shape ? shape.geometry(child.svgStyle(), v[0], v[1]) : null;
+                Matrix4f own = child.svgStyle().transform(path, v[0], v[1]);
+                if (own != null) m.mul(own);
+                float[] inner = box(child, m);
+                if (inner == null) continue;
+                minX = Math.min(minX, inner[0]);
+                minY = Math.min(minY, inner[1]);
+                maxX = Math.max(maxX, inner[2]);
+                maxY = Math.max(maxY, inner[3]);
+                any = true;
+            }
+        }
+        return any ? new float[] {minX, minY, maxX, maxY} : null;
+    }
+
+    /** The length of the shape's outline, in its own units. */
+    public static float totalLength(SvgShape shape) {
+        float total = 0f;
+        for (float[][] contour : SvgHit.flatten(pathOf(shape))) {
+            for (int i = 0; i + 1 < contour.length; i++) total += (float) Math.hypot(contour[i + 1][0] - contour[i][0], contour[i + 1][1] - contour[i][1]);
+        }
+        return total;
+    }
+
+    /** {@code x, y} and the direction in radians at {@code distance} along the outline, clamped to its ends. */
+    public static float[] pointAtLength(SvgShape shape, float distance) {
+        float total = totalLength(shape);
+        if (!(total > 0f)) return new float[] {0f, 0f, 0f};
+        return SvgAnimation.pointAlong(SvgHit.flatten(pathOf(shape)), Math.max(0f, Math.min(1f, distance / total)));
+    }
+
+    /** Whether the point is inside the shape's fill, by its {@code fill-rule}, whatever it is painted with. */
+    public static boolean isPointInFill(SvgShape shape, float x, float y) {
+        CgFillRule rule = shape.svgStyle().evenOdd() ? CgFillRule.EVEN_ODD : CgFillRule.NON_ZERO;
+        return SvgHit.contains(SvgHit.flatten(pathOf(shape)), x, y, rule);
+    }
+
+    /** Whether the point is on the shape's stroke, with its width and caps, whatever it is painted with. */
+    public static boolean isPointInStroke(SvgShape shape, float x, float y) {
+        SvgStyle style = shape.svgStyle();
+        float[] v = viewport(shape);
+        float diagonal = (float) (Math.sqrt(v[0] * v[0] + v[1] * v[1]) / Math.sqrt(2.0));
+        float width = style.strokeWidth(diagonal);
+        return width > 0f && SvgHit.near(SvgHit.flatten(pathOf(shape)), x, y, width / 2f, style.lineCap());
+    }
+
+    /**
+     * The matrix taking the node's own user space to the root's viewBox space: every transform from the root down to and
+     * including the node's own, and every nested viewport's offset and viewBox.
+     */
+    public static Matrix4f ctm(SvgNode node) {
+        Matrix4f m = new Matrix4f();
+        List<SvgNode> chain = new java.util.ArrayList<>();
+        for (SvgNode n = node; n != null; n = n.parent()) chain.add(0, n);
+        float[] v = viewport(node);
+        float vw = v[0], vh = v[1];
+        for (SvgNode n : chain) {
+            if (n instanceof SvgDocument) continue;
+            SvgStyle style = n.svgStyle();
+            CgVectorPath path = n instanceof SvgShape shape ? shape.geometry(style, vw, vh) : null;
+            Matrix4f own = style.transform(path, vw, vh);
+            if (own != null) m.mul(own);
+            if (n instanceof SvgViewport viewport && n != node) {
+                float w = style.width().isAuto() ? vw : style.width().resolve(vw);
+                float h = style.height().isAuto() ? vh : style.height().resolve(vh);
+                m.translate(style.x(vw), style.y(vh), 0f);
+                float[] box = viewport.viewBox();
+                if (box != null) {
+                    float[] f = SvgPainter.fit(box[0], box[1], box[2], box[3], viewport.aspect(), 0f, 0f, w, h);
+                    m.translate(f[0], f[1], 0f).scale(f[2], f[3], 1f);
+                    vw = box[2];
+                    vh = box[3];
+                } else {
+                    vw = w;
+                    vh = h;
+                }
+            }
+        }
+        return m;
+    }
+
+    /** A point in the node's own space as a point in the root's viewBox. */
+    public static float[] toDocument(SvgNode node, float x, float y) {
+        Vector3f at = ctm(node).transformPosition(new Vector3f(x, y, 0f));
+        return new float[] {at.x, at.y};
+    }
+
+    /** A point in the root's viewBox as a point in the node's own space. */
+    public static float[] fromDocument(SvgNode node, float x, float y) {
+        Vector3f at = new Matrix4f(ctm(node)).invert().transformPosition(new Vector3f(x, y, 0f));
+        return new float[] {at.x, at.y};
+    }
+}

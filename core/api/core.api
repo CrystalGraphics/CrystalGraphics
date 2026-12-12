@@ -21360,6 +21360,17 @@ com/crystalgraphics/svg/SvgForeignObject
   method public width ()F
   method public x ()F
   method public y ()F
+com/crystalgraphics/svg/SvgGeometry
+  access public,final
+  extends java/lang/Object
+  method public,static bounds (Lcom/crystalgraphics/svg/SvgNode;)[F
+  method public,static ctm (Lcom/crystalgraphics/svg/SvgNode;)Lorg/joml/Matrix4f;
+  method public,static fromDocument (Lcom/crystalgraphics/svg/SvgNode;FF)[F
+  method public,static isPointInFill (Lcom/crystalgraphics/svg/SvgShape;FF)Z
+  method public,static isPointInStroke (Lcom/crystalgraphics/svg/SvgShape;FF)Z
+  method public,static pointAtLength (Lcom/crystalgraphics/svg/SvgShape;F)[F
+  method public,static toDocument (Lcom/crystalgraphics/svg/SvgNode;FF)[F
+  method public,static totalLength (Lcom/crystalgraphics/svg/SvgShape;)F
 com/crystalgraphics/svg/SvgGradient
   access public,final
   extends com/crystalgraphics/svg/SvgNode
@@ -21377,6 +21388,8 @@ com/crystalgraphics/svg/SvgGroup
   field public,static,final NAME Ljava/lang/String;
   method public <init> ()V
   method public firstOnly ()Z
+  method public href ()Ljava/lang/String;
+  method public href (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgGroup;
   method public,static link ()Lcom/crystalgraphics/svg/SvgGroup;
   method public,static switching ()Lcom/crystalgraphics/svg/SvgGroup;
 com/crystalgraphics/svg/SvgHit
@@ -21471,6 +21484,8 @@ com/crystalgraphics/svg/SvgNode
   method public,final parent ()Lcom/crystalgraphics/svg/SvgNode;
   method public,final presentations ()Ljava/util/List;
   method public,final svgStyle ()Lcom/crystalgraphics/svg/SvgStyle;
+  method public,final tabIndex ()Ljava/lang/Integer;
+  method public,final tabIndex (Ljava/lang/Integer;)Lcom/crystalgraphics/svg/SvgNode;
   method public,final tag ()Ljava/lang/String;
   method public,final writtenPaintOrder ()Ljava/lang/String;
 com/crystalgraphics/svg/SvgNode$Presentation

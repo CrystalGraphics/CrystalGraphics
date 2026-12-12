@@ -434,7 +434,8 @@ change: its style and geometry are resolved once.
 - **Reloading**: the engine's resource reload (`CgAssetReloader.reload`) calls `SvgPicture.revalidate()`, which drops only
   the files that changed; `SvgPicture.generation()` tells a holder its picture may be stale. `SvgPicture.preload(paths)`
   parses on the job pool before the first frame.
-- **The same engine draws an `svg` element in CrystalGUI** (`com.crystalgraphics.svg`), styled by its cascade instead.
+- **The same engine draws an `svg` element in CrystalGUI** (`com.crystalgraphics.svg`), styled by its cascade instead. The engine
+  itself, measuring and hit testing are `docs/SVG.md`.
 
 ---
 

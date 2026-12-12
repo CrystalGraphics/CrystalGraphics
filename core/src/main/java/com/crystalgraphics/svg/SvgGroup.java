@@ -40,6 +40,18 @@ public final class SvgGroup extends SvgNode {
         return new SvgGroup("switch", true);
     }
 
+    private String href = "";
+
+    /** Where an {@code <a>} goes when activated: its {@code href} as written. */
+    public SvgGroup href(String target) {
+        href = target == null ? "" : target;
+        return this;
+    }
+
+    public String href() {
+        return href;
+    }
+
     public boolean firstOnly() {
         return firstOnly;
     }
