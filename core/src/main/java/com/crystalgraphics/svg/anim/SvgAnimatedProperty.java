@@ -26,9 +26,6 @@ public interface SvgAnimatedProperty {
     /** The property's CSS name. */
     String name();
 
-    /** Whether a bare number is a length in pixels, as in an SVG attribute. */
-    boolean takesBarePixels();
-
     /** The value {@code css} says, or null where it does not read. */
     @Nullable
     Object parse(String css);

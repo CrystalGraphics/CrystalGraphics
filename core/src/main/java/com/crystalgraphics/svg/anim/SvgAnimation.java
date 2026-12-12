@@ -615,8 +615,6 @@ public final class SvgAnimation extends SvgNode {
         if (text == null) return null;
         String css = kind == Kind.TRANSFORM ? SvgReader.transform(transformType + "(" + text + ")") : text.trim();
         if (p.name().equals("d") && !css.startsWith("path(")) css = "path(\"" + css + "\")";
-        // A bare number is pixels, as in an SVG attribute
-        if (p.takesBarePixels() && css.matches("[+-]?(\\d+\\.?\\d*|\\.\\d+)")) css += "px";
         Object v = p.parse(css);
         if (v == null) warnOnce("value '" + text + "' for " + attribute + " does not read");
         return v;

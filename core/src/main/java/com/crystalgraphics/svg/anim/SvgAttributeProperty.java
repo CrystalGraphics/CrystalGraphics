@@ -42,11 +42,6 @@ final class SvgAttributeProperty implements SvgAnimatedProperty {
     }
 
     @Override
-    public boolean takesBarePixels() {
-        return false;
-    }
-
-    @Override
     @Nullable
     public Object parse(String css) {
         if (name.equals("class")) return css.trim();

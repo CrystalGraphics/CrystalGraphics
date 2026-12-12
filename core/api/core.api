@@ -21391,7 +21391,6 @@ com/crystalgraphics/svg/anim/SvgAnimatedProperty
   method public,abstract name ()Ljava/lang/String;
   method public,abstract parse (Ljava/lang/String;)Ljava/lang/Object;
   method public,abstract start (Lcom/crystalgraphics/svg/SvgNode;Ljava/lang/Object;)V
-  method public,abstract takesBarePixels ()Z
   method public,abstract tick (Lcom/crystalgraphics/svg/SvgNode;Ljava/lang/Object;)V
 com/crystalgraphics/svg/anim/SvgAnimation
   access public,final
