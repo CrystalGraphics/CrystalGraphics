@@ -37,6 +37,7 @@ CgImages.of("mymod:textures/gui/panel.png").loadNow(1 << 20);     // a small sti
 - **A drawn size waits on the full one**: while a bucket loads, the canvas draws the full size if it is already there.
 - **A draw asks for the frame; nothing ticks.** Canvases and materials call `currentFrame()` as they record, so an
   animation nobody draws costs nothing.
+- **A held picture** (`CgCanvas.hold(CgFrameHold)`, CSS's `image-animation: paused`/`stopped`) draws one layer, so it is neither live nor counted in `playbackDraws`: what is kept with it is not redrawn when playback moves. A streamed animation (one layer, always the frame now) cannot be held and plays on.
 - **Materials** (`env/handed/image.glsl`): the CPU writes the frame showing into the table, so a material matches the
   canvas in any scene; only `CG_IMAGE_FRAME_AT` computes in the shader. Checked by the harness's `animated-pictures`.
 - **A size is a half-octave bucket** of the longer side, never above the file's. A still is resident whatever its size;

@@ -242,6 +242,12 @@ final class CgCanvasBoxes {
             return null;
         }
         pictureLayer = kept.layer();
+        CgFrameHold hold = cv.hold;
+        if (hold != null && image.count() > 1 && image.stream() == null) {
+            // Held: the same layer every frame, so it is neither live nor redrawn when playback moves
+            pictureLayer = hold.layerFor(pictureLayer, kept.texture().getDepth() - 1);
+            return array;
+        }
         if (image.animating()) cv.live();
         // Held still or not, a pause, seek or setting can change what an animation shows, and the web a remote one
         if (image.count() > 1 || image.remote()) cv.playbackDraws++;

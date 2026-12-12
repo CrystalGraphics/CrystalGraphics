@@ -1332,6 +1332,23 @@ public final class CgCanvas {
     private long loading, live;
     /** Pictures with more than one frame drawn: what was kept with one is drawn again when playback is changed. */
     long playbackDraws;
+    /** The frame animated pictures draw held on, or null: {@link #hold}. */
+    @Nullable
+    CgFrameHold hold;
+
+    /**
+     * Holds every animated picture drawn from now on at one frame, or releases them with {@code null}. Not part of
+     * {@link #save}: set it round the draws it is for and clear it after.
+     *
+     * <pre>{@code
+     * canvas.hold(CgFrameHold.first());   // image-animation: stopped
+     * try { paintBackground(); } finally { canvas.hold(null); }
+     * }</pre>
+     */
+    public CgCanvas hold(@Nullable CgFrameHold hold) {
+        this.hold = hold;
+        return this;
+    }
 
     // ── Paths ──────────────────────────────────────────────────────────
 
