@@ -27,6 +27,31 @@ public final class SvgGroup extends SvgNode {
         firstOnly = false;
     }
 
+    private String target = "", rel = "", download = "";
+
+    /** An {@code <a>}'s {@code target}, or empty. */
+    public String target() {
+        return target;
+    }
+
+    /** An {@code <a>}'s {@code rel}, or empty. */
+    public String rel() {
+        return rel;
+    }
+
+    /** The file name an {@code <a>} with {@code download} suggests, or empty. */
+    public String download() {
+        return download;
+    }
+
+    /** Sets what else an {@code <a>} says about where it points. */
+    public SvgGroup link(String name, String value) {
+        if (name.equals("target")) target = value;
+        else if (name.equals("rel")) rel = value;
+        else if (name.equals("download")) download = value;
+        return this;
+    }
+
     private SvgGroup(String name, boolean firstOnly) {
         super(name);
         this.firstOnly = firstOnly;

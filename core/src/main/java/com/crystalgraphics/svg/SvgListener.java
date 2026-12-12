@@ -43,6 +43,13 @@ public interface SvgListener {
     default void classesChanged(SvgNode node) {
     }
 
+    default void langChanged(SvgNode node) {
+    }
+
+    /** The document points at another node, or none: {@link SvgDocument#target}. */
+    default void targetChanged(@javax.annotation.Nullable SvgNode from, @javax.annotation.Nullable SvgNode to) {
+    }
+
     /** An animation node joined the document: a host starts the clock that runs it. */
     default void animationAdded() {
     }

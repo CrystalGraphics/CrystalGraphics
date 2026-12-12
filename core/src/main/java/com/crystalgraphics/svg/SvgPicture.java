@@ -1,5 +1,7 @@
 package com.crystalgraphics.svg;
 
+import java.util.regex.Pattern;
+import java.util.regex.Matcher;
 import com.crystalgraphics.svg.style.SvgStyleSource;
 import com.crystalgraphics.platform.CgPlatform;
 import java.util.Set;
@@ -167,9 +169,34 @@ public final class SvgPicture {
             SvgLog.warn("SVG {} could not be read", path);
             return null;
         }
-        SvgPicture picture = parse(text, path);
+        SvgPicture picture = parse(withStylesheets(text, path), path);
         if (picture != null) picture.fingerprint = fingerprint(text);
         return picture;
+    }
+
+    private static final Pattern STYLESHEET = Pattern.compile("<\\?xml-stylesheet\\b[^?]*?\\bhref\\s*=\\s*[\"']([^\"']+)[\"'][^?]*\\?>");
+
+    /**
+     * {@code text} with what its {@code <?xml-stylesheet?>} lines name written into it as {@code <style>} elements. A
+     * sheet that cannot be read is left out, named in a warning.
+     */
+    private static String withStylesheets(String text, String path) {
+        if (!text.contains("<?xml-stylesheet")) return text;
+        StringBuilder styles = new StringBuilder();
+        Matcher found = STYLESHEET.matcher(text);
+        while (found.find()) {
+            String href = found.group(1);
+            if (href.startsWith("#") || href.contains("://") || href.startsWith("data:")) continue;
+            String at = href.indexOf(':') >= 0 ? href : path.substring(0, Math.max(path.lastIndexOf('/'), path.indexOf(':')) + 1) + href;
+            String css = CgIO.loadSource(at);
+            if (css == null) SvgLog.warn("svg {}: its stylesheet {} could not be read", path, href);
+            else styles.append("<style><![CDATA[").append(css).append("]]></style>");
+        }
+        int open = text.indexOf("<svg");
+        int end = open < 0 ? -1 : text.indexOf('>', open);
+        if (styles.length() == 0 || end < 0 || text.charAt(end - 1) == '/') return text;
+        // First inside the root, so the file's own rules come after it
+        return text.substring(0, end + 1) + styles + text.substring(end + 1);
     }
 
     /** SVG text parsed; null, with a warning, where it is not SVG. */
@@ -311,7 +338,10 @@ public final class SvgPicture {
         if (fresh == null) return null;
         // A file from outside the game reaches no other
         fresh.base(outside ? null : base.source);
-        if (part != null) base.show(fresh, part);
+        if (part != null) {
+            base.show(fresh, part);
+            fresh.target(part);
+        }
         return fresh;
     }
 

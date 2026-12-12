@@ -21148,6 +21148,8 @@ com/crystalgraphics/svg/SvgDocument
   method public source ()Lcom/crystalgraphics/svg/style/SvgStyleSource;
   method public source (Lcom/crystalgraphics/svg/style/SvgStyleSource;)Lcom/crystalgraphics/svg/SvgDocument;
   method public styleVersion ()I
+  method public target ()Lcom/crystalgraphics/svg/SvgNode;
+  method public target (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgDocument;
   method public treeVersion ()I
   method public unpauseAnimations ()Lcom/crystalgraphics/svg/SvgDocument;
   method public viewBox ()[F
@@ -21190,7 +21192,9 @@ com/crystalgraphics/svg/SvgListener
   method public detached (Lcom/crystalgraphics/svg/SvgNode;)V
   method public idChanged (Lcom/crystalgraphics/svg/SvgNode;)V
   method public inlineDeclared (Lcom/crystalgraphics/svg/SvgNode;Ljava/lang/String;)V
+  method public langChanged (Lcom/crystalgraphics/svg/SvgNode;)V
   method public repaint ()V
+  method public targetChanged (Lcom/crystalgraphics/svg/SvgNode;Lcom/crystalgraphics/svg/SvgNode;)V
 com/crystalgraphics/svg/SvgLog
   access public,final
   extends java/lang/Object
@@ -21201,17 +21205,24 @@ com/crystalgraphics/svg/SvgNode
   method protected <init> (Ljava/lang/String;)V
   method protected attached ()V
   method protected detached ()V
+  method public accessibleDescription ()Ljava/lang/String;
+  method public accessibleName ()Ljava/lang/String;
   method public addClass (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgNode;
   method public append (Lcom/crystalgraphics/svg/SvgNode;)Lcom/crystalgraphics/svg/SvgNode;
+  method public aria (Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgNode;
   method public classes (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgNode;
   method public drawn ()Z
   method public id (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgNode;
   method public inlineStyle (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgNode;
+  method public lang (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgNode;
   method public remove (Lcom/crystalgraphics/svg/SvgNode;)Lcom/crystalgraphics/svg/SvgNode;
   method public removeClass (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgNode;
   method public repaint ()V
+  method public role ()Ljava/lang/String;
+  method public,final aria (Ljava/lang/String;)Ljava/lang/String;
   method public,final children ()Ljava/util/List;
   method public,final classes ()Ljava/util/Set;
+  method public,final contentLanguage ()Ljava/lang/String;
   method public,final contextPaint (Ljava/lang/String;)Ljava/lang/String;
   method public,final declaresColor ()Z
   method public,final document ()Lcom/crystalgraphics/svg/SvgDocument;
@@ -21219,6 +21230,7 @@ com/crystalgraphics/svg/SvgNode
   method public,final host (Ljava/lang/Object;)V
   method public,final id ()Ljava/lang/String;
   method public,final inlineStyle ()Ljava/lang/String;
+  method public,final lang ()Ljava/lang/String;
   method public,final parent ()Lcom/crystalgraphics/svg/SvgNode;
   method public,final presentation (Ljava/lang/String;Ljava/lang/String;)V
   method public,final presentations ()Ljava/util/List;
@@ -21482,9 +21494,13 @@ com/crystalgraphics/svg/element/SvgGroup
   extends com/crystalgraphics/svg/SvgNode
   field public,static,final NAME Ljava/lang/String;
   method public <init> ()V
+  method public download ()Ljava/lang/String;
   method public firstOnly ()Z
   method public href ()Ljava/lang/String;
   method public href (Ljava/lang/String;)Lcom/crystalgraphics/svg/element/SvgGroup;
+  method public link (Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/svg/element/SvgGroup;
+  method public rel ()Ljava/lang/String;
+  method public target ()Ljava/lang/String;
   method public,static link ()Lcom/crystalgraphics/svg/element/SvgGroup;
   method public,static switching ()Lcom/crystalgraphics/svg/element/SvgGroup;
 com/crystalgraphics/svg/element/SvgImage

@@ -303,6 +303,32 @@ public final class SvgDocument extends SvgNode {
         return false;
     }
 
+    @Nullable
+    private SvgNode target;
+
+    /** The node the page points at, as a URL's {@code #id} does, or null. */
+    @Nullable
+    public SvgNode target() {
+        return target;
+    }
+
+    /**
+     * Points at the element with {@code id}: it alone matches {@code :target}. Null points at none.
+     *
+     * <pre>{@code
+     * document.target("chapter-2");
+     * }</pre>
+     */
+    public SvgDocument target(@Nullable String id) {
+        SvgNode was = target;
+        target = id == null ? null : find(id);
+        if (was != target) {
+            listener.targetChanged(was, target);
+            restyle();
+        }
+        return this;
+    }
+
     /** The first node of each id, built at the first ask after the tree changes: paint servers are looked up each draw. */
     @Nullable
     private Map<String, SvgNode> ids;

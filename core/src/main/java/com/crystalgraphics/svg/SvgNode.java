@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg;
 
+import com.crystalgraphics.svg.element.SvgText;
 import java.util.Map;
 import java.util.HashMap;
 import java.math.BigDecimal;
@@ -294,6 +295,113 @@ public abstract class SvgNode {
             if (written != null) return written.equals("context-fill") || written.equals("context-stroke") ? written : null;
         }
         return null;
+    }
+
+    private String lang = "";
+    /** {@code role} and the {@code aria-*} attributes. */
+    private Map<String, String> aria = Map.of();
+
+    /** The {@code lang} (or {@code xml:lang}) written on this node, or empty. */
+    public final String lang() {
+        return lang;
+    }
+
+    /** Sets the language of this node and what is in it: what {@code :lang()} matches and fonts are chosen by. */
+    public SvgNode lang(String tag) {
+        lang = tag == null ? "" : tag.trim();
+        if (document != null) {
+            document.listener().langChanged(this);
+            document.restyle();
+        }
+        return this;
+    }
+
+    /** The language here: this node's or the nearest one's above it; empty where none says. */
+    public final String contentLanguage() {
+        for (SvgNode n = this; n != null; n = n.parent) if (!n.lang.isEmpty()) return n.lang;
+        return "";
+    }
+
+    /** {@code role} or an {@code aria-*} attribute as written, or null. */
+    @Nullable
+    public final String aria(String name) {
+        return aria.get(name);
+    }
+
+    public SvgNode aria(String name, String value) {
+        if (aria.isEmpty()) aria = new HashMap<>(2);
+        aria.put(name, value);
+        return this;
+    }
+
+    /** What the node is to an assistive reader: its {@code role}, else what its tag stands for. */
+    public String role() {
+        String written = aria.get("role");
+        if (written != null && !written.isBlank()) return written.trim();
+        return switch (tag) {
+            case "svg" -> "graphics-document";
+            case "image" -> "image";
+            case "a" -> "link";
+            case "text", "tspan" -> "text";
+            case "g" -> "group";
+            default -> "graphics-symbol";
+        };
+    }
+
+    /**
+     * The name a reader of the screen would be told, or empty: {@code aria-labelledby}, else {@code aria-label}, else its
+     * {@code <title>}, else its own words for a text or a link.
+     *
+     * <pre>{@code
+     * String name = svg.find("close").accessibleName();
+     * }</pre>
+     */
+    public String accessibleName() {
+        String named = referred("aria-labelledby");
+        if (!named.isEmpty()) return named;
+        String label = aria.get("aria-label");
+        if (label != null && !label.isBlank()) return label.trim();
+        String title = child("title");
+        if (!title.isEmpty()) return title;
+        return tag.equals("text") || tag.equals("tspan") || tag.equals("a") ? words(this).strip() : "";
+    }
+
+    /** What more is said of it: {@code aria-describedby}, else its {@code <desc>}, else a title that was not its name. */
+    public String accessibleDescription() {
+        String described = referred("aria-describedby");
+        if (!described.isEmpty()) return described;
+        String desc = child("desc");
+        if (!desc.isEmpty()) return desc;
+        String title = child("title");
+        return title.equals(accessibleName()) ? "" : title;
+    }
+
+    private String referred(String attribute) {
+        String ids = aria.get(attribute);
+        if (ids == null || document == null) return "";
+        StringBuilder out = new StringBuilder();
+        for (String id : ids.trim().split("\\s+")) {
+            SvgNode other = document.find(id);
+            if (other == null) continue;
+            if (out.length() > 0) out.append(' ');
+            out.append(words(other).strip());
+        }
+        return out.toString();
+    }
+
+    private String child(String tagName) {
+        for (SvgNode each : children) if (each instanceof SvgInfo info && info.tag().equals(tagName)) return info.text().strip();
+        return "";
+    }
+
+    private static String words(SvgNode node) {
+        if (node instanceof SvgText text) return text.plainText();
+        if (node instanceof SvgInfo info) return info.text();
+        StringBuilder out = new StringBuilder();
+        for (SvgNode each : node.children) {
+            if (!(each instanceof SvgInfo)) out.append(words(each));
+        }
+        return out.toString();
     }
 
     /** {@code style="..."}: declarations that beat the sheets' rules. */

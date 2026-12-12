@@ -418,7 +418,15 @@ public final class SvgReader {
             if (node instanceof SvgFilterPrimitive && !Set.of("id", "class", "style", "flood-color", "flood-opacity").contains(name)) {
                 continue;
             }
+            if (name.equals("role") || name.startsWith("aria-")) {
+                node.aria(name, value);
+                continue;
+            }
             switch (name) {
+                case "lang" -> node.lang(value);
+                case "target", "rel", "download" -> {
+                    if (node instanceof SvgGroup link) link.link(name, value);
+                }
                 case "tabindex" -> {
                     float[] n = numbers(value);
                     if (n.length > 0) node.tabIndex((int) n[0]);
