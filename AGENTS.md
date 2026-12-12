@@ -190,6 +190,7 @@ Fabric's dev mod is `tasks.jar` bundling each module's `downgradedJar` —
 | Run work off the game's thread, or split it across cores | [`docs/JOBS.md`](docs/JOBS.md) | `job/CLAUDE.md` |
 | Play a sound: by name, in the world, riding an entity, music, subtitles, a mix | [`docs/AUDIO.md`](docs/AUDIO.md) | `audio/CLAUDE.md` |
 | Keep a product's files, a cache, or download something verified and resumable | [`docs/STORAGE.md`](docs/STORAGE.md) | `storage/CLAUDE.md` |
+| Know what the engine downloads at run time, add a download, or repair a dead link | [`docs/DOWNLOADS.md`](docs/DOWNLOADS.md) | `storage/CLAUDE.md` |
 | Wire anything into Minecraft | [`docs/MINECRAFT_INTEGRATION.md`](docs/MINECRAFT_INTEGRATION.md) | each host's `CLAUDE.md` |
 | Diagnose with a JVM flag | [`docs/DEBUG_FLAGS.md`](docs/DEBUG_FLAGS.md) | — |
 | Run the game unattended, or write a test it plays: a smoke run, a probe, a capture | [`docs/GAUNTLET.md`](docs/GAUNTLET.md) | `gauntlet/` |

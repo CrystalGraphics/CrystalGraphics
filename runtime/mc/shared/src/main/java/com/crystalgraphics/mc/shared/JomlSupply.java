@@ -35,8 +35,11 @@ import java.util.Map;
  *   <li>Does nothing where {@code org.joml.Matrix4f} already loads: Minecraft's own, the companion mod, a dev run.</li>
  *   <li>The jar is pinned by sha1 in the engine's {@code download/locations.json} under {@code joml/}, read from this jar,
  *       and kept under {@code crystalgraphics/cache/joml/}: a launch after the first never touches the network.</li>
+ *   <li>A miss is downloaded by the engine's own downloader ({@code CgDownloads}: retries, resuming, a dead address repaired
+ *       from {@code master}), else by a plain one here, which only knows the jar's addresses.</li>
  *   <li>Never throws. A failure is printed with what to install instead, and the engine then fails at its first use of JOML.</li>
- *   <li>Java 8 and the JDK alone: this module names no loader and no engine class, and runs before either is ready.</li>
+ *   <li>Java 8 and the JDK alone: this module names no loader and no engine class (the downloader is reached by name), and
+ *       runs before either is ready.</li>
  * </ul>
  */
 public final class JomlSupply {
@@ -125,6 +128,7 @@ public final class JomlSupply {
         File target = new File(folder, ID.substring(ID.lastIndexOf('/') + 1));
         if (target.isFile() && pin.sha1.equals(sha1(target))) return target;
         if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("cannot make " + folder);
+        if (viaEngine(pin, target)) return target;
         IOException last = null;
         for (String url : pin.urls) {
             for (int attempt = 0; attempt < 2; attempt++) {
@@ -141,6 +145,32 @@ public final class JomlSupply {
             }
         }
         throw last != null ? last : new IOException("no address pinned for " + ID);
+    }
+
+    /**
+     * The engine's downloader ({@code CgDownloads}): its retries, its resuming, and the addresses {@code master}'s
+     * {@code locations.json} adds when one has died. Reached by name, since this module cannot compile against the engine,
+     * and only on a cache miss, so a normal launch touches none of it. False where it is absent or did not deliver, and
+     * the caller downloads by itself.
+     */
+    private static boolean viaEngine(Pin pin, File target) {
+        try {
+            Class<?> downloads = Class.forName("com.crystalgraphics.storage.download.CgDownloads", true, JomlSupply.class.getClassLoader());
+            Object request = downloads.getMethod("located", String.class).invoke(null, ID);
+            Object named = request.getClass().getMethod("named", String.class).invoke(request, "Downloading JOML");
+            boolean installed = (Boolean) named.getClass().getMethod("into", Path.class).invoke(named, target.toPath());
+            if (installed && target.isFile() && pin.sha1.equals(sha1(target))) {
+                System.out.println("[crystalgraphics] JOML downloaded by the engine's downloader");
+                return true;
+            }
+            System.out.println("[crystalgraphics] the engine's downloader did not deliver JOML; downloading it directly");
+        } catch (ClassNotFoundException | LinkageError absent) {
+            // not in this jar (a test): the direct download below
+        } catch (Throwable t) {
+            System.out.println("[crystalgraphics] the engine's downloader failed (" + (t.getCause() != null ? t.getCause() : t)
+                    + "); downloading JOML directly");
+        }
+        return false;
     }
 
     private static void download(String address, File into) throws IOException {
