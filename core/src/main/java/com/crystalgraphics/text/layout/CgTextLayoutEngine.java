@@ -564,7 +564,9 @@ public final class CgTextLayoutEngine {
                 int end = bidi.getRunLimit(i);
                 int level = bidi.getRunLevel(i);
                 boolean rtl = (level % 2) != 0;
+                int before = runs.size();
                 collectWithPictures(text, start, end, rtl, family, runs, null, tokens, variant);
+                for (int k = before; k < runs.size(); k++) runs.get(k).bidiLevel(level);
             }
         }
 
@@ -621,7 +623,7 @@ public final class CgTextLayoutEngine {
                         CgShapedRun piece = sliceForStyle(text, run, styleRange[0], styleRange[1]);
                         if (piece == null) continue;
                         CgStyleSpan span = spanAt(spans, styleRange[0]);
-                        runs.add(span == null ? piece : applyStyle(piece, span, face));
+                        runs.add((span == null ? piece : applyStyle(piece, span, face)).bidiLevel(level));
                     }
                 }
             }

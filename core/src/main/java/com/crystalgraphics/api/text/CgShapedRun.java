@@ -100,6 +100,12 @@ public final class CgShapedRun {
     private boolean rtl;
 
     /**
+     * The run's level in the bidi algorithm, which reorders a line: digits after right-to-left text are level 2 and move
+     * with it, though they read left to right. 0 where unset.
+     */
+    private int bidiLevel;
+
+    /**
      * HarfBuzz glyph IDs (= FreeType glyph indices).
      * NOT Unicode codepoints.
      */
@@ -161,6 +167,7 @@ public final class CgShapedRun {
     /** Takes what shaping this run's text again needs from {@code from}: a run cut or copied from it calls this. */
     public CgShapedRun shapedAs(CgShapedRun from) {
         this.fontFeatures = from.fontFeatures;
+        this.bidiLevel = from.bidiLevel;
         this.language = from.language;
         this.upper = from.upper;
         return this;

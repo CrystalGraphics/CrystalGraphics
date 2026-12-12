@@ -955,10 +955,11 @@ public class CgLineBreaker {
             return new ArrayList<>(logicalRuns);
         }
 
-        // Assign BiDi embedding levels: LTR = 0, RTL = 1
+        // Each run's own embedding level: digits inside right-to-left text are 2, and reorder with it
         byte[] levels = new byte[logicalRuns.size()];
         for (int i = 0; i < logicalRuns.size(); i++) {
-            levels[i] = (byte) (logicalRuns.get(i).rtl() ? 1 : 0);
+            CgShapedRun run = logicalRuns.get(i);
+            levels[i] = (byte) (run.bidiLevel() != 0 ? run.bidiLevel() : run.rtl() ? 1 : 0);
         }
 
         // Bidi.reorderVisually reorders the objects array in-place
