@@ -21953,6 +21953,21 @@ com/crystalgraphics/svg/style/SvgBasicStyleSource
   method public missing (Lcom/crystalgraphics/svg/SvgDocument;)Ljava/util/Set;
   method public skipped (Lcom/crystalgraphics/svg/SvgDocument;Ljava/lang/String;)V
   method public styleOf (Lcom/crystalgraphics/svg/SvgNode;)Lcom/crystalgraphics/svg/style/SvgStyle;
+com/crystalgraphics/svg/style/SvgMaskLayer
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Lcom/crystalgraphics/api/paint/CgPaint;FFFFFFLcom/crystalgraphics/api/material/CgBlendMode;)V
+  method public composite ()Lcom/crystalgraphics/api/material/CgBlendMode;
+  method public height ()F
+  method public paint ()Lcom/crystalgraphics/api/paint/CgPaint;
+  method public stepX ()F
+  method public stepY ()F
+  method public width ()F
+  method public x ()F
+  method public y ()F
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/svg/style/SvgStyle
   access public,abstract,interface
   extends java/lang/Object
@@ -21991,7 +22006,7 @@ com/crystalgraphics/svg/style/SvgStyle
   method public,abstract markerStart ()Ljava/lang/String;
   method public,abstract maskAlpha ()Ljava/lang/Boolean;
   method public,abstract maskId ()Ljava/lang/String;
-  method public,abstract maskPaint (FF)Lcom/crystalgraphics/api/paint/CgPaint;
+  method public,abstract maskLayers ([F[F)Ljava/util/List;
   method public,abstract miterLimit ()F
   method public,abstract nonScalingStroke ()Z
   method public,abstract opacity ()F
@@ -22169,7 +22184,7 @@ com/crystalgraphics/svg/style/SvgUsedStyle
   method public markerStart ()Ljava/lang/String;
   method public maskAlpha ()Ljava/lang/Boolean;
   method public maskId ()Ljava/lang/String;
-  method public maskPaint (FF)Lcom/crystalgraphics/api/paint/CgPaint;
+  method public maskLayers ([F[F)Ljava/util/List;
   method public miterLimit ()F
   method public nonScalingStroke ()Z
   method public opacity ()F

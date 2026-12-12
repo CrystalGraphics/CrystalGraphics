@@ -24,8 +24,8 @@ import com.crystalgraphics.svg.SvgNode;
  * <ul>
  *   <li>The shapes are in the user space of what they clip; {@link #boundingBox} makes it fractions of that shape's
  *       bounds instead.</li>
- *   <li>Only shapes inside count: a {@code use} or a group in a clip is not read. A shape with {@code display: none}
- *       adds nothing. Overlaps are unioned by the non-zero rule whatever {@code clip-rule} says.</li>
+ *   <li>Shapes, text and a {@code use} of a shape count; a group does not. A shape with {@code display: none} adds
+ *       nothing. Each fills by its {@code clip-rule}.</li>
  *   <li>The tag is {@code clippath}: a name here is lowercase.</li>
  * </ul>
  */

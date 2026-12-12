@@ -233,11 +233,11 @@ public interface SvgStyle {
     Boolean maskAlpha();
 
     /**
-     * {@code mask-image} that is a gradient or a picture, not a {@code url(#id)}: the paint whose alpha cuts a node
-     * {@code width} by {@code height}, or null.
+     * {@code mask-image} that is a gradient or a picture, not a {@code url(#id)}: its layers, topmost first, laid by
+     * {@code mask-size}, {@code -position}, {@code -repeat} and {@code -origin} over a node whose boxes are
+     * {@code {x, y, width, height}}. Empty for no mask. {@code stroke} is {@code fill} grown by the stroke.
      */
-    @Nullable
-    CgPaint maskPaint(float width, float height);
+    List<SvgMaskLayer> maskLayers(float[] fill, float[] stroke);
 
     // -- value types
 

@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.render;
 
+import com.crystalgraphics.svg.style.SvgMaskLayer;
 import com.crystalgraphics.svg.SvgGeometry;
 import com.crystalgraphics.api.texture.CgSampler;
 import com.crystalgraphics.api.paint.effect.CgFilterGraph;
@@ -346,8 +347,8 @@ public final class SvgPainter {
             SvgClipPath textClip = clip(style, geometry);
             if (textClip != null) paintLayer = canvas.layer();
             if (node instanceof SvgShape && style.crispEdges()) crispLayer = canvas.layer().filter(CRISP);
-            CgPaint masking = maskPaintOf(node, style, geometry);
-            if (masking != null) maskLayer = canvas.layer().mask(masking);
+            List<SvgMaskLayer> masking = maskLayersOf(node, style, geometry);
+            if (!masking.isEmpty()) maskLayer = canvas.layer();
             SvgMask mask = mask(style);
             // The picture is drawn into a layer of its own, which the mask then cuts
             if (mask != null && maskLayer == null) maskLayer = canvas.layer();
@@ -367,6 +368,7 @@ public final class SvgPainter {
             }
             if (mask != null) applyMask(mask, geometry, style.maskAlpha());
             if (textClip != null) applyClip(textClip, geometry);
+            if (!masking.isEmpty()) applyMaskLayers(masking, style.maskAlpha());
         } finally {
             if (crispLayer != null) crispLayer.close();
             if (maskLayer != null) maskLayer.close();
@@ -716,7 +718,7 @@ public final class SvgPainter {
         String id = style.clipPathId();
         for (int depth = 0; id != null && depth < 8; depth++) {
             if (!(root.find(id) instanceof SvgClipPath clip)) return null;
-            if (holdsText(clip)) return clip;
+            if (needsLayer(clip, geometry)) return clip;
             CgVectorPath outline = clipOutline(clip, geometry);
             if (outline != null) canvas.clip(outline);
             id = clip.svgStyle().clipPathId();
@@ -724,14 +726,25 @@ public final class SvgPainter {
         return null;
     }
 
-    private static boolean holdsText(SvgClipPath clip) {
+    /** Text cannot be a clip outline, and one outline has one fill rule. */
+    private boolean needsLayer(SvgClipPath clip, @Nullable CgVectorPath geometry) {
         for (SvgNode child : clip.children()) if (child instanceof SvgText) return true;
+        if (clip.children().size() < 2) return false;
+        List<SvgClipPath.Part> parts = clip.parts(root, geometry, vw, vh);
+        if (parts != null) for (SvgClipPath.Part part : parts) if (part.evenOdd() != parts.get(0).evenOdd()) return true;
         return false;
     }
 
     /** Cuts what was drawn by everything the clip's shapes and text cover. */
     private void applyClip(SvgClipPath clip, @Nullable CgVectorPath geometry) {
         try (CgCanvasLayer cut = canvas.layer().blend(CgBlendMode.MASK)) {
+            List<SvgClipPath.Part> parts = clip.parts(root, geometry, vw, vh);
+            if (parts != null) {
+                for (SvgClipPath.Part part : parts) {
+                    canvas.fill(SvgPaths.transformed(part.path(), part.toClipped())
+                            .fillRule(part.evenOdd() ? CgFillRule.EVEN_ODD : CgFillRule.NON_ZERO), 0xFFFFFFFF);
+                }
+            }
             canvas.save();
             pushCtm();
             try {
@@ -739,17 +752,7 @@ public final class SvgPainter {
                     canvas.translate(geometry.minX(), geometry.minY());
                     canvas.scale(geometry.maxX() - geometry.minX(), geometry.maxY() - geometry.minY());
                 }
-                for (SvgNode child : clip.children()) {
-                    if (child instanceof SvgText) {
-                        nodeBody(child);
-                    } else if (child instanceof SvgShape shape) {
-                        SvgStyle own = shape.svgStyle();
-                        if (own.hidden()) continue;
-                        CgVectorPath path = shape.geometry(own, vw, vh);
-                        Matrix4f turn = own.transform(path, vw, vh);
-                        canvas.fill(turn == null ? path : SvgPaths.transformed(path, turn), 0xFFFFFFFF);
-                    }
-                }
+                for (SvgNode child : clip.children()) if (child instanceof SvgText) nodeBody(child);
             } finally {
                 popCtm();
                 canvas.restore();
@@ -757,16 +760,70 @@ public final class SvgPainter {
         }
     }
 
-    /** The paint of a {@code mask-image} that is a gradient or a picture, over the node's bounds; null for none. */
-    @Nullable
-    private CgPaint maskPaintOf(SvgNode node, SvgStyle style, @Nullable CgVectorPath geometry) {
+    /** The layers of a {@code mask-image} of gradients and pictures, laid over the node; empty for none. */
+    private List<SvgMaskLayer> maskLayersOf(SvgNode node, SvgStyle style, @Nullable CgVectorPath geometry) {
+        float[] box;
         if (geometry != null) {
-            return geometry.isEmpty() ? null : style.maskPaint(geometry.maxX() - geometry.minX(), geometry.maxY() - geometry.minY());
+            if (geometry.isEmpty()) return List.of();
+            box = new float[] {geometry.minX(), geometry.minY(), geometry.maxX() - geometry.minX(), geometry.maxY() - geometry.minY()};
+        } else {
+            // Asked of the viewport first: a group's bounds are only worth measuring where there is a mask to size
+            float[] whole = {0f, 0f, vw, vh};
+            if (style.maskLayers(whole, whole).isEmpty()) return List.of();
+            box = SvgGeometry.bounds(node);
         }
-        // Asked of the viewport first: a group's bounds are only worth measuring where there is a mask to size
-        if (style.maskPaint(vw, vh) == null) return null;
-        float[] box = SvgGeometry.bounds(node);
-        return box[2] > 0f && box[3] > 0f ? style.maskPaint(box[2], box[3]) : null;
+        if (!(box[2] > 0f && box[3] > 0f)) return List.of();
+        float half = style.stroke().server() == null && (style.stroke().argb() >>> 24) == 0 ? 0f
+                : style.strokeWidth(SvgPaths.diagonal(vw, vh)) / 2f;
+        return style.maskLayers(box, new float[] {box[0] - half, box[1] - half, box[2] + 2f * half, box[3] + 2f * half});
+    }
+
+    /** Cuts what was drawn by a {@code mask-image}'s layers, the last of them at the bottom. */
+    private void applyMaskLayers(List<SvgMaskLayer> layers, @Nullable Boolean alpha) {
+        try (CgCanvasLayer cut = canvas.layer().blend(CgBlendMode.MASK)) {
+            CgCanvasLayer bright = alpha == null || alpha ? null : canvas.layer().filter(CgFilter.matrix(LUMINANCE));
+            try {
+                for (int i = layers.size() - 1; i >= 0; i--) {
+                    SvgMaskLayer layer = layers.get(i);
+                    if (i == layers.size() - 1 || layer.composite() == CgBlendMode.PREMULTIPLIED) {
+                        tile(layer);
+                        continue;
+                    }
+                    try (CgCanvasLayer over = canvas.layer().blend(layer.composite())) {
+                        tile(layer);
+                    }
+                }
+            } finally {
+                if (bright != null) bright.close();
+            }
+        }
+    }
+
+    private static final int MOST_TILES = 4096;
+
+    /** A mask layer's picture at every place it repeats over the viewport. */
+    private void tile(SvgMaskLayer layer) {
+        float w = layer.width(), h = layer.height();
+        if (!(w > 0f && h > 0f)) return;
+        float x = layer.x(), y = layer.y(), right = x + w, bottom = y + h;
+        float across = layer.stepX(), down = layer.stepY();
+        if (across > 0f) {
+            x -= (float) Math.ceil((x + vw) / across) * across;
+            right = 2f * vw;
+        }
+        if (down > 0f) {
+            y -= (float) Math.ceil((y + vh) / down) * down;
+            bottom = 2f * vh;
+        }
+        int drawn = 0;
+        for (float top = y; top < bottom && drawn < MOST_TILES; top += down > 0f ? down : h) {
+            for (float left = x; left < right && drawn < MOST_TILES; left += across > 0f ? across : w, drawn++) {
+                canvas.save();
+                canvas.translate(left, top);
+                canvas.fill(0f, 0f, w, h, layer.paint());
+                canvas.restore();
+            }
+        }
     }
 
     /**

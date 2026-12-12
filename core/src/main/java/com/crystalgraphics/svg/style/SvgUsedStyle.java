@@ -1,6 +1,6 @@
 package com.crystalgraphics.svg.style;
 
-import com.crystalgraphics.api.paint.CgPaint;
+import java.util.List;
 import javax.annotation.Nullable;
 
 import org.joml.Matrix4f;
@@ -356,8 +356,8 @@ public final class SvgUsedStyle implements SvgStyle {
 
     @Override
     @Nullable
-    public CgPaint maskPaint(float width, float height) {
-        return own.maskPaint(width, height);
+    public List<SvgMaskLayer> maskLayers(float[] fill, float[] stroke) {
+        return own.maskLayers(fill, stroke);
     }
 
     @Override

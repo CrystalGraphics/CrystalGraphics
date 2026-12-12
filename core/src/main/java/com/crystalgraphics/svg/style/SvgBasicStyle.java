@@ -1,6 +1,5 @@
 package com.crystalgraphics.svg.style;
 
-import com.crystalgraphics.api.paint.CgPaint;
 import com.crystalgraphics.api.material.CgBlendMode;
 import com.crystalgraphics.svg.SvgDocument;
 import com.crystalgraphics.svg.SvgNode;
@@ -300,8 +299,8 @@ final class SvgBasicStyle implements SvgStyle {
     /** No pictures or gradients without a UI engine. */
     @Override
     @Nullable
-    public CgPaint maskPaint(float width, float height) {
-        return null;
+    public List<SvgMaskLayer> maskLayers(float[] fill, float[] stroke) {
+        return List.of();
     }
 
     @Override
