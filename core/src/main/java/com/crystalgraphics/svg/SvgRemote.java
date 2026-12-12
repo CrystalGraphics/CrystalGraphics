@@ -1,4 +1,11 @@
-package com.crystalgraphics.api.vector.svg;
+package com.crystalgraphics.svg;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Logger;
+
+import javax.annotation.Nullable;
 
 import com.crystalgraphics.job.CgJob;
 import com.crystalgraphics.job.CgJobLane;
@@ -7,44 +14,37 @@ import com.crystalgraphics.storage.web.CgWeb;
 import com.crystalgraphics.storage.web.CgWebResource;
 import com.crystalgraphics.storage.web.CgWebUrl;
 
-import javax.annotation.Nullable;
-import java.nio.charset.StandardCharsets;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.logging.Logger;
+/** The pictures of {@code http(s)} and {@code data:} URLs, one an address for the run, fetched and read on workers. */
+final class SvgRemote {
 
-/** The documents of {@code http(s)} and {@code data:} URLs, one an address for the run, fetched and read on workers. */
-final class CgSvgRemote {
-
-    private static final Logger LOGGER = Logger.getLogger(CgSvg.class.getName());
-    private static final int MAX_BYTES = 1 << 20;
+    private static final Logger LOGGER = Logger.getLogger(SvgPicture.class.getName());
 
     // Threads: any
-    private static final Map<String, CgSvgRemote> ALL = new ConcurrentHashMap<>();
+    private static final Map<String, SvgRemote> ALL = new ConcurrentHashMap<>();
 
     @Nullable
-    private volatile CgSvg document;
+    private volatile SvgPicture picture;
     private volatile boolean done;
 
     static boolean is(String path) {
         return CgWebUrl.is(path) || CgDataUrl.is(path);
     }
 
-    /** The document, asked for at the first call; null while it is on its way and where it failed. */
+    /** The picture, asked for at the first call; null while it is on its way and where it failed. */
     @Nullable
-    static CgSvg of(String url) {
-        CgSvgRemote known = ALL.get(url);
+    static SvgPicture of(String url) {
+        SvgRemote known = ALL.get(url);
         if (known == null) {
-            known = new CgSvgRemote();
-            CgSvgRemote raced = ALL.putIfAbsent(url, known);
-            if (raced != null) return raced.document;
+            known = new SvgRemote();
+            SvgRemote raced = ALL.putIfAbsent(url, known);
+            if (raced != null) return raced.picture;
             known.start(url);
         }
-        return known.document;
+        return known.picture;
     }
 
     static boolean loading(String url) {
-        CgSvgRemote known = ALL.get(url);
+        SvgRemote known = ALL.get(url);
         return known == null || !known.done;
     }
 
@@ -73,10 +73,9 @@ final class CgSvgRemote {
     private void read(String url, @Nullable String id, byte[] bytes) {
         if (done) return;
         try {
-            if (bytes.length > MAX_BYTES) throw new IllegalArgumentException("over " + MAX_BYTES + " bytes");
-            document = CgSvg.untrusted(new String(bytes, StandardCharsets.UTF_8), shortened(url), id);
+            picture = SvgPicture.untrusted(new String(bytes, StandardCharsets.UTF_8), shortened(url), id);
             done = true;
-        } catch (RuntimeException | StackOverflowError refused) {
+        } catch (Exception | StackOverflowError refused) {
             failed(url, String.valueOf(refused.getMessage()));
         }
     }

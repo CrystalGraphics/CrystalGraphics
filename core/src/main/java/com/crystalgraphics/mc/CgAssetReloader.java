@@ -1,7 +1,7 @@
 package com.crystalgraphics.mc;
 
 import com.crystalgraphics.api.paint.brush.CgSpriteSheet;
-import com.crystalgraphics.api.vector.svg.CgSvg;
+import com.crystalgraphics.svg.SvgPicture;
 import com.crystalgraphics.compute.CgCompute;
 import com.crystalgraphics.api.material.CgMaterialRegistry;
 import com.crystalgraphics.api.shader.CgShaderPreprocessor;
@@ -140,7 +140,7 @@ public final class CgAssetReloader {
     /** SVG documents whose file now reads differently, and every sprite sheet, are read again on next use. */
     private static void reloadVectorsAndSheets() {
         try {
-            CgSvg.revalidate();
+            SvgPicture.revalidate();
             CgSpriteSheet.invalidateCache();
         } catch (RuntimeException e) {
             LOGGER.error("Failed to drop vector documents and sprite sheets", e);

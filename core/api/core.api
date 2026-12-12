@@ -2532,7 +2532,7 @@ com/crystalgraphics/api/canvas/CgCanvas
   method public spline ()Lcom/crystalgraphics/api/canvas/CgCanvasSpline;
   method public stroke (Lcom/crystalgraphics/api/vector/CgVectorPath;Lcom/crystalgraphics/api/vector/CgStroke;I)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public stroke (Lcom/crystalgraphics/api/vector/CgVectorPath;Lcom/crystalgraphics/api/vector/CgStroke;Lcom/crystalgraphics/api/paint/CgPaint;)Lcom/crystalgraphics/api/canvas/CgCanvas;
-  method public svg (Lcom/crystalgraphics/api/vector/svg/CgSvg;FFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;
+  method public svg (Lcom/crystalgraphics/svg/SvgPicture;FFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public text (Lcom/crystalgraphics/api/text/CgText;FF)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public text (Lcom/crystalgraphics/api/text/CgText;FFI)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public textDraw ()Lcom/crystalgraphics/text/render/CgTextDraw;
@@ -2789,13 +2789,13 @@ com/crystalgraphics/api/canvas/CgPictureFields
   field public,static,final RANGE F
   method public,static buildQueued ()V
   method public,static building (Lcom/crystalgraphics/api/texture/CgTexture;IIII)Z
-  method public,static building (Lcom/crystalgraphics/api/vector/svg/CgSvg;)Z
   method public,static building (Lcom/crystalgraphics/image/CgImage;IIIIZI)Z
+  method public,static building (Lcom/crystalgraphics/svg/SvgPicture;)Z
   method public,static knockoutShadow (Lcom/crystalgraphics/api/canvas/CgPictureField;FFFF)Lcom/crystalgraphics/api/canvas/CgPictureShadow;
   method public,static of (Lcom/crystalgraphics/api/canvas/CgPicture$Image;JI)Lcom/crystalgraphics/api/canvas/CgPictureField;
   method public,static of (Lcom/crystalgraphics/api/texture/CgTexture;IIIIII)Lcom/crystalgraphics/api/canvas/CgPictureField;
-  method public,static of (Lcom/crystalgraphics/api/vector/svg/CgSvg;II)Lcom/crystalgraphics/api/canvas/CgPictureField;
   method public,static of (Lcom/crystalgraphics/image/CgImage;IIIIZII)Lcom/crystalgraphics/api/canvas/CgPictureField;
+  method public,static of (Lcom/crystalgraphics/svg/SvgPicture;II)Lcom/crystalgraphics/api/canvas/CgPictureField;
   method public,static of (Ljava/lang/String;II)Lcom/crystalgraphics/api/canvas/CgPictureField;
   method public,static of (Ljava/lang/String;IIIIII)Lcom/crystalgraphics/api/canvas/CgPictureField;
   method public,static releaseAll ()V
@@ -2827,7 +2827,7 @@ com/crystalgraphics/api/canvas/CgVectorTiles
   access public,final
   extends java/lang/Object
   method public,static buildQueued ()V
-  method public,static of (Lcom/crystalgraphics/api/vector/svg/CgSvg;II)Lcom/crystalgraphics/gpu/resource/CgTexture2DArray;
+  method public,static of (Lcom/crystalgraphics/svg/SvgPicture;II)Lcom/crystalgraphics/gpu/resource/CgTexture2DArray;
   method public,static releaseAll ()V
 com/crystalgraphics/api/emoji/CgEmoji
   access public,final
@@ -4325,7 +4325,7 @@ com/crystalgraphics/api/paint/brush/CgBrush
   method public sampler (Lcom/crystalgraphics/api/texture/CgSampler;)Lcom/crystalgraphics/api/paint/brush/CgBrush;
   method public size (FF)Lcom/crystalgraphics/api/paint/brush/CgBrush;
   method public strokeWidth ()F
-  method public svg ()Lcom/crystalgraphics/api/vector/svg/CgSvg;
+  method public svg ()Lcom/crystalgraphics/svg/SvgPicture;
   method public svgPath ()Ljava/lang/String;
   method public texture ()Lcom/crystalgraphics/api/texture/CgTexture;
   method public texturePath ()Ljava/lang/String;
@@ -4338,7 +4338,7 @@ com/crystalgraphics/api/paint/brush/CgBrush
   method public,static image (Lcom/crystalgraphics/image/CgImage;)Lcom/crystalgraphics/api/paint/brush/CgBrush;
   method public,static material (Lcom/crystalgraphics/api/material/CgMaterialDefinition;)Lcom/crystalgraphics/api/paint/brush/CgBrush;
   method public,static sprite (Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/api/paint/brush/CgBrush;
-  method public,static svg (Lcom/crystalgraphics/api/vector/svg/CgSvg;)Lcom/crystalgraphics/api/paint/brush/CgBrush;
+  method public,static svg (Lcom/crystalgraphics/svg/SvgPicture;)Lcom/crystalgraphics/api/paint/brush/CgBrush;
   method public,static svg (Ljava/lang/String;)Lcom/crystalgraphics/api/paint/brush/CgBrush;
   method public,static texture (Lcom/crystalgraphics/api/texture/CgTexture;)Lcom/crystalgraphics/api/paint/brush/CgBrush;
   method public,static texture (Ljava/lang/String;)Lcom/crystalgraphics/api/paint/brush/CgBrush;
@@ -5939,62 +5939,6 @@ com/crystalgraphics/api/vector/CgVectorPath$Visitor
   method public,abstract lineTo (FF)V
   method public,abstract moveTo (FF)V
   method public,abstract quadTo (FFFF)V
-com/crystalgraphics/api/vector/svg/CgSvg
-  access public,final
-  extends java/lang/Object
-  method public cellCount ()I
-  method public hasShadow ()Z
-  method public height ()F
-  method public isEmpty ()Z
-  method public maxX ()F
-  method public maxY ()F
-  method public minX ()F
-  method public minY ()F
-  method public ops ()Ljava/util/List;
-  method public outline ()Ljava/util/List;
-  method public segmentCount ()I
-  method public shape (Ljava/lang/String;)Lcom/crystalgraphics/api/vector/svg/CgSvgShape;
-  method public shapes ()Ljava/util/List;
-  method public source ()Ljava/lang/String;
-  method public symbol (Ljava/lang/String;)Lcom/crystalgraphics/api/vector/svg/CgSvg;
-  method public tier (F)Lcom/crystalgraphics/api/vector/svg/CgSvg;
-  method public toString ()Ljava/lang/String;
-  method public usesCurrentColor ()Z
-  method public width ()F
-  method public,static generation ()I
-  method public,static invalidateCache ()V
-  method public,static load (Ljava/lang/String;)Lcom/crystalgraphics/api/vector/svg/CgSvg;
-  method public,static loading (Ljava/lang/String;)Z
-  method public,static of (Ljava/lang/String;)Lcom/crystalgraphics/api/vector/svg/CgSvg;
-  method public,static parse (Ljava/lang/String;)Lcom/crystalgraphics/api/vector/svg/CgSvg;
-  method public,static preload (Ljava/util/Collection;)Ljava/util/concurrent/CompletableFuture;
-  method public,static revalidate ()I
-com/crystalgraphics/api/vector/svg/CgSvgPathData
-  access public,final
-  extends java/lang/Object
-  method public,static parse (Ljava/lang/String;)Lcom/crystalgraphics/api/vector/CgVectorPath;
-com/crystalgraphics/api/vector/svg/CgSvgShape
-  access public,final,record
-  extends java/lang/Record
-  method public <init> (Ljava/lang/String;Lcom/crystalgraphics/api/vector/CgVectorPath;Lcom/crystalgraphics/api/vector/svg/CgSvgShape$Paint;Lcom/crystalgraphics/api/vector/CgStroke;Lcom/crystalgraphics/api/vector/svg/CgSvgShape$Paint;)V
-  method public fill ()Lcom/crystalgraphics/api/vector/svg/CgSvgShape$Paint;
-  method public id ()Ljava/lang/String;
-  method public path ()Lcom/crystalgraphics/api/vector/CgVectorPath;
-  method public stroke ()Lcom/crystalgraphics/api/vector/CgStroke;
-  method public strokePaint ()Lcom/crystalgraphics/api/vector/svg/CgSvgShape$Paint;
-  method public,final equals (Ljava/lang/Object;)Z
-  method public,final hashCode ()I
-  method public,final toString ()Ljava/lang/String;
-com/crystalgraphics/api/vector/svg/CgSvgShape$Paint
-  access public,final,record
-  extends java/lang/Record
-  method public <init> (IZZ)V
-  method public argb ()I
-  method public currentColor ()Z
-  method public gradient ()Z
-  method public,final equals (Ljava/lang/Object;)Z
-  method public,final hashCode ()I
-  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/api/vertex/CgAttribType
   access public,final,enum
   extends java/lang/Enum
@@ -17738,12 +17682,6 @@ com/crystalgraphics/render/ui/property/CgSpatialTree
   method public parent (I)I
   method public reset ()V
   method public set (IFFFFFF)V
-com/crystalgraphics/render/ui/svg/CgSvgCells
-  access public,final
-  extends java/lang/Object
-  method public <init> ()V
-  method public op (Lcom/crystalgraphics/render/ui/svg/CgSvgOps$Op;ZFFFFFFF)I
-  method public records ()[F
 com/crystalgraphics/render/ui/svg/CgSvgColor
   access public,final
   extends java/lang/Object
@@ -17797,34 +17735,6 @@ com/crystalgraphics/render/ui/svg/CgSvgGradient
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
   method public,static of (Ljava/util/Map;[F[ILcom/crystalgraphics/render/ui/svg/CgSvgGradient;)Lcom/crystalgraphics/render/ui/svg/CgSvgGradient;
-com/crystalgraphics/render/ui/svg/CgSvgOps
-  access public,final
-  extends java/lang/Object
-  method public,static build (Lcom/crystalgraphics/render/ui/svg/CgSvgScene;)Ljava/util/List;
-com/crystalgraphics/render/ui/svg/CgSvgOps$Op
-  access public,final,record
-  extends java/lang/Record
-  field public,static,final CAP_REACH F
-  method public <init> (Z[F[I[I[F[IZIZFILjava/util/List;[ILcom/crystalgraphics/render/ui/svg/CgSvgScene$DropShadow;[F)V
-  method public argb ()I
-  method public bounds ()[F
-  method public cap ()I
-  method public coloured ()Z
-  method public colours ()[I
-  method public coloursEnd ()[I
-  method public contours ()Ljava/util/List;
-  method public currentColor ()Z
-  method public data ()[F
-  method public edges ()[I
-  method public fill ()Z
-  method public gradients ()[F
-  method public halfWidth ()F
-  method public opaque ()Z
-  method public segmentCaps ()[I
-  method public shadow ()Lcom/crystalgraphics/render/ui/svg/CgSvgScene$DropShadow;
-  method public,final equals (Ljava/lang/Object;)Z
-  method public,final hashCode ()I
-  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/render/ui/svg/CgSvgPath
   access public,final
   extends java/lang/Object
@@ -21440,9 +21350,17 @@ com/crystalgraphics/svg/SvgNode$Presentation
 com/crystalgraphics/svg/SvgPainter
   access public,final
   extends java/lang/Object
+  method public <init> (Lcom/crystalgraphics/api/canvas/CgCanvas;)V
   method public <init> (Lcom/crystalgraphics/api/canvas/CgCanvas;Lcom/crystalgraphics/svg/SvgDocument;)V
+  method public colors (IZIF)Lcom/crystalgraphics/svg/SvgPainter;
+  method public document (Lcom/crystalgraphics/svg/SvgDocument;)Lcom/crystalgraphics/svg/SvgPainter;
   method public paint (FFFF)V
+  method public paintUnits (FFFF)V
   method public,static fit (FFFFLjava/lang/String;FFFF)[F
+com/crystalgraphics/svg/SvgPathData
+  access public,final
+  extends java/lang/Object
+  method public,static parse (Ljava/lang/String;)Lcom/crystalgraphics/api/vector/CgVectorPath;
 com/crystalgraphics/svg/SvgPattern
   access public,final
   extends com/crystalgraphics/svg/SvgNode
@@ -21463,6 +21381,29 @@ com/crystalgraphics/svg/SvgPattern
   method public width ()F
   method public x ()F
   method public y ()F
+com/crystalgraphics/svg/SvgPicture
+  access public,final
+  extends java/lang/Object
+  method public document ()Lcom/crystalgraphics/svg/SvgDocument;
+  method public height ()F
+  method public isEmpty ()Z
+  method public maxX ()F
+  method public maxY ()F
+  method public minX ()F
+  method public minY ()F
+  method public source ()Ljava/lang/String;
+  method public symbol (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgPicture;
+  method public toString ()Ljava/lang/String;
+  method public usesCurrentColor ()Z
+  method public width ()F
+  method public,static generation ()I
+  method public,static invalidateCache ()V
+  method public,static load (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgPicture;
+  method public,static loading (Ljava/lang/String;)Z
+  method public,static of (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgPicture;
+  method public,static parse (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgPicture;
+  method public,static preload (Ljava/util/Collection;)Ljava/util/concurrent/CompletableFuture;
+  method public,static revalidate ()I
 com/crystalgraphics/svg/SvgReader
   access public,final
   extends java/lang/Object
@@ -21503,6 +21444,7 @@ com/crystalgraphics/svg/SvgStop
 com/crystalgraphics/svg/SvgStyle
   access public,abstract,interface
   extends java/lang/Object
+  method public stable ()Z
   method public,abstract alphaMask ()Z
   method public,abstract applyText (Lcom/crystalgraphics/text/render/CgTextDraw;Lcom/crystalgraphics/api/font/CgFontFamily;)V
   method public,abstract clipPathId ()Ljava/lang/String;
@@ -21575,7 +21517,9 @@ com/crystalgraphics/svg/SvgStyle$Paint
   access public,final,record
   extends java/lang/Record
   method public <init> (ILjava/lang/String;)V
+  method public <init> (ILjava/lang/String;Z)V
   method public argb ()I
+  method public current ()Z
   method public server ()Ljava/lang/String;
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I

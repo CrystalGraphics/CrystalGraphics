@@ -56,7 +56,7 @@ import com.crystalgraphics.shape.bounds.CgAABBc;
  * building, a material loading, or one drawn at all, whose time runs every frame.</p>
  *
  * <pre>{@code
- * scene.quad(1f, 1f, null).fill(CgBrush.svg(CgSvg.of("mymod:ui/icons/quest.svg"))).facing(Facing.CAMERA).at(x, y, z).spawn();
+ * scene.quad(1f, 1f, null).fill(CgBrush.svg(SvgPicture.of("mymod:ui/icons/quest.svg"))).facing(Facing.CAMERA).at(x, y, z).spawn();
  * scene.quad(3f, 1f, null).paint((canvas, w, h) -> {                         // w x h device pixels
  *     canvas.box(0, 0, w, h).fill(0xC0101418).radius(h * 0.2f).draw();
  *     canvas.text(title, h * 0.2f, h * 0.2f);

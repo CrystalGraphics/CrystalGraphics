@@ -3,7 +3,7 @@ package com.crystalgraphics.api.canvas;
 import com.crystalgraphics.camera.CgCamera;
 import com.crystalgraphics.api.texture.CgSampler;
 import com.crystalgraphics.api.texture.CgTextures;
-import com.crystalgraphics.api.vector.svg.CgSvg;
+import com.crystalgraphics.svg.SvgPicture;
 import com.crystalgraphics.gpu.resource.CgTexture2DArray;
 import com.crystalgraphics.gpu.resource.CgTextureDesc;
 import com.crystalgraphics.platform.rhi.format.CgFormat;
@@ -24,7 +24,7 @@ import java.util.Map;
  * canvas's SVG renderer draws it, so it matches the same file drawn as an icon.
  *
  * <pre>{@code
- * CgSvg svg = CgSvg.of("mymod:ui/patterns/star.svg");
+ * SvgPicture svg = SvgPicture.of("mymod:ui/patterns/star.svg");
  * CgTexture2DArray tile = CgVectorTiles.of(svg, canvas.deviceSize(32, 32), canvas.deviceSize(32, 32));
  * if (tile == null) canvas.loading();            // drawn at the next frame's start
  * else canvas.box(x, y, w, h).fill(CgBrush.texture(tile).premultiplied(true)).draw();
@@ -40,7 +40,7 @@ public final class CgVectorTiles {
 
     private static final int MIN_SIDE = 8, MAX_SIDE = 1024, MOST = 64, BUILDS_PER_FRAME = 8;
 
-    private record Key(CgSvg svg, int width, int height) {
+    private record Key(SvgPicture svg, int width, int height) {
     }
 
     private static final class Tile {
@@ -67,7 +67,7 @@ public final class CgVectorTiles {
      * queues.
      */
     @Nullable
-    public static synchronized CgTexture2DArray of(CgSvg svg, int width, int height) {
+    public static synchronized CgTexture2DArray of(SvgPicture svg, int width, int height) {
         int longer = Math.max(width, height);
         if (longer <= 0 || svg.width() <= 0f || svg.height() <= 0f) return null;
         double step = Math.max(0, Math.ceil(2 * Math.log((double) Math.min(longer, MAX_SIDE) / MIN_SIDE) / Math.log(2) - 1e-6));

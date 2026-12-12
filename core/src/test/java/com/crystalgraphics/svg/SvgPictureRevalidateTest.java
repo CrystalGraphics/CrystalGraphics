@@ -1,4 +1,4 @@
-package com.crystalgraphics.api.vector.svg;
+package com.crystalgraphics.svg;
 
 import org.junit.After;
 import org.junit.Test;
@@ -17,7 +17,7 @@ import static org.junit.Assert.assertSame;
  * A resource reload re-parses only the icons whose file changed. The kept ones keep their IDENTITY, which is
  * what the path cache keys its rasters on, so an unchanged icon is neither parsed nor rasterised again.
  */
-public class CgSvgRevalidateTest {
+public class SvgPictureRevalidateTest {
 
     private static final String SQUARE =
             "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 16 16\"><rect width=\"8\" height=\"8\"/></svg>";
@@ -28,7 +28,7 @@ public class CgSvgRevalidateTest {
 
     @After
     public void cleanUp() throws IOException {
-        CgSvg.invalidateCache();
+        SvgPicture.invalidateCache();
         if (file != null) Files.deleteIfExists(file);
     }
 
@@ -38,14 +38,14 @@ public class CgSvgRevalidateTest {
         Files.write(file, SQUARE.getBytes(StandardCharsets.UTF_8));
         String path = file.toAbsolutePath().toString();
 
-        CgSvg first = CgSvg.of(path);
+        SvgPicture first = SvgPicture.of(path);
         assertNotNull("the fixture loads", first);
 
-        assertEquals("nothing changed, nothing dropped", 0, CgSvg.revalidate());
-        assertSame("the same document, so its raster survives", first, CgSvg.of(path));
+        assertEquals("nothing changed, nothing dropped", 0, SvgPicture.revalidate());
+        assertSame("the same document, so its raster survives", first, SvgPicture.of(path));
 
         Files.write(file, WIDER.getBytes(StandardCharsets.UTF_8));
-        assertEquals(1, CgSvg.revalidate());
-        assertNotSame("the edit is picked up", first, CgSvg.of(path));
+        assertEquals(1, SvgPicture.revalidate());
+        assertNotSame("the edit is picked up", first, SvgPicture.of(path));
     }
 }

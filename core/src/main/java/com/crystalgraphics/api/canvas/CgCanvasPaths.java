@@ -93,11 +93,13 @@ final class CgCanvasPaths {
         }
         float reach = reach(stroke);
         float lx0 = path.minX() - reach, ly0 = path.minY() - reach, lx1 = path.maxX() + reach, ly1 = path.maxY() + reach;
-        boolean cached = b == 0f && c == 0f && a > 0f && d > 0f && cv.snap
+        boolean onGrid = cv.snap;
+        boolean cached = b == 0f && c == 0f && a > 0f && d > 0f && (onGrid || cv.subpixelPaths)
                 && (lx1 - lx0) * a <= CgPathCache.MAX_PX && (ly1 - ly0) * d <= CgPathCache.MAX_PX;
-        // A cached path sits on the pixel grid: its translation snapped, its raster built without it
+        // A cached path sits on the pixel grid: its translation snapped, its raster built without it. Off the grid (a
+        // picture's) the raster is the same and lands where the transform says, filtered
         float rtx = cached ? 0f : tx, rty = cached ? 0f : ty;
-        float placeX = cached ? Math.round(tx) : 0f, placeY = cached ? Math.round(ty) : 0f;
+        float placeX = cached ? (onGrid ? Math.round(tx) : tx) : 0f, placeY = cached ? (onGrid ? Math.round(ty) : ty) : 0f;
         float[] bounds = cv.affineBounds(lx0, ly0, lx1, ly1, a, b, c, d, rtx, rty);
         int cornerX = (int) Math.floor(bounds[0]) - CgPathCache.PAD, cornerY = (int) Math.floor(bounds[1]) - CgPathCache.PAD;
         int w = (int) Math.ceil(bounds[2]) + CgPathCache.PAD - cornerX, h = (int) Math.ceil(bounds[3]) + CgPathCache.PAD - cornerY;
@@ -154,7 +156,7 @@ final class CgCanvasPaths {
                             .add(((CgGradient) paint).scaled(cv.kx(cv.base), cv.ky(cv.base))));
         }
         CgUiElements.uv(record, 0, u0, v0, u1, v1);
-        paintFrame(record, path, ex0, ey0, cached);
+        paintFrame(record, path, ex0, ey0, cached, placeX, placeY);
         CgUiElements.rect(record, 0, ex0, ey0, ex1, ey1);
         cv.finish(cv.base, gain);
         cv.element(material, texture, null, cv.base, ex0, ey0, ex1, ey1);
@@ -239,12 +241,12 @@ final class CgCanvasPaths {
      * The element's paint frame: from a pixel's offset from its corner {@code (ex0, ey0)} to the path's own box, 0 to
      * 1, through the transform's inverse. A cached path's translation is its snapped place.
      */
-    private void paintFrame(float[] record, CgVectorPath path, float ex0, float ey0, boolean cached) {
+    private void paintFrame(float[] record, CgVectorPath path, float ex0, float ey0, boolean cached, float placeX, float placeY) {
         CgCanvas cv = canvas;
         float a = cv.a, b = cv.b, c = cv.c, d = cv.d;
         float det = a * d - b * c;
         float ia = d / det, ib = -b / det, ic = -c / det, id = a / det;
-        float ttx = cached ? Math.round(cv.tx) : cv.tx, tty = cached ? Math.round(cv.ty) : cv.ty;
+        float ttx = cached ? placeX : cv.tx, tty = cached ? placeY : cv.ty;
         float bw = Math.max(path.maxX() - path.minX(), 1e-6f), bh = Math.max(path.maxY() - path.minY(), 1e-6f);
         // local = inverse * (corner + e - t); unit = (local - min) / size
         float ox = ex0 - ttx, oy = ey0 - tty;

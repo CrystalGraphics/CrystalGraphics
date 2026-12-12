@@ -2,6 +2,8 @@ package com.crystalgraphics.svg;
 
 import java.util.Locale;
 
+import com.crystalgraphics.api.vector.CgFillRule;
+import com.crystalgraphics.api.vector.CgStroke;
 import com.crystalgraphics.api.vector.CgVectorPath;
 
 
@@ -122,6 +124,7 @@ public final class SvgShape extends SvgNode {
     /** Moves a line's ends, or a poly's points, and draws again. */
     public SvgShape points(float... points) {
         this.points = points.clone();
+        kept = null;
         repaint();
         return this;
     }
@@ -132,7 +135,53 @@ public final class SvgShape extends SvgNode {
      * The shape in the {@code svg}'s own units: its style read against a viewport {@code vw} by {@code vh}.
      * Empty where a size is zero or negative, as SVG draws nothing for it.
      */
+    private CgStroke keptStroke;
+    private SvgStyle keptStrokeFor;
+    private float keptStrokeDiagonal;
+    private CgVectorPath keptFilled;
+    private CgVectorPath keptFilledOf;
+    private CgFillRule keptRule;
+
+    /** The pen {@code painter} draws this shape's outline with: kept while the style is, where the paint does not scale it. */
+    CgStroke stroke(SvgPainter painter, SvgStyle style, CgVectorPath geometry, float diagonal) {
+        if (!style.stable() || painter.penDependsOnPaint(style)) return painter.stroke(style, geometry, diagonal);
+        if (keptStrokeFor == style && keptStrokeDiagonal == diagonal) return keptStroke;
+        CgStroke made = painter.stroke(style, geometry, diagonal);
+        keptStroke = made;
+        keptStrokeFor = style;
+        keptStrokeDiagonal = diagonal;
+        return made;
+    }
+
+    /** {@code geometry} under {@code rule}: kept, since a path under another rule is a copy. */
+    CgVectorPath filled(SvgStyle style, CgVectorPath geometry, CgFillRule rule) {
+        CgVectorPath same = geometry.fillRule(rule);
+        if (same == geometry || !style.stable()) return same;
+        if (keptFilledOf == geometry && keptRule == rule) return keptFilled;
+        keptFilled = same;
+        keptFilledOf = geometry;
+        keptRule = rule;
+        return same;
+    }
+
+    private CgVectorPath kept;
+    private SvgStyle keptFor;
+    private float keptWidth = Float.NaN, keptHeight = Float.NaN;
+
     public CgVectorPath geometry(SvgStyle style, float vw, float vh) {
+        // A style that never changes gives the same shape for a viewport: built once
+        if (!style.stable()) return build(style, vw, vh);
+        CgVectorPath have = kept;
+        if (have != null && keptFor == style && keptWidth == vw && keptHeight == vh) return have;
+        CgVectorPath made = build(style, vw, vh);
+        kept = made;
+        keptFor = style;
+        keptWidth = vw;
+        keptHeight = vh;
+        return made;
+    }
+
+    private CgVectorPath build(SvgStyle style, float vw, float vh) {
         float diagonal = (float) (Math.sqrt(vw * vw + vh * vh) / Math.sqrt(2.0));
         return switch (kind) {
             case PATH -> style.path();

@@ -23,7 +23,7 @@ import com.crystalgraphics.image.CgImagePlayback;
 import com.crystalgraphics.api.vector.CgCornerRadii;
 import com.crystalgraphics.api.vector.CgStroke;
 import com.crystalgraphics.api.vector.CgVectorPath;
-import com.crystalgraphics.api.vector.svg.CgSvg;
+import com.crystalgraphics.svg.SvgPicture;
 import com.crystalgraphics.camera.CgCamera;
 import com.crystalgraphics.compute.ops.CgGpuOps;
 import com.crystalgraphics.text.color.CgPaintKernel;
@@ -61,7 +61,7 @@ import com.crystalgraphics.util.trace.CgChannels;
  * canvas.box(8, 56, 200, 40).fill(CgGradient.linear(90).stop(0, 0xFF3060FF).stop(1, 0xFF60C0FF))
  *       .radius(8).border(1, 0x40FFFFFF).shadow(CgShadow.of(0, 4, 12, 0x80000000)).draw();
  * canvas.image(CgBrush.sprite(sheet, "button"), 8, 104, 120, 24);    // a nine-slice from a sprite sheet
- * canvas.svg(CgSvg.of("mymod:ui/icons/save.svg"), 8, 136, 16, 16);  // an icon, sharp at any size
+ * canvas.svg(SvgPicture.of("mymod:ui/icons/save.svg"), 8, 136, 16, 16);  // an icon, sharp at any size
  * try (CgCanvasLayer l = canvas.layer().opacity(0.5f)) { ... }        // a group faded as one picture
  * }</pre>
  *
@@ -123,6 +123,8 @@ public final class CgCanvas {
     private float targetHeight;
     private float scale = 1f;
     boolean snap = true;
+    /** Set while a picture draws: its small axis-aligned paths come from the path cache even off the pixel grid, filtered where they land. */
+    boolean subpixelPaths;
 
     // The transform from logical units to the target's pixels: x' = a x + c y + tx, y' = b x + d y + ty
     float a = 1f, b, c, d = 1f, tx, ty;
@@ -1383,7 +1385,7 @@ public final class CgCanvas {
     // ── SVG ────────────────────────────────────────────────────────────
 
     /** {@code svg} fitted into the rect and centred, in its own colours: {@code image(CgBrush.svg(svg), x, y, w, h)}. */
-    public CgCanvas svg(CgSvg svg, float x, float y, float w, float h) {
+    public CgCanvas svg(SvgPicture svg, float x, float y, float w, float h) {
         return image(CgBrush.svg(svg), x, y, w, h);
     }
 

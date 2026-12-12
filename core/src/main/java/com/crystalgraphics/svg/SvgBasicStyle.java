@@ -20,7 +20,7 @@ import com.crystalgraphics.api.paint.effect.CgFilter;
 import com.crystalgraphics.api.vector.CgStrokeCap;
 import com.crystalgraphics.api.vector.CgStrokeJoin;
 import com.crystalgraphics.api.vector.CgVectorPath;
-import com.crystalgraphics.api.vector.svg.CgSvgPathData;
+import com.crystalgraphics.svg.SvgPathData;
 import com.crystalgraphics.text.render.CgTextDraw;
 
 /**
@@ -56,6 +56,11 @@ final class SvgBasicStyle implements SvgStyle {
     SvgBasicStyle(SvgNode node, SvgBasicStyleSource source) {
         this.node = node;
         this.source = source;
+    }
+
+    /** The basic style of {@code node}, under its cache. */
+    private static SvgBasicStyle basic(SvgNode node) {
+        return (SvgBasicStyle) ((SvgCachedStyle) node.svgStyle()).inner();
     }
 
     // -- declarations
@@ -123,7 +128,7 @@ final class SvgBasicStyle implements SvgStyle {
         if (mine != null && !mine.equalsIgnoreCase("inherit")) return mine;
         SvgNode up = node.parent();
         if (up == null || !(mine != null || inherited(property))) return null;
-        return ((SvgBasicStyle) up.svgStyle()).value(property);
+        return basic(up).value(property);
     }
 
     private String keyword(String property, String initial) {
@@ -187,7 +192,7 @@ final class SvgBasicStyle implements SvgStyle {
     float fontSize() {
         String v = own().get("font-size");
         SvgNode up = node.parent();
-        float parent = up == null ? 16f : ((SvgBasicStyle) up.svgStyle()).fontSize();
+        float parent = up == null ? 16f : basic(up).fontSize();
         if (v == null || v.equalsIgnoreCase("inherit")) return parent;
         Matcher m = LENGTH.matcher(v.trim().toLowerCase(Locale.ROOT));
         if (!m.matches()) return parent;
@@ -400,7 +405,7 @@ final class SvgBasicStyle implements SvgStyle {
         if (d == null) return CgVectorPath.EMPTY;
         Matcher m = Pattern.compile("(?is)path\\(\\s*(?:\"([^\"]*)\"|'([^']*)')\\s*\\)").matcher(d.trim());
         if (!m.matches()) return CgVectorPath.EMPTY;
-        return CgSvgPathData.parse(m.group(1) != null ? m.group(1) : m.group(2));
+        return SvgPathData.parse(m.group(1) != null ? m.group(1) : m.group(2));
     }
 
     @Override
@@ -412,12 +417,16 @@ final class SvgBasicStyle implements SvgStyle {
 
     @Override
     public Paint fill() {
-        return new Paint(color(value("fill-color"), 0xFF000000), value("fill-server"));
+        return new Paint(color(value("fill-color"), 0xFF000000), value("fill-server"), isCurrent(value("fill-color")));
     }
 
     @Override
     public Paint stroke() {
-        return new Paint(color(value("stroke-color"), 0), value("stroke-server"));
+        return new Paint(color(value("stroke-color"), 0), value("stroke-server"), isCurrent(value("stroke-color")));
+    }
+
+    private static boolean isCurrent(@Nullable String text) {
+        return text != null && text.trim().equalsIgnoreCase("currentcolor");
     }
 
     @Override

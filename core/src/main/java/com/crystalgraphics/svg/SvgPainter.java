@@ -1,6 +1,5 @@
 package com.crystalgraphics.svg;
 
-import java.util.ArrayDeque;
 import java.util.Locale;
 
 import org.joml.Matrix4f;
@@ -24,14 +23,89 @@ import com.crystalgraphics.api.vector.CgVectorPath;
 public final class SvgPainter {
 
     private final CgCanvas canvas;
-    private final SvgDocument root;
-    private final ArrayDeque<Matrix4f> matrices = new ArrayDeque<>();
+    private SvgDocument root;
+    /** Saved transforms, a slot a level, reused across paints. */
+    private Matrix4f[] saved = new Matrix4f[16];
+    private int savedDepth;
     private Matrix4f ctm = new Matrix4f();
     private float vw, vh;
+
+    /** The colour {@code currentcolor} paints in, and every paint of a flat picture. */
+    private int color = 0xFF000000;
+    private boolean flat;
+    /** Multiplied into every colour drawn. */
+    private int tint = 0xFFFFFFFF;
+    /** Stroke width in canvas units for a flat picture, or 0 to keep the picture's own. */
+    private float flatStroke;
 
     public SvgPainter(CgCanvas canvas, SvgDocument root) {
         this.canvas = canvas;
         this.root = root;
+    }
+
+    /** A painter with no document yet: {@link #document} sets what it paints next, so one painter serves a canvas for good. */
+    public SvgPainter(CgCanvas canvas) {
+        this.canvas = canvas;
+    }
+
+    /** Paints {@code root} next, with the plain colours a new painter has. */
+    public SvgPainter document(SvgDocument root) {
+        this.root = root;
+        this.color = 0xFF000000;
+        this.flat = false;
+        this.tint = 0xFFFFFFFF;
+        this.flatStroke = 0f;
+        this.uses = 0;
+        this.drawn = 0;
+        this.savedDepth = 0;
+        return this;
+    }
+
+    /**
+     * Paints {@code currentcolor} in {@code color}, and every paint in it where {@code flat}; {@code tint} multiplies what
+     * is drawn; {@code flatStroke} is the stroke width of a flat picture in the canvas's units (0 keeps each stroke's own).
+     *
+     * <pre>{@code
+     * new SvgPainter(canvas, picture.document()).colors(theme.text(), false, 0xFFFFFFFF, 0f).paint(x, y, 16, 16);
+     * }</pre>
+     */
+    public SvgPainter colors(int color, boolean flat, int tint, float flatStroke) {
+        this.color = color;
+        this.flat = flat;
+        this.tint = tint;
+        this.flatStroke = flatStroke;
+        return this;
+    }
+
+    /** What a paint draws as: the picture's colour for {@code currentcolor} or a flat picture, times the tint. */
+    private int paintArgb(SvgStyle.Paint paint, float opacity) {
+        int base = paint.argb();
+        if (flat || paint.current()) base = (color & 0xFFFFFF) | (Math.round((color >>> 24) * (base >>> 24) / 255f) << 24);
+        return scaleAlpha(multiply(base, tint), opacity);
+    }
+
+    private static int multiply(int a, int b) {
+        if (b == 0xFFFFFFFF) return a;
+        int r = ((a >>> 24) * (b >>> 24) + 127) / 255, g = (((a >> 16) & 255) * ((b >> 16) & 255) + 127) / 255;
+        int bl = (((a >> 8) & 255) * ((b >> 8) & 255) + 127) / 255, c = ((a & 255) * (b & 255) + 127) / 255;
+        return r << 24 | g << 16 | bl << 8 | c;
+    }
+
+    /**
+     * Draws in the document's own units under the canvas's current transform, nothing fitted or clipped: what a brush that
+     * places the picture itself uses. Percentages are of {@code viewportWidth} by {@code viewportHeight}; the transform
+     * scales the units by {@code scaleX} and {@code scaleY}, which a stroke told to be so many canvas units wide needs.
+     */
+    public void paintUnits(float viewportWidth, float viewportHeight, float scaleX, float scaleY) {
+        vw = viewportWidth;
+        vh = viewportHeight;
+        ctm = new Matrix4f().scale(scaleX, scaleY, 1f);
+        canvas.save();
+        try {
+            children(root);
+        } finally {
+            canvas.restore();
+        }
     }
 
     /** Draws into the box {@code x, y, w, h}, the {@code viewBox} fitted into it. */
@@ -65,14 +139,17 @@ public final class SvgPainter {
     }
 
     private int uses;
+    /** What one paint may draw, {@code use}d nodes counted: a file made of nested {@code use}s multiplies. */
+    private static final int MAX_NODES = 100_000;
+    private int drawn;
 
     /** {@code use}: what it names drawn here, a symbol fitted into the use's size. */
     private void use(SvgUse use, SvgStyle style) {
         SvgNode target = root.find(use.href());
-        if (target == null || target == use || uses >= 8) return;
+        if (target == null || target == use || uses >= 8 || ++drawn > MAX_NODES) return;
         uses++;
         canvas.save();
-        Matrix4f saved = new Matrix4f(ctm);
+        pushCtm();
         try {
             float x = style.x(vw), y = style.y(vh);
             canvas.translate(x, y);
@@ -92,7 +169,7 @@ public final class SvgPainter {
                 nodeBody(target);
             }
         } finally {
-            ctm = saved;
+            popCtm();
             canvas.restore();
             uses--;
         }
@@ -117,7 +194,7 @@ public final class SvgPainter {
         SvgStyle style = node.svgStyle();
         if (style.hidden()) return;
         canvas.save();
-        matrices.push(new Matrix4f(ctm));
+        pushCtm();
         CgCanvasLayer layer = null, maskLayer = null;
         try {
             CgVectorPath geometry = node instanceof SvgShape shape ? shape.geometry(style, vw, vh) : null;
@@ -142,7 +219,7 @@ public final class SvgPainter {
         } finally {
             if (maskLayer != null) maskLayer.close();
             if (layer != null) layer.close();
-            ctm = matrices.pop();
+            popCtm();
             canvas.restore();
         }
     }
@@ -160,17 +237,19 @@ public final class SvgPainter {
         float diagonal = (float) (Math.sqrt(vw * vw + vh * vh) / Math.sqrt(2.0));
         SvgStyle.Paint fillPaintSpec = style.fill(), linePaintSpec = style.stroke();
         float fillOpacity = style.fillOpacity(), strokeOpacity = style.strokeOpacity();
-        CgPaint fillPaint = server(fillPaintSpec.server(), geometry, fillOpacity);
-        SvgPattern pattern = pattern(fillPaintSpec.server());
+        String fillServer = flat ? null : fillPaintSpec.server();
+        CgPaint fillPaint = server(fillServer, geometry, fillOpacity * alphaOf(tint));
+        SvgPattern pattern = pattern(fillServer);
         int fill = fillPaint != null ? 0xFFFFFFFF
-                : pattern != null ? 0 : scaleAlpha(fillPaintSpec.argb(), fillOpacity);
-        CgStroke stroke = stroke(style, geometry, diagonal);
-        CgPaint linePaint = stroke == null ? null : server(linePaintSpec.server(), geometry, strokeOpacity);
-        SvgPattern strokePattern = stroke == null ? null : pattern(linePaintSpec.server());
+                : pattern != null ? 0 : paintArgb(fillPaintSpec, fillOpacity);
+        CgStroke stroke = shape.stroke(this, style, geometry, diagonal);
+        String lineServer = flat ? null : linePaintSpec.server();
+        CgPaint linePaint = stroke == null ? null : server(lineServer, geometry, strokeOpacity * alphaOf(tint));
+        SvgPattern strokePattern = stroke == null ? null : pattern(lineServer);
         int line = stroke == null ? 0 : linePaint != null ? 0xFFFFFFFF : strokePattern != null ? 0
-                : scaleAlpha(linePaintSpec.argb(), strokeOpacity);
+                : paintArgb(linePaintSpec, strokeOpacity);
         CgFillRule rule = style.evenOdd() ? CgFillRule.EVEN_ODD : CgFillRule.NON_ZERO;
-        CgVectorPath filled = geometry.fillRule(rule);
+        CgVectorPath filled = shape.filled(style, geometry, rule);
         boolean strokeFirst = style.strokeFirst();
         CgPaint linePaintOrColour = linePaint != null ? linePaint : CgPaint.color(line);
         if (pattern != null) tiles(pattern, geometry.fillRule(rule), null, geometry, fillOpacity);
@@ -179,6 +258,27 @@ public final class SvgPainter {
         if ((fill >>> 24) != 0) canvas.fill(filled, fillPaint != null ? fillPaint : CgPaint.color(fill));
         if (!strokeFirst && stroke != null && (line >>> 24) != 0) canvas.stroke(geometry, stroke, linePaintOrColour);
         if (shape.markable() && !inMarker) markers(style, geometry, stroke == null ? 1f : style.strokeWidth(diagonal));
+    }
+
+    /** Whether the pen depends on how this paint scales it, so a shape must not keep it. */
+    boolean penDependsOnPaint(SvgStyle style) {
+        return flat && flatStroke > 0f || style.nonScalingStroke();
+    }
+
+    private static float alphaOf(int argb) {
+        return (argb >>> 24) / 255f;
+    }
+
+    private void pushCtm() {
+        if (savedDepth == saved.length) saved = java.util.Arrays.copyOf(saved, savedDepth * 2);
+        Matrix4f slot = saved[savedDepth];
+        if (slot == null) slot = saved[savedDepth] = new Matrix4f();
+        slot.set(ctm);
+        savedDepth++;
+    }
+
+    private void popCtm() {
+        ctm.set(saved[--savedDepth]);
     }
 
     private float penX, penY;
@@ -260,7 +360,7 @@ public final class SvgPainter {
             float[] p = SvgAnimation.pointAlong(contours, mid / total);
             float cos = (float) Math.cos(p[2]), sin = (float) Math.sin(p[2]);
             canvas.save();
-            matrices.push(new Matrix4f(ctm));
+            pushCtm();
             try {
                 Matrix4f m = new Matrix4f().translate(p[0], p[1], 0f).rotateZ(p[2]);
                 canvas.concat(m.m00(), m.m01(), m.m10(), m.m11(), m.m30(), m.m31());
@@ -269,7 +369,7 @@ public final class SvgPainter {
                 style.applyText(draw, face);
                 draw.at(-w / 2f, -layout.metrics().getAscender()).submit();
             } finally {
-                ctm = matrices.pop();
+                popCtm();
                 canvas.restore();
             }
         }
@@ -332,13 +432,13 @@ public final class SvgPainter {
                     if (f != null) m.translate(f[0], f[1], 0f).scale(f[2], f[3], 1f);
                     else if (pattern.contentBoundingBox()) m.scale(bw, bh, 1f);
                     canvas.save();
-                    matrices.push(new Matrix4f(ctm));
+                    pushCtm();
                     try {
                         canvas.concat(m.m00(), m.m01(), m.m10(), m.m11(), m.m30(), m.m31());
                         ctm.mul(m);
                         children(pattern);
                     } finally {
-                        ctm = matrices.pop();
+                        popCtm();
                         canvas.restore();
                     }
                 }
@@ -410,7 +510,7 @@ public final class SvgPainter {
         float refY = box == null ? marker.refY() : marker.refY() * f[3] + f[1];
         m.translate(-refX, -refY, 0f);
         canvas.save();
-        matrices.push(new Matrix4f(ctm));
+        pushCtm();
         try {
             canvas.concat(m.m00(), m.m01(), m.m10(), m.m11(), m.m30(), m.m31());
             ctm.mul(m);
@@ -423,7 +523,7 @@ public final class SvgPainter {
             }
             children(marker);
         } finally {
-            ctm = matrices.pop();
+            popCtm();
             canvas.restore();
         }
     }
@@ -509,10 +609,15 @@ public final class SvgPainter {
                 geometry.maxY() - geometry.minY(), vw, vh, opacity);
     }
 
-    private CgStroke stroke(SvgStyle style, CgVectorPath geometry, float diagonal) {
+    /** The pen the style asks for on {@code geometry}, or null for none: kept by the shape where it cannot change. */
+    CgStroke stroke(SvgStyle style, CgVectorPath geometry, float diagonal) {
         float w = style.strokeWidth(diagonal);
         if (!(w > 0f)) return null;
-        if (style.nonScalingStroke()) {
+        if (flat && flatStroke > 0f) {
+            // A flat picture's pen is the brush's, in the canvas's units
+            float scale = (float) Math.sqrt(Math.abs(ctm.m00() * ctm.m11() - ctm.m10() * ctm.m01()));
+            w = scale > 0f ? flatStroke / scale : flatStroke;
+        } else if (style.nonScalingStroke()) {
             // The pen stays as wide as it was asked on the screen, whatever the shape was scaled by
             float scale = (float) Math.sqrt(Math.abs(ctm.m00() * ctm.m11() - ctm.m10() * ctm.m01()));
             if (scale > 0f) w /= scale;

@@ -54,6 +54,20 @@ public final class SvgReader {
     @Nullable
     static SvgDocument parse(String text, SvgStyleSource source) {
         try {
+            return parseStrict(text, source, Integer.MAX_VALUE, Integer.MAX_VALUE);
+        } catch (Exception wrong) {
+            SvgLog.warn("svg is not well formed: {}", wrong.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * As {@link #parse} but a document that is not SVG or not well formed throws, naming why, and one of more than
+     * {@code maxElements} elements or nested deeper than {@code maxDepth} is refused: what a file from outside is read with.
+     */
+    @Nullable
+    static SvgDocument parseStrict(String text, SvgStyleSource source, int maxElements, int maxDepth) throws Exception {
+        {
             DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
             factory.setNamespaceAware(true);
             factory.setFeature(DOCTYPE_FEATURE, true);
@@ -62,20 +76,32 @@ public final class SvgReader {
             Document document = factory.newDocumentBuilder().parse(new InputSource(new StringReader(text)));
             Element root = document.getDocumentElement();
             if (!"svg".equals(root.getLocalName())) {
-                SvgLog.warn("svg: the document's root is '{}', not svg", root.getLocalName());
-                return null;
+                throw new IllegalArgumentException("the document's root is '" + root.getLocalName() + "', not svg");
             }
-            SvgDocument read = ((SvgDocument) new SvgReader().read(root, true)).source(source);
+            SvgReader reader = new SvgReader();
+            reader.maxElements = maxElements;
+            reader.maxDepth = maxDepth;
+            SvgDocument read = ((SvgDocument) reader.read(root, true)).source(source);
             source.loaded(read);
             return read;
-        } catch (Exception wrong) {
-            SvgLog.warn("svg is not well formed: {}", wrong.getMessage());
-            return null;
+        }
+    }
+
+    private int maxElements = Integer.MAX_VALUE, maxDepth = Integer.MAX_VALUE, elements, depth;
+
+    @Nullable
+    private SvgNode read(Element e, boolean root) {
+        if (++elements > maxElements) throw new IllegalArgumentException("over " + maxElements + " elements");
+        if (++depth > maxDepth) throw new IllegalArgumentException("nested over " + maxDepth + " deep");
+        try {
+            return readElement(e, root);
+        } finally {
+            depth--;
         }
     }
 
     @Nullable
-    private SvgNode read(Element e, boolean root) {
+    private SvgNode readElement(Element e, boolean root) {
         String tag = e.getLocalName();
         SvgNode made;
         switch (tag) {

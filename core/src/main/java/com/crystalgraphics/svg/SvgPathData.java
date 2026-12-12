@@ -1,4 +1,4 @@
-package com.crystalgraphics.api.vector.svg;
+package com.crystalgraphics.svg;
 
 import com.crystalgraphics.api.vector.CgVectorPath;
 
@@ -7,7 +7,7 @@ import com.crystalgraphics.api.vector.CgVectorPath;
  * keeps its curves: {@code M L H V C S Q T A Z}, absolute and relative.
  *
  * <pre>{@code
- * CgVectorPath heart = CgSvgPathData.parse("M10 30 A20 20 0 0 1 50 30 A20 20 0 0 1 90 30 Q90 60 50 90 Q10 60 10 30 Z");
+ * CgVectorPath heart = SvgPathData.parse("M10 30 A20 20 0 0 1 50 30 A20 20 0 0 1 90 30 Q90 60 50 90 Q10 60 10 30 Z");
  * canvas.fill(heart, 0xFFFF4466);
  * }</pre>
  *
@@ -18,9 +18,9 @@ import com.crystalgraphics.api.vector.CgVectorPath;
  *   <li>It makes the path in the data's own coordinates; the caller transforms it.</li>
  * </ul>
  */
-public final class CgSvgPathData {
+public final class SvgPathData {
 
-    private CgSvgPathData() {
+    private SvgPathData() {
     }
 
     /** The path {@code d} describes, never null. */

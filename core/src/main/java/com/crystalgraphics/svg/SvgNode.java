@@ -39,6 +39,7 @@ public abstract class SvgNode {
     @Nullable
     private SvgNode parent;
     private final List<SvgNode> children = new ArrayList<>();
+    private final List<SvgNode> childView = Collections.unmodifiableList(children);
     @Nullable
     private SvgStyle style;
     @Nullable
@@ -96,7 +97,7 @@ public abstract class SvgNode {
 
     /** The children in order; read-only. */
     public final List<SvgNode> children() {
-        return Collections.unmodifiableList(children);
+        return childView;
     }
 
     /** Appends {@code child} last; it leaves a parent it had. */

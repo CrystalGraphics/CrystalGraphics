@@ -1,0 +1,387 @@
+package com.crystalgraphics.svg;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Logger;
+
+import javax.annotation.Nullable;
+
+import com.crystalgraphics.job.CgJob;
+import com.crystalgraphics.job.CgJobLane;
+import com.crystalgraphics.trace.CgTrace;
+import com.crystalgraphics.util.io.CgIO;
+import com.crystalgraphics.util.trace.CgChannels;
+
+/**
+ * An SVG file as a picture: parsed once, shared, read from any thread, drawn by the canvas through a brush, sharp at any
+ * size. The engine's {@link SvgDocument} styled by the basic source ({@link SvgBasicStyleSource}).
+ *
+ * <pre>{@code
+ * static final SvgPicture SAVE = SvgPicture.of("mymod:ui/icons/save.svg");
+ *
+ * canvas.svg(SAVE, x, y, 16, 16);                                         // its own colours, fitted and centred
+ * canvas.image(CgBrush.svg(SAVE).color(0xFFE0E0E0), x, y, 16, 16);        // currentColor bound to a theme colour
+ * canvas.image(CgBrush.svg(SAVE).color(text).tint(0x80FFFFFF), x, y, 16, 16);  // and everything at half alpha
+ * }</pre>
+ *
+ * <p>A sprite sheet's entries are its {@code <symbol>}s:</p>
+ *
+ * <pre>{@code
+ * SvgPicture arrow = SvgPicture.of("mymod:ui/icons/sheet.svg#arrow");   // or SvgPicture.of("mymod:ui/icons/sheet.svg").symbol("arrow")
+ * }</pre>
+ *
+ * <p>An {@code http(s)} or {@code data:} URL is fetched and read on a worker: {@link #of} answers null until it has
+ * landed, and for good where it fails.</p>
+ *
+ * <pre>{@code
+ * SvgPicture logo = SvgPicture.of("https://example.com/logo.svg");        // null on the first asks
+ * if (logo == null && SvgPicture.loading("https://example.com/logo.svg")) spinner();
+ * }</pre>
+ *
+ * <ul>
+ *   <li>Such a file is nobody's to trust: one over 1 MB, 10,000 elements, 64 levels or the path data of a large
+ *       illustration is refused, and one drawn nests {@code use} at most eight deep.</li>
+ *   <li>A feature that needs a UI engine's cascade is skipped, named in one warning when the file loads.</li>
+ *   <li>In a {@code data:} URL a {@code #} starts the fragment: write a colour's as {@code %23}.</li>
+ * </ul>
+ */
+public final class SvgPicture {
+
+    private static final Logger LOGGER = Logger.getLogger(SvgPicture.class.getName());
+    private static final SvgBasicStyleSource SOURCE = new SvgBasicStyleSource();
+
+    /** Path to picture. Threads: any; a racing double load parses twice and keeps one. */
+    private static final Map<String, SvgPicture> CACHE = new ConcurrentHashMap<>();
+    /** Moves whenever a cached picture is dropped. */
+    private static volatile int generation;
+
+    // The most a file from outside the game may ask for
+    private static final int MAX_BYTES = 1 << 20, MAX_ELEMENTS = 10_000, MAX_NESTING = 64;
+    private static final long MAX_PATH_NUMBERS = 16_000L, MAX_TOTAL_NUMBERS = 400_000L;
+    private static final float MAX_EXTENT = 1e7f;
+    private static final float DEFAULT_WIDTH = 300f, DEFAULT_HEIGHT = 150f;
+
+    private final SvgDocument document;
+    private final String text;
+    private final float x, y, w, h;
+    private final boolean usesCurrentColor;
+    @Nullable
+    private String source;
+    private long fingerprint;
+    @Nullable
+    private SvgPicture symbolOf;
+
+    private SvgPicture(SvgDocument document, String text, @Nullable String source) {
+        this.document = document;
+        this.text = text;
+        this.source = source;
+        float[] box = document.viewBox();
+        if (box != null) {
+            x = box[0];
+            y = box[1];
+            w = box[2];
+            h = box[3];
+        } else {
+            SvgStyle style = document.svgStyle();
+            SvgStyle.Size width = style.width(), height = style.height();
+            x = 0f;
+            y = 0f;
+            w = width.kind() == SvgStyle.Size.Kind.LENGTH && width.value() > 0f ? width.value() : DEFAULT_WIDTH;
+            h = height.kind() == SvgStyle.Size.Kind.LENGTH && height.value() > 0f ? height.value() : DEFAULT_HEIGHT;
+        }
+        this.usesCurrentColor = anyCurrentColor(document);
+    }
+
+    // -- Loading
+
+    /**
+     * The shared picture at {@code path} ({@code "namespace:path/file.svg"}, an {@code http(s)} or {@code data:} URL, or
+     * {@code "...svg#id"} for a symbol), loaded once; null when it cannot be read, and while a URL is on its way
+     * ({@link #loading}).
+     *
+     * @throws IllegalArgumentException naming the file and id, for a symbol the file does not have
+     */
+    @Nullable
+    public static SvgPicture of(String path) {
+        if (SvgRemote.is(path)) return SvgRemote.of(path);
+        SvgPicture cached = CACHE.get(path);
+        if (cached != null) return cached;
+        int hash = path.indexOf('#');
+        SvgPicture loaded;
+        if (hash >= 0) {
+            SvgPicture sheet = of(path.substring(0, hash));
+            loaded = sheet == null ? null : sheet.symbol(path.substring(hash + 1));
+        } else {
+            loaded = load(path);
+        }
+        if (loaded != null) CACHE.put(path, loaded);
+        return loaded;
+    }
+
+    /** Whether {@code path} is a URL not yet landed or failed, asked for or not; false for a file. Starts nothing. */
+    public static boolean loading(String path) {
+        return SvgRemote.is(path) && SvgRemote.loading(path);
+    }
+
+    /** {@code path} read and parsed now, uncached; null when it cannot be read. A URL answers as {@link #of} does. */
+    @Nullable
+    public static SvgPicture load(String path) {
+        if (SvgRemote.is(path)) return SvgRemote.of(path);
+        String text;
+        try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.MISC, "svg.load")) {
+            text = CgIO.loadSource(path);
+        }
+        if (text == null) {
+            LOGGER.warning("SVG " + path + " could not be read");
+            return null;
+        }
+        SvgPicture picture = parse(text, path);
+        if (picture != null) picture.fingerprint = fingerprint(text);
+        return picture;
+    }
+
+    /** SVG text parsed; null, with a warning, where it is not SVG. */
+    @Nullable
+    public static SvgPicture parse(String svg) {
+        return parse(svg, null);
+    }
+
+    @Nullable
+    private static SvgPicture parse(String svg, @Nullable String path) {
+        try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.MISC, "svg.parse")) {
+            SvgDocument document = SvgDocument.parse(svg, SOURCE);
+            return document == null ? null : new SvgPicture(document, svg, path);
+        }
+    }
+
+    /**
+     * A file from outside the game, or its element {@code id}: held to the budgets above, so nothing throws while it
+     * draws.
+     *
+     * @throws IllegalArgumentException naming why it is refused
+     */
+    static SvgPicture untrusted(String svg, String name, @Nullable String id) throws Exception {
+        if (svg.length() > MAX_BYTES) throw new IllegalArgumentException("over " + MAX_BYTES + " bytes");
+        SvgDocument document = SvgReader.parseStrict(svg, SOURCE, MAX_ELEMENTS, MAX_NESTING);
+        long numbers = 0;
+        for (SvgNode node : all(document)) {
+            for (SvgNode.Presentation each : node.presentations()) {
+                if (!each.property().equals("d")) continue;
+                long here = countNumbers(each.css());
+                // One shape's cost grows faster than its size
+                if (here > MAX_PATH_NUMBERS) throw new IllegalArgumentException("more geometry than is drawn from outside the game");
+                numbers += here;
+            }
+        }
+        if (numbers > MAX_TOTAL_NUMBERS) throw new IllegalArgumentException("more geometry than is drawn from outside the game");
+        if (expanded(document, new java.util.IdentityHashMap<>(), 0) > MAX_ELEMENTS) {
+            throw new IllegalArgumentException("over " + MAX_ELEMENTS + " elements, {@code use}d ones counted");
+        }
+        float[] box = document.viewBox();
+        if (box != null) {
+            for (float edge : box) if (!(Math.abs(edge) <= MAX_EXTENT)) throw new IllegalArgumentException("its size is not one that draws");
+        }
+        SvgPicture picture = new SvgPicture(document, svg, name);
+        return id == null ? picture : picture.symbol(id);
+    }
+
+    /** The elements {@code node} draws, each {@code use} counted as the element it names: capped, since a file can nest them. */
+    private static long expanded(SvgNode node, java.util.IdentityHashMap<SvgNode, Long> memo, int depth) {
+        Long known = memo.get(node);
+        if (known != null) return known;
+        long count = 1;
+        if (depth < 64) {
+            for (SvgNode child : node.children()) {
+                count += expanded(child, memo, depth + 1);
+                if (count > MAX_ELEMENTS) break;
+            }
+            if (node instanceof SvgUse use && node.document() != null) {
+                SvgNode target = node.document().find(use.href());
+                if (target != null && target != node) count += expanded(target, memo, depth + 1);
+            }
+        }
+        count = Math.min(count, MAX_ELEMENTS + 1L);
+        memo.put(node, count);
+        return count;
+    }
+
+    /** The numbers in path data: what its points and curves cost. */
+    private static long countNumbers(String data) {
+        long n = 0;
+        boolean in = false;
+        for (int i = 0; i < data.length(); i++) {
+            char c = data.charAt(i);
+            boolean digit = c >= '0' && c <= '9' || c == '.';
+            if (digit && !in) n++;
+            in = digit;
+        }
+        return n;
+    }
+
+    private static List<SvgNode> all(SvgNode from) {
+        List<SvgNode> out = new ArrayList<>();
+        out.add(from);
+        for (SvgNode child : from.children()) out.addAll(all(child));
+        return out;
+    }
+
+    /**
+     * This file's {@code <symbol>} (or any element) {@code id} alone, in its own {@code viewBox}.
+     *
+     * @throws IllegalArgumentException naming the file and id when there is none
+     */
+    public SvgPicture symbol(String id) {
+        SvgPicture base = symbolOf != null ? symbolOf : this;
+        SvgDocument fresh = SvgDocument.parse(base.text, SOURCE);
+        SvgNode target = fresh == null ? null : fresh.find(id);
+        if (target == null) {
+            throw new IllegalArgumentException("SVG " + (base.source == null ? "(parsed text)" : base.source) + " has no element id=\"" + id + "\"");
+        }
+        // Only the element is drawn: its siblings, and its ancestors' siblings, go
+        for (SvgNode node = target; node.parent() != null; node = node.parent()) {
+            SvgNode up = node.parent();
+            for (SvgNode sibling : new ArrayList<>(up.children())) if (sibling != node && sibling.drawn()) up.remove(sibling);
+        }
+        if (target instanceof SvgSymbol symbol && symbol.viewBox() != null) {
+            float[] box = symbol.viewBox();
+            fresh.viewBox(box[0], box[1], box[2], box[3]);
+            fresh.append(new SvgUse(id));
+        }
+        SvgPicture picture = new SvgPicture(fresh, base.text, base.source == null ? null : base.source + "#" + id);
+        picture.symbolOf = base;
+        return picture;
+    }
+
+    /** Every cached picture dropped. A resource reload wants {@link #revalidate} instead. */
+    public static void invalidateCache() {
+        CACHE.clear();
+        generation++;
+    }
+
+    /**
+     * A counter that moves whenever a cached picture is dropped, so a holder can tell its picture may be stale.
+     *
+     * <pre>{@code
+     * if (seen != SvgPicture.generation()) { seen = SvgPicture.generation(); icon = SvgPicture.of(path); }
+     * }</pre>
+     */
+    public static int generation() {
+        return generation;
+    }
+
+    /**
+     * Drops the cached pictures whose file now reads differently and keeps the rest, with their identity: what a
+     * resource reload calls. A path can read other bytes with no file edited (a resource pack), so each is re-read.
+     *
+     * @return how many were dropped
+     */
+    public static int revalidate() {
+        int dropped = 0;
+        for (Map.Entry<String, SvgPicture> entry : CACHE.entrySet()) {
+            String path = entry.getKey();
+            int hash = path.indexOf('#');
+            String now = CgIO.loadSource(hash < 0 ? path : path.substring(0, hash));
+            SvgPicture picture = entry.getValue();
+            long held = picture.symbolOf != null ? picture.symbolOf.fingerprint : picture.fingerprint;
+            if (now == null || fingerprint(now) != held) {
+                CACHE.remove(path, picture);
+                dropped++;
+            }
+        }
+        if (dropped > 0) generation++;
+        return dropped;
+    }
+
+    /**
+     * Loads and parses {@code paths} on the job pool, so the first frame that draws them finds them ready. Parsing
+     * touches no device; drawing stays on the frame that draws.
+     *
+     * @return completes when every path has been tried; one that fails is logged and left out, as {@link #of} would
+     */
+    public static CompletableFuture<Void> preload(Collection<String> paths) {
+        List<CompletableFuture<Void>> pending = new ArrayList<>(paths.size());
+        for (String path : paths) {
+            if (CACHE.containsKey(path)) continue;
+            pending.add(CompletableFuture.runAsync(() -> of(path), CgJob.executor(CgJobLane.LATENCY)));
+        }
+        return CompletableFuture.allOf(pending.toArray(new CompletableFuture[0]));
+    }
+
+    private static long fingerprint(String text) {
+        return ((long) text.length() << 32) | (text.hashCode() & 0xFFFFFFFFL);
+    }
+
+    // -- What it is
+
+    /** The engine's document this picture draws. */
+    public SvgDocument document() {
+        return document;
+    }
+
+    /** The picture's width in its own units: its {@code viewBox}, else its size, else 300. */
+    public float width() {
+        return w;
+    }
+
+    public float height() {
+        return h;
+    }
+
+    public float minX() {
+        return x;
+    }
+
+    public float minY() {
+        return y;
+    }
+
+    public float maxX() {
+        return x + w;
+    }
+
+    public float maxY() {
+        return y + h;
+    }
+
+    /** Whether anything in it is drawn in {@code currentColor}, which a brush's colour then sets. */
+    public boolean usesCurrentColor() {
+        return usesCurrentColor;
+    }
+
+    /** Whether nothing in it draws: no shape, text, image or use. */
+    public boolean isEmpty() {
+        return !drawsAnything(document);
+    }
+
+    private static boolean drawsAnything(SvgNode from) {
+        for (SvgNode child : from.children()) {
+            if (child instanceof SvgShape || child instanceof SvgText || child instanceof SvgImage || child instanceof SvgUse) return true;
+            if (child.drawn() && drawsAnything(child)) return true;
+        }
+        return false;
+    }
+
+    /** The file or URL it was read from, or null for parsed text. */
+    @Nullable
+    public String source() {
+        return source;
+    }
+
+    private static boolean anyCurrentColor(SvgNode node) {
+        for (SvgNode.Presentation each : node.presentations()) if (each.css().toLowerCase(Locale.ROOT).contains("currentcolor")) return true;
+        if (node.inlineStyle().toLowerCase(Locale.ROOT).contains("currentcolor")) return true;
+        if (node instanceof SvgStyleNode style && style.css().toLowerCase(Locale.ROOT).contains("currentcolor")) return true;
+        for (SvgNode child : node.children()) if (anyCurrentColor(child)) return true;
+        return false;
+    }
+
+    @Override
+    public String toString() {
+        return "SvgPicture[" + (source == null ? "parsed text" : source) + " " + w + "x" + h + "]";
+    }
+}

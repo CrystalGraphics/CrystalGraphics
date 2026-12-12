@@ -41,6 +41,14 @@ import com.crystalgraphics.api.vector.CgVectorPath;
  */
 public interface SvgStyle {
 
+    /**
+     * Whether this style never changes until its document restyles: what a shape builds from it (a path, a stroke) may be
+     * kept. False for a cascade's, which animates.
+     */
+    default boolean stable() {
+        return false;
+    }
+
     // -- the node
 
     /** {@code display: none}, on the node or what it is inside. */
@@ -178,8 +186,15 @@ public interface SvgStyle {
 
     // -- value types
 
-    /** A fill or a stroke: a colour (0xAARRGGBB, {@code currentcolor} taken), or a paint server's id. */
-    record Paint(int argb, @Nullable String server) {
+    /**
+     * A fill or a stroke: a colour (0xAARRGGBB, {@code currentcolor} taken), or a paint server's id; {@code current} is
+     * true where it was written {@code currentcolor}, which a picture drawn in a colour of its own paints in that colour.
+     */
+    record Paint(int argb, @Nullable String server, boolean current) {
+
+        public Paint(int argb, @Nullable String server) {
+            this(argb, server, false);
+        }
     }
 
     /** A length that is a pixel count, a percentage of the viewport (as a fraction), or {@code auto}. */

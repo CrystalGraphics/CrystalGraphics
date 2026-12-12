@@ -266,7 +266,7 @@ public final class SvgAnimation extends SvgNode {
                 path = shape.geometry(shape.svgStyle(), 100f, 100f);
             }
         } else if (motionData != null) {
-            path = com.crystalgraphics.api.vector.svg.CgSvgPathData.parse(motionData);
+            path = com.crystalgraphics.svg.SvgPathData.parse(motionData);
         }
         return path == null || path.isEmpty() ? null : SvgHit.flatten(path);
     }

@@ -1,7 +1,7 @@
 package com.crystalgraphics.render.ui.effect;
 
 import com.crystalgraphics.api.paint.effect.CgBevel;
-import com.crystalgraphics.api.vector.svg.CgSvg;
+import com.crystalgraphics.svg.SvgPicture;
 import com.crystalgraphics.api.material.CgBlendMode;
 import com.crystalgraphics.image.CgImage;
 
@@ -163,9 +163,9 @@ public final class CgPictureEffects {
             if (paint.kind() == CgEffectPaint.Kind.GRADIENT) {
                 stepRecord = CgEffectPaintQuads.gradient(paint);
             } else if (paint.kind() == CgEffectPaint.Kind.IMAGE && CgTextMaterials.vector(paint.image())) {
-                CgSvg svg = CgSvg.of(paint.image());
+                SvgPicture svg = SvgPicture.of(paint.image());
                 if (svg == null || CgTextMaterials.tile(paint, pixels) == null) {
-                    cellPending |= svg != null || CgSvg.loading(paint.image());
+                    cellPending |= svg != null || SvgPicture.loading(paint.image());
                     continue;
                 }
                 stepRecord = CgEffectPaintQuads.image(paint, (int) Math.ceil(svg.width()),

@@ -1,4 +1,4 @@
-package com.crystalgraphics.api.vector.svg;
+package com.crystalgraphics.svg;
 
 import com.crystalgraphics.job.CgJob;
 import com.sun.net.httpserver.HttpServer;
@@ -21,7 +21,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /** SVG from the web and data: URLs: null until it lands, drawn after, and a hostile file refused without a throw. */
-public class CgSvgRemoteTest {
+public class SvgPictureRemoteTest {
 
     private static final String SQUARE = "<svg viewBox='0 0 10 20'><rect width='10' height='20' fill='red'/></svg>";
 
@@ -62,10 +62,10 @@ public class CgSvgRemoteTest {
     }
 
     /** Asks for {@code path} until it is no longer on its way. */
-    private static CgSvg settled(String path) {
+    private static SvgPicture settled(String path) {
         long deadline = System.nanoTime() + 20_000_000_000L;
-        CgSvg.of(path);
-        while (CgSvg.loading(path)) {
+        SvgPicture.of(path);
+        while (SvgPicture.loading(path)) {
             assertTrue("never settled: " + path, System.nanoTime() < deadline);
             CgJob.drain();
             try {
@@ -74,19 +74,18 @@ public class CgSvgRemoteTest {
                 throw new AssertionError(e);
             }
         }
-        return CgSvg.of(path);
+        return SvgPicture.of(path);
     }
 
     @Test
     public void aWebFileLandsAndIsKept() {
         files.put("square.svg", SQUARE);
         String url = url("square.svg");
-        assertTrue("nothing has asked", CgSvg.loading(url));
-        CgSvg svg = settled(url);
+        assertTrue("nothing has asked", SvgPicture.loading(url));
+        SvgPicture svg = settled(url);
         assertNotNull(svg);
         assertEquals(20f, svg.height(), 0f);
-        assertTrue(svg == CgSvg.of(url));
-        assertTrue("every size it is drawn at is built already", svg.tier(16f) == svg.tier(16f));
+        assertTrue(svg == SvgPicture.of(url));
     }
 
     @Test
@@ -100,8 +99,8 @@ public class CgSvgRemoteTest {
     @Test
     public void aMissingOrRefusedFileAnswersNullAndDoesNotThrow() {
         assertNull(settled(url("gone.svg")));
-        assertNull(settled(data("<svg><style>rect{}</style><rect width='1' height='1'/></svg>")));
-        assertNull(settled(data("<svg><rect class='a' width='1' height='1'/></svg>")));
+        assertNotNull("a style block and a class are read", settled(data("<svg><style>rect{fill:red}</style><rect class='a' width='1' height='1'/></svg>")));
+        assertNull("not SVG", settled(data("<html/>")));
     }
 
     @Test

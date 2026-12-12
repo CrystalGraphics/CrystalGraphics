@@ -13,7 +13,7 @@ import com.crystalgraphics.api.paint.CgPaint;
 import com.crystalgraphics.api.texture.CgSampler;
 import com.crystalgraphics.api.texture.CgTexture;
 import com.crystalgraphics.api.texture.CgTextures;
-import com.crystalgraphics.api.vector.svg.CgSvg;
+import com.crystalgraphics.svg.SvgPicture;
 
 /**
  * An image as paint: a texture or a region of one, stretched, tiled or nine-sliced over the shape it fills, tinted; an
@@ -28,7 +28,7 @@ import com.crystalgraphics.api.vector.svg.CgSvg;
  * static final CgBrush BUTTON = CgBrush.sprite("crystalgui:ore", "button");                // a sprite sheet's entry
  * static final CgBrush FLOOR = CgBrush.texture(tile).tiling(CgTiling.REPEAT);
  * static final CgBrush SEVEN = CgBrush.texture(digitArray).layer(7);                    // a layer of a 2D array
- * static final CgBrush SAVE = CgBrush.svg(CgSvg.of("mymod:ui/icons/save.svg"));               // fitted, centred
+ * static final CgBrush SAVE = CgBrush.svg(SvgPicture.of("mymod:ui/icons/save.svg"));               // fitted, centred
  * static final CgBrush BANNER = CgBrush.texture("gokukit:textures/hud/banner.png").size(224, 56);   // by path, loaded at first draw
  * static final CgBrush SHADED = CgBrush.material(bannerMaterial).size(224, 56);              // a UI-domain material
  *
@@ -70,7 +70,7 @@ public final class CgBrush implements CgPaint {
     @Nullable
     private CgImage picture;
     @Nullable
-    private CgSvg svg;
+    private SvgPicture svg;
     @Nullable
     private String svgPath;
     @Nullable
@@ -193,10 +193,10 @@ public final class CgBrush implements CgPaint {
      * Rasterised at the size shown up to 128 device pixels, drawn as vectors above.
      *
      * <pre>{@code
-     * CgBrush icon = CgBrush.svg(CgSvg.of("mymod:ui/icons/save.svg")).color(theme.text());
+     * CgBrush icon = CgBrush.svg(SvgPicture.of("mymod:ui/icons/save.svg")).color(theme.text());
      * }</pre>
      */
-    public static CgBrush svg(CgSvg svg) {
+    public static CgBrush svg(SvgPicture svg) {
         CgBrush b = new CgBrush();
         b.svg = Objects.requireNonNull(svg, "svg");
         return b;
@@ -467,8 +467,8 @@ public final class CgBrush implements CgPaint {
 
     /** The document an SVG brush draws, a path's read at the first ask; null for an image or a path not readable. */
     @Nullable
-    public CgSvg svg() {
-        return svg != null ? svg : svgPath != null ? CgSvg.of(svgPath) : null;
+    public SvgPicture svg() {
+        return svg != null ? svg : svgPath != null ? SvgPicture.of(svgPath) : null;
     }
 
     /** What an SVG brush binds {@code currentColor} to. */

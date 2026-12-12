@@ -7,7 +7,7 @@ import com.crystalgraphics.api.font.CgGlyphPlacement;
 import com.crystalgraphics.api.texture.CgSampler;
 import com.crystalgraphics.api.texture.CgTexture;
 import com.crystalgraphics.api.texture.CgTextures;
-import com.crystalgraphics.api.vector.svg.CgSvg;
+import com.crystalgraphics.svg.SvgPicture;
 import com.crystalgraphics.camera.CgCamera;
 import com.crystalgraphics.image.CgImage;
 import com.crystalgraphics.image.gpu.CgImageTexture;
@@ -279,7 +279,7 @@ public final class CgPictureFields {
      * }</pre>
      */
     @Nullable
-    public static CgPictureField of(CgSvg svg, int size, int reach) {
+    public static CgPictureField of(SvgPicture svg, int size, int reach) {
         if (svg.isEmpty() || svg.width() <= 0f || svg.height() <= 0f) return null;
         synchronized (CgPictureFields.class) {
             Entry e = BY_IDENTITY.get(svg);
@@ -288,8 +288,8 @@ public final class CgPictureFields {
         }
     }
 
-    /** Whether {@code svg}'s field is still to be built: a null from {@link #of(CgSvg, int, int)} means "draw it again later". */
-    public static boolean building(CgSvg svg) {
+    /** Whether {@code svg}'s field is still to be built: a null from {@link #of(SvgPicture, int, int)} means "draw it again later". */
+    public static boolean building(SvgPicture svg) {
         synchronized (CgPictureFields.class) {
             Entry e = BY_IDENTITY.get(svg);
             return e != null && e.building();
@@ -395,7 +395,7 @@ public final class CgPictureFields {
             CgPictureFieldKernels.Source src = of instanceof Frame ? sources[i]
                     : of instanceof Region r ? r.source()
                     : of instanceof CgPicture.Image im ? source(im)
-                    : of instanceof CgSvg svg ? drawn(rec, svg, texels) : null;
+                    : of instanceof SvgPicture svg ? drawn(rec, svg, texels) : null;
             if (src == null) {
                 failed[i] = of != null;
                 continue;
@@ -549,7 +549,7 @@ public final class CgPictureFields {
     }
 
     /** {@code svg} drawn into a texture of {@code rec}, its long side {@link #SVG_SAMPLES} pixels a field texel. */
-    private static CgPictureFieldKernels.Source drawn(CgRecording rec, CgSvg svg, int texels) {
+    private static CgPictureFieldKernels.Source drawn(CgRecording rec, SvgPicture svg, int texels) {
         float fit = (texels > 0 ? texels : 96) * SVG_SAMPLES / Math.max(svg.width(), svg.height());
         int w = Math.max(1, Math.round(svg.width() * fit)), h = Math.max(1, Math.round(svg.height() * fit));
         CgGraphTexture target = CgGraphTexture.transientTexture("pictureFields.svg",

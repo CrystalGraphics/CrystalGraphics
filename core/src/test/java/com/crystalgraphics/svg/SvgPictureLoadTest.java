@@ -1,6 +1,5 @@
-package com.crystalgraphics.api.vector.svg;
+package com.crystalgraphics.svg;
 
-import com.crystalgraphics.render.ui.svg.CgSvgOps;
 
 import org.junit.Test;
 
@@ -18,10 +17,10 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 /**
- * {@link CgSvg#preload} does the loading a first frame would otherwise do, off the render thread.
+ * {@link SvgPicture#preload} does the loading a first frame would otherwise do, off the render thread.
  *
  * <p><b>Nothing here clears the document cache.</b> It is global and static, and other tests hold live
- * {@code CgSvg} instances from it — clearing it mid-suite hands them a freshly parsed object and
+ * {@code SvgPicture} instances from it — clearing it mid-suite hands them a freshly parsed object and
  * turns their identity assertions into order-dependent failures. Every assertion below holds against a warm cache anyway.</p>
  *
  * <p>The interesting assertion is not that it completes — it is that a preloaded path is afterwards served
@@ -29,21 +28,21 @@ import static org.junit.Assert.assertTrue;
  * correctly into a map nobody consults would be indistinguishable from working, right up until it made no
  * difference to a frame time.</p>
  */
-public class CgSvgPreloadTest {
+public class SvgPictureLoadTest {
 
     @Test
     public void preloadedIconsAreServedFromTheCacheAfterwards() throws Exception {
         List<String> paths = shippedIconPaths();
         assertTrue("expected a shipped icon set, found " + paths.size(), paths.size() > 5);
 
-        CgSvg.preload(paths).get(30, TimeUnit.SECONDS);
+        SvgPicture.preload(paths).get(30, TimeUnit.SECONDS);
 
         for (String path : paths) {
-            CgSvg first = CgSvg.of(path);
+            SvgPicture first = SvgPicture.of(path);
             assertNotNull(path + " did not load", first);
             // Same instance: proves the worker populated the cache the render thread reads, rather than
             // parsing into something of its own that of() then quietly redid.
-            assertSame(path + " was re-parsed rather than served from cache", first, CgSvg.of(path));
+            assertSame(path + " was re-parsed rather than served from cache", first, SvgPicture.of(path));
         }
     }
 
@@ -52,41 +51,40 @@ public class CgSvgPreloadTest {
     public void anUnreadablePathDoesNotFailTheBatch() throws Exception {
         List<String> paths = new ArrayList<>(shippedIconPaths());
         paths.add("crystalgraphics:ui/icons/definitely-not-here.svg");
-        CgSvg.preload(paths).get(30, TimeUnit.SECONDS);
-        assertEquals(null, CgSvg.of("crystalgraphics:ui/icons/definitely-not-here.svg"));
+        SvgPicture.preload(paths).get(30, TimeUnit.SECONDS);
+        assertEquals(null, SvgPicture.of("crystalgraphics:ui/icons/definitely-not-here.svg"));
     }
 
     /** Preloading twice is a no-op, so a caller may warm the same set on every screen open. */
     @Test
     public void preloadingAnAlreadyCachedSetIsHarmless() throws Exception {
         List<String> paths = shippedIconPaths();
-        CgSvg.preload(paths).get(30, TimeUnit.SECONDS);
-        CgSvg first = CgSvg.of(paths.get(0));
-        CgSvg.preload(paths).get(30, TimeUnit.SECONDS);
-        assertSame("a second preload replaced a cached document", first, CgSvg.of(paths.get(0)));
+        SvgPicture.preload(paths).get(30, TimeUnit.SECONDS);
+        SvgPicture first = SvgPicture.of(paths.get(0));
+        SvgPicture.preload(paths).get(30, TimeUnit.SECONDS);
+        assertSame("a second preload replaced a cached document", first, SvgPicture.of(paths.get(0)));
     }
 
-    /** Documents are shared across threads, so the lazy mesh must survive concurrent first use. */
+    /** Pictures are shared across threads: a style asked for at once from many is one object for each node. */
     @Test
-    public void concurrentFirstUseOfTheLazyMeshIsConsistent() throws Exception {
+    public void concurrentFirstUseOfAStyleIsConsistent() throws Exception {
         List<String> paths = shippedIconPaths();
-        CgSvg.preload(paths).get(30, TimeUnit.SECONDS);
+        SvgPicture.preload(paths).get(30, TimeUnit.SECONDS);
 
-        CgSvg document = CgSvg.of(paths.get(0));
-        assertNotNull(document);
+        SvgPicture picture = SvgPicture.of(paths.get(0));
+        assertNotNull(picture);
+        SvgNode circle = picture.document().children().get(0);
         List<Thread> racers = new ArrayList<>();
-        List<List<CgSvgOps.Op>> seen = new ArrayList<>();
+        List<Integer> seen = new ArrayList<>();
         for (int i = 0; i < 8; i++) {
             seen.add(null);
             int slot = i;
-            Thread thread = new Thread(() -> seen.set(slot, document.ops()));
+            Thread thread = new Thread(() -> seen.set(slot, circle.svgStyle().fill().argb()));
             racers.add(thread);
             thread.start();
         }
         for (Thread thread : racers) thread.join(30_000);
-        for (List<CgSvgOps.Op> ops : seen) {
-            assertSame("ops() handed out two different meshes", seen.get(0), ops);
-        }
+        for (Integer argb : seen) assertEquals("every thread reads the same colour", seen.get(0), argb);
     }
 
     /** Twelve icons written once to a temporary folder, loaded by absolute path as CgIO reads any file. */

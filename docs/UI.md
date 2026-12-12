@@ -135,7 +135,7 @@ canvas.fill(x, y, w, h, CgGradient.radial(0.5f, 0.5f, 0.5f, 0.5f).stop(0, glow).
 canvas.fill(x, y, w, h, CgGrid.checker(0xFFC0C0C0, 0xFF404040).cell(8));
 canvas.image(texture, x, y, 32, 32);                                   // an image, stretched over the rect
 canvas.image(CgBrush.sprite("mymod:hud", "panel"), x, y, w, h);        // a sprite: its nine-slice and tiling
-canvas.svg(CgSvg.of("mymod:ui/icons/save.svg"), x, y, 16, 16);         // an icon (§ 8)
+canvas.svg(SvgPicture.of("mymod:ui/icons/save.svg"), x, y, 16, 16);         // an icon (§ 8)
 ```
 
 More a box can do:
@@ -389,11 +389,11 @@ smooth at any size or angle.
 
 ## 8. Icons: SVG
 
-An SVG icon is a `CgSvg`: parsed once, shared, safe on any thread. It draws as a brush, so anywhere a brush goes, an
-icon goes too; `canvas.svg(...)` is the short form.
+An SVG icon is an `SvgPicture`: parsed once, shared, safe on any thread, the engine's `SvgDocument` styled by the basic
+source. It draws as a brush, so anywhere a brush goes, an icon goes too; `canvas.svg(...)` is the short form.
 
 ```java
-static final CgSvg SAVE = CgSvg.of("mymod:ui/icons/save.svg");             // null if it cannot be read
+static final SvgPicture SAVE = SvgPicture.of("mymod:ui/icons/save.svg");   // null if it cannot be read
 
 canvas.svg(SAVE, x, y, 16, 16);                                             // its own colours, fitted and centred
 canvas.image(CgBrush.svg(SAVE).color(theme.text()), x, y, 16, 16);          // currentColor is your colour
@@ -406,37 +406,35 @@ canvas.box(x, y, 32, 32).fill(CgBrush.svg(SAVE)).border(1, 0xFF808080).draw();  
 A sprite sheet's icons are its `<symbol>`s, each in its own `viewBox`:
 
 ```java
-CgSvg arrow = CgSvg.of("mymod:ui/icons/sheet.svg#arrow");                  // or CgSvg.of(sheet).symbol("arrow")
+SvgPicture arrow = SvgPicture.of("mymod:ui/icons/sheet.svg#arrow");        // or SvgPicture.of(sheet).symbol("arrow")
 ```
 
-**From the web or a `data:` URL**, `CgSvg.of` answers null until the file has landed, and for good if it fails:
+**From the web or a `data:` URL**, `SvgPicture.of` answers null until the file has landed, and for good if it fails:
 
 ```java
-CgSvg logo = CgSvg.of("https://example.com/logo.svg");                     // asks, once; draw it when not null
-boolean waiting = CgSvg.loading("https://example.com/logo.svg");           // false once landed or failed
+SvgPicture logo = SvgPicture.of("https://example.com/logo.svg");           // asks, once; draw it when not null
+boolean waiting = SvgPicture.loading("https://example.com/logo.svg");      // false once landed or failed
 ```
 
-Such a file is refused past 1 MB, 10,000 elements (`<use>`d ones counted), 64 levels of nesting or the geometry of a
+Such a file is refused past 1 MB, 10,000 elements (`<use>`d ones counted), 64 levels of nesting or the path data of a
 very large illustration. In a `data:` URL write a colour's `#` as `%23`, as a browser needs.
 
-An icon is always sharp. Up to `CgPathCache.MAX_PX` pixels and not rotated, each of its shapes is rasterised once at
-the size shown, into the atlas paths share, and drawn pixel for pixel. Larger or turned, it is rasterised for its
-frame.
+An icon is drawn as its shapes: each is a path the canvas fills and strokes. Up to `CgPathCache.MAX_PX` pixels and not
+rotated, each shape's coverage is rasterised once at the size shown, into the atlas paths share, and drawn from it every
+frame; larger or turned, it is rasterised for its frame. The engine allocates nothing per draw for a picture that does not
+change: its style and geometry are resolved once.
 
 - **Snapping decides the grid.** Snapped (the default), an icon lands on whole pixels. Unsnapped (`pixelSnap(false)`,
-  an icon mid-animation), it draws between pixels from its exact raster, or from one of sixteen sizes per doubling,
-  filtered, so a moving icon looks as it does at rest.
-- **Its curves are flattened for the size drawn**: finer as it grows.
-- **Export with presentation attributes.** A `<style>` block or a `class=` fails the load, naming the file
-  (Illustrator: "Presentation Attributes"; SVGO: `inlineStyles`).
-- **A drop shadow** (`feDropShadow`, or the classic blur-offset-flood-merge chain) draws under the shapes it filters.
-  On whole pixels it is built once and drawn from the atlas like the icon; between pixels, or past 256 pixels a side,
-  it is filtered every frame. Inside a turned or scaled movable node (§ 12) it is skipped and logged once. Other
-  filters are not drawn.
-- **Not drawn**: text, `clipPath`, masks, dashes.
-- **Reloading**: the engine's resource reload (`CgAssetReloader.reload`) calls `CgSvg.revalidate()`, which drops only
-  the files that changed; `CgSvg.generation()` tells a holder its document may be stale. `CgSvg.preload(paths)`
+  an icon mid-animation), it draws from the same raster at the position the transform says, filtered.
+- **What it reads**: everything `docs/CGUI_WIDGETS.md` § 12k lists that needs no UI engine: shapes, structure,
+  transforms, paint servers, clips, masks, markers, patterns, filters and dashes. Presentation
+  attributes, `style=""`, `class` and the simple rules of `<style>` (type, class, id, descendant, child) style it.
+- **What it skips**, named in one warning when the file loads: `var()`, `calc()`, `attr()`, selectors beyond those, at-rules,
+  `foreignObject`, SMIL animation, CSS filter functions and gradients. A UI engine's cascade (CrystalGUI) reads them.
+- **Reloading**: the engine's resource reload (`CgAssetReloader.reload`) calls `SvgPicture.revalidate()`, which drops only
+  the files that changed; `SvgPicture.generation()` tells a holder its picture may be stale. `SvgPicture.preload(paths)`
   parses on the job pool before the first frame.
+- **The same engine draws an `svg` element in CrystalGUI** (`com.crystalgraphics.svg`), styled by its cascade instead.
 
 ---
 

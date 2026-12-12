@@ -2,7 +2,7 @@ package com.crystalgraphics.text.render;
 
 import com.crystalgraphics.gpu.resource.CgTextureManager;
 import com.crystalgraphics.gpu.resource.CgTexture2DArray;
-import com.crystalgraphics.api.vector.svg.CgSvg;
+import com.crystalgraphics.svg.SvgPicture;
 import com.crystalgraphics.api.canvas.CgVectorTiles;
 import com.crystalgraphics.api.state.CgBlendState;
 import javax.annotation.Nullable;
@@ -182,7 +182,7 @@ public final class CgTextMaterials {
      */
     @Nullable
     public static CgTexture2DArray tile(CgEffectPaint paint, float pixels) {
-        CgSvg svg = CgSvg.of(paint.image());
+        SvgPicture svg = SvgPicture.of(paint.image());
         if (svg == null) return null;
         float scale = (paint.tile() == null ? 1f : paint.tile().scale()) * pixels;
         return CgVectorTiles.of(svg, Math.round(svg.width() * scale), Math.round(svg.height() * scale));

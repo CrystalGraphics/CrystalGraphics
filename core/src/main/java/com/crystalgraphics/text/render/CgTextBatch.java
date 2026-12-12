@@ -2,7 +2,7 @@ package com.crystalgraphics.text.render;
 
 import com.crystalgraphics.api.paint.effect.CgBevel;
 import com.crystalgraphics.gpu.resource.CgTexture2DArray;
-import com.crystalgraphics.api.vector.svg.CgSvg;
+import com.crystalgraphics.svg.SvgPicture;
 import com.crystalgraphics.api.material.CgBlendMode;
 import com.crystalgraphics.api.material.CgMaterialInstance;
 import lombok.NoArgsConstructor;
@@ -1399,9 +1399,9 @@ public final class CgTextBatch {
     }
 
     private int vectorStep(CgEffectPaint paint) {
-        CgSvg svg = CgSvg.of(paint.image());
+        SvgPicture svg = SvgPicture.of(paint.image());
         if (svg == null || CgTextMaterials.tile(paint, patternPixels()) == null) {
-            if (svg != null || CgSvg.loading(paint.image())) {
+            if (svg != null || SvgPicture.loading(paint.image())) {
                 incompleteDraws++;
                 degradedDraws++;   // no replay of a draw that is missing a step
             }

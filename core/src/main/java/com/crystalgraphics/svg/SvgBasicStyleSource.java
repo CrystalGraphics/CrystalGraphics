@@ -47,7 +47,7 @@ public final class SvgBasicStyleSource implements SvgStyleSource {
 
     @Override
     public SvgStyle styleOf(SvgNode node) {
-        return new SvgBasicStyle(node, this);
+        return new SvgCachedStyle(new SvgBasicStyle(node, this));
     }
 
     @Override
