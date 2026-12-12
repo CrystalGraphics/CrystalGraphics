@@ -21251,6 +21251,15 @@ com/crystalgraphics/svg/SvgAnimation$Kind
   field public,static,final TRANSFORM Lcom/crystalgraphics/svg/SvgAnimation$Kind;
   method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgAnimation$Kind;
   method public,static values ()[Lcom/crystalgraphics/svg/SvgAnimation$Kind;
+com/crystalgraphics/svg/SvgBasicStyleSource
+  access public,final
+  extends java/lang/Object
+  implements com/crystalgraphics/svg/SvgStyleSource
+  method public <init> ()V
+  method public animated (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgAnimatedProperty;
+  method public loaded (Lcom/crystalgraphics/svg/SvgDocument;)V
+  method public skipped (Lcom/crystalgraphics/svg/SvgDocument;Ljava/lang/String;)V
+  method public styleOf (Lcom/crystalgraphics/svg/SvgNode;)Lcom/crystalgraphics/svg/SvgStyle;
 com/crystalgraphics/svg/SvgClipPath
   access public,final
   extends com/crystalgraphics/svg/SvgNode
@@ -21281,6 +21290,7 @@ com/crystalgraphics/svg/SvgDocument
   method public setCurrentTime (F)Lcom/crystalgraphics/svg/SvgDocument;
   method public source ()Lcom/crystalgraphics/svg/SvgStyleSource;
   method public source (Lcom/crystalgraphics/svg/SvgStyleSource;)Lcom/crystalgraphics/svg/SvgDocument;
+  method public styleVersion ()I
   method public unpauseAnimations ()Lcom/crystalgraphics/svg/SvgDocument;
   method public viewBox ()[F
   method public viewBox (FFFF)Lcom/crystalgraphics/svg/SvgDocument;
@@ -21574,7 +21584,9 @@ com/crystalgraphics/svg/SvgStyle$Size
   access public,final,record
   extends java/lang/Record
   method public <init> (Lcom/crystalgraphics/svg/SvgStyle$Size$Kind;F)V
+  method public isAuto ()Z
   method public kind ()Lcom/crystalgraphics/svg/SvgStyle$Size$Kind;
+  method public resolve (F)F
   method public value ()F
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
@@ -21619,6 +21631,8 @@ com/crystalgraphics/svg/SvgStyleNode
 com/crystalgraphics/svg/SvgStyleSource
   access public,abstract,interface
   extends java/lang/Object
+  method public loaded (Lcom/crystalgraphics/svg/SvgDocument;)V
+  method public skipped (Lcom/crystalgraphics/svg/SvgDocument;Ljava/lang/String;)V
   method public,abstract animated (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgAnimatedProperty;
   method public,abstract styleOf (Lcom/crystalgraphics/svg/SvgNode;)Lcom/crystalgraphics/svg/SvgStyle;
 com/crystalgraphics/svg/SvgSymbol
@@ -21661,6 +21675,9 @@ com/crystalgraphics/svg/SvgUse
   method public href ()Ljava/lang/String;
   method public href (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgUse;
   method public size (FF)Lcom/crystalgraphics/svg/SvgUse;
+com/crystalgraphics/tag/CgGameplayTag
+  access public,final
+  extends java/lang/Object
   implements java/lang/Comparable
   method public compareTo (Lcom/crystalgraphics/tag/CgGameplayTag;)I
   method public depth ()I

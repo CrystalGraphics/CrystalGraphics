@@ -100,6 +100,25 @@ public final class SvgDocument extends SvgNode {
         return listener;
     }
 
+    private int styleVersion;
+
+    /** Counts the times the styles of the document were all invalidated: what a source caches against. */
+    public int styleVersion() {
+        return styleVersion;
+    }
+
+    /** Drops every node's resolved style, and draws again: what a change to a node's declarations calls. */
+    void restyle() {
+        styleVersion++;
+        clearStyles(this);
+        listener.repaint();
+    }
+
+    private static void clearStyles(SvgNode from) {
+        from.clearStyle();
+        for (SvgNode child : from.children()) clearStyles(child);
+    }
+
     /** Seconds of the document's animation clock: what {@link SvgAnimation}'s times are measured on. */
     public float currentTime() {
         return time;

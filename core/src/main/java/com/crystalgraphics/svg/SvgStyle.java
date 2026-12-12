@@ -186,12 +186,12 @@ public interface SvgStyle {
     record Size(Kind kind, float value) {
         public enum Kind { LENGTH, PERCENT, AUTO }
 
-        boolean isAuto() {
+        public boolean isAuto() {
             return kind == Kind.AUTO;
         }
 
         /** In units, against {@code reference} for a percentage; NaN for {@code auto}. */
-        float resolve(float reference) {
+        public float resolve(float reference) {
             return switch (kind) {
                 case LENGTH -> value;
                 case PERCENT -> value * reference;

@@ -321,7 +321,10 @@ public final class SvgAnimation extends SvgNode {
         SvgDocument in = document();
         SvgAnimatedProperty found = in == null ? null : in.source().animated(name);
         if (found == null) {
-            warnOnce("attributeName '" + attribute + "' is not a property here");
+            if (!warned && in != null) {
+                warned = true;
+                in.source().skipped(in, "attributeName '" + attribute + "' is not a property here");
+            }
             return false;
         }
         List<Object> out = new ArrayList<>();

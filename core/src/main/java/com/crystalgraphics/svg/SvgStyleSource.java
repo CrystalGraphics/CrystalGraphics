@@ -15,6 +15,15 @@ public interface SvgStyleSource {
     /** The resolved style of {@code node}. */
     SvgStyle styleOf(SvgNode node);
 
+    /** Called once a document is parsed: a source that cannot give everything says so here, once. */
+    default void loaded(SvgDocument document) {
+    }
+
+    /** A feature of {@code document} this source cannot give; the default logs it. */
+    default void skipped(SvgDocument document, String what) {
+        SvgLog.warn("svg: {}", what);
+    }
+
     /** The property SMIL animates by {@code cssName}, or null where this source has none. */
     @Nullable
     SvgAnimatedProperty animated(String cssName);

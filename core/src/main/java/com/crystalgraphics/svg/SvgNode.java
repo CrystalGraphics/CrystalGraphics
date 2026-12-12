@@ -62,7 +62,10 @@ public abstract class SvgNode {
     /** {@code id="..."}: what {@code use}, paint servers and {@code url(#id)} name. */
     public SvgNode id(String id) {
         this.id = id == null ? "" : id;
-        if (document != null) document.listener().idChanged(this);
+        if (document != null) {
+            document.listener().idChanged(this);
+            document.restyle();
+        }
         return this;
     }
 
@@ -71,12 +74,18 @@ public abstract class SvgNode {
     }
 
     public SvgNode addClass(String name) {
-        if (name != null && !name.isEmpty() && classes.add(name) && document != null) document.listener().classesChanged(this);
+        if (name != null && !name.isEmpty() && classes.add(name) && document != null) {
+            document.listener().classesChanged(this);
+            document.restyle();
+        }
         return this;
     }
 
     public SvgNode removeClass(String name) {
-        if (classes.remove(name) && document != null) document.listener().classesChanged(this);
+        if (classes.remove(name) && document != null) {
+            document.listener().classesChanged(this);
+            document.restyle();
+        }
         return this;
     }
 
@@ -142,6 +151,10 @@ public abstract class SvgNode {
     protected void detached() {
     }
 
+    final void clearStyle() {
+        style = null;
+    }
+
     final void setDocument(@Nullable SvgDocument in) {
         document = in;
     }
@@ -165,7 +178,10 @@ public abstract class SvgNode {
             }
         }
         presentations.add(new Presentation(property, css));
-        if (document != null) document.listener().declared(this, property, css);
+        if (document != null) {
+            document.listener().declared(this, property, css);
+            document.restyle();
+        }
     }
 
     /** The presentation attributes in the order they were written. */
@@ -176,7 +192,10 @@ public abstract class SvgNode {
     /** {@code style="..."}: declarations that beat the sheets' rules. */
     public SvgNode inlineStyle(String declarations) {
         inlineStyle = declarations == null ? "" : declarations;
-        if (document != null) document.listener().inlineDeclared(this, inlineStyle);
+        if (document != null) {
+            document.listener().inlineDeclared(this, inlineStyle);
+            document.restyle();
+        }
         return this;
     }
 

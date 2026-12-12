@@ -65,7 +65,9 @@ public final class SvgReader {
                 SvgLog.warn("svg: the document's root is '{}', not svg", root.getLocalName());
                 return null;
             }
-            return ((SvgDocument) new SvgReader().read(root, true)).source(source);
+            SvgDocument read = ((SvgDocument) new SvgReader().read(root, true)).source(source);
+            source.loaded(read);
+            return read;
         } catch (Exception wrong) {
             SvgLog.warn("svg is not well formed: {}", wrong.getMessage());
             return null;
