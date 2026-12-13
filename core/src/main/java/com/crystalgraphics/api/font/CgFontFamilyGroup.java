@@ -1,5 +1,6 @@
 package com.crystalgraphics.api.font;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
@@ -120,9 +121,32 @@ public final class CgFontFamilyGroup {
                 .syntheticBold(face.syntheticBold()).syntheticSkew(face.syntheticSkew()).build());
     }
 
+    /** What answers where no face of this group loads, or null. */
+    @Nullable
+    private Supplier<CgFontFamily> otherwise;
+
+    /**
+     * This group, answering with {@code family} where none of its faces loads, as CSS goes on down a font stack.
+     * Without one, shaping with such a group throws.
+     *
+     * <pre>{@code
+     * CgFontFamilyGroup declared = CgFontFamilyGroup.of(faces).otherwise(() -> systemFamily);
+     * }</pre>
+     */
+    public CgFontFamilyGroup otherwise(Supplier<CgFontFamily> family) {
+        CgFontFamilyGroup made = new CgFontFamilyGroup(this);
+        made.settings = settings;
+        made.extraAxes = extraAxes;
+        made.synthesizeWeight = synthesizeWeight;
+        made.synthesizeStyle = synthesizeStyle;
+        made.otherwise = family;
+        return made;
+    }
+
     private CgFontFamilyGroup(CgFontFamilyGroup from) {
         this.faces = from.faces;
         this.loaded = from.loaded;
+        this.otherwise = from.otherwise;
     }
 
     private CgFontFamilyGroup(List<Face> faces) {
@@ -188,7 +212,8 @@ public final class CgFontFamilyGroup {
     /** The family of the face that best draws {@code style}'s weight and slant, with nothing set on its axes. */
     public CgFontFamily resolve(CgFontStyle style) {
         CgFontCapabilities wanted = CgFontCapabilities.of(style);
-        return (CgFontFamily) loaded.get(choose(wanted.minWeight(), wanted.minSlope(), false));
+        int found = choose(wanted.minWeight(), wanted.minSlope(), false);
+        return found < 0 ? otherwise.get() : (CgFontFamily) loaded.get(found);
     }
 
     /**
@@ -220,6 +245,7 @@ public final class CgFontFamilyGroup {
     public Resolved resolve(float weight, boolean italic, float oblique) {
         float slope = italic ? CgFontCapabilities.ITALIC_SLOPE : oblique;
         int index = choose(weight, slope, !italic && oblique != 0f);
+        if (index < 0) return new Resolved(otherwise.get().withSettings(settings), false, 0f);
         CgFontCapabilities caps = faces.get(index).capabilities();
         CgFontFamily family = (CgFontFamily) loaded.get(index);
         CgFont primary = family.getPrimaryFont();
@@ -262,7 +288,7 @@ public final class CgFontFamilyGroup {
             if (upright >= 0) return upright;
         }
         int any = chooseAmong(weight, slope, false);
-        if (any < 0) throw new IllegalStateException("no face of this group loads");
+        if (any < 0 && otherwise == null) throw new IllegalStateException("no face of this group loads");
         return any;
     }
 

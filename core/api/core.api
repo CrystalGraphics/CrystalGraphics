@@ -3070,6 +3070,7 @@ com/crystalgraphics/api/font/CgFontFamilyGroup
   method public face (FZF)Lcom/crystalgraphics/api/font/CgFontFamily;
   method public faces ()Ljava/util/List;
   method public loadedByStyle ()Ljava/util/Map;
+  method public otherwise (Ljava/util/function/Supplier;)Lcom/crystalgraphics/api/font/CgFontFamilyGroup;
   method public resolve (FZF)Lcom/crystalgraphics/api/font/CgFontFamilyGroup$Resolved;
   method public resolve (Lcom/crystalgraphics/api/font/CgFontStyle;)Lcom/crystalgraphics/api/font/CgFontFamily;
   method public with (Lcom/crystalgraphics/api/font/CgFontSettings;Ljava/util/Map;ZZ)Lcom/crystalgraphics/api/font/CgFontFamilyGroup;
