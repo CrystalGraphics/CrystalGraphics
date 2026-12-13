@@ -5454,6 +5454,28 @@ com/crystalgraphics/api/text/CgJustify
   field public,static,final NONE Lcom/crystalgraphics/api/text/CgJustify;
   method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/api/text/CgJustify;
   method public,static values ()[Lcom/crystalgraphics/api/text/CgJustify;
+com/crystalgraphics/api/text/CgLineShape
+  access public,final,record
+  extends java/lang/Record
+  field public,static,final NONE Lcom/crystalgraphics/api/text/CgLineShape;
+  method public <init> (Ljava/util/List;)V
+  method public cuts ()Ljava/util/List;
+  method public left (FF)F
+  method public right (FF)F
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/api/text/CgLineShape$Cut
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (FFFZ)V
+  method public bottom ()F
+  method public right ()Z
+  method public top ()F
+  method public width ()F
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/api/text/CgParagraphKnobs
   access public,final,record
   extends java/lang/Record
@@ -5484,6 +5506,7 @@ com/crystalgraphics/api/text/CgShapedParagraph
   extends java/lang/Object
   method public <init> (Ljava/util/List;Lcom/crystalgraphics/api/font/CgFontMetrics;Lcom/crystalgraphics/text/layout/RunReshaper;Ljava/util/List;Lcom/crystalgraphics/api/text/CgParagraphKnobs;)V
   method public layout (FF)Lcom/crystalgraphics/api/text/CgTextLayout;
+  method public layout (FFLcom/crystalgraphics/api/text/CgLineShape;)Lcom/crystalgraphics/api/text/CgTextLayout;
 com/crystalgraphics/api/text/CgShapedParagraph$Slice
   access public,final,record
   extends java/lang/Record
@@ -22769,6 +22792,7 @@ com/crystalgraphics/text/layout/CgTextLayoutEngine
   method public,static shape (Ljava/lang/String;Lcom/crystalgraphics/api/font/CgFontFamily;Lcom/crystalgraphics/api/text/CgParagraphKnobs;)Lcom/crystalgraphics/api/text/CgShapedParagraph;
   method public,static shapeStyled (Lcom/crystalgraphics/api/text/CgStyledText;Lcom/crystalgraphics/api/font/CgFontFamilyGroup;Lcom/crystalgraphics/api/text/CgParagraphKnobs;)Lcom/crystalgraphics/api/text/CgShapedParagraph;
   method public,static wrap (Ljava/util/List;Lcom/crystalgraphics/api/font/CgFontMetrics;Lcom/crystalgraphics/text/layout/RunReshaper;Ljava/util/List;FFLcom/crystalgraphics/api/text/CgParagraphKnobs;)Lcom/crystalgraphics/api/text/CgTextLayout;
+  method public,static wrap (Ljava/util/List;Lcom/crystalgraphics/api/font/CgFontMetrics;Lcom/crystalgraphics/text/layout/RunReshaper;Ljava/util/List;FFLcom/crystalgraphics/api/text/CgParagraphKnobs;Lcom/crystalgraphics/api/text/CgLineShape;)Lcom/crystalgraphics/api/text/CgTextLayout;
 com/crystalgraphics/text/layout/CgTextShaper
   access public
   extends java/lang/Object

@@ -1,5 +1,6 @@
 package com.crystalgraphics.text.layout;
 
+import com.crystalgraphics.api.text.CgLineShape;
 import com.crystalgraphics.api.text.CgDecorationRules;
 import com.crystalgraphics.api.text.CgCjkRules;
 import com.crystalgraphics.api.text.CgHyphens;
@@ -171,6 +172,13 @@ public final class CgTextLayoutEngine {
      */
     public static CgTextLayout wrap(List<CgShapedParagraph.Slice> slices, CgFontMetrics metrics, RunReshaper reshaper,
                                      List<CgShapedRun> ellipsisRuns, float maxWidth, float maxHeight, CgParagraphKnobs knobs) {
+        return wrap(slices, metrics, reshaper, ellipsisRuns, maxWidth, maxHeight, knobs, CgLineShape.NONE);
+    }
+
+    /** {@link #wrap} with lines narrowed at each height as {@code shape} says. */
+    public static CgTextLayout wrap(List<CgShapedParagraph.Slice> slices, CgFontMetrics metrics, RunReshaper reshaper,
+                                     List<CgShapedRun> ellipsisRuns, float maxWidth, float maxHeight, CgParagraphKnobs knobs,
+                                     CgLineShape shape) {
         if (slices.isEmpty()) {
             return new CgTextLayout(new ArrayList<>(), 0, 0, metrics, CgBakedGlyphs.EMPTY);
         }
@@ -221,7 +229,7 @@ public final class CgTextLayoutEngine {
             List<List<CgShapedRun>> paraLines;
             try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "wrap.breakLines")) {
                 paraLines = breaker.breakLines(slice.runs(), maxWidth, remainingHeight, metrics, slice.context(),
-                        reshaper, firstIndent, laterIndent);
+                        reshaper, firstIndent, laterIndent, shape, totalHeight);
             }
 
             BitSet lineBreakBoundaries;
@@ -230,7 +238,8 @@ public final class CgTextLayoutEngine {
             }
             try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "wrap.justify")) {
                 for (int i = 0; i < paraLines.size(); i++) {
-                    float room = i == 0 ? firstIndent : laterIndent;
+                    float y = totalHeight + i * lineHeight, taken = shape.right(y, lineHeight);
+                    float room = (i == 0 ? firstIndent : laterIndent) + shape.left(y, lineHeight);
                     if (cjk.trimStart() || cjk.spaceFirst() && i > 0) room -= trimmedStart(paraLines.get(i), slice.context());
                     List<CgShapedRun> line = indented(paraLines.get(i), room);
                     CgTextAlign align = i == paraLines.size() - 1 ? lastAlign : knobs.align();
@@ -238,12 +247,13 @@ public final class CgTextLayoutEngine {
                         float ink = lineWidth(line) - hanging(line, slice.context())
                                 - hangingEnd(line, slice.context(), cjk, p == slices.size() - 1 && i == paraLines.size() - 1,
                                 maxWidth);
-                        line = justified(line, slice.context(), flow.justify(), maxWidth - ink);
+                        line = justified(line, slice.context(), flow.justify(), maxWidth - taken - ink);
                     }
                     allLines.add(line);
                     justifiableByLine.add(computeJustifiable(paragraph, lineBreakBoundaries, line));
                     lineWidths.add(lineWidth(line));
-                    inkedWidths.add(lineWidth(line) - hanging(line, slice.context()) - hangingEnd(line, slice.context(),
+                    // Alignment shares out what the line leaves, so what is taken on the right counts as used
+                    inkedWidths.add(taken + lineWidth(line) - hanging(line, slice.context()) - hangingEnd(line, slice.context(),
                             cjk, p == slices.size() - 1 && i == paraLines.size() - 1, maxWidth));
                     contexts.add(slice.context());
                     aligns.add(align);

@@ -5,6 +5,8 @@ import com.crystalgraphics.api.font.CgFontFamily;
 import com.crystalgraphics.api.font.CgFontFamilyGroup;
 import com.crystalgraphics.api.font.CgFontStyle;
 import com.crystalgraphics.api.text.CgInlineBox;
+import com.crystalgraphics.api.text.CgLineShape;
+import com.crystalgraphics.api.text.CgShapedParagraph;
 import com.crystalgraphics.api.text.CgShapedRun;
 import com.crystalgraphics.api.text.CgStyleSpan;
 import com.crystalgraphics.api.text.CgStyledText;
@@ -82,6 +84,25 @@ public class CgTextLayoutEngineStyledTest {
         int reached = 0;
         for (CgShapedRun run : layout.lines().get(0)) reached = Math.max(reached, run.sourceEnd());
         assertEquals("one two three ".length(), reached);
+    }
+
+    @Test
+    public void linesFlowRoundWhatTheShapeTakes() {
+        CgFontFamilyGroup group = CgFontFamilyGroup.ofRegular(familyAt(CgFontStyle.REGULAR, 16));
+        CgShapedParagraph paragraph = CgTextLayout.of(CgStyledText.plain("one two three four five six seven eight nine ten"),
+                group).shape();
+        CgTextLayout plain = paragraph.layout(200f, 0f);
+        float line = plain.baked().lineHeight()[0];
+        CgTextLayout round = paragraph.layout(200f, 0f,
+                new CgLineShape(List.of(new CgLineShape.Cut(0f, line, 100f, false))));
+        assertTrue(round.lines().get(0).get(0).sourceEnd() < plain.lines().get(0).get(0).sourceEnd());
+        // The first line starts past the cut; the second has the whole width
+        assertTrue(round.baked().penX()[0] >= 100f);
+        float second = Float.MAX_VALUE;
+        for (int g = 0; g < round.baked().glyphCount(); g++) {
+            if (round.baked().penY()[g] > round.baked().penY()[0]) second = Math.min(second, round.baked().penX()[g]);
+        }
+        assertEquals(0f, second, 1f);
     }
 
     @Test

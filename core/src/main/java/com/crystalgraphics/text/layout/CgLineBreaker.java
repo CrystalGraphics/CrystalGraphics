@@ -1,5 +1,6 @@
 package com.crystalgraphics.text.layout;
 
+import com.crystalgraphics.api.text.CgLineShape;
 import com.crystalgraphics.api.text.CgCjkRules;
 import com.crystalgraphics.api.text.CgHyphens;
 import java.util.BitSet;
@@ -12,9 +13,11 @@ import com.crystalgraphics.util.trace.CgChannels;
 import java.text.Bidi;
 import com.crystalgraphics.api.text.CgWordBreak;
 import java.text.BreakIterator;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
 
@@ -115,6 +118,14 @@ public class CgLineBreaker {
     List<List<CgShapedRun>> breakLines(List<CgShapedRun> runs, float maxWidth, float maxHeight, CgFontMetrics metrics,
                                        CgReshapeContext context, RunReshaper reshaper, float firstIndent,
                                        float laterIndent) {
+        return breakLines(runs, maxWidth, maxHeight, metrics, context, reshaper, firstIndent, laterIndent,
+                CgLineShape.NONE, 0f);
+    }
+
+    /** As above, each line as wide as {@code shape} leaves it, the first of these {@code top} down the paragraph. */
+    List<List<CgShapedRun>> breakLines(List<CgShapedRun> runs, float maxWidth, float maxHeight, CgFontMetrics metrics,
+                                       CgReshapeContext context, RunReshaper reshaper, float firstIndent,
+                                       float laterIndent, CgLineShape shape, float top) {
         if (runs == null || runs.isEmpty()) {
             return Collections.emptyList();
         }
@@ -124,12 +135,18 @@ public class CgLineBreaker {
 
         List<List<CgShapedRun>> lines = new ArrayList<List<CgShapedRun>>();
         List<CgShapedRun> currentLine = new ArrayList<CgShapedRun>();
-        float currentWidth = firstIndent;
         float totalHeight = 0.0f;
         float lineHeight = metrics.getLineHeight();
+        // Where the current line starts and ends, which `shape` moves line by line
+        float currentWidth = firstIndent + shape.left(top, lineHeight);
+        float limit = maxWidth - shape.right(top, lineHeight);
 
-        for (CgShapedRun run : runs) {
-            float remainingWidth = maxWidth > 0 ? maxWidth - currentWidth : Float.MAX_VALUE;
+        // With a shape, lines differ: a run is cut one line at a time and the rest looked at again
+        boolean shaped = !shape.cuts().isEmpty();
+        Deque<CgShapedRun> pending = new ArrayDeque<CgShapedRun>(runs);
+        while (!pending.isEmpty()) {
+            CgShapedRun run = pending.poll();
+            float remainingWidth = maxWidth > 0 ? limit - currentWidth : Float.MAX_VALUE;
 
             if (maxWidth > 0 && run.totalAdvance() - hangs(context, run) - spaces(context, run) > remainingWidth) {
                 // Try to split the run against the CURRENT line's remaining space first —
@@ -146,9 +163,11 @@ public class CgLineBreaker {
                 // (where it likely fits fine on its own) would split a word that didn't need
                 // to be split at all -- that case defers to the fresh-line retry below.
                 boolean allowGraphemeFallback = currentLine.isEmpty();
-                float fullWidth = maxWidth - laterIndent;
+                float nextTop = top + totalHeight + (currentLine.isEmpty() ? 0f : lineHeight);
+                float fullWidth = maxWidth - laterIndent - shape.left(nextTop, lineHeight) - shape.right(nextTop, lineHeight);
                 List<CgShapedRun> fragments = (context != null && reshaper != null)
-                        ? splitAtLineBreaks(context, run, remainingWidth, fullWidth, reshaper, allowGraphemeFallback)
+                        ? splitAtLineBreaks(context, run, remainingWidth, shaped ? Float.MAX_VALUE : fullWidth, reshaper,
+                                allowGraphemeFallback)
                         : null;
 
                 if ((fragments == null || fragments.size() <= 1) && !currentLine.isEmpty()) {
@@ -160,16 +179,22 @@ public class CgLineBreaker {
                         return lines;
                     }
                     currentLine = new ArrayList<CgShapedRun>();
-                    currentWidth = laterIndent;
+                    currentWidth = laterIndent + shape.left(top + totalHeight, lineHeight);
+                    limit = maxWidth - shape.right(top + totalHeight, lineHeight);
                     remainingWidth = fullWidth;
                     if (context != null && reshaper != null && run.totalAdvance() > remainingWidth) {
-                        fragments = splitAtLineBreaks(context, run, remainingWidth, fullWidth, reshaper, true);
+                        fragments = splitAtLineBreaks(context, run, remainingWidth, shaped ? Float.MAX_VALUE : fullWidth, reshaper,
+                                true);
                     }
                 }
 
                 if (fragments != null && fragments.size() > 1) {
+                    if (shaped) {
+                        for (int i = fragments.size() - 1; i > 0; i--) pending.addFirst(fragments.get(i));
+                        fragments = fragments.subList(0, 1);
+                    }
                     for (CgShapedRun fragment : fragments) {
-                        float fragRemaining = maxWidth > 0 ? maxWidth - currentWidth : Float.MAX_VALUE;
+                        float fragRemaining = maxWidth > 0 ? limit - currentWidth : Float.MAX_VALUE;
                         // The space a piece ends with hangs past the edge, as it did where the split was chosen
                         if (maxWidth > 0 && fragment.totalAdvance() - hangs(context, fragment) - spaces(context, fragment)
                                 > fragRemaining
@@ -180,7 +205,8 @@ public class CgLineBreaker {
                                 return lines;
                             }
                             currentLine = new ArrayList<CgShapedRun>();
-                            currentWidth = laterIndent;
+                            currentWidth = laterIndent + shape.left(top + totalHeight, lineHeight);
+                            limit = maxWidth - shape.right(top + totalHeight, lineHeight);
                         }
                         if (fragment.glyphIds().length > 0) {
                             currentLine.add(fragment);

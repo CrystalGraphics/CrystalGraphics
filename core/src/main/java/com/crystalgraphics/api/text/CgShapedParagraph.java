@@ -50,6 +50,7 @@ public final class CgShapedParagraph {
     private float lastMaxWidth = Float.NaN;
     private float lastMaxHeight = Float.NaN;
     private CgTextLayout lastLayout;
+    private CgLineShape lastShape;
 
     public CgShapedParagraph(List<Slice> slices, CgFontMetrics metrics, RunReshaper reshaper,
                               List<CgShapedRun> ellipsisRuns, CgParagraphKnobs knobs) {
@@ -75,12 +76,18 @@ public final class CgShapedParagraph {
      * changed, the same way a browser only reflows on an actual zoom step.</p>
      */
     public CgTextLayout layout(float maxWidth, float maxHeight) {
-        if (lastLayout != null && maxWidth == lastMaxWidth && maxHeight == lastMaxHeight) {
+        return layout(maxWidth, maxHeight, CgLineShape.NONE);
+    }
+
+    /** {@link #layout(float, float)} with the lines flowing round what {@code shape} takes from their sides. */
+    public CgTextLayout layout(float maxWidth, float maxHeight, CgLineShape shape) {
+        if (lastLayout != null && maxWidth == lastMaxWidth && maxHeight == lastMaxHeight && shape.equals(lastShape)) {
             CgTrace.add(CgChannels.TEXT, "paragraphLayout.hit", 1);
             return lastLayout;
         }
         CgTrace.add(CgChannels.TEXT, "paragraphLayout.miss", 1);
-        CgTextLayout result = CgTextLayoutEngine.wrap(slices, metrics, reshaper, ellipsisRuns, maxWidth, maxHeight, knobs);
+        CgTextLayout result = CgTextLayoutEngine.wrap(slices, metrics, reshaper, ellipsisRuns, maxWidth, maxHeight, knobs, shape);
+        lastShape = shape;
         lastMaxWidth = maxWidth;
         lastMaxHeight = maxHeight;
         lastLayout = result;
