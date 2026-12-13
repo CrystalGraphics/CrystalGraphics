@@ -606,10 +606,16 @@ public final class CgTextLayoutEngine {
 
             for (int[] shapeRange : shapingSegments(bidiStart, bidiEnd, spans)) {
                 CgStyleSpan shaping = spanAt(spans, shapeRange[0]);
+                CgFontFamilyGroup own = shaping == null || shaping.family() == null ? group : shaping.family();
                 CgFontFamilyGroup.Resolved face = shaping == null
-                        ? group.resolve(CgStyleSpan.NORMAL_WEIGHT, false, 0f)
-                        : group.resolve(shaping.weight(), shaping.italic(), shaping.oblique());
+                        ? own.resolve(CgStyleSpan.NORMAL_WEIGHT, false, 0f)
+                        : own.resolve(shaping.weight(), shaping.italic(), shaping.oblique());
                 CgFontFamily resolvedFamily = face.family();
+                if (shaping != null && shaping.box() != null) {
+                    float width = shaping.box().width() + shaping.startSpace() + shaping.endSpace();
+                    runs.add(makeTabRun(resolvedFamily, shapeRange[0], width).inlineBox(shaping.box()).bidiLevel(level));
+                    continue;
+                }
 
                 // Features must reach the shaper, not just the run: they change which glyphs
                 // HarfBuzz produces (ligatures, small caps, tabular figures), so applying them
@@ -623,7 +629,7 @@ public final class CgTextLayoutEngine {
                         CgShapedRun piece = sliceForStyle(text, run, styleRange[0], styleRange[1]);
                         if (piece == null) continue;
                         CgStyleSpan span = spanAt(spans, styleRange[0]);
-                        runs.add((span == null ? piece : applyStyle(piece, span, face)).bidiLevel(level));
+                        runs.add((span == null ? piece : padded(applyStyle(piece, span, face), span)).bidiLevel(level));
                     }
                 }
             }
@@ -641,6 +647,7 @@ public final class CgTextLayoutEngine {
      */
     private static boolean changesShaping(CgStyleSpan span) {
         return span != null && (span.weight() != CgStyleSpan.NORMAL_WEIGHT || span.italic() || span.oblique() != 0f
+                || span.family() != null || span.box() != null
                 || (span.fontFeatures() != null && !span.fontFeatures().isEmpty()));
     }
 
@@ -888,6 +895,20 @@ public final class CgTextLayoutEngine {
                 .syntheticBold(face.syntheticBold()).syntheticSkew(face.syntheticSkew()).emoji(run.emoji());
     }
 
+    /** {@code run} with the room {@code span} adds at whichever of its ends the run holds. */
+    private static CgShapedRun padded(CgShapedRun run, CgStyleSpan span) {
+        float before = run.sourceStart() <= span.start() ? span.startSpace() : 0f;
+        float after = run.sourceEnd() >= span.end() ? span.endSpace() : 0f;
+        if (before == 0f && after == 0f || run.advancesX().length == 0) return run;
+        // Glyphs are in drawing order: right to left, the range's start is at the right
+        float left = run.rtl() ? after : before, right = run.rtl() ? before : after;
+        float[] advances = run.advancesX().clone(), offsets = run.offsetsX().clone();
+        advances[0] += left;
+        offsets[0] += left;
+        advances[advances.length - 1] += right;
+        return withAdvances(run, advances, left + right).offsetsX(offsets);
+    }
+
     /**
      * Clamps {@code spans} to {@code [rangeStart,rangeEnd)} and rebases surviving spans'
      * indices to be relative to {@code rangeStart} — used to slice a {@code CgStyledText}'s
@@ -910,6 +931,11 @@ public final class CgTextLayoutEngine {
                         .argbColor(span.argbColor())
                         .fontFeatures(span.fontFeatures())
                         .baselineShift(span.baselineShift())
+                        .family(span.family())
+                        .box(span.box())
+                        // Room at an end belongs to the paragraph that end is in
+                        .startSpace(span.start() >= rangeStart ? span.startSpace() : 0f)
+                        .endSpace(span.end() <= rangeEnd ? span.endSpace() : 0f)
                         .build());
             }
         }
@@ -1097,6 +1123,12 @@ public final class CgTextLayoutEngine {
 
             CgFontMetrics lineMetrics = computeLineMetrics(line, fallbackMetrics);
             float thisLineHeight = lineHeightOverride > 0 ? lineHeightOverride : lineMetrics.getLineHeight();
+            // A box taller than a set line height grows its line, as in CSS
+            for (CgShapedRun run : line) {
+                if (run.inlineBox() != null) {
+                    thisLineHeight = Math.max(thisLineHeight, run.inlineBox().ascent() + run.inlineBox().descent());
+                }
+            }
             lineHeights[lineIndex] = thisLineHeight;
 
             float lineBaseline = cumulativeY + lineMetrics.getAscender();
@@ -1344,7 +1376,19 @@ public final class CgTextLayoutEngine {
             CgFont font = run.resolvedFont();
             collected.add(font != null ? font.getMetrics() : fallbackMetrics);
         }
-        return CgFontFamily.combineMetrics(collected);
+        CgFontMetrics fonts = CgFontFamily.combineMetrics(collected);
+        float ascent = fonts.getAscender(), descent = fonts.getDescender();
+        boolean boxed = false;
+        for (CgShapedRun run : line) {
+            if (run.inlineBox() == null) continue;
+            boxed = true;
+            ascent = Math.max(ascent, run.inlineBox().ascent() - run.baselineShift());
+            descent = Math.max(descent, run.inlineBox().descent() + run.baselineShift());
+        }
+        if (!boxed) return fonts;
+        return new CgFontMetrics(ascent, descent, fonts.getLineGap(), Math.max(fonts.getLineHeight(), ascent + descent),
+                fonts.getXHeight(), fonts.getCapHeight(), fonts.getUnderlineOffset(), fonts.getUnderlineThickness(),
+                fonts.getStrikeoutOffset(), fonts.getStrikeoutThickness());
     }
 
     /**

@@ -1,5 +1,7 @@
 package com.crystalgraphics.api.text;
 
+import javax.annotation.Nullable;
+import com.crystalgraphics.api.font.CgFontFamilyGroup;
 import lombok.Builder;
 
 import java.util.List;
@@ -45,6 +47,11 @@ import java.util.Set;
  * @param argbColor          override color, {@code 0} = inherit the draw's default color
  * @param fontFeatures       OpenType feature tags applied at shaping time, e.g. {@code kern=0} or {@code smcp=1}; empty = none
  * @param baselineShift      vertical baseline offset in logical pixels, negative = up the screen; {@code 0} = none (super/subscript). Does not grow the line box.
+ * @param family             the family this range is shaped in, loaded at its own size: a {@code <span>} of another
+ *                           {@code font-family} or {@code font-size}. Null takes the text's
+ * @param box                room this range holds instead of text; the range is one {@code U+FFFC}
+ * @param startSpace         room before the range's first character, such as an inline element's padding and border
+ * @param endSpace           the same after its last
  */
 @Builder
 public record CgStyleSpan(
@@ -57,7 +64,11 @@ public record CgStyleSpan(
         int argbColor,
         List<CgFontFeature> fontFeatures,
         float baselineShift,
-        int decorationArgb
+        int decorationArgb,
+        @Nullable CgFontFamilyGroup family,
+        @Nullable CgInlineBox box,
+        float startSpace,
+        float endSpace
 ) {
 
     /** CSS's {@code normal} weight. */
@@ -65,6 +76,14 @@ public record CgStyleSpan(
 
     /** CSS's {@code bold} weight. */
     public static final float BOLD_WEIGHT = 700f;
+
+    /** A span that keeps the text's own family, holds no box and adds no room at its ends. */
+    public CgStyleSpan(int start, int end, float weight, boolean italic, float oblique,
+                       Set<CgTextDecoration> decorations, int argbColor, List<CgFontFeature> fontFeatures,
+                       float baselineShift, int decorationArgb) {
+        this(start, end, weight, italic, oblique, decorations, argbColor, fontFeatures, baselineShift, decorationArgb,
+                null, null, 0f, 0f);
+    }
 
     public CgStyleSpan {
         if (start < 0 || end <= start) {

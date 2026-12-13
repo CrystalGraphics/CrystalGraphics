@@ -5435,6 +5435,16 @@ com/crystalgraphics/api/text/CgHyphens$Mode
   field public,static,final NONE Lcom/crystalgraphics/api/text/CgHyphens$Mode;
   method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/api/text/CgHyphens$Mode;
   method public,static values ()[Lcom/crystalgraphics/api/text/CgHyphens$Mode;
+com/crystalgraphics/api/text/CgInlineBox
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (FFF)V
+  method public ascent ()F
+  method public descent ()F
+  method public width ()F
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/api/text/CgJustify
   access public,final,enum
   extends java/lang/Enum
@@ -5513,6 +5523,8 @@ com/crystalgraphics/api/text/CgShapedRun
   method public glyphIds ()[I
   method public glyphIds ([I)Lcom/crystalgraphics/api/text/CgShapedRun;
   method public hashCode ()I
+  method public inlineBox ()Lcom/crystalgraphics/api/text/CgInlineBox;
+  method public inlineBox (Lcom/crystalgraphics/api/text/CgInlineBox;)Lcom/crystalgraphics/api/text/CgShapedRun;
   method public language ()Ljava/lang/String;
   method public language (Ljava/lang/String;)Lcom/crystalgraphics/api/text/CgShapedRun;
   method public offsetsX ()[F
@@ -5545,16 +5557,21 @@ com/crystalgraphics/api/text/CgStyleSpan
   field public,static,final BOLD_WEIGHT F
   field public,static,final NORMAL_WEIGHT F
   method public <init> (IIFZFLjava/util/Set;ILjava/util/List;FI)V
+  method public <init> (IIFZFLjava/util/Set;ILjava/util/List;FILcom/crystalgraphics/api/font/CgFontFamilyGroup;Lcom/crystalgraphics/api/text/CgInlineBox;FF)V
   method public argbColor ()I
   method public baselineShift ()F
   method public bold ()Z
+  method public box ()Lcom/crystalgraphics/api/text/CgInlineBox;
   method public decorationArgb ()I
   method public decorations ()Ljava/util/Set;
   method public end ()I
+  method public endSpace ()F
+  method public family ()Lcom/crystalgraphics/api/font/CgFontFamilyGroup;
   method public fontFeatures ()Ljava/util/List;
   method public italic ()Z
   method public oblique ()F
   method public start ()I
+  method public startSpace ()F
   method public weight ()F
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
@@ -5565,14 +5582,18 @@ com/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder
   extends java/lang/Object
   method public argbColor (I)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public baselineShift (F)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
+  method public box (Lcom/crystalgraphics/api/text/CgInlineBox;)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public build ()Lcom/crystalgraphics/api/text/CgStyleSpan;
   method public decorationArgb (I)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public decorations (Ljava/util/Set;)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public end (I)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
+  method public endSpace (F)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
+  method public family (Lcom/crystalgraphics/api/font/CgFontFamilyGroup;)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public fontFeatures (Ljava/util/List;)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public italic (Z)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public oblique (F)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public start (I)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
+  method public startSpace (F)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public toString ()Ljava/lang/String;
   method public weight (F)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
 com/crystalgraphics/api/text/CgStyledText

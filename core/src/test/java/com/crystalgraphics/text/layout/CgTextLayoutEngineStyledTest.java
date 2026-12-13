@@ -4,6 +4,7 @@ import com.crystalgraphics.api.font.CgFont;
 import com.crystalgraphics.api.font.CgFontFamily;
 import com.crystalgraphics.api.font.CgFontFamilyGroup;
 import com.crystalgraphics.api.font.CgFontStyle;
+import com.crystalgraphics.api.text.CgInlineBox;
 import com.crystalgraphics.api.text.CgShapedRun;
 import com.crystalgraphics.api.text.CgStyleSpan;
 import com.crystalgraphics.api.text.CgStyledText;
@@ -39,6 +40,43 @@ public class CgTextLayoutEngineStyledTest {
             font.dispose();
         }
         createdFonts.clear();
+    }
+
+    @Test
+    public void aSpanOfItsOwnFamilyRaisesItsLine() {
+        CgFontFamily regular = familyAt(CgFontStyle.REGULAR, 16), big = familyAt(CgFontStyle.REGULAR, 32);
+        CgFontFamilyGroup group = CgFontFamilyGroup.ofRegular(regular);
+        CgTextLayout layout = CgTextLayout.of(new CgStyledText("small BIG", List.of(CgStyleSpan.builder()
+                .start(6).end(9).family(CgFontFamilyGroup.ofRegular(big)).build())), group).build();
+        assertEquals(1, layout.lines().size());
+        assertEquals(big.getLayoutMetrics().getLineHeight(), layout.baked().lineHeight()[0], 0.01f);
+        assertTrue(layout.totalWidth() > CgTextLayout.of(CgStyledText.plain("small BIG"), group).build().totalWidth());
+    }
+
+    @Test
+    public void anInlineBoxTakesRoomAndWrapsAsAWord() {
+        CgFontFamilyGroup group = CgFontFamilyGroup.ofRegular(familyAt(CgFontStyle.REGULAR, 16));
+        CgStyledText text = new CgStyledText("press \uFFFC now",
+                List.of(CgStyleSpan.builder().start(6).end(7).box(new CgInlineBox(100f, 40f, 4f)).build()));
+        CgTextLayout wide = CgTextLayout.of(text, group).build();
+        float words = CgTextLayout.of(CgStyledText.plain("press  now"), group).build().totalWidth();
+        assertEquals(1, wide.lines().size());
+        assertEquals(words + 100f, wide.totalWidth(), 0.5f);
+        // 40 above the baseline from the box, and the font's own descent below it
+        assertEquals(40f + group.resolve(CgFontStyle.REGULAR).getLayoutMetrics().getDescender(), wide.baked().lineHeight()[0], 0.01f);
+        // Too narrow for both: the box moves down, and only its line is tall
+        CgTextLayout narrow = CgTextLayout.of(text, group).maxWidth(120f).build();
+        assertTrue(narrow.lines().size() >= 2);
+        assertTrue(narrow.baked().lineHeight()[0] < 30f);
+    }
+
+    @Test
+    public void roomAtASpansEndsWidensTheText() {
+        CgFontFamilyGroup group = CgFontFamilyGroup.ofRegular(familyAt(CgFontStyle.REGULAR, 16));
+        float plain = CgTextLayout.of(CgStyledText.plain("a padded word"), group).build().totalWidth();
+        CgTextLayout padded = CgTextLayout.of(new CgStyledText("a padded word", List.of(
+                CgStyleSpan.builder().start(2).end(8).startSpace(10f).endSpace(6f).build())), group).build();
+        assertEquals(plain + 16f, padded.totalWidth(), 0.5f);
     }
 
     @Test

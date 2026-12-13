@@ -164,12 +164,16 @@ public final class CgShapedRun {
     /** Whether lowercase letters were shaped as capitals: small capitals made from a smaller size of the font. */
     private boolean upper;
 
+    /** The room a run of no glyphs holds, whose line grows to fit it; null for text. */
+    private CgInlineBox inlineBox;
+
     /** Takes what shaping this run's text again needs from {@code from}: a run cut or copied from it calls this. */
     public CgShapedRun shapedAs(CgShapedRun from) {
         this.fontFeatures = from.fontFeatures;
         this.bidiLevel = from.bidiLevel;
         this.language = from.language;
         this.upper = from.upper;
+        this.inlineBox = from.inlineBox;
         return this;
     }
 
