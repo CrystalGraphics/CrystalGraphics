@@ -22000,8 +22000,10 @@ com/crystalgraphics/svg/style/SvgStyle
   extends java/lang/Object
   method public instance (Lcom/crystalgraphics/svg/SvgNode;)Lcom/crystalgraphics/svg/style/SvgStyle;
   method public stable ()Z
+  method public,abstract alignmentBaseline ()Ljava/lang/String;
   method public,abstract alphaMask ()Z
   method public,abstract applyText (Lcom/crystalgraphics/text/render/CgTextDraw;Lcom/crystalgraphics/api/font/CgFontFamily;)V
+  method public,abstract baselineShift ()Ljava/lang/String;
   method public,abstract bidiOverride ()Z
   method public,abstract blendMode ()Lcom/crystalgraphics/api/material/CgBlendMode;
   method public,abstract clipEvenOdd ()Z
@@ -22178,8 +22180,10 @@ com/crystalgraphics/svg/style/SvgUsedStyle
   extends java/lang/Object
   implements com/crystalgraphics/svg/style/SvgStyle
   method public <init> (Lcom/crystalgraphics/svg/SvgNode;Lcom/crystalgraphics/svg/SvgNode;Lcom/crystalgraphics/svg/style/SvgStyle;)V
+  method public alignmentBaseline ()Ljava/lang/String;
   method public alphaMask ()Z
   method public applyText (Lcom/crystalgraphics/text/render/CgTextDraw;Lcom/crystalgraphics/api/font/CgFontFamily;)V
+  method public baselineShift ()Ljava/lang/String;
   method public bidiOverride ()Z
   method public blendMode ()Lcom/crystalgraphics/api/material/CgBlendMode;
   method public clipEvenOdd ()Z

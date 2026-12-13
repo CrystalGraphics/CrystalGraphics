@@ -181,6 +181,14 @@ public interface SvgStyle {
 
     TextAnchor textAnchor();
 
+    /** {@code alignment-baseline} as a sheet or an attribute gives it, or null. Not inherited. */
+    @Nullable
+    String alignmentBaseline();
+
+    /** {@code baseline-shift} as written: a length, a percentage, {@code sub}, {@code super}, or null. Not inherited. */
+    @Nullable
+    String baselineShift();
+
     Baseline dominantBaseline();
 
     /** Draws {@code draw}'s text as this element's CSS text style says: fill, stroke, shadows. */

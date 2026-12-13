@@ -728,6 +728,18 @@ final class SvgBasicStyle implements SvgStyle {
     }
 
     @Override
+    @Nullable
+    public String alignmentBaseline() {
+        return own().get("alignment-baseline");
+    }
+
+    @Override
+    @Nullable
+    public String baselineShift() {
+        return own().get("baseline-shift");
+    }
+
+    @Override
     public Baseline dominantBaseline() {
         return switch (own().getOrDefault("dominant-baseline", "auto").trim().toLowerCase(Locale.ROOT)) {
             case "text-bottom" -> Baseline.TEXT_BOTTOM;

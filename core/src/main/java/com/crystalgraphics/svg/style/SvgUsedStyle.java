@@ -285,6 +285,18 @@ public final class SvgUsedStyle implements SvgStyle {
     }
 
     @Override
+    @Nullable
+    public String alignmentBaseline() {
+        return own.alignmentBaseline();
+    }
+
+    @Override
+    @Nullable
+    public String baselineShift() {
+        return own.baselineShift();
+    }
+
+    @Override
     public Baseline dominantBaseline() {
         return of(Inherited.DOMINANT_BASELINE).dominantBaseline();
     }

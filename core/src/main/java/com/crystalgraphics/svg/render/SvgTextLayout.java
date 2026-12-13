@@ -370,7 +370,7 @@ public final class SvgTextLayout {
     static float baselineTop(SvgStyle style, SvgText owner, CgTextLayout layout) {
         float ascender = layout.metrics().getAscender(), height = layout.totalHeight();
         SvgStyle.Baseline base = style.dominantBaseline();
-        String align = owner.writtenOwn("alignment-baseline");
+        String align = style.alignmentBaseline();
         if (align != null) {
             SvgStyle.Baseline named = switch (align.toLowerCase(Locale.ROOT)) {
                 case "hanging" -> SvgStyle.Baseline.HANGING;
@@ -392,12 +392,12 @@ public final class SvgTextLayout {
             case TEXT_BOTTOM -> -height;
             default -> -ascender;
         };
-        return top - baselineShift(owner, height);
+        return top - baselineShift(style, owner, height);
     }
 
     /** {@code baseline-shift}: up by a length, a percentage of the font size, or {@code sub} and {@code super}. */
-    private static float baselineShift(SvgText owner, float lineHeight) {
-        String written = owner.writtenOwn("baseline-shift");
+    private static float baselineShift(SvgStyle style, SvgText owner, float lineHeight) {
+        String written = style.baselineShift();
         if (written == null) return 0f;
         String v = written.trim().toLowerCase(Locale.ROOT);
         if (v.equals("sub")) return -lineHeight * 0.2f;

@@ -447,6 +447,18 @@ final class SvgCachedStyle implements SvgStyle {
         return v_textAnchor;
     }
 
+    @Override
+    @Nullable
+    public String alignmentBaseline() {
+        return in.alignmentBaseline();
+    }
+
+    @Override
+    @Nullable
+    public String baselineShift() {
+        return in.baselineShift();
+    }
+
     private Baseline v_dominantBaseline;
     @Override
     public Baseline dominantBaseline() {
