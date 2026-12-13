@@ -131,7 +131,7 @@ public class CgLineBreaker {
         for (CgShapedRun run : runs) {
             float remainingWidth = maxWidth > 0 ? maxWidth - currentWidth : Float.MAX_VALUE;
 
-            if (maxWidth > 0 && run.totalAdvance() - hangs(context, run) > remainingWidth) {
+            if (maxWidth > 0 && run.totalAdvance() - hangs(context, run) - spaces(context, run) > remainingWidth) {
                 // Try to split the run against the CURRENT line's remaining space first —
                 // finalizing the line before even attempting a split (the old behavior) threw
                 // away however much of the run would still have fit, leaving the line short of
@@ -170,7 +170,9 @@ public class CgLineBreaker {
                 if (fragments != null && fragments.size() > 1) {
                     for (CgShapedRun fragment : fragments) {
                         float fragRemaining = maxWidth > 0 ? maxWidth - currentWidth : Float.MAX_VALUE;
-                        if (maxWidth > 0 && fragment.totalAdvance() > fragRemaining
+                        // The space a piece ends with hangs past the edge, as it did where the split was chosen
+                        if (maxWidth > 0 && fragment.totalAdvance() - hangs(context, fragment) - spaces(context, fragment)
+                                > fragRemaining
                                 && !currentLine.isEmpty()) {
                             lines.add(reorderVisually(currentLine));
                             totalHeight += lineHeight;
@@ -666,6 +668,18 @@ public class CgLineBreaker {
      * @return the largest fitting boundary, or {@code -1} if even the first one doesn't fit
      */
     /** The advance of a comma or stop ending {@code run} that may hang outside its line. */
+    private static float spaces(CgReshapeContext context, CgShapedRun run) {
+        if (context == null || run.rtl()) return 0f;
+        float[] advances = run.advancesX();
+        float width = 0f;
+        // A space is one glyph of its own
+        for (int at = run.sourceEnd(), glyph = advances.length - 1;
+             at > run.sourceStart() && glyph >= 0 && context.sourceText().charAt(at - 1) == ' '; at--, glyph--) {
+            width += advances[glyph];
+        }
+        return width;
+    }
+
     private float hangs(CgReshapeContext context, CgShapedRun run) {
         if (!cjk.hangsEnd() || context == null || run.rtl() || run.sourceEnd() <= run.sourceStart()) return 0f;
         float[] advances = run.advancesX();

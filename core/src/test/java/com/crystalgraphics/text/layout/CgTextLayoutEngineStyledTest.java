@@ -71,6 +71,20 @@ public class CgTextLayoutEngineStyledTest {
     }
 
     @Test
+    public void aPieceFittingOnlyByItsHangingSpaceStaysOnItsLine() {
+        CgFontFamilyGroup group = CgFontFamilyGroup.ofRegular(familyAt(CgFontStyle.REGULAR, 16));
+        CgStyledText text = new CgStyledText("one two three four",
+                List.of(CgStyleSpan.builder().start(0).end(3).weight(CgStyleSpan.BOLD_WEIGHT).build()));
+        // As wide as "one two three" and no wider: the space after "three" hangs
+        float width = CgTextLayout.of(new CgStyledText("one two three", text.spans()), group).build().totalWidth();
+        CgTextLayout layout = CgTextLayout.of(text, group).maxWidth(width + 0.5f).build();
+        assertEquals(2, layout.lines().size());
+        int reached = 0;
+        for (CgShapedRun run : layout.lines().get(0)) reached = Math.max(reached, run.sourceEnd());
+        assertEquals("one two three ".length(), reached);
+    }
+
+    @Test
     public void roomAtASpansEndsWidensTheText() {
         CgFontFamilyGroup group = CgFontFamilyGroup.ofRegular(familyAt(CgFontStyle.REGULAR, 16));
         float plain = CgTextLayout.of(CgStyledText.plain("a padded word"), group).build().totalWidth();
