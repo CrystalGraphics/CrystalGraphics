@@ -709,7 +709,9 @@ public class CgFont {
         }
         synchronized (faceLock) {
             ftFace.setPixelSizes(0, key.getTargetPx());
-            if (hbFont != null && !hbFont.isDestroyed()) {
+            // Not for an instance: the sync gives HarfBuzz a FreeType face of its own, at the font's default axes,
+            // and the face it was made over is already back at this size
+            if (hbFont != null && !hbFont.isDestroyed() && variations.isEmpty()) {
                 FreeTypeHarfBuzzIntegration.syncFontMetrics(hbFont, ftFace);
             }
         }
