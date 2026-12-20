@@ -85,14 +85,18 @@ void cg_element_radii(uvec4 halves, out vec4 rx, out vec4 ry) {
 
 // The border colour of the side p lies in, the colours top, right, bottom, left and the widths left, top, right,
 // bottom; that side's width into width. A corner splits as CSS splits it, on the line from its outer to its inner
-// corner: a side with no width takes no pixel of it.
-vec4 cg_element_side(uvec4 colors, vec4 w, vec2 p, vec2 halfSize, out float width) {
+// corner: a side with no width takes no pixel of it. Past its corner, a side does not reach along an edge with no
+// border, whose antialiasing would show its colour: rx and ry are the corners' radii, the width 0 there.
+vec4 cg_element_side(uvec4 colors, vec4 w, vec2 p, vec2 halfSize, vec4 rx, vec4 ry, out float width) {
     float dx = halfSize.x - abs(p.x);
     float dy = halfSize.y - abs(p.y);
     float wx = p.x < 0.0 ? w.x : w.z;
     float wy = p.y < 0.0 ? w.y : w.w;
     bool topOrBottom = wx <= 0.0 || (wy > 0.0 && dy * wx < dx * wy);
     width = topOrBottom ? wy : wx;
+    float cornerX = p.y < 0.0 ? (p.x < 0.0 ? rx.x : rx.y) : (p.x < 0.0 ? rx.w : rx.z);
+    float cornerY = p.y < 0.0 ? (p.x < 0.0 ? ry.x : ry.y) : (p.x < 0.0 ? ry.w : ry.z);
+    if (topOrBottom ? wx <= 0.0 && dy > max(wy, cornerY) : wy <= 0.0 && dx > max(wx, cornerX)) width = 0.0;
     uint c = topOrBottom ? (p.y < 0.0 ? colors.x : colors.z) : (p.x < 0.0 ? colors.w : colors.y);
     return cg_element_unpack(c);
 }

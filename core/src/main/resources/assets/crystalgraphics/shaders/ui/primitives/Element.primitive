@@ -161,8 +161,8 @@ void fragment(in v2f i, out vec4 fragColor) {
         vec4 innerRy = max(ry - vec4(w.y, w.y, w.w, w.w), vec4(0.0));
         float inner = sdf_coverage(sdf_rounded_box(p - innerShift, innerHalf, innerRx, innerRy), ramp);
         float sideWidth;
-        vec4 edge = cg_element_side(CG_ELEMENT(n).borderColor, w, p, halfSize, sideWidth);
-        // A side with no width paints nothing, its edge's antialiasing included
+        vec4 edge = cg_element_side(CG_ELEMENT(n).borderColor, w, p, halfSize, rx, ry, sideWidth);
+        // A side with no width here paints nothing, its edge's antialiasing included
         // The border is laid over the fill, as CSS paints it, so a see-through one shows the background under it
         if (sideWidth > 0.0) fill = mix(vec4(edge.rgb * edge.a, edge.a) + fill * (1.0 - edge.a), fill, inner);
     }
