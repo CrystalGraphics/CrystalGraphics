@@ -1,10 +1,13 @@
 package com.crystalgraphics.render.ui.element;
 
+import com.crystalgraphics.api.texture.CgSampler;
 import com.crystalgraphics.gpu.resource.CgBufferLifetime;
 import com.crystalgraphics.gpu.resource.CgShaderBuffer;
 import com.crystalgraphics.gpu.resource.CgShaderBufferRegistry;
 import com.crystalgraphics.render.draw.CgInstanceKind;
 import com.crystalgraphics.render.shader.CgBindingModel;
+
+import javax.annotation.Nullable;
 
 /**
  * The UI canvas's element record ({@link CgInstanceKind#ELEMENT}) and how to write one: a rect in its spatial node's
@@ -42,6 +45,8 @@ public final class CgUiElements {
     /** Fill kinds: {@code element.glsl}'s {@code CG_ELEMENT_*}. */
     public static final int FILL_COLOR = 0, FILL_TEXTURE = 1, FILL_MASK = 2, FILL_GRADIENT = 3, FILL_SHADOW = 4,
             FILL_INSET_SHADOW = 5, FILL_GRID = 6;
+    /** {@link #FILL_TEXTURE} with {@link CgSampler.Filter#CRISP} texels: its sampler has to be a linear one. */
+    public static final int FILL_CRISP = 7;
     /** Flags above the kind. */
     public static final int FLAG_ROUNDED = 16, FLAG_BORDER = 32, FLAG_PREMULTIPLIED = 64, FLAG_CHECKER = 128;
     /** A path's element: its coverage is the texture's alpha at {@code uv}, its paint mapped by {@link #paintFrame}. */
@@ -110,6 +115,11 @@ public final class CgUiElements {
         r[at + FLAGS] = Float.intBitsToFloat(flags | kind);
         r[at + COLOR] = Float.intBitsToFloat(argb);
         r[at + PAINT] = kind == FILL_GRADIENT ? Float.intBitsToFloat((int) paint) : paint;
+    }
+
+    /** The fill of an image read through {@code sampler}, null for the texture's own. */
+    public static int image(@Nullable CgSampler sampler) {
+        return sampler != null && sampler.filter() == CgSampler.Filter.CRISP ? FILL_CRISP : FILL_TEXTURE;
     }
 
     /** The image or mask fill at {@code at} read from layer {@code layer} of a 2D array. */

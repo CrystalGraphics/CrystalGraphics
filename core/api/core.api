@@ -5793,6 +5793,8 @@ com/crystalgraphics/api/texture/CgSampler
   field public,static,final BILINEAR_CLAMP Lcom/crystalgraphics/api/texture/CgSampler;
   field public,static,final BILINEAR_MIRROR Lcom/crystalgraphics/api/texture/CgSampler;
   field public,static,final BILINEAR_WRAP Lcom/crystalgraphics/api/texture/CgSampler;
+  field public,static,final CRISP_CLAMP Lcom/crystalgraphics/api/texture/CgSampler;
+  field public,static,final CRISP_WRAP Lcom/crystalgraphics/api/texture/CgSampler;
   field public,static,final NEAREST_BORDER Lcom/crystalgraphics/api/texture/CgSampler;
   field public,static,final NEAREST_CLAMP Lcom/crystalgraphics/api/texture/CgSampler;
   field public,static,final NEAREST_MIRROR Lcom/crystalgraphics/api/texture/CgSampler;
@@ -5834,6 +5836,7 @@ com/crystalgraphics/api/texture/CgSampler$Filter
   access public,final,enum
   extends java/lang/Enum
   field public,static,final BILINEAR Lcom/crystalgraphics/api/texture/CgSampler$Filter;
+  field public,static,final CRISP Lcom/crystalgraphics/api/texture/CgSampler$Filter;
   field public,static,final NEAREST Lcom/crystalgraphics/api/texture/CgSampler$Filter;
   field public,static,final TRILINEAR Lcom/crystalgraphics/api/texture/CgSampler$Filter;
   method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/api/texture/CgSampler$Filter;
@@ -17472,6 +17475,7 @@ com/crystalgraphics/render/ui/element/CgUiElements
   field public,static,final COLOR I
   field public,static,final FADE_BOOST I
   field public,static,final FILL_COLOR I
+  field public,static,final FILL_CRISP I
   field public,static,final FILL_GRADIENT I
   field public,static,final FILL_GRID I
   field public,static,final FILL_INSET_SHADOW I
@@ -17511,6 +17515,7 @@ com/crystalgraphics/render/ui/element/CgUiElements
   method public,static fill ([FIIIF)V
   method public,static flag ([FIIZ)V
   method public,static half2 (FF)I
+  method public,static image (Lcom/crystalgraphics/api/texture/CgSampler;)I
   method public,static kind ([FI)I
   method public,static layer ([FII)V
   method public,static nodes ([FIFI)V

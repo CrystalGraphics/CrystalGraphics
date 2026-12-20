@@ -265,7 +265,7 @@ public final class CgBrush implements CgPaint {
         return b;
     }
 
-    /** This brush sampled by {@code sampler}: {@link CgSampler#NEAREST_CLAMP} for pixel art. */
+    /** This brush sampled by {@code sampler}: {@link CgSampler#CRISP_CLAMP} for pixel art. */
     public CgBrush sampler(CgSampler sampler) {
         requireImage("a sampler");
         CgBrush b = copy();

@@ -60,16 +60,21 @@ void fragment(in v2f i, out vec4 fragColor) {
     vec2 uv = onScreen ? (gl_FragCoord.xy + uvRect.xy) * uvRect.zw : mix(uvRect.xy, uvRect.zw, clamp(param, 0.0, 1.0));
     // A SAMPLED REGION IS HELD HALF A TEXEL INSIDE ITSELF, Chromium's tex_clamp_rect: a filtered tap at its edge reads
     // none of what lies past it, an atlas page's gutter or a neighbour. At 1:1 the taps sit on texel centres and nothing moves.
-    if (!onScreen && (kind == uint(CG_ELEMENT_TEXTURE) || kind == uint(CG_ELEMENT_MASK)
+    vec2 texels = vec2((flags & uint(CG_ELEMENT_ARRAY)) != 0u ? textureSize(_MainArray, 0).xy : textureSize(_MainTex, 0));
+    // Where the image is read: uv itself, or sharpened for CRISP, which a material's uv is not
+    vec2 tap = cg_element_crisp(mix(uvRect.xy, uvRect.zw, param) * texels) / texels;
+    if (!onScreen && (kind == uint(CG_ELEMENT_TEXTURE) || kind == uint(CG_ELEMENT_CRISP) || kind == uint(CG_ELEMENT_MASK)
             || (flags & uint(CG_ELEMENT_COVERAGE)) != 0u)) {
-        vec2 halfTexel = 0.5 / vec2((flags & uint(CG_ELEMENT_ARRAY)) != 0u ? textureSize(_MainArray, 0).xy : textureSize(_MainTex, 0));
+        vec2 halfTexel = 0.5 / texels;
         vec2 lo = min(uvRect.xy, uvRect.zw) + halfTexel, hi = max(uvRect.xy, uvRect.zw) - halfTexel;
         uv = clamp(uv, min(lo, hi), max(lo, hi));
+        tap = clamp(tap, min(lo, hi), max(lo, hi));
     }
+    if (kind != uint(CG_ELEMENT_CRISP)) tap = uv;
     // An array's layer by uv's own gradients: a texture read inside a branch has none of its own
     vec2 uvDx = dFdx(uv), uvDy = dFdy(uv);
     vec4 texel = (flags & uint(CG_ELEMENT_ARRAY)) != 0u
-            ? textureGrad(_MainArray, vec3(uv, float(CG_ELEMENT(n).paint)), uvDx, uvDy) : texture(_MainTex, uv);
+            ? textureGrad(_MainArray, vec3(tap, float(CG_ELEMENT(n).paint)), uvDx, uvDy) : texture(_MainTex, tap);
     // A path: its paint maps over the path's own box by the frame the radii hold, after uv took the raster's region
     bool covered = (flags & uint(CG_ELEMENT_COVERAGE)) != 0u;
     vec2 paintParam = param, paintSize = size;
@@ -102,7 +107,7 @@ void fragment(in v2f i, out vec4 fragColor) {
     // A shadow's own alpha, applied after its material: the surface sees the colour opaque, so a material that builds its
     // own colour still fades with it (a cross-fade of two), and one that multiplies by it is not faded twice
     float shadowOpacity = 1.0;
-    if (kind == uint(CG_ELEMENT_TEXTURE)) {
+    if (kind == uint(CG_ELEMENT_TEXTURE) || kind == uint(CG_ELEMENT_CRISP)) {
         vec4 t = (flags & uint(CG_ELEMENT_PREMULTIPLIED)) != 0u ? texel : vec4(texel.rgb * texel.a, texel.a);
         fill = t * tintP;
     } else if (kind == uint(CG_ELEMENT_MASK)) {

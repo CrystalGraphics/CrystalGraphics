@@ -137,7 +137,8 @@ final class CgCanvasBoxes {
             if (texture == null) {
                 CgUiElements.fill(record, 0, CgUiElements.FILL_COLOR, 0, 0f);
             } else {
-                CgUiElements.fill(record, 0, box.mask ? CgUiElements.FILL_MASK : CgUiElements.FILL_TEXTURE,
+                CgUiElements.fill(record, 0,
+                        box.mask ? CgUiElements.FILL_MASK : CgUiElements.image(brush == null ? null : brush.sampler()),
                         brush == null ? argb : CgCanvas.mul(brush.tint(), argb), 0f);
                 CgUiElements.layer(record, 0, pictureLayer);
                 if (brush == null) {
@@ -158,7 +159,7 @@ final class CgCanvasBoxes {
         } else if (paint instanceof CgBrush brush) {
             texture = brush.texture();
             sampler = brush.sampler();
-            CgUiElements.fill(record, 0, box.mask ? CgUiElements.FILL_MASK : CgUiElements.FILL_TEXTURE,
+            CgUiElements.fill(record, 0, box.mask ? CgUiElements.FILL_MASK : CgUiElements.image(sampler),
                     CgCanvas.mul(brush.tint(), argb), 0f);
             CgUiElements.flag(record, 0, CgUiElements.FLAG_PREMULTIPLIED, brush.premultiplied());
             if (texture.isArray()) CgUiElements.layer(record, 0, brush.layer());
@@ -338,7 +339,7 @@ final class CgCanvasBoxes {
         public void piece(float x, float y, float w, float h, float u0, float v0, float u1, float v1) {
             CgCanvas cv = canvas;
             float[] record = cv.clear();
-            CgUiElements.fill(record, 0, mask ? CgUiElements.FILL_MASK : CgUiElements.FILL_TEXTURE, argb, 0f);
+            CgUiElements.fill(record, 0, mask ? CgUiElements.FILL_MASK : CgUiElements.image(brush.sampler()), argb, 0f);
             CgUiElements.flag(record, 0, CgUiElements.FLAG_PREMULTIPLIED, brush.premultiplied());
             if (layer >= 0) CgUiElements.layer(record, 0, layer);
             CgUiElements.uv(record, 0, u0, v0, u1, v1);

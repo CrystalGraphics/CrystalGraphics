@@ -15,6 +15,8 @@
 #define CG_ELEMENT_SHADOW 4
 #define CG_ELEMENT_INSET_SHADOW 5
 #define CG_ELEMENT_GRID 6
+// An image whose enlarged texels stay sharp (CgUiElements.FILL_CRISP)
+#define CG_ELEMENT_CRISP 7
 // Bits above the kind. CgUiElements.FLAG_*.
 #define CG_ELEMENT_ROUNDED 16
 #define CG_ELEMENT_BORDER 32
@@ -67,6 +69,14 @@ float cg_element_pad(float node) {
 }
 
 #if !defined(CG_VERTEX_STAGE) && !defined(CG_COMPUTE_STAGE)
+// Where a linear tap at t, in texels, reads each texel sharp and blends two over the one screen pixel their edge
+// crosses. From one texel a pixel down it is t itself, so a picture scaled past its own size never jumps.
+vec2 cg_element_crisp(vec2 t) {
+    vec2 px = min(vec2(length(vec2(dFdx(t.x), dFdy(t.x))), length(vec2(dFdx(t.y), dFdy(t.y)))), vec2(1.0));
+    vec2 seam = floor(t + 0.5);
+    return seam + clamp((t - seam) / max(px, vec2(1e-5)), -0.5, 0.5);
+}
+
 // A shadow shape's coverage at p (the shape centred on 0), blurred by a Gaussian of sigma: rect_blur.glsl's. With no
 // blur, its edge antialiased over ramp. An empty shape covers nothing.
 float cg_element_shadow(vec2 p, vec2 halfSize, vec4 rx, vec4 ry, float sigma, bool rounded, float ramp) {

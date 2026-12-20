@@ -42,6 +42,12 @@ public final class CgSampler {
         NEAREST,
         /** Four texels blended, in the nearest level. */
         BILINEAR,
+        /**
+         * Each texel sharp, blended into the next over one screen pixel: pixel art at any scale, and while it scales.
+         * Drawn at its own size or smaller it is {@link #BILINEAR}, so nothing jumps between the two. A canvas box's and
+         * its pieces'; anything else samples it as {@link #BILINEAR}.
+         */
+        CRISP,
         /** Four texels blended in each of the two nearest levels, and the levels blended. */
         TRILINEAR
     }
@@ -66,6 +72,8 @@ public final class CgSampler {
     public static final CgSampler BILINEAR_CLAMP = builder().filter(Filter.BILINEAR).address(Address.CLAMP).build();
     public static final CgSampler BILINEAR_BORDER = builder().filter(Filter.BILINEAR).address(Address.BORDER).build();
     public static final CgSampler BILINEAR_MIRROR = builder().filter(Filter.BILINEAR).address(Address.MIRROR).build();
+    public static final CgSampler CRISP_WRAP = builder().filter(Filter.CRISP).address(Address.WRAP).build();
+    public static final CgSampler CRISP_CLAMP = builder().filter(Filter.CRISP).address(Address.CLAMP).build();
     public static final CgSampler TRILINEAR_WRAP = builder().filter(Filter.TRILINEAR).address(Address.WRAP).build();
     public static final CgSampler TRILINEAR_CLAMP = builder().filter(Filter.TRILINEAR).address(Address.CLAMP).build();
     /** A shadow map's: bilinear, clamped, each texel compared less-or-equal (a {@code sampler2DShadow}). */
