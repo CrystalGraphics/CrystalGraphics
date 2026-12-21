@@ -165,6 +165,27 @@ public final class CgSpringEasing implements CgEasing {
         return span / omega;
     }
 
+    /** Its damping ratio: 1 settles without overshooting, below 1 bounces, above 1 creeps. */
+    public double dampingRatio() {
+        return ratio;
+    }
+
+    /**
+     * Its natural frequency in radians a second, for running it in time rather than over a progress: a spring of mass
+     * 1 with stiffness {@code ω²} and damping {@code 2·ratio·ω}.
+     *
+     * <pre>{@code
+     * double w = spring.angularFrequency(0.4);
+     * double x = CgSmoothing.springPosition(1, w * w, 2 * spring.dampingRatio() * w, from - to, velocity, t);
+     * }</pre>
+     *
+     * {@link #physics} and {@link #visual} have their own and ignore {@code seconds}; a spring timed by its item,
+     * {@link CgEasings#spring}, takes the one that settles it in {@code seconds}.
+     */
+    public double angularFrequency(double seconds) {
+        return Double.isNaN(omega) ? span / seconds : omega;
+    }
+
     @Override
     public double ease(double progress) {
         if (progress <= 0) return 0;

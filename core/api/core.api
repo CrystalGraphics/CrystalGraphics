@@ -9566,6 +9566,8 @@ com/crystalgraphics/easing/CgSpringEasing
   access public,final
   extends java/lang/Object
   implements com/crystalgraphics/easing/CgEasing
+  method public angularFrequency (D)D
+  method public dampingRatio ()D
   method public ease (D)D
   method public equals (Ljava/lang/Object;)Z
   method public getBounce ()D
