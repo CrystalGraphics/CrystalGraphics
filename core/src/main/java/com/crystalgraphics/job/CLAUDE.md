@@ -15,9 +15,9 @@ CgJob.forEach(shards, s -> s.step(area));                                   // s
 
 | File | Owns |
 |---|---|
-| `CgJob` | The API: `run` (`Supplier`, `Runnable`, or `Work` taking a `CgJobContext`), `keyed`/`lane`/`on` builders with `debounce`, the reply (`then`, `onError`, `always`, `map`, `failed`, `cancel`), `progress`, `isRunning`; `repeat(read).work(fn)` → `Repeating`; static `forEach`, `executor(lane)` (the pool for work that reports nothing back), `drain`, `isWorkerThread` |
-| `CgJobBase` | The state a job moves through, shared by `CgJob` and `Repeating`: the worker's run, the drain's step, cancel and supersede |
-| `CgJobLoop` | Where jobs report back: pending jobs stepped in start order at `drain`, each key's latest job. `post` runs a task there from any thread. Every thread has its own (ended with the game session); `create` makes one for a sequence or a test, `enter` makes it current. Hooks Minecraft's server and client ticks when first loaded |
+| `CgJob` | The API: `run` (`Supplier`, `Runnable`, or `Work` taking a `CgJobContext`), `keyed`/`owner`/`lane`/`on` builders with `debounce`, the reply (`then`, `onError`, `always`, `map`, `failed`, `cancel`), `progress`, `isRunning`; `repeat(read).work(fn)` → `Repeating`; `after`/`every` → `Timer`, a task run on the loop itself at its drain once due (HTML's timers; a repeat keeps its phase, ported from Blink's `TimerBase`, BSD-3); static `forEach`, `executor(lane)` (the pool for work that reports nothing back), `drain`, `isWorkerThread` |
+| `CgJobBase` | The state a job moves through, shared by `CgJob`, `Repeating` and `Timer`: the worker's run, the drain's step, cancel and supersede |
+| `CgJobLoop` | Where jobs report back: pending jobs stepped in start order at `drain`, each key's latest job. `post` runs a task there from any thread. Every thread has its own (ended with the game session); `create` makes one for a sequence, a clock of the caller's (a document's time) or a test, `enter` makes it current. Hooks Minecraft's server and client ticks when first loaded |
 | `CgJobContext` | Handed to `Work`: `isCancelled`, `throwIfCancelled`, `progress` |
 | `CgJobKey`, `CgJobLane` | Single-flight identity (owner by identity, plus a kind); urgency |
 | `CgJobQueue` | Which queued job a free worker takes: starved first, then lane, then first come; the last thread only ever interactive |

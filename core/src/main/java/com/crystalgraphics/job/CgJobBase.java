@@ -9,7 +9,7 @@ import javax.annotation.Nullable;
 import java.util.concurrent.atomic.AtomicIntegerFieldUpdater;
 
 /**
- * The state a job moves through, shared by {@link CgJob} and {@link CgJob.Repeating}: the worker runs
+ * The state a job moves through, shared by {@link CgJob}, {@link CgJob.Repeating} and {@link CgJob.Timer}: the worker runs
  * {@link #compute}, the loop's drain {@link #step}s it. Only {@link #state} and {@link #working} cross threads.
  */
 abstract class CgJobBase extends CgJobQueue.Entry {
@@ -48,6 +48,9 @@ abstract class CgJobBase extends CgJobQueue.Entry {
     final Runnable runWork = this::runWork;
     @Nullable
     CgJobKey key;
+    /** What {@link CgJobLoop#cancelAll} ends it with, when it has no key. */
+    @Nullable
+    Object owner;
     @Nullable
     String name;
     long dueAtMillis;
@@ -78,6 +81,17 @@ abstract class CgJobBase extends CgJobQueue.Entry {
     /** For a repeating job, its read before each run, which submits the work when there is any; whether to keep it. */
     boolean read() {
         return submitFrom(READING);
+    }
+
+    /** {@link #read()} at the drain, on the loop's clock: a timer's turn. */
+    boolean read(long nowMillis) {
+        return read();
+    }
+
+    /** Its key's owner, else the owner it was started with. */
+    @Nullable
+    final Object owner() {
+        return key != null ? key.owner() : owner;
     }
 
     /** Tells the running work to stop. */
@@ -155,7 +169,7 @@ abstract class CgJobBase extends CgJobQueue.Entry {
                 blocker = null;
                 return submitFrom(WAITING);
             case READING:
-                return read();
+                return read(nowMillis);
             case QUEUED:
             case RUNNING:
                 return true;

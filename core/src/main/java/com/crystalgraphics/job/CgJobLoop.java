@@ -99,6 +99,22 @@ public final class CgJobLoop {
         return new CgJobLoop(Objects.requireNonNull(name, "name"), null, CgJobLoop::monotonicMillis, false);
     }
 
+    /**
+     * A loop on the shared pool whose debounces and timers are measured on {@code clockMillis}: a clock that pauses
+     * or runs slow, such as a document's.
+     *
+     * <pre>{@code
+     * CgJobLoop jobs = CgJobLoop.create("desktop", () -> (long) (timeline.seconds() * 1000));
+     * CgJob.on(jobs).after(500, caret::blink);              // half a second of the document's time
+     * }</pre>
+     *
+     * The clock never runs backwards: a timer due at a time already passed runs at the next drain.
+     */
+    public static CgJobLoop create(String name, LongSupplier clockMillis) {
+        return new CgJobLoop(Objects.requireNonNull(name, "name"), null,
+                Objects.requireNonNull(clockMillis, "clockMillis"), false);
+    }
+
     /** A loop whose jobs run on {@code executor}, with debounces measured on {@code clockMillis}: for tests. */
     public static CgJobLoop create(String name, Executor executor, LongSupplier clockMillis) {
         return new CgJobLoop(Objects.requireNonNull(name, "name"), Objects.requireNonNull(executor, "executor"),
@@ -148,7 +164,7 @@ public final class CgJobLoop {
         return name;
     }
 
-    /** This loop's clock: what debounces are measured on and a {@link CgProgressState#begunAtMillis()} is read against. */
+    /** This loop's clock: what debounces and timers are measured on and a {@link CgProgressState#begunAtMillis()} is read against. */
     public long nowMillis() {
         return clockMillis.getAsLong();
     }
@@ -224,11 +240,11 @@ public final class CgJobLoop {
         if (job != null) job.cancel();
     }
 
-    /** Cancels every job keyed to {@code owner}: what closing a document calls. */
+    /** Cancels every job and timer keyed to or owned by {@code owner}: what closing a document calls. */
     public void cancelAll(Object owner) {
         for (int i = 0, n = pending.size(); i < n; i++) {
             CgJobBase job = pending.get(i);
-            if (job != null && job.key != null && job.key.owner() == owner) job.cancel();
+            if (job != null && job.owner() == owner) job.cancel();
         }
     }
 

@@ -77,14 +77,15 @@ world ends; a throw logged under its name; a newer ask replacing an older one; w
 6. [Keyed jobs and debounce](#6-keyed-jobs-and-debounce)
 7. [Lanes: what goes first](#7-lanes-what-goes-first)
 8. [Repeating jobs: a simulation beside the game](#8-repeating-jobs-a-simulation-beside-the-game)
-9. [Splitting work now: forEach](#9-splitting-work-now-foreach)
-10. [Cancelling and progress](#10-cancelling-and-progress)
-11. [Replies: answers that are not here yet](#11-replies-answers-that-are-not-here-yet)
-12. [Fire and forget](#12-fire-and-forget)
-13. [Loops of your own](#13-loops-of-your-own)
-14. [Testing](#14-testing)
-15. [Performance and settings](#15-performance-and-settings)
-16. [Questions people ask](#16-questions-people-ask)
+9. [Timers: later, on this thread](#9-timers-later-on-this-thread)
+10. [Splitting work now: forEach](#10-splitting-work-now-foreach)
+11. [Cancelling and progress](#11-cancelling-and-progress)
+12. [Replies: answers that are not here yet](#12-replies-answers-that-are-not-here-yet)
+13. [Fire and forget](#13-fire-and-forget)
+14. [Loops of your own](#14-loops-of-your-own)
+15. [Testing](#15-testing)
+16. [Performance and settings](#16-performance-and-settings)
+17. [Questions people ask](#17-questions-people-ask)
 
 Where each class lives is `job/CLAUDE.md`, which loads itself for anyone editing a job file.
 
@@ -106,6 +107,7 @@ Where each class lives is `job/CLAUDE.md`, which loads itself for anyone editing
 | **Context** | What the work is handed: whether anyone still wants the answer, and where to report progress. | `CgJobContext` |
 | **Progress** | How far along work is, read from any thread. | `CgProgress`, `CgProgressState` |
 | **Snapshot** | Part of the world copied on its thread, which a worker may read. | `CgCollisionWorld.snapshot` |
+| **Timer** | A task run later on your own thread, once or every period, at the loop's drain: no worker. | `CgJob.Timer` |
 | **forEach** | One piece of work split across every core now, returning when all has run. | `CgJob.forEach` |
 
 How they fit together:
@@ -201,7 +203,7 @@ chunk meshing works this way, and so do Unity's batched queries and Bevy's async
 ### Who drains
 
 Minecraft's server thread and client thread drain their loops every tick, so jobs started there just work. Any other
-thread that starts jobs drains its own loop (`CgJob.drain()`) or a loop you made ([§13](#13-loops-of-your-own)).
+thread that starts jobs drains its own loop (`CgJob.drain()`) or a loop you made ([§14](#14-loops-of-your-own)).
 
 ---
 
@@ -224,7 +226,7 @@ CgJob<Path> job = CgJob.run(() -> exportMap(colours))    // a Supplier: returns 
 |---|---|
 | `CgJob.run(() -> answer)` | work that returns an answer |
 | `CgJob.run(() -> { ... })` | work that returns nothing; `then(() -> ...)` hears when it is done |
-| `CgJob.run(ctx -> answer)` | long work that polls `ctx` to stop when nobody wants it, and reports progress ([§10](#10-cancelling-and-progress)) |
+| `CgJob.run(ctx -> answer)` | long work that polls `ctx` to stop when nobody wants it, and reports progress ([§11](#11-cancelling-and-progress)) |
 
 ### Hearing the answer
 
@@ -393,7 +395,66 @@ arena.close();
 
 ---
 
-## 9. Splitting work now: forEach
+## 9. Timers: later, on this thread
+
+Some work is not heavy at all; it just has to happen later: a tooltip half a second after the pointer stops, a caret
+that blinks, a countdown. A **timer** runs a task on your own thread, at its loop's drain once it is due. No worker is
+involved, so the task may touch anything your thread owns.
+
+```java
+CgJob.after(500, tooltip::show);                         // once, at the first drain half a second from now
+CgJob.Timer blink = CgJob.every(530, caret::toggle);     // every 530 ms, the first 530 ms from now
+blink.cancel();                                          // stops it
+```
+
+They are the web's `setTimeout` and `setInterval`, on the loop:
+
+| Call | Does |
+|---|---|
+| `CgJob.after(millis, task)` | runs `task` once, at the first drain `millis` from now; never at once, even for 0 |
+| `CgJob.every(millis, task)` | runs `task` every `millis` until cancelled; the period must be positive |
+| `timer.cancel()` | from any thread; it never runs again |
+| `timer.isDone()` | run once, cancelled, replaced or failed |
+
+### Who owns a timer
+
+The builder says which loop it runs on, what ends it with its owner, and whether a newer one replaces it:
+
+```java
+CgJob.on(jobs).owner(field).every(530, caret::toggle);   // jobs.cancelAll(field) ends it, with field's other jobs
+CgJob.keyed(field, "blink").every(530, caret::toggle);   // a newer "blink" of this field replaces this one
+CgJob.owner(field).after(800, hint::show);               // owned, and not replaced: field may hold several
+```
+
+### A late drain
+
+A repeating timer keeps to its beat. If a drain comes late (a slow frame, a paused game), the timer runs once, then
+again at the next whole period of its original beat, never twice to catch up:
+
+```text
+every(100), started at 1000:     due at 1100, 1200, 1300, 1400 ...
+drains at 1100, 1200, 1530, 1600: runs at 1100, 1200, 1530 (late, once), 1600 (back on the beat)
+```
+
+This is Chromium's own rule for repeating timers: the next run is also at least a twentieth of a period after this one.
+
+### On a clock of your own
+
+A timer is measured on its loop's clock. A loop made with your clock ([§14](#14-loops-of-your-own)) pauses its timers
+when that clock holds still and slows them when it runs slow, as a document's timers do while its window is paused:
+
+```java
+CgJobLoop jobs = CgJobLoop.create("desktop", () -> (long) (timeline.seconds() * 1000));
+CgJob.on(jobs).after(500, toast::hide);                  // half a second of the timeline's time
+```
+
+- **A task that throws ends its timer**, logged as `[cg-job] <name> failed`; every other timer runs on.
+- **Timers due at the same drain run in the order they were started**, as every job on a loop does.
+- **A timer ends with its loop**: `close()`, or a thread's own loop when its game session ends.
+
+---
+
+## 10. Splitting work now: forEach
 
 A job's answer arrives next tick. Sometimes you need the work done *now*, faster than one thread can: stepping a
 thousand shards inside this tick. `forEach` spreads the items over your thread and the workers, and returns once every
@@ -419,7 +480,7 @@ CgJob.forEach(shards.length, stepEach);               // indices 0..n-1, allocat
 
 ---
 
-## 10. Cancelling and progress
+## 11. Cancelling and progress
 
 Long work takes a context: `CgJob.run(ctx -> ...)`.
 
@@ -486,7 +547,7 @@ if (state != null) {
 
 ---
 
-## 11. Replies: answers that are not here yet
+## 12. Replies: answers that are not here yet
 
 A job, a network request (`CgRequest.ask`), a download: each is an answer that arrives later. They share one shape,
 `CgReply`, so they compose.
@@ -576,7 +637,7 @@ connection.onEnd(out::finish);
 
 ---
 
-## 12. Fire and forget
+## 13. Fire and forget
 
 Work whose result nobody needs (a cache warmed, a file written, a log flushed) can skip the reply:
 
@@ -589,7 +650,7 @@ whose result the caller needs is a `run` job instead.
 
 ---
 
-## 13. Loops of your own
+## 14. Loops of your own
 
 Most code never names a loop: `CgJob.run` uses the current thread's, and Minecraft's threads drain theirs every tick.
 Make your own when work runs as a sequence of tasks on whichever pool thread is free (a UI that frames on a sequence,
@@ -611,10 +672,11 @@ jobs.close();                                          // cancels everything and
 | Call | Does |
 |---|---|
 | `CgJobLoop.create(name)` | a loop on the shared pool and a monotonic clock |
+| `CgJobLoop.create(name, clockMillis)` | a loop on the shared pool, its debounces and timers on your clock |
 | `CgJobLoop.current()` | the loop entered on this thread, else the thread's own |
 | `enter()` | makes it the thread's current loop until the scope closes |
 | `drain()` | steps each job once in start order: delivers, starts what is due, settles what was cancelled; allocates nothing |
-| `cancel(owner, kind)`, `cancelAll(owner)` | cancels by key |
+| `cancel(owner, kind)`, `cancelAll(owner)` | cancels by key; `cancelAll` also ends what was started with `owner(...)` |
 | `post(task)` | from any thread: runs `task` on the loop at its next drain, for an answer that is not a job's (a socket, a callback) |
 | `pendingCount()` | jobs not yet ended |
 | `close()` | cancels every job and refuses new ones |
@@ -628,7 +690,7 @@ jobs.close();                                          // cancels everything and
 
 ---
 
-## 14. Testing
+## 15. Testing
 
 A test steps a loop by hand, with work run inline and a clock it turns: no threads, no sleeps, no flakes.
 
@@ -658,7 +720,7 @@ public void aBurstOfEditsParsesOnce() {
 
 ---
 
-## 15. Performance and settings
+## 16. Performance and settings
 
 | Setting | Default | Does |
 |---|---|---|
@@ -679,7 +741,7 @@ Both are read at launch (`-Dcrystalgraphics.job.threads=4`; [`DEBUG_FLAGS.md`](D
 
 ---
 
-## 16. Questions people ask
+## 17. Questions people ask
 
 ### Job, repeat or forEach?
 
@@ -688,6 +750,7 @@ Both are read at launch (`-Dcrystalgraphics.job.threads=4`; [`DEBUG_FLAGS.md`](D
 | One answer, later, without holding up the tick | `CgJob.run` |
 | The latest answer only, as the input keeps changing | `CgJob.keyed(...).debounce(...).run` |
 | A simulation stepping beside the game | `CgJob.repeat(read).work(step).then(apply)` |
+| A small task later on this thread, once or every period | `CgJob.after(millis, task)`, `CgJob.every(millis, task)` |
 | A loop finished faster, inside this tick | `CgJob.forEach` |
 | Work nobody waits for | `CgJob.executor(lane).execute` |
 

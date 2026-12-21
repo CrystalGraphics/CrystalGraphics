@@ -61,6 +61,15 @@ import java.util.function.Supplier;
  *      .named("debris");
  * }</pre>
  *
+ * A task run later on this thread, once or every period: a caret's blink, a countdown. No worker is involved; it runs
+ * at the loop's drain once due, on the loop's clock.
+ *
+ * <pre>{@code
+ * CgJob.after(500, tooltip::show);                  // once, half a second from now
+ * CgJob.Timer blink = CgJob.on(jobs).owner(field).every(530, caret::toggle);
+ * jobs.cancelAll(field);                            // or blink.cancel()
+ * }</pre>
+ *
  * Work split across the threads, within this tick: returns once every item has run.
  *
  * <pre>{@code
@@ -141,20 +150,38 @@ public final class CgJob<T> extends CgJobBase implements CgReply<T> {
         return new Builder().on(loop);
     }
 
+    /** A job that {@link CgJobLoop#cancelAll} ends with {@code owner}, without replacing its other jobs. */
+    public static Builder owner(Object owner) {
+        return new Builder().owner(owner);
+    }
+
+    /** Runs {@code task} on this thread once, at the current loop's first drain {@code millis} from now. */
+    public static Timer after(long millis, Runnable task) {
+        return new Builder().after(millis, task);
+    }
+
+    /** Runs {@code task} on this thread every {@code millis}, from {@code millis} from now, until cancelled. */
+    public static Timer every(long millis, Runnable task) {
+        return new Builder().every(millis, task);
+    }
+
     private static <T> CgJob<T> started(CgJob<T> job, long debounceMillis) {
         job.loop.start(job, debounceMillis);
         return job;
     }
 
     /**
-     * How a job starts: {@link #keyed}, {@link #lane}, {@link #on}, {@link #debounce}, then {@code run}. Reusable:
-     * each {@code run} starts a job with these settings.
+     * How a job starts: {@link #keyed}, {@link #owner}, {@link #lane}, {@link #on}, {@link #debounce}, then
+     * {@code run}, or {@code after} or {@code every} for a timer. Reusable: each start makes a job with these settings.
+     * A timer ignores the lane and the debounce.
      */
     public static final class Builder {
         @Nullable
         private CgJobLoop loop;
         @Nullable
         private CgJobKey key;
+        @Nullable
+        private Object owner;
         private CgJobLane lane = CgJobLane.LATENCY;
         private long debounceMillis;
         @Nullable
@@ -171,6 +198,12 @@ public final class CgJob<T> extends CgJobBase implements CgReply<T> {
 
         public Builder keyed(CgJobKey key) {
             this.key = Objects.requireNonNull(key, "key");
+            return this;
+        }
+
+        /** {@link CgJobLoop#cancelAll(Object)} with {@code owner} ends it; a key's owner does too. */
+        public Builder owner(Object owner) {
+            this.owner = Objects.requireNonNull(owner, "owner");
             return this;
         }
 
@@ -211,8 +244,40 @@ public final class CgJob<T> extends CgJobBase implements CgReply<T> {
             return loop != null ? loop : CgJobLoop.current();
         }
 
+        /**
+         * Runs {@code task} on the loop's thread once, at its first drain {@code millis} from now on its clock: HTML's
+         * {@code setTimeout}. Never at once, even for 0: at the next drain.
+         */
+        public Timer after(long millis, Runnable task) {
+            return startTimer(millis, 0, task);
+        }
+
+        /**
+         * Runs {@code task} on the loop's thread every {@code millis}, the first {@code millis} from now: HTML's
+         * {@code setInterval}. A drain that comes late runs it once and keeps to the period after it, never catching up
+         * on what it missed.
+         *
+         * @throws IllegalArgumentException if {@code millis} is not positive
+         */
+        public Timer every(long millis, Runnable task) {
+            if (millis <= 0) throw new IllegalArgumentException("a timer's period is positive: " + millis);
+            return startTimer(millis, millis, task);
+        }
+
+        private Timer startTimer(long delayMillis, long periodMillis, Runnable task) {
+            CgJobLoop on = loop();
+            Timer timer = new Timer(on, Objects.requireNonNull(task, "task"), periodMillis);
+            timer.key = key;
+            timer.owner = owner;
+            timer.name = name;
+            timer.dueAtMillis = on.nowMillis() + Math.max(0, delayMillis);
+            on.start(timer, 0);
+            return timer;
+        }
+
         private <T> CgJob<T> start(CgJob<T> job) {
             job.key = key;
+            job.owner = owner;
             job.name = name;
             return started(job, debounceMillis);
         }
@@ -566,6 +631,87 @@ public final class CgJob<T> extends CgJobBase implements CgReply<T> {
                 }
             }
             LOGGER.error("[cg-job] {} failed", describe(), e);
+        }
+    }
+
+    // ---- timers
+
+    /**
+     * A task run on its loop's thread once or every period: {@link #after} or {@link #every}. Stops at
+     * {@link #cancel()}, {@link CgJobLoop#cancelAll} of its owner, a newer timer of its key, the loop closing, a thread's
+     * own loop's session ending, or its task throwing, which is logged.
+     *
+     * <p>A repeating timer keeps to its phase: after a late drain it runs once, then at the next whole period from when
+     * it was first due, at least a twentieth of a period on. Ported from Blink's {@code TimerBase::RunInternal} and
+     * {@code TimeTicks::SnappedToNextTick} (Chromium, BSD-3-Clause, {@code THIRD-PARTY.md}).</p>
+     */
+    public static final class Timer extends CgJobBase {
+        private static final int ZONE = CgTrace.name("job.timer");
+        private final Runnable task;
+        /** 0 for once. */
+        private final long periodMillis;
+
+        private Timer(CgJobLoop loop, Runnable task, long periodMillis) {
+            super(loop, task, CgJobLane.LATENCY, READING);
+            this.task = task;
+            this.periodMillis = periodMillis;
+        }
+
+        public Timer named(String name) {
+            this.name = Objects.requireNonNull(name, "name");
+            return this;
+        }
+
+        /** Stops it: its task never runs again. Any thread; it leaves the loop at the next drain. */
+        @Override
+        public void cancel() {
+            markCancelled();
+        }
+
+        /** Whether it has ended: run once, cancelled, replaced or failed. */
+        public boolean isDone() {
+            return state >= CANCELLED;
+        }
+
+        @Override
+        boolean read(long nowMillis) {
+            if (nowMillis < dueAtMillis) return true;
+            try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.ASYNC, ZONE)) {
+                task.run();
+            } catch (RuntimeException e) {
+                state = FINISHED;
+                LOGGER.error("[cg-job] {} failed", describe(), e);
+                return false;
+            }
+            if (periodMillis == 0) return !finishFrom(READING);
+            dueAtMillis = snappedToNextTick(nowMillis + periodMillis / 20, dueAtMillis, periodMillis);
+            return true;
+        }
+
+        /** The first {@code phase + k * period} at or after {@code at}. */
+        static long snappedToNextTick(long at, long phase, long period) {
+            long offset = (phase - at) % period;
+            if (offset != 0 && phase < at) offset += period;
+            return at + offset;
+        }
+
+        @Override
+        void compute() {
+            throw new IllegalStateException("a timer runs on its loop");
+        }
+
+        @Override
+        boolean deliver() {
+            return false;
+        }
+
+        @Override
+        void deliverFailure(Throwable e) {
+        }
+
+        @Override
+        void deliverCancelled() {
+            finishFrom(CANCELLED);
         }
     }
 }
