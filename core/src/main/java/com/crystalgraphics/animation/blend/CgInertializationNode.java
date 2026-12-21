@@ -1,6 +1,5 @@
 package com.crystalgraphics.animation.blend;
 
-import java.util.Arrays;
 import java.util.Objects;
 import java.util.function.Consumer;
 
@@ -12,13 +11,15 @@ import com.crystalgraphics.animation.graph.CgAnimNode;
 import com.crystalgraphics.animation.graph.CgAnimNodeKind;
 import com.crystalgraphics.animation.graph.CgAnimNodeWriter;
 import com.crystalgraphics.api.animation.CgAnimPose;
+import com.crystalgraphics.easing.CgInertialization;
 
 /**
  * Smooths a switch in its source's pose away over time instead of crossfading two poses: Unreal's
  * {@code FAnimNode_Inertialization} (AnimNode_Inertialization.cpp). When a state machine below it takes a transition
  * marked {@code inertialize}, the source switches at once and this node carries the old pose's offset and velocity per
  * bone into the new one, decaying it to zero over the transition's time along a quintic curve that never overshoots.
- * Only the target state updates and evaluates, so it costs one pose where a crossfade costs two.
+ * Only the target state updates and evaluates, so it costs one pose where a crossfade costs two. Its clock and decay
+ * are {@link CgInertialization}'s, three slots a bone.
  *
  * <pre>{@code
  * CgAnimStateMachine moves = CgAnimStateMachine.builder("moves")
@@ -43,7 +44,6 @@ public final class CgInertializationNode extends CgAnimNode {
 
     /** {@code UE_KINDA_SMALL_NUMBER}. */
     private static final float SMALL = 1e-4f;
-    private static final float TIME_EPSILON = 1e-7f;
 
     private final CgAnimNode source;
 
@@ -86,33 +86,6 @@ public final class CgInertializationNode extends CgAnimNode {
         return "inertialization(" + source + ")";
     }
 
-    /**
-     * {@code CalcInertialFloat} (AnimNode_Inertialization.cpp:109-224): a quintic from {@code x0} with velocity
-     * {@code v0} reaching zero, with zero velocity and acceleration, at {@code t1}, its start acceleration as near zero as
-     * avoids overshoot, {@code t1} shortened for a fast start.
-     */
-    static float inertialFloat(float x0, float v0, float t, float t1) {
-        if (t < 0f) t = 0f;
-        if (t >= t1 - TIME_EPSILON) return 0f;
-        float sign = 1f;
-        if (x0 < 0f) {
-            x0 = -x0;
-            v0 = -v0;
-            sign = -1f;
-        }
-        if (v0 > 0f) v0 = 0f;
-        if (!(x0 >= 0f && v0 <= 0f && t >= 0f && t1 >= 0f)) return 0f;   // NaN in: Unreal zeroes every input
-        if (v0 < -SMALL) t1 = Math.min(t1, -5f * x0 / v0);
-        if (t >= t1 - TIME_EPSILON) return 0f;
-        float t12 = t1 * t1, t13 = t1 * t12, t14 = t1 * t13, t15 = t1 * t14;
-        float a0 = Math.max(0f, (-8f * t1 * v0 - 20f * x0) / t12);
-        float a = -0.5f * (a0 * t12 + 6f * t1 * v0 + 12f * x0) / t15;
-        float b = 0.5f * (3f * a0 * t12 + 16f * t1 * v0 + 30f * x0) / t14;
-        float c = -0.5f * (3f * a0 * t12 + 12f * t1 * v0 + 20f * x0) / t13;
-        float d = 0.5f * a0;
-        return ((((a * t + b) * t + c) * t + d) * t + v0) * t * sign + x0 * sign;
-    }
-
     /** {@code FMath::UnwindRadians}. */
     static float unwind(float a) {
         while (a > Math.PI) a -= (float) (2 * Math.PI);
@@ -122,33 +95,25 @@ public final class CgInertializationNode extends CgAnimNode {
 
     private static final class Inertialization extends Runtime implements CgAnimGraphInstance.Inertializer {
 
-        private enum State { INACTIVE, PENDING, ACTIVE }
-
         private final Runtime source;
         private final int bones;
-        private float[] requests = new float[2];
-        private int requestCount;
-        private State state = State.INACTIVE;
-        private float elapsed, duration, deficit, deltaTime, currDelta, prevDelta;
+        /** Per bone, three slots: translation, rotation, scale. */
+        private final CgInertialization decay;
+        private float deltaTime, currDelta, prevDelta;
         private CgAnimPose prev, curr;
         private boolean hasPrev, hasCurr;
-        // Per bone: translation, rotation and scale offsets as direction and magnitude with a speed
-        private final float[] tDir, tMag, tSpeed, rAxis, rAngle, rSpeed, sDir, sMag, sSpeed;
+        // Per bone: the translation and scale offsets' directions, and the rotation's axis
+        private final float[] tDir, rAxis, sDir;
         private final Vector3f v0 = new Vector3f(), v1 = new Vector3f(), v2 = new Vector3f();
         private final Quaternionf q0 = new Quaternionf(), q1 = new Quaternionf(), q2 = new Quaternionf();
 
         Inertialization(CgAnimGraphInstance g, Runtime source) {
             this.source = source;
             bones = g.skeleton().boneCount();
+            decay = new CgInertialization(bones * 3);
             tDir = new float[bones * 3];
-            tMag = new float[bones];
-            tSpeed = new float[bones];
             rAxis = new float[bones * 3];
-            rAngle = new float[bones];
-            rSpeed = new float[bones];
             sDir = new float[bones * 3];
-            sMag = new float[bones];
-            sSpeed = new float[bones];
             prev = new CgAnimPose(g.skeleton());
             curr = new CgAnimPose(g.skeleton());
         }
@@ -156,18 +121,14 @@ public final class CgInertializationNode extends CgAnimNode {
         @Override
         public void initialize(CgAnimGraphInstance g) {
             source.initialize(g);
-            requestCount = 0;
             hasPrev = hasCurr = false;
             deltaTime = 0f;
-            deactivate();
+            decay.clear();
         }
 
         @Override
         public void requestInertialization(float duration) {
-            if (duration < 0f) return;
-            for (int i = 0; i < requestCount; i++) if (requests[i] == duration) return;   // AddUnique
-            if (requestCount == requests.length) requests = Arrays.copyOf(requests, requestCount * 2);
-            requests[requestCount++] = duration;
+            decay.request(duration);
         }
 
         @Override
@@ -184,30 +145,8 @@ public final class CgInertializationNode extends CgAnimNode {
         @Override
         public void evaluate(CgAnimGraphInstance g, CgAnimPose out) {
             source.evaluate(g, out);
-            if (requestCount > 0 && hasCurr) {
-                float applied = 0f;
-                if (state == State.ACTIVE) {
-                    boolean applyDeficit = deficit > 0f;
-                    deficit = duration - elapsed;
-                    applied = applyDeficit ? deficit : 0f;
-                }
-                state = State.PENDING;
-                elapsed = 0f;
-                duration = Math.max(requests[0] - applied, 0f);
-                for (int i = 1; i < requestCount; i++) duration = Math.min(duration, Math.max(requests[i] - applied, 0f));
-            }
-            requestCount = 0;
-            if (state != State.INACTIVE) {
-                elapsed += deltaTime;
-                if (elapsed >= duration) deficit = 0f;
-                else deficit -= Math.min(deficit, deltaTime);
-                if (elapsed >= duration) deactivate();
-            }
-            if (state == State.PENDING) {
-                initFrom(out, curr, hasPrev ? prev : curr, currDelta);
-                state = State.ACTIVE;
-            }
-            if (state == State.ACTIVE) applyTo(out);
+            if (decay.update(deltaTime, hasCurr)) initFrom(out, curr, hasPrev ? prev : curr, currDelta);
+            if (decay.active()) applyTo(out);
             if (hasCurr) {
                 CgAnimPose swap = prev;
                 prev = curr;
@@ -219,11 +158,6 @@ public final class CgInertializationNode extends CgAnimNode {
             currDelta = deltaTime;
             hasCurr = true;
             deltaTime = 0f;
-        }
-
-        private void deactivate() {
-            state = State.INACTIVE;
-            elapsed = duration = deficit = 0f;
         }
 
         /** {@code InitFrom} (:761-1028): each bone's offset from the last two poses, in its parent's space. */
@@ -241,8 +175,7 @@ public final class CgInertializationNode extends CgAnimNode {
                     speed = (mag - pt.dot(t)) / prev1Delta;
                 }
                 put(tDir, b, t);
-                tMag[b] = mag;
-                tSpeed[b] = speed;
+                decay.start(b * 3, mag, speed);
 
                 // Rotation: prev1 · pose⁻¹ as an axis and an unwound, non-negative angle
                 Quaternionf pq = pose.rotation(b, q0);
@@ -261,8 +194,7 @@ public final class CgInertializationNode extends CgAnimNode {
                     rspeed = unwind(angle - twist) / prev1Delta;
                 }
                 put(rAxis, b, axis);
-                rAngle[b] = angle;
-                rSpeed[b] = rspeed;
+                decay.start(b * 3 + 1, angle, rspeed);
 
                 // Scale
                 Vector3f ps = pose.scale(b, v0);
@@ -276,19 +208,18 @@ public final class CgInertializationNode extends CgAnimNode {
                     sspeed = (smag - pss.dot(s)) / prev1Delta;
                 }
                 put(sDir, b, s);
-                sMag[b] = smag;
-                sSpeed[b] = sspeed;
+                decay.start(b * 3 + 2, smag, sspeed);
             }
         }
 
-        /** {@code ApplyTo} (:1030-1065): each offset decayed by {@link #inertialFloat}, added to the pose. */
+        /** {@code ApplyTo} (:1030-1065): each offset decayed by {@code CalcInertialFloat}, added to the pose. */
         private void applyTo(CgAnimPose pose) {
             for (int b = 0; b < bones; b++) {
-                float tk = inertialFloat(tMag[b], tSpeed[b], elapsed, duration);
+                float tk = decay.offset(b * 3);
                 Vector3f t = pose.translation(b, v0).add(tDir[b * 3] * tk, tDir[b * 3 + 1] * tk, tDir[b * 3 + 2] * tk);
-                float rk = inertialFloat(rAngle[b], rSpeed[b], elapsed, duration);
+                float rk = decay.offset(b * 3 + 1);
                 Quaternionf r = q1.setAngleAxis(rk, rAxis[b * 3], rAxis[b * 3 + 1], rAxis[b * 3 + 2]).mul(pose.rotation(b, q0)).normalize();
-                float sk = inertialFloat(sMag[b], sSpeed[b], elapsed, duration);
+                float sk = decay.offset(b * 3 + 2);
                 Vector3f s = pose.scale(b, v1).add(sDir[b * 3] * sk, sDir[b * 3 + 1] * sk, sDir[b * 3 + 2] * sk);
                 pose.set(b, t.x, t.y, t.z, r.x, r.y, r.z, r.w, s.x, s.y, s.z);
             }

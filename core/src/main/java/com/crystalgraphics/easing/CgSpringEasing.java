@@ -59,7 +59,7 @@ public final class CgSpringEasing implements CgEasing {
 
     @Override
     public double velocity(double progress) {
-        if (progress < 0 || progress > 1) return 0;
+        if (progress < 0 || progress >= 1) return 0;   // snapped at the end, as ease is
         return CgSmoothing.springVelocity(1, 1, damping, -1, initialVelocity / span, progress * span) * span;
     }
 

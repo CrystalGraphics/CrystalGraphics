@@ -9503,6 +9503,20 @@ com/crystalgraphics/easing/CgEasings
   method public,static spring (DD)Lcom/crystalgraphics/easing/CgSpringEasing;
   method public,static steps (ILcom/crystalgraphics/easing/CgStepsEasing$Jump;)Lcom/crystalgraphics/easing/CgStepsEasing;
   method public,static withInitialSlope (Lcom/crystalgraphics/easing/CgCubicBezier;D)Lcom/crystalgraphics/easing/CgCubicBezier;
+com/crystalgraphics/easing/CgInertialization
+  access public,final
+  extends java/lang/Object
+  method public <init> (I)V
+  method public active ()Z
+  method public clear ()V
+  method public duration ()F
+  method public elapsed ()F
+  method public offset (I)F
+  method public request (F)V
+  method public reset ()V
+  method public start (IFF)V
+  method public update (FZ)Z
+  method public,static inertialFloat (FFFF)F
 com/crystalgraphics/easing/CgKeyframes
   access public,final
   extends java/lang/Object
