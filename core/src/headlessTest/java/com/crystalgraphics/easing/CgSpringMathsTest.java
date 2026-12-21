@@ -146,4 +146,53 @@ public class CgSpringMathsTest {
             assertEquals(measured, spring.velocity(p), 1e-4 * Math.max(1, Math.abs(measured)));
         }
     }
+
+    @Test
+    public void aPhysicsSpringSettlesInItsOwnTime() {
+        CgSpringEasing drawer = CgSpringEasing.physics(1, 170, 26, 0);
+        double seconds = drawer.seconds();
+        double omega = Math.sqrt(170);
+        // The same as the spring itself, run in seconds: 1 + x(t), x from -1
+        for (int i = 1; i < 20; i++) {
+            double p = i / 20.0, t = p * seconds;
+            assertEquals(1 + CgSmoothing.springPosition(1, 170, 26, -1, 0, t), drawer.ease(p), 1e-9);
+        }
+        assertEquals(1, drawer.ease(0.9999), 1.1e-3);
+        assertTrue("settled, by the spring's own measure", seconds > 0 && seconds < 2);
+        assertEquals("the unit spring's time over its frequency", drawer.seconds() * omega,
+                CgSmoothing.springSettleTime(1, 1, 26 / omega, -1, 0, 1e-3, 1e-3), 1e-6);
+    }
+
+    @Test
+    public void aVisualSpringArrivesNearItsVisualDuration() {
+        CgSpringEasing snappy = CgSpringEasing.visual(0, 0.3, 0);
+        assertTrue("settles after it seems to arrive", snappy.seconds() > 0.3);
+        // At its visual duration a critically damped spring has nearly arrived
+        assertTrue(snappy.ease(0.3 / snappy.seconds()) > 0.9);
+        CgSpringEasing creeping = CgSpringEasing.visual(-0.5, 0.3, 0);
+        assertTrue("an overdamped one arrives about as soon (Motion's frequency scale)",
+                Math.abs(creeping.ease(0.3 / creeping.seconds()) - snappy.ease(0.3 / snappy.seconds())) < 0.1);
+    }
+
+    @Test
+    public void aCarriedVelocityIsTheSpringsOwnResponse() {
+        CgSpringEasing spring = CgEasings.spring(0.2).withCarry(4);
+        // Linear: the spring started with velocity 4 is the spring from rest plus its response to 4
+        CgSpringEasing started = CgEasings.spring(0.2, 4);
+        assertEquals(4, spring.responseVelocity(0, 4), 1e-9);
+        assertEquals(0, spring.response(0, 4), 0);
+        assertEquals("settles by the end", 0, spring.response(0.9999, 4), 2e-3);
+        for (int i = 1; i < 10; i++) {
+            double p = i / 10.0;
+            double h = 1e-6, measured = (spring.response(p + h, 4) - spring.response(p - h, 4)) / (2 * h);
+            assertEquals(measured, spring.responseVelocity(p, 4), 1e-4 * Math.max(1, Math.abs(measured)));
+        }
+        assertTrue(started.ease(0.1) > spring.ease(0.1));
+        assertEquals("no wider for less", spring, spring.withCarry(2));
+    }
+
+    @Test(expected = IllegalStateException.class)
+    public void aSpringWithItsOwnTimeTakesNoCarry() {
+        CgSpringEasing.physics(1, 170, 26, 0).withCarry(1);
+    }
 }

@@ -9569,10 +9569,16 @@ com/crystalgraphics/easing/CgSpringEasing
   method public ease (D)D
   method public equals (Ljava/lang/Object;)Z
   method public getBounce ()D
-  method public getInitialVelocity ()D
   method public hashCode ()I
+  method public initialVelocity ()D
+  method public response (DD)D
+  method public responseVelocity (DD)D
+  method public seconds ()D
   method public toString ()Ljava/lang/String;
   method public velocity (D)D
+  method public withCarry (D)Lcom/crystalgraphics/easing/CgSpringEasing;
+  method public,static physics (DDDD)Lcom/crystalgraphics/easing/CgSpringEasing;
+  method public,static visual (DDD)Lcom/crystalgraphics/easing/CgSpringEasing;
 com/crystalgraphics/easing/CgSpringInterp
   access public,final
   extends java/lang/Object
