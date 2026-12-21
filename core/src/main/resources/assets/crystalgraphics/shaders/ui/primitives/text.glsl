@@ -367,13 +367,16 @@ float cg_text_coverage(sampler2DArray atlas, vec2 uv, float atlasLayer, vec2 par
         float c11 = texture(atlas, vec3((base + vec2(1.5, 1.5)) / cellSize, atlasLayer)).r;
         coverage = cg_text_falloff(mix(mix(c00, c10, weight.x), mix(c01, c11, weight.x), weight.y), param, ramps);
     } else {
-        // Rotated, a nearest-sampled bitmap glyph takes the texel filter rather than a staircase (canvas/primitives/texel.glsl).
-        float bitmap = CG_QUAD_EDGE_ROTATED
-                ? cg_texel_aa_sample(atlas, uvw, CG_QUAD_UV_RECT, CG_QUAD_EDGE_FILTER).r
-                : texture(atlas, uvw).r;
         vec2 bitmapSize = vec2(textureSize(atlas, 0).xy);
         vec2 bdx = dFdx(uv) * bitmapSize;
         vec2 bdy = dFdy(uv) * bitmapSize;
+        // A nearest-sampled bitmap glyph not drawn texel for texel (rotated, or scaled by a node the compositor moves)
+        // takes the texel filter (canvas/primitives/texel.glsl): nearest drops or doubles a column per glyph, so each
+        // letter steps on its own while the scale animates.
+        bool oneToOne = all(lessThan(abs(vec4(abs(bdx.x) - 1.0, bdx.y, bdy.x, abs(bdy.y) - 1.0)), vec4(1.0e-4)));
+        float bitmap = CG_QUAD_EDGE_ROTATED || !oneToOne
+                ? cg_texel_aa_sample(atlas, uvw, CG_QUAD_UV_RECT, CG_QUAD_EDGE_FILTER).r
+                : texture(atlas, uvw).r;
         float emPx = CG_QUAD_CUSTOM2 / sqrt(max(abs(bdx.x * bdy.y - bdx.y * bdy.x), 1.0e-8));
         coverage = text_gamma_fill(bitmap, emPx, gammaSmall, gammaLarge, u_TextGammaSmall, u_TextGammaLarge,
                                    u_TextGammaRamp);
