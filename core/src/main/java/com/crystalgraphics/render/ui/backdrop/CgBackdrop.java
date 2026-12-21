@@ -91,7 +91,8 @@ public class CgBackdrop {
                     new CgTextureDesc(gridWidth / scale, gridHeight / scale, type));
             blurTargets[at] = target;
         }
-        CgComputePass pass = rec.compute(name + ".blur").timed(GPU_BLUR);
+        // Again on a re-execution: its capture is copied again, and skipped, the blur keeps the last pane's backdrop
+        CgComputePass pass = rec.compute(name + ".blur").again().timed(GPU_BLUR);
         CgGpuOps.blurScaled(pass, capture, x0, y0, x1 - x0, y1 - y0, target, sigma, CgGpuOps.Edge.MIRROR);
         pass.end();
         return blurred = target;
