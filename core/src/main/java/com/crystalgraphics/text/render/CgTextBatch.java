@@ -1518,9 +1518,9 @@ public final class CgTextBatch {
         modelView.transformPosition(out);
         // X rounds to the sub-pixel grid first, the bucket (CgGlyphKey.SUB_PIXEL_BUCKETS) taking the rest; flooring
         // separately is off by 0.75 px. Y floors.
-        int quartersX = Math.round(out.x * CgGlyphKey.SUB_PIXEL_BUCKETS);
-        float snappedX = (float) Math.floor(quartersX / (double) CgGlyphKey.SUB_PIXEL_BUCKETS);
-        out.set(snappedX - out.x, (float) Math.floor(out.y) - out.y, 0f);
+        int quartersX = CgResolvedGlyphs.subPixelQuarters(out.x);
+        float snappedX = (float) Math.floorDiv(quartersX, CgGlyphKey.SUB_PIXEL_BUCKETS);
+        out.set(snappedX - out.x, CgResolvedGlyphs.floorPixel(out.y) - out.y, 0f);
         invModelView.transformDirection(out);
     }
 

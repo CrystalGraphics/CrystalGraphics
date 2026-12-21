@@ -506,8 +506,26 @@ final class CgResolvedGlyphs {
         // 0.75 device px out. Rounding both to the quarter grid and splitting it makes that
         // impossible. Measured over a swept fractional translate: worst placement error 0.990 device
         // px before, 0.120 after, against a theoretical floor of 0.125 for four buckets.
-        int quarters = Math.round(deviceXOffset * CgGlyphKey.SUB_PIXEL_BUCKETS);
-        return Math.floorMod(quarters, CgGlyphKey.SUB_PIXEL_BUCKETS);
+        return Math.floorMod(subPixelQuarters(deviceXOffset), CgGlyphKey.SUB_PIXEL_BUCKETS);
+    }
+
+    /**
+     * A device position on FreeType's 26.6 grid, rounded. Every snap rounds from here, so float noise far below
+     * 1/64 px cannot flip it: a pose rebuilt each frame through a scale and its inverse otherwise moved one glyph a
+     * quarter pixel, or a whole line a pixel, frame to frame.
+     */
+    static int fixed26Dot6(float devicePx) {
+        return Math.round(devicePx * 64f);
+    }
+
+    /** The nearest quarter-pixel grid line to {@code devicePx}, counted in quarters. */
+    static int subPixelQuarters(float devicePx) {
+        return Math.floorDiv(fixed26Dot6(devicePx) + 8, 64 / CgGlyphKey.SUB_PIXEL_BUCKETS);
+    }
+
+    /** The whole device pixel at or below {@code devicePx}. */
+    static int floorPixel(float devicePx) {
+        return Math.floorDiv(fixed26Dot6(devicePx), 64);
     }
 
     /**
