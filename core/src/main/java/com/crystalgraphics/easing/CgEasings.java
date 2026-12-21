@@ -132,11 +132,8 @@ public final class CgEasings {
         t = CgEasing.clamp(t);
         return (BACK + 1) * t * t * t - BACK * t * t;
     };
-    /** Overshoots, then settles. */
-    public static final CgEasing OUT_BACK = t -> {
-        t = CgEasing.clamp(t) - 1;
-        return 1 + (BACK + 1) * t * t * t + BACK * t * t;
-    };
+    /** Overshoots, then settles: {@link #outBack} with Penner's overshoot. */
+    public static final CgEasing OUT_BACK = outBack(BACK);
     public static final CgEasing IN_OUT_BACK = t -> {
         t = CgEasing.clamp(t);
         return t < 0.5
@@ -244,6 +241,21 @@ public final class CgEasings {
     public static double dampingRatio(double bounce) {
         final double least = 0.05;
         return bounce < 0 ? 1 / Math.max(1 + bounce, least) : Math.max(1 - bounce, least);
+    }
+
+    /**
+     * Penner's back-out with its overshoot: past the end, then settling on it. {@link #OUT_BACK} is the classic 1.70158,
+     * about 10% past; a larger overshoot goes further.
+     *
+     * <pre>{@code
+     * CgEasing pop = CgEasings.outBack(2.6);    // a bouncier arrival, about 20% past
+     * }</pre>
+     */
+    public static CgEasing outBack(double overshoot) {
+        return t -> {
+            t = CgEasing.clamp(t) - 1;
+            return 1 + (overshoot + 1) * t * t * t + overshoot * t * t;
+        };
     }
 
     /**

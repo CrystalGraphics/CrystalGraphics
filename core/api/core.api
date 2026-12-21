@@ -9498,6 +9498,7 @@ com/crystalgraphics/easing/CgEasings
   method public,static dampingRatio (D)D
   method public,static indexOf (Lcom/crystalgraphics/easing/CgEasing;)I
   method public,static linear ([D)Lcom/crystalgraphics/easing/CgEasing;
+  method public,static outBack (D)Lcom/crystalgraphics/easing/CgEasing;
   method public,static retarget (Lcom/crystalgraphics/easing/CgCubicBezier;DDD)Lcom/crystalgraphics/easing/CgCubicBezier;
   method public,static spring (D)Lcom/crystalgraphics/easing/CgSpringEasing;
   method public,static spring (DD)Lcom/crystalgraphics/easing/CgSpringEasing;
@@ -17802,17 +17803,21 @@ com/crystalgraphics/render/ui/property/CgPalette
   access public,final
   extends java/lang/Object
   field public,static,final MACRO_NAME Ljava/lang/String;
+  field public,static,final PASS_MACRO_NAME Ljava/lang/String;
+  field public,static,final PASS_SLOT Lcom/crystalgraphics/render/shader/CgBindingModel$Slot;
   field public,static,final SLOT Lcom/crystalgraphics/render/shader/CgBindingModel$Slot;
   method public <init> ()V
   method public copyFrom (Lcom/crystalgraphics/render/ui/property/CgSpatialTree;Lcom/crystalgraphics/render/ui/property/CgEffectTree;Lcom/crystalgraphics/render/graph/CgPropertyValues;)V
   method public effects ()Lcom/crystalgraphics/render/ui/property/CgEffectTree;
   method public pass (IFFF)V
   method public prepare ()Lcom/crystalgraphics/gpu/resource/CgShaderBuffer;
+  method public preparePass ()Lcom/crystalgraphics/gpu/resource/CgShaderBuffer;
   method public scissorOf (I[FI[I)V
   method public spatial ()Lcom/crystalgraphics/render/ui/property/CgSpatialTree;
   method public,static buffer ()Lcom/crystalgraphics/gpu/resource/CgShaderBuffer;
   method public,static effectOf (F)I
   method public,static pack (II)F
+  method public,static passBuffer ()Lcom/crystalgraphics/gpu/resource/CgShaderBuffer;
   method public,static spatialOf (F)I
 com/crystalgraphics/render/ui/property/CgSpatialTree
   access public,final

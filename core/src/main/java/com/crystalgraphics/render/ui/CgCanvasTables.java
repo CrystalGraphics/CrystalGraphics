@@ -129,7 +129,10 @@ public final class CgCanvasTables implements CgDrawData {
             if (gradient) pass.bind(gradients.prepare());
             // Placed whether read or not: a scissor under a node maps through it
             palette.pass(pass.viewOwner(), pass.viewX(), pass.viewY(), pass.targetHeight());
-            if (clip || pass.reads(Index.PALETTE)) pass.bind(palette.prepare());
+            if (clip || pass.reads(Index.PALETTE)) {
+                pass.bind(palette.prepare());
+                pass.bind(palette.preparePass());
+            }
         }
 
         @Override

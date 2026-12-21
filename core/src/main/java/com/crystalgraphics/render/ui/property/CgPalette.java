@@ -9,13 +9,18 @@ import com.crystalgraphics.gpu.resource.CgShaderBufferRegistry;
 import com.crystalgraphics.gpu.staging.CgBufferWriter;
 
 import javax.annotation.Nullable;
+import java.util.Arrays;
 import com.crystalgraphics.render.shader.CgBindingModel;
 
 /**
- * A recording's property trees as a frame executes them: every spatial node's affine into a raster pass's target,
- * with the inverse a clip reads from {@code gl_FragCoord}, and every effect node's opacity — the recorded values as a
- * {@link CgPropertyValues} changes them. The executor prepares it per raster pass ({@link #pass}) and binds it; a
- * shader reads it through the {@code palette} engine buffer, which {@code quad}, {@code curve} and {@code clip} bring.
+ * A recording's property trees as a frame executes them: every spatial node's affine into the recording's root space
+ * and its inverse, and every effect node's opacity — the recorded values as a {@link CgPropertyValues} changes them —
+ * with each raster pass's map from root space into its target beside them. The executor prepares it per raster pass
+ * ({@link #pass}) and binds both; a shader reads them through the {@code palette} and {@code palette_pass} engine
+ * buffers, which {@code quad}, {@code curve} and {@code clip} bring, and composes the two.
+ *
+ * <p>The nodes are uploaded once a frame, whatever the passes: a pass only writes its own record. So a recording of many
+ * kept layers, each a pass of its own, costs one upload of its nodes.</p>
  *
  * <pre>{@code
  * Quad q = quads.quad().at(x, y).size(w, h).node(scrollContent, fade);
@@ -38,18 +43,28 @@ public final class CgPalette {
     /** Where its shaders read it, and where a draw names one of its own. */
     public static final CgBindingModel.Slot SLOT = CgBindingModel.token("palette");
 
+    /** Where its shaders read the pass's record. */
+    public static final String PASS_MACRO_NAME = "PALETTE_PASS_DATA";
+    public static final CgBindingModel.Slot PASS_SLOT = CgBindingModel.token("palette_pass");
+
     private static final CgBufferLayout FORMAT = CgBufferLayout.builder("PaletteEntry", CgBufferLayout.MemoryLayout.STD430)
+            .vec4("toRoot0").vec4("toRoot1")
+            .vec4("fromRoot0").vec4("fromRoot1")
+            .vec4("effect")
+            .build();
+    private static final CgBufferLayout PASS_FORMAT = CgBufferLayout.builder("PalettePass", CgBufferLayout.MemoryLayout.STD430)
             .vec4("toTarget0").vec4("toTarget1")
             .vec4("fromFragment0").vec4("fromFragment1")
-            .vec4("effect")
             .build();
 
     private static CgShaderBuffer buffer;
-    /** What the buffer holds now: a palette, at which stamp, through which pass view, this frame. */
+    private static CgShaderBuffer passBuffer;
+    /** What the buffers hold now: a palette at which stamp this frame; a pass view this frame. */
     @Nullable
     private static CgPalette uploaded;
     private static int uploadedStamp = -1;
     private static long uploadedFrame = -1;
+    private static long passFrame = -1;
     private static final float[] uploadedPass = new float[7];
 
     private final CgSpatialTree spatial = new CgSpatialTree();
@@ -81,6 +96,15 @@ public final class CgPalette {
                     .getOrCreateInternal("CgPalette", FORMAT, SLOT, CgBufferLifetime.FRAME);
         }
         return buffer;
+    }
+
+    /** The buffer holding the current pass's map from root space into its target. */
+    public static CgShaderBuffer passBuffer() {
+        if (passBuffer == null) {
+            passBuffer = CgShaderBufferRegistry.get()
+                    .getOrCreateInternal("CgPalettePass", PASS_FORMAT, PASS_SLOT, CgBufferLifetime.FRAME);
+        }
+        return passBuffer;
     }
 
     /** A record's {@code node} field: both of its nodes in one float, exact for every node a tree allows. */
@@ -141,15 +165,27 @@ public final class CgPalette {
         }
     }
 
-    /** Uploads the entries for the pass {@link #pass} prepared, unless the buffer already holds them, answering the buffer a pass states. */
+    /** Uploads its nodes unless the buffer already holds them this frame, answering the buffer a pass states. */
     public CgShaderBuffer prepare() {
         CgShaderBuffer target = buffer();
         long frame = CgFrameRing.frame();
-        if (uploaded != this || uploadedStamp != stamp || uploadedFrame != frame || !samePass()) {
+        if (uploaded != this || uploadedStamp != stamp || uploadedFrame != frame) {
             upload(target);
             uploaded = this;
             uploadedStamp = stamp;
             uploadedFrame = frame;
+        }
+        target.flush();
+        return target;
+    }
+
+    /** Uploads the record of the pass {@link #pass} prepared unless the buffer already holds it, answering the buffer. */
+    public CgShaderBuffer preparePass() {
+        CgShaderBuffer target = passBuffer();
+        long frame = CgFrameRing.frame();
+        if (passFrame != frame || !samePass()) {
+            uploadPass(target);
+            passFrame = frame;
             System.arraycopy(pre, 0, uploadedPass, 0, 6);
             uploadedPass[6] = targetHeight;
         }
@@ -213,33 +249,38 @@ public final class CgPalette {
     private void upload(CgShaderBuffer target) {
         int entries = Math.max(spatial.count(), effects.count());
         CgBufferWriter w = target.beginWrite(entries);
-        float[] m = scratch;
+        float[] m = scratch, inv = scratch2;
         for (int n = 0; n < entries; n++) {
             if (n < spatial.count()) {
-                compose(pre, 0, world, n * 6, m, 0);
+                System.arraycopy(world, n * 6, m, 0, 6);
             } else {
                 identity(m, 0);
             }
-            float a = m[0], b = m[1], c = m[2], d = m[3], tx = m[4], ty = m[5];
-            // gl_FragCoord (bottom-up) to the node's space: the target's rows flipped, then the affine inverted.
-            float det = a * d - b * c;
-            float ia = 0f, ib = 0f, ic = 0f, id = 0f, itx = 0f, ity = 0f;
-            if (Math.abs(det) > 1e-12f) {
-                ia = d / det;
-                ib = -b / det;
-                ic = -c / det;
-                id = a / det;
-                itx = (c * ty - d * tx) / det;
-                ity = (b * tx - a * ty) / det;
-            }
+            // A singular node maps everything to nothing on the way back: zeros, as a clip under it cuts all
+            if (!invert(m, 0, inv, 0)) Arrays.fill(inv, 0, 6, 0f);
             w.beginRecord()
-                    .vec4("toTarget0", a, c, tx, 0f)
-                    .vec4("toTarget1", b, d, ty, 0f)
-                    .vec4("fromFragment0", ia, -ic, ic * targetHeight + itx, 0f)
-                    .vec4("fromFragment1", ib, -id, id * targetHeight + ity, 0f)
+                    .vec4("toRoot0", m[0], m[2], m[4], 0f)
+                    .vec4("toRoot1", m[1], m[3], m[5], 0f)
+                    .vec4("fromRoot0", inv[0], inv[2], inv[4], 0f)
+                    .vec4("fromRoot1", inv[1], inv[3], inv[5], 0f)
                     .vec4("effect", n < effects.count() ? opacity[n] : 1f, 0f, 0f, 0f);
             target.endRecord();
         }
+        target.endWrite();
+    }
+
+    private void uploadPass(CgShaderBuffer target) {
+        CgBufferWriter w = target.beginWrite(1);
+        float[] inv = local;
+        if (!invert(pre, 0, inv, 0)) Arrays.fill(inv, 0, 6, 0f);
+        // gl_FragCoord (bottom-up) to root space: the target's rows flipped, then the pass's map inverted
+        float ia = inv[0], ib = inv[1], ic = inv[2], id = inv[3], itx = inv[4], ity = inv[5];
+        w.beginRecord()
+                .vec4("toTarget0", pre[0], pre[2], pre[4], 0f)
+                .vec4("toTarget1", pre[1], pre[3], pre[5], 0f)
+                .vec4("fromFragment0", ia, -ic, ic * targetHeight + itx, 0f)
+                .vec4("fromFragment1", ib, -id, id * targetHeight + ity, 0f);
+        target.endRecord();
         target.endWrite();
     }
 
@@ -260,12 +301,13 @@ public final class CgPalette {
         out[o + 5] = wb * ltx + wd * lty + wty;
     }
 
-    private static void invert(float[] m, int o, float[] out, int r) {
+    /** {@code out[r..] = m[o..]}'s inverse; identity, and false, where it has none. */
+    private static boolean invert(float[] m, int o, float[] out, int r) {
         float a = m[o], b = m[o + 1], c = m[o + 2], d = m[o + 3], tx = m[o + 4], ty = m[o + 5];
         float det = a * d - b * c;
         if (Math.abs(det) < 1e-12f) {
             identity(out, r);
-            return;
+            return false;
         }
         out[r] = d / det;
         out[r + 1] = -b / det;
@@ -273,6 +315,7 @@ public final class CgPalette {
         out[r + 3] = a / det;
         out[r + 4] = (c * ty - d * tx) / det;
         out[r + 5] = (b * tx - a * ty) / det;
+        return true;
     }
 
     private static void identity(float[] m, int o) {

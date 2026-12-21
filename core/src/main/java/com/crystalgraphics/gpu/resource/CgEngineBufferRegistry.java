@@ -122,6 +122,12 @@ public final class CgEngineBufferRegistry {
                 "crystalgraphics:shaders/paint/gradient_table.glsl");
         // The settings of effect steps a glyph quad names; after gradient, for the same reason.
         register("effect_step", CgEffectSteps::buffer, CgEffectSteps.MACRO_NAME);
+        // The current pass's map from root space into its target, which the palette's nodes compose with; last, so the
+        // tokens before it keep their bindings, and required by the palette in its place.
+        register("palette_pass", CgPalette::passBuffer, CgPalette.PASS_MACRO_NAME, null);
+        Provider palette = PROVIDERS.get("palette");
+        PROVIDERS.replace("palette", new Provider(palette.token(), palette.buffer(), palette.macroName(),
+                palette.envPath(), List.of("palette_pass"), palette.generated(), palette.perDraw(), palette.properties()));
     }
 
     private CgEngineBufferRegistry() {}
