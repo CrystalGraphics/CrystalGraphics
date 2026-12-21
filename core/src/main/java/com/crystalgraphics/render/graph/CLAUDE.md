@@ -30,11 +30,17 @@ declare it before the draw that reads it, and a pass held open while another rec
 parent) declares it after that pass. A draw names its own reads as it is added (`renderer.md` § 4.2): the graph
 textures its bindings sample, the graph buffers it binds as storage, its objects and indirect count.
 
+**The order** is the builder's topological sort over what passes read and write, never the recording's order alone.
+After it, `gather` brings passes into one target together: a run of them sinks past the passes after it that depend on
+none of it, to the pass continuing it, so a layer drawn in the middle of its parent's drawing runs first and the
+parent's halves merge (RDG merges adjacent passes only). `-Dcrystalgraphics.graph.gather=false` keeps the sort's order.
+
 **The compile** (`CgFrameCompiler`, Unreal RDG's `Compile`): at an execution's start, before its first step, every
 decision the step loop used to make is written into the frame's per-step arrays, and the loop replays them. Which raster
 steps share a render pass and their second colour (`runEnd`, `runAttachment`), read-only depth, each step's prologue of
 transitions (a run's by its first step) and the split transitions it begins, async placement, multi-draw runs
-(`Raster.joinEnd`), a re-execution's skips, a depth read sampled in place, and every scene colour and depth copy
+(`Raster.joinEnd`), a re-execution's skips (decided first: a merged run takes no skipped step, so a frame executed again merges too), a
+depth read sampled in place, and every scene colour and depth copy
 (`sceneCopies`: `Raster.sceneOp` per batch, `depthFromOp` per step). It runs at execution, not at build, because
 what an external target lends is known once the execution opens it. What stays in the loop is tracked state: a
 transition issued from the state `CgResourceStates` holds, an async fence waited on where a step's storage is pending
