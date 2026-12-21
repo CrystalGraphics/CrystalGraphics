@@ -364,11 +364,66 @@ public class CgFrameBuilderTest {
 
         CgFrame frame = builder.build(new CgFrameGraph().add(firing.seal()));
         assertEquals(3, frame.passes());
-        assertSame(under, frame.steps[0]);
-        assertSame(include, frame.steps[1]);
+        // Touching nothing of the target's, the include goes first, so the target's two passes meet
+        assertSame(include, frame.steps[0]);
+        assertSame(under, frame.steps[1]);
         assertSame(composite, frame.steps[2]);
         assertSame(built, include.frame);
         assertEquals(7, include.gpuZone);
+    }
+
+    /**
+     * A layer drawn in the middle of a target's drawing runs first, so the target's halves meet as one render pass: a
+     * kept layer walked inside its parent. Three layers, each composited by the half after it.
+     */
+    @Test
+    public void passesIntoOneTargetGatherPastWhatDoesNotDependOnThem() {
+        CgGraphTexture target = CgGraphTexture.requested("target", DESC);
+        CgRecording rec = new CgRecording();
+        List<CgRasterPass> halves = new ArrayList<>();
+        List<CgRasterPass> layers = new ArrayList<>();
+        CgRasterPass first = raster(rec, target);
+        first.add(quads(rec, 1, 1, 0));
+        first.end();
+        halves.add(first);
+        for (int i = 0; i < 3; i++) {
+            CgGraphTexture layer = CgGraphTexture.requested("layer" + i, DESC);
+            CgRasterPass walk = raster(rec, layer);
+            walk.add(quads(rec, 1, 1, 0));
+            walk.end();
+            layers.add(walk);
+            CgRasterPass half = rec.raster("half" + i).color(target, CgLoad.load()).constants(constants).order(CgOrder.LOOKBACK);
+            half.reads(layer).add(sampling(rec, layer));
+            half.end();
+            halves.add(half);
+        }
+
+        CgFrame frame = builder.build(new CgFrameGraph().add(rec.seal()));
+        assertEquals(7, frame.passes());
+        for (int i = 0; i < 3; i++) assertSame("the layers first", layers.get(i), frame.steps[i]);
+        for (int i = 0; i < 4; i++) assertSame("then the target's passes, together", halves.get(i), frame.steps[3 + i]);
+    }
+
+    /** A pass that reads what the target's first pass drew keeps it before itself: nothing gathers past a dependency. */
+    @Test
+    public void aPassReadingTheTargetStopsTheGather() {
+        CgGraphTexture target = CgGraphTexture.requested("target", DESC);
+        CgGraphTexture copy = CgGraphTexture.requested("copy", DESC);
+        CgRecording rec = new CgRecording();
+        CgRasterPass first = raster(rec, target);
+        first.add(quads(rec, 1, 1, 0));
+        first.end();
+        CgRasterPass reader = raster(rec, copy);
+        reader.reads(target).add(sampling(rec, target));
+        reader.end();
+        CgRasterPass second = rec.raster("second").color(target, CgLoad.load()).constants(constants).order(CgOrder.LOOKBACK);
+        second.reads(copy).add(sampling(rec, copy));
+        second.end();
+
+        CgFrame frame = builder.build(new CgFrameGraph().add(rec.seal()));
+        assertSame(first, frame.steps[0]);
+        assertSame(reader, frame.steps[1]);
+        assertSame(second, frame.steps[2]);
     }
 
     @Test

@@ -403,10 +403,12 @@ public final class CgExecutor {
             deviceSets.prepare(frame.bindings);
         }
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.GL, COMPILE)) {
-            CgFrameCompiler.renderPasses(frame, takes, takes && !again, gpuCounts);
+            // The steps skipped first: a run of one render pass takes none of them
+            frame.compiledSteps(frame.stepCount);
+            CgFrameCompiler.steps(frame, takes, again);
+            CgFrameCompiler.renderPasses(frame, takes, takes, gpuCounts);
             CgFrameCompiler.transitions(frame, asyncCompute, ASYNC_ALL, splits);
             CgFrameCompiler.multiDraws(frame, multiDraw);
-            CgFrameCompiler.steps(frame, takes, again);
             CgFrameCompiler.sceneCopies(frame, scene.depthSource);
         }
         int resolved = 0;

@@ -20,7 +20,7 @@ import com.crystalgraphics.render.mesh.CgMeshStore;
  * <ul>
  *   <li>Run at an execution's start, not at build: a decision about an external target needs what it lends, known once
  *       the execution opens it. A graph texture's is its description's.</li>
- *   <li>A frame executed again merges nothing, and its decisions are made for that.</li>
+ *   <li>A frame executed again skips what it did once ({@link #steps}), and merges only runs of steps it runs.</li>
  * </ul>
  */
 final class CgFrameCompiler {
@@ -32,12 +32,12 @@ final class CgFrameCompiler {
      * shares none), the run's second colour, and whether it samples its depth read-only ({@link CgFrame#readOnlyDepth}).
      *
      * @param takes      whether the device takes transitions: read-only depth and merging are a device's
-     * @param merging    whether this execution merges (a first execution where the device takes them)
+     * @param merging    whether this execution merges (where the device takes them); a run takes no skipped step, so
+     *                   {@link #steps} comes first
      * @param gpuCounts  whether indirect draws are counted on the GPU, their commands written by a dispatch first
      */
     static void renderPasses(CgFrame frame, boolean takes, boolean merging, boolean gpuCounts) {
         int n = frame.stepCount;
-        frame.compiledSteps(n);
         Arrays.fill(frame.runEnd, 0, n, -1);
         Arrays.fill(frame.runAttachment, 0, n, null);
         for (int s = 0; s < n; s++) {
@@ -46,7 +46,10 @@ final class CgFrameCompiler {
         }
         if (!merging) return;
         for (int s = 0; s < n; s++) {
-            if (!(frame.steps[s] instanceof CgRasterPass first) || first.target == null || unmergeable(frame, first)) continue;
+            if (!(frame.steps[s] instanceof CgRasterPass first) || first.target == null || frame.skipped[s]
+                    || unmergeable(frame, first)) {
+                continue;
+            }
             CgGraphTexture attachment = first.attachment();
             int k = s + 1;
             while (k < n && frame.steps[k] instanceof CgRasterPass next && joins(frame, s, first, attachment, k, next, takes, gpuCounts)) {
@@ -350,7 +353,7 @@ final class CgFrameCompiler {
      */
     private static boolean joins(CgFrame frame, int start, CgRasterPass first, @Nullable CgGraphTexture attachment, int k,
                                  CgRasterPass next, boolean takes, boolean gpuCounts) {
-        if (next.target != first.target || next.level != first.level || next.layer != first.layer
+        if (frame.skipped[k] || next.target != first.target || next.level != first.level || next.layer != first.layer
                 || next.attachment() != null && attachment != null && next.attachment() != attachment || next.load.clears()
                 || next.replacesTarget()
                 || next.depthFrom() != null || next.colorFrom() != null || unmergeable(frame, next)) {

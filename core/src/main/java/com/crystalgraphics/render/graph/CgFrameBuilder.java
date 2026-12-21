@@ -85,6 +85,14 @@ public final class CgFrameBuilder {
     private final IntList stack = new IntList();
     private int[] indegree = new int[16];
     private int[] order = new int[16];
+    /** {@link #gather}'s marks: a pass is in the run being moved while its mark is the stamp. */
+    private int[] gatherMark = new int[16];
+    private int gatherStamp;
+    /** How far past a run {@link #gather} looks for the next pass into its target. */
+    private static final int GATHER_REACH = 256;
+    private static final int GATHERED = CgTrace.name("graph.gathered"), GATHER_REFUSED = CgTrace.name("graph.gather-refused");
+    /** Off, passes keep the topological order alone: for an A/B. */
+    private static final boolean GATHERS = !"false".equals(System.getProperty("crystalgraphics.graph.gather"));
     /** Per pass, its heap key ({@link #rank}); and whether it feeds an async pass, or follows one. */
     private int[] rank = new int[16];
     private boolean[] feeds = new boolean[16], follows = new boolean[16];
@@ -129,6 +137,7 @@ public final class CgFrameBuilder {
             phase = CgTrace.zone(CgChannels.GL_DETAIL, BUILD_ORDER);
             cull(total);
             int steps = topological(total);
+            if (GATHERS) gather(steps, total);
 
             CgFrame frame = takeRecycled();
             if (frame == null) frame = new CgFrame();
@@ -343,6 +352,68 @@ public final class CgFrameBuilder {
             throw new IllegalStateException("passes read what each other write:" + stuck);
         }
         return count;
+    }
+
+    /**
+     * Brings raster passes into one target together, so the frame compiler can run them as one render pass (Unreal RDG's
+     * {@code MergeRenderPasses}, which only merges passes already adjacent). A run of passes into a target sinks past
+     * the passes after it that depend on none of it, to the next pass that can continue it. A kept layer's walk
+     * recorded in the middle of its parent's drawing then runs first, and the parent's two halves meet.
+     */
+    private void gather(int steps, int total) {
+        if (gatherMark.length < total) gatherMark = new int[Math.max(total, gatherMark.length * 2)];
+        for (int i = 0; i < steps; i++) {
+            if (!(passes[order[i]] instanceof CgRasterPass last) || last.target == null) continue;
+            // The run ending here, every pass of it into this target
+            int start = i;
+            while (start > 0 && passes[order[start - 1]] instanceof CgRasterPass before && sameTarget(before, last)) {
+                start--;
+            }
+            int stamp = ++gatherStamp;
+            for (int r = start; r <= i; r++) gatherMark[order[r]] = stamp;
+            int limit = Math.min(steps, i + 1 + GATHER_REACH);
+            for (int j = i + 1; j < limit; j++) {
+                CgPass next = passes[order[j]];
+                if (next instanceof CgRasterPass raster && raster.target == last.target) {
+                    if (j > i + 1 && continues(last, raster)) {
+                        // The passes between go first, the run after them, just before the pass continuing it
+                        int run = i - start + 1, between = j - i - 1;
+                        System.arraycopy(order, start, moved(run), 0, run);
+                        System.arraycopy(order, i + 1, order, start, between);
+                        System.arraycopy(gatherScratch, 0, order, start + between, run);
+                        i = start + between + run - 1;
+                        CgTrace.add(CgChannels.GL, GATHERED, 1);
+                    } else if (j > i + 1) {
+                        CgTrace.add(CgChannels.GL, GATHER_REFUSED, 1);
+                    }
+                    break;
+                }
+                if (dependsOnMarked(order[j], stamp)) break;
+            }
+        }
+    }
+
+    private int[] gatherScratch = new int[16];
+
+    private int[] moved(int run) {
+        if (gatherScratch.length < run) gatherScratch = new int[Math.max(run, gatherScratch.length * 2)];
+        return gatherScratch;
+    }
+
+    private boolean dependsOnMarked(int pass, int stamp) {
+        IntList from = in[pass];
+        for (int k = 0; k < from.size; k++) if (gatherMark[from.get(k)] == stamp) return true;
+        return false;
+    }
+
+    private static boolean sameTarget(CgRasterPass a, CgRasterPass b) {
+        return a.target == b.target && a.level == b.level && a.layer == b.layer;
+    }
+
+    /** Whether {@code next} loads what {@code last} left and adds to it, as a render pass continued would. */
+    private static boolean continues(CgRasterPass last, CgRasterPass next) {
+        return sameTarget(last, next) && !next.load.clears() && !next.replacesTarget() && next.colorFrom() == null
+                && next.depthFrom() == null;
     }
 
     /**
