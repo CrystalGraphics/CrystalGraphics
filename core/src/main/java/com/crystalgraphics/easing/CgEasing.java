@@ -11,8 +11,17 @@ package com.crystalgraphics.easing;
  * CgEasing mine = t -> t * t;                       // any lambda
  * }</pre>
  *
+ * Its slope is how fast the value moves at a point, in eased units per whole duration: what carries a motion's speed
+ * into the next one when it is interrupted.
+ *
+ * <pre>{@code
+ * double slope = CgEasings.EASE.velocity(0.5);            // d(eased) / d(progress) at the halfway point
+ * double pxPerSecond = slope * (to - from) / durationSeconds;
+ * }</pre>
+ *
  * <ul>
  *   <li>{@link #ease(double)} may be asked outside 0..1; the library's easings clamp.</li>
+ *   <li>{@link #velocity(double)} is exact for the library's curves; a lambda's is measured, a hair either side.</li>
  *   <li>{@link #bake} trades a costly curve (a cubic Bézier) for a piecewise-linear copy that evaluates in a binary
  *       search, for something evaluated many times a frame.</li>
  * </ul>
@@ -27,6 +36,17 @@ public interface CgEasing {
     }
 
     double ease(double progress);
+
+    /**
+     * The slope at {@code progress}: how fast the eased value changes, per whole duration. Measured by a central
+     * difference unless the curve knows its own; 0 outside 0..1, where the library's easings hold still.
+     */
+    default double velocity(double progress) {
+        if (progress < 0 || progress > 1) return 0;
+        final double h = 1e-5;
+        double low = Math.max(0, progress - h), high = Math.min(1, progress + h);
+        return (ease(high) - ease(low)) / (high - low);
+    }
 
     /** {@code current / max} of the way through, clamped. */
     default double ease(double current, double max) {

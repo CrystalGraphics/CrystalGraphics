@@ -33,6 +33,9 @@ JOML is **not** in this jar. It ships in `crystalgraphics-joml-<version>.jar`, w
 | **Skia Graphite** rect and rounded-rect blur | `assets/crystalgraphics/shaders/ui/primitives/rect_blur.glsl` | BSD-3-Clause — © 2023–2025 Google LLC | Ported source, modified. Licence below |
 | **Chromium (Blink)** shadow spread radii | `com/crystalgraphics/api/canvas/CgCanvasBoxes` | BSD-3-Clause — © The Chromium Authors | Ported source. Licence below |
 | **Chromium (Blink)** repeating timer | `com/crystalgraphics/job/CgJob` (`CgJob.Timer`) | BSD-3-Clause — © 2012 The Chromium Authors | Ported source. Licence below |
+| **Chromium** cubic Bézier slope, scroll retarget | `com/crystalgraphics/easing/CgCubicBezier`, `CgEasings` | BSD-3-Clause — © 2013 The Chromium Authors | Ported source. Licence below |
+| **Flutter** spring solutions, velocity tracker | `com/crystalgraphics/easing/CgSmoothing`, `CgVelocityTracker` | BSD-3-Clause — © 2014 The Flutter Authors | Ported source. Licence below |
+| **Motion** bounce to damping ratio | `com/crystalgraphics/easing/CgEasings` | MIT — © 2024 Motion B.V. | Ported source. Licence below |
 | **Godot Engine** particle attractors, colliders and process material | `com/crystalgraphics/vfx/particle/CgVfxModule`, `assets/crystalgraphics/shaders/vfx/sim/**/*.glsl` | MIT — © 2014-present Godot Engine contributors; © 2007-2014 Juan Linietsky, Ariel Manzur | Ported source, modified. Licence below |
 | **Stan Melax's Sandbox** rigid-body limits | `com/crystalgraphics/animation/dynamics/CgAnimPhys` | MIT — © 2014 Stan Melax | Written to its behaviour. Licence below |
 | **Photocraft** distance transform | `com/crystalgraphics/render/ui/effect/CgAlphaDistanceField` | MIT (of MIT or Apache-2.0) — © 2026 ArtCraft Team and the PhotoCraft contributors | Ported source, modified. Licence below |
@@ -486,7 +489,7 @@ THE POSSIBILITY OF SUCH DAMAGE.
 ## Chromium, Skia and NVIDIA Flow (BSD-3-Clause)
 
 The same terms cover each ported source above, with its own copyright line:
-Copyright (c) 2006-2012 Google Inc. (Chromium font fallback); Copyright (c) The Chromium Authors (shadow spread radii); Copyright (c) 2012 The Chromium Authors (repeating timer); Copyright (c) 2017 Google LLC (Skia mask
+Copyright (c) 2006-2012 Google Inc. (Chromium font fallback); Copyright (c) The Chromium Authors (shadow spread radii); Copyright (c) 2012 The Chromium Authors (repeating timer); Copyright (c) 2013 The Chromium Authors (cubic Bézier slope, scroll retarget); Copyright (c) 2017 Google LLC (Skia mask
 blur); Copyright (c) 2023-2025 Google LLC (Skia Graphite rect blur); Copyright (c) 2014-2025 NVIDIA
 CORPORATION & AFFILIATES. All rights reserved. (NVIDIA Flow).
 
@@ -550,6 +553,67 @@ SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PRO
 SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
 WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+## Flutter (BSD-3-Clause)
+
+`com/crystalgraphics/easing/CgSmoothing` ports `SpringSimulation`'s three spring solutions, and
+`com/crystalgraphics/easing/CgVelocityTracker` ports `VelocityTracker` and `LeastSquaresSolver`.
+
+```
+Copyright 2014 The Flutter Authors. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+      copyright notice, this list of conditions and the following
+      disclaimer in the documentation and/or other materials provided
+      with the distribution.
+    * Neither the name of Google Inc. nor the names of its
+      contributors may be used to endorse or promote products derived
+      from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+## Motion (MIT)
+
+`com/crystalgraphics/easing/CgEasings.dampingRatio` ports `bounceToDampingRatio` from Motion's spring generator.
+
+```
+The MIT License (MIT)
+
+Copyright (c) 2024 [Motion](https://motion.dev) B.V.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ## Inigo Quilez

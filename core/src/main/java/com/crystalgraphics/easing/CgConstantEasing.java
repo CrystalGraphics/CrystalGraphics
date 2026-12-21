@@ -13,4 +13,9 @@ public final class CgConstantEasing implements CgEasing {
     public double ease(double time) {
         return value;
     }
+
+    @Override
+    public double velocity(double time) {
+        return 0;
+    }
 }

@@ -55,14 +55,35 @@ public final class CgCubicBezier implements CgEasing {
     public double ease(double time) {
         if (time <= 0.0) return startY;
         if (time >= 1.0) return endY;
-        if (Math.abs(ax) < EPSILON && Math.abs(bx) < EPSILON) return startY + time * (endY - startY);
+        return y(solve(time));
+    }
+
+    /**
+     * {@code dy/dx} at {@code time}: Chromium's {@code CubicBezier::Slope}, 0 where both derivatives are, else finite.
+     * 0 outside 0..1, where {@link #ease} holds its end values.
+     */
+    @Override
+    public double velocity(double time) {
+        if (time < 0.0 || time > 1.0) return 0;
+        double t = solve(time);
+        double dx = (3 * ax * t + 2 * bx) * t + cx, dy = (3 * ay * t + 2 * by) * t + cy;
+        if (dx == 0 && dy == 0) return 0;
+        double slope = dy / dx;
+        return Double.isInfinite(slope) ? Math.copySign(Double.MAX_VALUE, slope) : slope;
+    }
+
+    /** The curve's parameter at progress {@code time}. */
+    private double solve(double time) {
+        if (time <= 0.0) return 0;
+        if (time >= 1.0) return 1;
+        if (Math.abs(ax) < EPSILON && Math.abs(bx) < EPSILON) return time / cx;
         double t = guess(time);
         for (int i = 0; i < NEWTON_ITERATIONS; i++) {
             double slope = (3 * ax * t + 2 * bx) * t + cx;
             if (Math.abs(slope) < EPSILON) break;
             double delta = (x(t) - time) / slope;
             t -= delta;
-            if (Math.abs(delta) < CONVERGED) return y(t);
+            if (Math.abs(delta) < CONVERGED) return t;
             if (t < 0.0 || t > 1.0) break;
         }
         double low = 0.0, high = 1.0;
@@ -71,7 +92,7 @@ public final class CgCubicBezier implements CgEasing {
             if (x(mid) < time) low = mid;
             else high = mid;
         }
-        return y((low + high) * 0.5);
+        return (low + high) * 0.5;
     }
 
     private double x(double t) {

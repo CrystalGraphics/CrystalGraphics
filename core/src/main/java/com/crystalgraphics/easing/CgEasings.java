@@ -60,7 +60,7 @@ public final class CgEasings {
             Field[] fields = CgEasings.class.getFields();
             Arrays.sort(fields, Comparator.comparing(Field::getName));
             for (Field f : fields) {
-                if (f.getType() != CgEasing.class || !Modifier.isStatic(f.getModifiers())) continue;
+                if (!CgEasing.class.isAssignableFrom(f.getType()) || !Modifier.isStatic(f.getModifiers())) continue;
                 try {
                     out.add((CgEasing) f.get(null));
                 } catch (IllegalAccessException e) {
@@ -170,7 +170,7 @@ public final class CgEasings {
     };
 
     /** CSS's {@code ease}, {@code ease-in}, {@code ease-out} and {@code ease-in-out}. */
-    public static final CgEasing EASE = cubicBezier(0.25, 0.1, 0.25, 1.0), EASE_IN = cubicBezier(0.42, 0.0, 1.0, 1.0),
+    public static final CgCubicBezier EASE = cubicBezier(0.25, 0.1, 0.25, 1.0), EASE_IN = cubicBezier(0.42, 0.0, 1.0, 1.0),
             EASE_OUT = cubicBezier(0.0, 0.0, 0.58, 1.0), EASE_IN_OUT = cubicBezier(0.42, 0.0, 0.58, 1.0);
 
     /** CSS's {@code cubic-bezier(x1, y1, x2, y2)}, from (0, 0) to (1, 1). */
@@ -203,6 +203,99 @@ public final class CgEasings {
         if (values.length == 2) return new CgLinearEasing(values[0], values[1]);
         if (values.length % 2 != 0) throw new IllegalArgumentException("Linear stops must come in pairs: x, y");
         return new CgPiecewiseLinear(values);
+    }
+
+    /**
+     * A spring over the whole duration, from rest: it settles by the end and lands on 1 there ({@link CgSpringEasing}).
+     * {@code bounce} 0 settles without overshooting, toward 1 it bounces more, below 0 it creeps in.
+     *
+     * <pre>{@code
+     * CgEasing settle = CgEasings.spring(0);
+     * CgEasing lively = CgEasings.spring(0.4);
+     * }</pre>
+     */
+    public static CgSpringEasing spring(double bounce) {
+        return new CgSpringEasing(bounce, 0);
+    }
+
+    /**
+     * {@link #spring(double)} starting at {@code velocity}, in progress per whole duration: a motion interrupted at
+     * {@code v} px/s, {@code d} px from its new end over {@code s} seconds, starts at {@code v · s / d}.
+     *
+     * <pre>{@code
+     * CgEasing carried = CgEasings.spring(0.2, 900 * 0.4 / 200);   // 900 px/s, 200 px to go, 0.4 s
+     * }</pre>
+     */
+    public static CgSpringEasing spring(double bounce, double velocity) {
+        return new CgSpringEasing(bounce, velocity);
+    }
+
+    /**
+     * The damping ratio a bounce stands for, as SwiftUI maps it: {@code 1 - bounce} from 0 up, {@code 1 / (1 + bounce)}
+     * below 0, each limited so the spring still moves and settles. 1 is critical.
+     *
+     * <pre>{@code
+     * double ratio = CgEasings.dampingRatio(0.3);                         // 0.7
+     * double damping = ratio * 2 * Math.sqrt(mass * stiffness);          // for CgSmoothing.springPosition
+     * }</pre>
+     *
+     * Motion's {@code bounceToDampingRatio} (MIT, {@code THIRD-PARTY.md}).
+     */
+    public static double dampingRatio(double bounce) {
+        final double least = 0.05;
+        return bounce < 0 ? 1 / Math.max(1 + bounce, least) : Math.max(1 - bounce, least);
+    }
+
+    /**
+     * CSS's {@code steps(count, position)} ({@link CgStepsEasing}).
+     *
+     * <pre>{@code
+     * CgEasing ticks = CgEasings.steps(4, CgStepsEasing.Jump.END);     // steps(4) and steps(4, end)
+     * CgEasing first = CgEasings.steps(1, CgStepsEasing.Jump.START);   // step-start
+     * }</pre>
+     *
+     * @throws IllegalArgumentException if {@code count} is below 1, or below 2 for {@link CgStepsEasing.Jump#NONE}
+     */
+    public static CgStepsEasing steps(int count, CgStepsEasing.Jump jump) {
+        return new CgStepsEasing(count, jump);
+    }
+
+    /**
+     * {@code curve} leaving at {@code slope} instead of its own: its first control point's height scaled by the slope,
+     * the slope clamped to ±1000. A curve with no horizontal reach at its start ({@code x1} 0) keeps a slope of 0.
+     *
+     * <pre>{@code
+     * CgCubicBezier fast = CgEasings.withInitialSlope(CgEasings.EASE_IN_OUT, 2.5);   // leaves at 2.5× the average speed
+     * }</pre>
+     *
+     * Chromium's {@code EaseInOutWithInitialSlope} (BSD-3-Clause, {@code THIRD-PARTY.md}).
+     */
+    public static CgCubicBezier withInitialSlope(CgCubicBezier curve, double slope) {
+        slope = Math.max(-1000, Math.min(1000, slope));
+        return cubicBezier(curve.getX1(), curve.getX1() * slope, curve.getX2(), curve.getY2());
+    }
+
+    /**
+     * A new timed motion that keeps the speed of the one it interrupts: {@code curve} leaving at {@code velocity},
+     * {@code distance} from its new end over {@code seconds}. How a smooth scroll stays smooth across repeated wheel
+     * notches.
+     *
+     * <pre>{@code
+     * // A scroll moving at 1800 px/s is sent 600 px further; the new motion takes 0.25 s
+     * CgCubicBezier next = CgEasings.retarget(CgEasings.EASE_IN_OUT, 1800, 600, 0.25);
+     * // the old speed at its progress p, to hand on: old.velocity(p) * oldDistance / oldSeconds
+     * }</pre>
+     *
+     * <ul>
+     *   <li>{@code velocity} and {@code distance} are in the same unit (px/s and px), toward the new end positive.</li>
+     *   <li>A {@code distance} of 0 has nowhere to go: {@code curve} is returned as it is, and the caller ends the motion.</li>
+     * </ul>
+     *
+     * Chromium's {@code ScrollOffsetAnimationCurve::UpdateTarget} (BSD-3-Clause, {@code THIRD-PARTY.md}).
+     */
+    public static CgCubicBezier retarget(CgCubicBezier curve, double velocity, double distance, double seconds) {
+        if (distance == 0) return curve;
+        return withInitialSlope(curve, velocity * (seconds / distance));
     }
 
     /** {@code easing} sampled at {@code segments} even steps into a piecewise-linear copy; a constant as it is. */

@@ -9427,6 +9427,7 @@ com/crystalgraphics/easing/CgConstantEasing
   extends java/lang/Object
   implements com/crystalgraphics/easing/CgEasing
   method public ease (D)D
+  method public velocity (D)D
 com/crystalgraphics/easing/CgCubicBezier
   access public,final
   extends java/lang/Object
@@ -9438,6 +9439,7 @@ com/crystalgraphics/easing/CgCubicBezier
   method public getY1 ()D
   method public getY2 ()D
   method public hashCode ()I
+  method public velocity (D)D
 com/crystalgraphics/easing/CgEasing
   access public,abstract,interface
   extends java/lang/Object
@@ -9446,15 +9448,16 @@ com/crystalgraphics/easing/CgEasing
   method public ease (DDD)D
   method public ease (JJ)D
   method public ease (JJJ)D
+  method public velocity (D)D
   method public,abstract ease (D)D
   method public,static clamp (D)D
 com/crystalgraphics/easing/CgEasings
   access public,final
   extends java/lang/Object
-  field public,static,final EASE Lcom/crystalgraphics/easing/CgEasing;
-  field public,static,final EASE_IN Lcom/crystalgraphics/easing/CgEasing;
-  field public,static,final EASE_IN_OUT Lcom/crystalgraphics/easing/CgEasing;
-  field public,static,final EASE_OUT Lcom/crystalgraphics/easing/CgEasing;
+  field public,static,final EASE Lcom/crystalgraphics/easing/CgCubicBezier;
+  field public,static,final EASE_IN Lcom/crystalgraphics/easing/CgCubicBezier;
+  field public,static,final EASE_IN_OUT Lcom/crystalgraphics/easing/CgCubicBezier;
+  field public,static,final EASE_OUT Lcom/crystalgraphics/easing/CgCubicBezier;
   field public,static,final IN_BACK Lcom/crystalgraphics/easing/CgEasing;
   field public,static,final IN_BOUNCE Lcom/crystalgraphics/easing/CgEasing;
   field public,static,final IN_CIRC Lcom/crystalgraphics/easing/CgEasing;
@@ -9492,8 +9495,14 @@ com/crystalgraphics/easing/CgEasings
   method public,static byIndex (I)Lcom/crystalgraphics/easing/CgEasing;
   method public,static cubicBezier (DDDD)Lcom/crystalgraphics/easing/CgCubicBezier;
   method public,static cubicBezier (DDDDDD)Lcom/crystalgraphics/easing/CgCubicBezier;
+  method public,static dampingRatio (D)D
   method public,static indexOf (Lcom/crystalgraphics/easing/CgEasing;)I
   method public,static linear ([D)Lcom/crystalgraphics/easing/CgEasing;
+  method public,static retarget (Lcom/crystalgraphics/easing/CgCubicBezier;DDD)Lcom/crystalgraphics/easing/CgCubicBezier;
+  method public,static spring (D)Lcom/crystalgraphics/easing/CgSpringEasing;
+  method public,static spring (DD)Lcom/crystalgraphics/easing/CgSpringEasing;
+  method public,static steps (ILcom/crystalgraphics/easing/CgStepsEasing$Jump;)Lcom/crystalgraphics/easing/CgStepsEasing;
+  method public,static withInitialSlope (Lcom/crystalgraphics/easing/CgCubicBezier;D)Lcom/crystalgraphics/easing/CgCubicBezier;
 com/crystalgraphics/easing/CgKeyframes
   access public,final
   extends java/lang/Object
@@ -9515,6 +9524,7 @@ com/crystalgraphics/easing/CgLinearEasing
   extends java/lang/Object
   implements com/crystalgraphics/easing/CgEasing
   method public ease (D)D
+  method public velocity (D)D
 com/crystalgraphics/easing/CgPiecewiseLinear
   access public,final
   extends java/lang/Object
@@ -9523,6 +9533,7 @@ com/crystalgraphics/easing/CgPiecewiseLinear
   method public getSegmentCount ()I
   method public getXStops ()[D
   method public getYValues ()[D
+  method public velocity (D)D
 com/crystalgraphics/easing/CgSmoothing
   access public,final
   extends java/lang/Object
@@ -9534,6 +9545,20 @@ com/crystalgraphics/easing/CgSmoothing
   method public,static invExpApprox (F)F
   method public,static springDamper ([FFFFFF)V
   method public,static springDamperFrequency ([FFFFFF)V
+  method public,static springPosition (DDDDDD)D
+  method public,static springSettleTime (DDDDDDD)D
+  method public,static springVelocity (DDDDDD)D
+com/crystalgraphics/easing/CgSpringEasing
+  access public,final
+  extends java/lang/Object
+  implements com/crystalgraphics/easing/CgEasing
+  method public ease (D)D
+  method public equals (Ljava/lang/Object;)Z
+  method public getBounce ()D
+  method public getInitialVelocity ()D
+  method public hashCode ()I
+  method public toString ()Ljava/lang/String;
+  method public velocity (D)D
 com/crystalgraphics/easing/CgSpringInterp
   access public,final
   extends java/lang/Object
@@ -9556,6 +9581,35 @@ com/crystalgraphics/easing/CgSpringInterp$VectorSpring
   method public <init> ()V
   method public interp (Lorg/joml/Vector3fc;Lorg/joml/Vector3fc;FFFLorg/joml/Vector3f;)Lorg/joml/Vector3f;
   method public reset ()V
+com/crystalgraphics/easing/CgStepsEasing
+  access public,final
+  extends java/lang/Object
+  implements com/crystalgraphics/easing/CgEasing
+  method public ease (D)D
+  method public equals (Ljava/lang/Object;)Z
+  method public getCount ()I
+  method public getJump ()Lcom/crystalgraphics/easing/CgStepsEasing$Jump;
+  method public hashCode ()I
+  method public velocity (D)D
+com/crystalgraphics/easing/CgStepsEasing$Jump
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final BOTH Lcom/crystalgraphics/easing/CgStepsEasing$Jump;
+  field public,static,final END Lcom/crystalgraphics/easing/CgStepsEasing$Jump;
+  field public,static,final NONE Lcom/crystalgraphics/easing/CgStepsEasing$Jump;
+  field public,static,final START Lcom/crystalgraphics/easing/CgStepsEasing$Jump;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/easing/CgStepsEasing$Jump;
+  method public,static values ()[Lcom/crystalgraphics/easing/CgStepsEasing$Jump;
+com/crystalgraphics/easing/CgVelocityTracker
+  access public,final
+  extends java/lang/Object
+  method public <init> ()V
+  method public add (DDD)V
+  method public confidence ()D
+  method public estimate (D)Z
+  method public reset ()V
+  method public velocityX ()D
+  method public velocityY ()D
 com/crystalgraphics/frame/CgFrameBoundary
   access public,final
   extends java/lang/Object

@@ -16,4 +16,9 @@ public final class CgLinearEasing implements CgEasing {
         if (time >= 1) return startY + deltaY;
         return startY + time * deltaY;
     }
+
+    @Override
+    public double velocity(double time) {
+        return time < 0 || time > 1 ? 0 : deltaY;
+    }
 }

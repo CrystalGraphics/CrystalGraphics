@@ -62,6 +62,16 @@ public final class CgPiecewiseLinear implements CgEasing {
         return ys[i] + (time - xs[i]) / span * (ys[i + 1] - ys[i]);
     }
 
+    /** The slope of the segment {@code time} is in; at a stop, the one after it. */
+    @Override
+    public double velocity(double time) {
+        if (time < 0 || time > 1) return 0;
+        int i = 0;
+        while (i < xs.length - 2 && xs[i + 1] <= time) i++;
+        double span = xs[i + 1] - xs[i];
+        return span == 0 ? 0 : (ys[i + 1] - ys[i]) / span;
+    }
+
     public double[] getXStops() {
         return xs.clone();
     }

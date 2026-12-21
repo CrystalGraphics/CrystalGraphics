@@ -86,6 +86,131 @@ public final class CgSmoothing {
         springDamperFrequency(state, target, targetRate, dt, 1f / ((float) Math.PI * smoothingTime), dampingRatio);
     }
 
+    // ---- a spring at any time
+
+    /**
+     * A damped spring's displacement from rest at {@code time} seconds after it starts, exact at any time: no steps, so
+     * a motion on it can be sought, read back and run on another thread to the same value.
+     *
+     * <pre>{@code
+     * // a drawer released 300 px from open, flung toward it at 1200 px/s; mass 1, stiffness 170, damping 26
+     * double offset = CgSmoothing.springPosition(1, 170, 26, 300, -1200, t);    // px from open
+     * double speed = CgSmoothing.springVelocity(1, 170, 26, 300, -1200, t);     // px/s
+     * double done = CgSmoothing.springSettleTime(1, 170, 26, 300, -1200, 0.5, 0.5);   // seconds to within half a pixel
+     * }</pre>
+     *
+     * <ul>
+     *   <li>{@code displacement} is from rest (the target), so the value drawn is {@code target + springPosition(...)}.</li>
+     *   <li>Damping {@code 2·sqrt(mass·stiffness)} is critical; below it overshoots, above it creeps.</li>
+     *   <li>Mass and stiffness must be positive and damping not negative.</li>
+     * </ul>
+     *
+     * The closed forms of Flutter's {@code SpringSimulation} (BSD-3-Clause, {@code THIRD-PARTY.md}).
+     */
+    public static double springPosition(double mass, double stiffness, double damping, double displacement,
+                                        double velocity, double time) {
+        double r = -damping / (2 * mass);
+        double disc = damping * damping - 4 * mass * stiffness;
+        if (critical(disc, mass, stiffness)) {
+            double c2 = velocity - r * displacement;
+            return (displacement + c2 * time) * Math.exp(r * time);
+        }
+        if (disc > 0) {
+            double root = Math.sqrt(disc) / (2 * mass), r1 = r - root, r2 = r + root;
+            double c2 = (velocity - r1 * displacement) / (r2 - r1), c1 = displacement - c2;
+            return c1 * Math.exp(r1 * time) + c2 * Math.exp(r2 * time);
+        }
+        double w = Math.sqrt(-disc) / (2 * mass);
+        double c2 = (velocity - r * displacement) / w;
+        return Math.exp(r * time) * (displacement * Math.cos(w * time) + c2 * Math.sin(w * time));
+    }
+
+    /** The velocity of {@link #springPosition} at {@code time}, in its units a second. */
+    public static double springVelocity(double mass, double stiffness, double damping, double displacement,
+                                        double velocity, double time) {
+        double r = -damping / (2 * mass);
+        double disc = damping * damping - 4 * mass * stiffness;
+        if (critical(disc, mass, stiffness)) {
+            double c2 = velocity - r * displacement;
+            double e = Math.exp(r * time);
+            return r * (displacement + c2 * time) * e + c2 * e;
+        }
+        if (disc > 0) {
+            double root = Math.sqrt(disc) / (2 * mass), r1 = r - root, r2 = r + root;
+            double c2 = (velocity - r1 * displacement) / (r2 - r1), c1 = displacement - c2;
+            return c1 * r1 * Math.exp(r1 * time) + c2 * r2 * Math.exp(r2 * time);
+        }
+        double w = Math.sqrt(-disc) / (2 * mass);
+        double c2 = (velocity - r * displacement) / w;
+        double e = Math.exp(r * time), cos = Math.cos(w * time), sin = Math.sin(w * time);
+        return e * (c2 * w * cos - displacement * w * sin) + r * e * (c2 * sin + displacement * cos);
+    }
+
+    /**
+     * The seconds after which the spring stays within {@code distance} of rest and below {@code speed}: when a motion on
+     * it can end, worked out up front as UIKit's {@code settlingDuration} is. 0 for a spring already at rest; infinite
+     * for one with no damping.
+     */
+    public static double springSettleTime(double mass, double stiffness, double damping, double displacement,
+                                          double velocity, double distance, double speed) {
+        if (Math.abs(displacement) <= distance && Math.abs(velocity) <= speed
+                && envelope(mass, stiffness, damping, displacement, velocity, 0, distance, speed) <= 1) return 0;
+        if (damping <= 0) return Double.POSITIVE_INFINITY;
+        // Every bound but a critical spring's position falls from the start; that one peaks first. Past the peak the
+        // envelope only falls, and before it the position's bound stays below its peak value: one crossing either way
+        double low = 0, r = damping / (2 * mass);
+        if (critical(damping * damping - 4 * mass * stiffness, mass, stiffness)) {
+            double c2 = Math.abs(velocity + r * displacement);
+            if (c2 > 0) low = Math.max(0, 1 / r - Math.abs(displacement) / c2);
+        }
+        double high = Math.max(low, 1 / r) * 2;
+        while (envelope(mass, stiffness, damping, displacement, velocity, high, distance, speed) > 1) high *= 2;
+        if (envelope(mass, stiffness, damping, displacement, velocity, low, distance, speed) <= 1) {
+            high = low;
+            low = 0;
+        }
+        for (int i = 0; i < 64 && high - low > 1e-9 * high; i++) {
+            double mid = (low + high) * 0.5;
+            if (envelope(mass, stiffness, damping, displacement, velocity, mid, distance, speed) > 1) low = mid;
+            else high = mid;
+        }
+        return high;
+    }
+
+    /**
+     * Bounds on |position| / distance and |velocity| / speed at {@code time}, the larger: each falls monotonically once
+     * the motion's slower decay dominates, which the bisection relies on.
+     */
+    private static double envelope(double mass, double stiffness, double damping, double displacement,
+                                   double velocity, double time, double distance, double speed) {
+        double r = -damping / (2 * mass);
+        double disc = damping * damping - 4 * mass * stiffness;
+        double x, v;
+        if (critical(disc, mass, stiffness)) {
+            double c2 = velocity - r * displacement, e = Math.exp(r * time);
+            x = (Math.abs(displacement) + Math.abs(c2) * time) * e;
+            v = (Math.abs(r) * (Math.abs(displacement) + Math.abs(c2) * time) + Math.abs(c2)) * e;
+        } else if (disc > 0) {
+            double root = Math.sqrt(disc) / (2 * mass), r1 = r - root, r2 = r + root;
+            double c2 = (velocity - r1 * displacement) / (r2 - r1), c1 = displacement - c2;
+            double e1 = Math.exp(r1 * time), e2 = Math.exp(r2 * time);
+            x = Math.abs(c1) * e1 + Math.abs(c2) * e2;
+            v = Math.abs(c1 * r1) * e1 + Math.abs(c2 * r2) * e2;
+        } else {
+            double w = Math.sqrt(-disc) / (2 * mass);
+            double c2 = (velocity - r * displacement) / w;
+            double amplitude = Math.hypot(displacement, c2) * Math.exp(r * time);
+            x = amplitude;
+            v = amplitude * Math.hypot(r, w);
+        }
+        return Math.max(x / distance, v / speed);
+    }
+
+    /** Within rounding of critical: a ratio of 1 through a square root lands a hair either side of it. */
+    private static boolean critical(double disc, double mass, double stiffness) {
+        return Math.abs(disc) <= 1e-12 * 4 * mass * stiffness;
+    }
+
     /** {@code SpringDamper}: by its undamped frequency, cycles a second; what {@link CgSpringInterp}'s springs step. */
     public static void springDamperFrequency(float[] state, float target, float targetRate, float dt, float frequency, float damping) {
         if (dt <= 0f) return;
