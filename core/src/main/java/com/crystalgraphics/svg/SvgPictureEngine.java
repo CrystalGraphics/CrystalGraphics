@@ -18,7 +18,8 @@ import com.crystalgraphics.platform.CgService;
  *
  * <ul>
  *   <li>{@link #open} and {@link Live#frame} are called where the picture is painted, never where it is parsed.</li>
- *   <li>One {@code Live} serves every place a cached picture is drawn, so they share a clock, as a browser's images do.</li>
+ *   <li>One {@code Live} serves every place a cached picture is drawn, so what one UI draws of it shares a clock, as the
+ *       images of a page do. {@link Live#frame} may be asked on several threads at once, one for each UI that paints it.</li>
  * </ul>
  */
 public interface SvgPictureEngine {

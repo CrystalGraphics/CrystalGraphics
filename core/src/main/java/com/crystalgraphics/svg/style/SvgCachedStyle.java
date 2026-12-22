@@ -97,6 +97,11 @@ final class SvgCachedStyle implements SvgStyle {
         return v_transform;
     }
 
+    @Override
+    public boolean ownBox() {
+        return in.ownBox();
+    }
+
     private SvgPointerEvents v_pointerEvents;
     @Override
     public SvgPointerEvents pointerEvents() {

@@ -132,13 +132,12 @@ public final class SvgTextLayout {
         open.add(text);
         bases.add(index);
         int from = glyphs.size();
-        float startX = penX, startY = penY;
         if (text.pathId() != null || text.pathData() != null) {
             alongPath(text, style);
         } else {
             place(text, style);
             for (SvgText child : text.runs()) collect(child);
-            stretch(text, from, startX, startY);
+            stretch(text, from);
         }
         open.remove(open.size() - 1);
         bases.remove(bases.size() - 1);
@@ -247,10 +246,12 @@ public final class SvgTextLayout {
     }
 
     /** {@code textLength}: the gaps grow, or the characters stretch ({@code lengthAdjust}). */
-    private void stretch(SvgText text, int from, float startX, float startY) {
+    private void stretch(SvgText text, int from) {
         float length = text.textLength();
         int count = glyphs.size() - from;
         if (Float.isNaN(length) || count == 0) return;
+        // From the first character, which its x and dx have moved from where the pen was
+        float startX = glyphs.get(from).x(), startY = glyphs.get(from).y();
         float natural = vertical ? penY - startY : penX - startX;
         if (text.lengthGlyphs() && natural > 0f && !vertical) {
             float by = length / natural;

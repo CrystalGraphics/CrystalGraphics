@@ -363,11 +363,14 @@ public final class SvgPicture {
     @Nullable
     public SvgPictureEngine.Live live() {
         if (missing.isEmpty() || heavy) return null;
-        if (!opened) {
-            opened = true;
-            live = CgPlatform.get(SvgPictureEngine.SERVICE).open(this);
+        // Two UIs may paint it at once, each on a thread of its own
+        synchronized (this) {
+            if (!opened) {
+                opened = true;
+                live = CgPlatform.get(SvgPictureEngine.SERVICE).open(this);
+            }
+            return live;
         }
-        return live;
     }
 
     /** Whether its styles ask the size it is drawn at. */
@@ -380,7 +383,7 @@ public final class SvgPicture {
         return missing.contains("SMIL animation") || missing.contains("@keyframes") || missing.contains("the animation property");
     }
 
-    private void close() {
+    private synchronized void close() {
         if (live != null) live.close();
         live = null;
         opened = false;

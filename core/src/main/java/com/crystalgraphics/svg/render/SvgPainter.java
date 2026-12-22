@@ -337,14 +337,16 @@ public final class SvgPainter {
         CgCanvasLayer layer = null, maskLayer = null, blendLayer = null, paintLayer = null, crispLayer = null;
         try {
             CgVectorPath geometry = node instanceof SvgShape shape ? shape.geometry(style, vw, vh) : null;
-            transform(style, geometry);
+            Matrix4f own = SvgGeometry.transform(node, style, geometry, vw, vh);
+            if (own != null) concat(own);
+            CgVectorPath area = area(root, node, style, geometry);
             // A blended or isolated node is drawn into a group of its own, which then meets what is under it
             var blend = style.blendMode();
             if (blend != null) blendLayer = canvas.layer().blend(blend);
             else if (style.isolated()) blendLayer = canvas.layer();
             float opacity = style.opacity();
             if (opacity < 1f) layer = canvas.layer().opacity(Math.max(0f, opacity));
-            SvgClipPath textClip = clip(style, geometry);
+            SvgClipPath textClip = clip(style, area);
             if (textClip != null) paintLayer = canvas.layer();
             if (node instanceof SvgShape && style.crispEdges()) crispLayer = canvas.layer().filter(CRISP);
             List<SvgMaskLayer> masking = maskLayersOf(node, style, geometry);
@@ -352,7 +354,7 @@ public final class SvgPainter {
             SvgMask mask = mask(style);
             // The picture is drawn into a layer of its own, which the mask then cuts
             if (mask != null && maskLayer == null) maskLayer = canvas.layer();
-            CgCanvasLayer filterLayer = filter(style, geometry);
+            CgCanvasLayer filterLayer = filter(style, area);
             try {
                 if (node instanceof SvgShape shape) draw(shape, style, geometry);
                 else if (node instanceof SvgText text) {
@@ -366,8 +368,8 @@ public final class SvgPainter {
             } finally {
                 if (filterLayer != null) filterLayer.close();
             }
-            if (mask != null) applyMask(mask, geometry, style.maskAlpha());
-            if (textClip != null) applyClip(textClip, geometry);
+            if (mask != null) applyMask(mask, area, style.maskAlpha());
+            if (textClip != null) applyClip(textClip, area);
             if (!masking.isEmpty()) applyMaskLayers(masking, style.maskAlpha());
         } finally {
             if (crispLayer != null) crispLayer.close();
@@ -380,11 +382,17 @@ public final class SvgPainter {
         }
     }
 
-    /** The node's {@code transform} about its {@code transform-origin}, in the box {@code transform-box} names. */
-    private void transform(SvgStyle style, CgVectorPath geometry) {
-        Matrix4f m = style.transform(geometry, vw, vh);
-        if (m == null) return;
-        concat(m);
+    /**
+     * What a filter's region and {@code objectBoundingBox} units are fractions of: a shape's {@code geometry}, or the box
+     * of a node that is no shape, measured only where its filter, mask or clip asks.
+     */
+    @Nullable
+    static CgVectorPath area(SvgDocument root, SvgNode node, SvgStyle style, @Nullable CgVectorPath geometry) {
+        if (geometry != null) return geometry;
+        boolean asked = !style.filter().isNone() && !style.filter().references().isEmpty()
+                || style.maskId() != null && root.find(style.maskId()) instanceof SvgMask
+                || style.clipPathId() != null && root.find(style.clipPathId()) instanceof SvgClipPath clip && clip.boundingBox();
+        return asked ? SvgGeometry.area(node) : null;
     }
 
     /** {@code m} applied to the canvas and to what is known of its transform. */
@@ -782,29 +790,36 @@ public final class SvgPainter {
 
     /** Cuts what was drawn by a {@code mask-image}'s layers, the last of them at the bottom. */
     private void applyMaskLayers(List<SvgMaskLayer> layers, @Nullable Boolean alpha) {
+        boolean bright = alpha != null && !alpha;
         try (CgCanvasLayer cut = canvas.layer().blend(CgBlendMode.MASK)) {
-            CgCanvasLayer bright = alpha == null || alpha ? null : canvas.layer().filter(CgFilter.matrix(LUMINANCE));
-            try {
-                for (int i = layers.size() - 1; i >= 0; i--) {
-                    SvgMaskLayer layer = layers.get(i);
-                    if (i == layers.size() - 1 || layer.composite() == CgBlendMode.PREMULTIPLIED) {
-                        tile(layer);
-                        continue;
-                    }
-                    try (CgCanvasLayer over = canvas.layer().blend(layer.composite())) {
-                        tile(layer);
-                    }
+            for (int i = layers.size() - 1; i >= 0; i--) {
+                SvgMaskLayer layer = layers.get(i);
+                if (i == layers.size() - 1 || layer.composite() == CgBlendMode.PREMULTIPLIED) {
+                    maskLayer(layer, bright);
+                    continue;
                 }
-            } finally {
-                if (bright != null) bright.close();
+                try (CgCanvasLayer over = canvas.layer().blend(layer.composite())) {
+                    maskLayer(layer, bright);
+                }
             }
+        }
+    }
+
+    /** Each layer's brightness is taken before it meets the others, which combine by alpha. */
+    private void maskLayer(SvgMaskLayer layer, boolean bright) {
+        if (!bright) {
+            tile(layer, false);
+            return;
+        }
+        try (CgCanvasLayer lit = canvas.layer().filter(CgFilter.matrix(LUMINANCE))) {
+            tile(layer, true);
         }
     }
 
     private static final int MOST_TILES = 4096;
 
-    /** A mask layer's picture at every place it repeats over the viewport. */
-    private void tile(SvgMaskLayer layer) {
+    /** A mask layer's picture at every place it repeats over the viewport, over black where its brightness is read. */
+    private void tile(SvgMaskLayer layer, boolean overBlack) {
         float w = layer.width(), h = layer.height();
         if (!(w > 0f && h > 0f)) return;
         float x = layer.x(), y = layer.y(), right = x + w, bottom = y + h;
@@ -822,6 +837,7 @@ public final class SvgPainter {
             for (float left = x; left < right && drawn < MOST_TILES; left += across > 0f ? across : w, drawn++) {
                 canvas.save();
                 canvas.translate(left, top);
+                if (overBlack) canvas.fill(0f, 0f, w, h, 0xFF000000);
                 canvas.fill(0f, 0f, w, h, layer.paint());
                 canvas.restore();
             }
@@ -909,6 +925,9 @@ public final class SvgPainter {
                 if (bounds || mask.userSpace()) {
                     float[] region = mask.regionFor(bx, by, bw, bh);
                     canvas.clip(region[0], region[1], region[2], region[3]);
+                    if (inner != null) canvas.fill(region[0], region[1], region[2], region[3], 0xFF000000);
+                } else if (inner != null) {
+                    canvas.fill(-vw, -vh, 3f * vw, 3f * vh, 0xFF000000);
                 }
                 if (mask.contentBoundingBox() && bounds) {
                     canvas.translate(bx, by);
@@ -934,7 +953,10 @@ public final class SvgPainter {
         return CgFilter.graph(graph.build());
     }
 
-    /** Luminance to alpha, SVG's: the colour goes, and the alpha is the weighted sum of red, green and blue. */
+    /**
+     * Brightness as alpha. The matrix reads straight colour, so what it reads is drawn over black: a white edge pixel
+     * hardly covered would count as all white.
+     */
     private static final float[] LUMINANCE = {
             0f, 0f, 0f, 0f, 0f,
             0f, 0f, 0f, 0f, 0f,

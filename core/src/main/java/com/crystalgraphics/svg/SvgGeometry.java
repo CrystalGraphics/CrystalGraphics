@@ -1,17 +1,21 @@
 package com.crystalgraphics.svg;
 
+import com.crystalgraphics.svg.element.SvgImage;
 import com.crystalgraphics.svg.element.SvgPathSegment;
 import com.crystalgraphics.svg.render.SvgPaths;
 import com.crystalgraphics.api.text.CgTextLayout;
 import java.util.ArrayList;
 import com.crystalgraphics.svg.render.SvgTextLayout;
 import com.crystalgraphics.svg.element.SvgShape;
+import com.crystalgraphics.svg.element.SvgSymbol;
 import com.crystalgraphics.svg.element.SvgText;
+import com.crystalgraphics.svg.element.SvgUse;
 import com.crystalgraphics.svg.element.SvgViewport;
 import com.crystalgraphics.svg.render.SvgPainter;
 import com.crystalgraphics.svg.style.SvgStyle;
 import java.util.List;
 
+import javax.annotation.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -55,14 +59,76 @@ public final class SvgGeometry {
         return shape.geometry(shape.svgStyle(), v[0], v[1]);
     }
 
-    /** {@code x, y, width, height} of a node's geometry in its own space: a shape's path, or what its children cover. */
+    /**
+     * {@code x, y, width, height} of a node's geometry in its own space: a shape's path, a text's characters, an image's
+     * rectangle, what a {@code use} copies, or what a group's children cover. Strokes are not counted.
+     */
     public static float[] bounds(SvgNode node) {
-        float[] box = box(node, new Matrix4f());
+        float[] box = box(node, new Matrix4f(), 0);
         return box == null ? new float[] {0f, 0f, 0f, 0f} : new float[] {box[0], box[1], box[2] - box[0], box[3] - box[1]};
     }
 
-    private static float[] box(SvgNode node, Matrix4f into) {
+    /** {@link #bounds} as a path, or null for a node that covers nothing. */
+    @Nullable
+    public static CgVectorPath area(SvgNode node) {
+        float[] box = box(node, new Matrix4f(), 0);
+        return box == null ? null
+                : CgVectorPath.builder().addRect(box[0], box[1], box[2] - box[0], box[3] - box[1]).build();
+    }
+
+    /** {@code style}'s transform of {@code node}, whose path is {@code geometry} or null where it is no shape. */
+    @Nullable
+    public static Matrix4f transform(SvgNode node, SvgStyle style, @Nullable CgVectorPath geometry, float vw, float vh) {
+        return style.transform(geometry == null && style.ownBox() ? area(node) : geometry, vw, vh);
+    }
+
+    private static final int MOST_USES = 8;
+
+    /** Adds {@code x, y, width, height} under {@code m} to {@code box}. */
+    private static void cover(float[] box, float x, float y, float width, float height, Matrix4f m) {
+        for (int c = 0; c < 4; c++) {
+            Vector3f at = m.transformPosition(new Vector3f(x + ((c & 1) == 0 ? 0f : width), y + ((c & 2) == 0 ? 0f : height), 0f));
+            box[0] = Math.min(box[0], at.x);
+            box[1] = Math.min(box[1], at.y);
+            box[2] = Math.max(box[2], at.x);
+            box[3] = Math.max(box[3], at.y);
+        }
+    }
+
+    /** What a {@code use} copies, under its {@code x} and {@code y} and a symbol's fit. */
+    @Nullable
+    private static float[] copied(SvgUse use, Matrix4f into, float[] v, int uses) {
+        SvgNode target = use.document() == null ? null : use.document().find(use.href());
+        if (target == null || target == use || uses >= MOST_USES) return null;
+        SvgStyle style = use.svgStyle(), its = target.svgStyle();
+        Matrix4f m = new Matrix4f(into).translate(style.x(v[0]), style.y(v[1]), 0f);
+        if (target instanceof SvgSymbol symbol) {
+            float w = use.sizedWidth(style, v[0]), h = use.sizedHeight(style, v[1]);
+            if (symbol.viewBox() != null) {
+                float[] box = symbol.viewBox();
+                float[] f = SvgPainter.fit(box[0], box[1], box[2], box[3], symbol.aspect(), 0f, 0f,
+                        Float.isNaN(w) ? v[0] : w, Float.isNaN(h) ? v[1] : h);
+                m.translate(f[0], f[1], 0f).scale(f[2], f[3], 1f);
+            }
+        } else {
+            Matrix4f own = transform(target, its, target instanceof SvgShape shape ? shape.geometry(its, v[0], v[1]) : null, v[0], v[1]);
+            if (own != null) m.mul(own);
+        }
+        return box(target, m, uses + 1);
+    }
+
+    private static float[] box(SvgNode node, Matrix4f into, int uses) {
         float[] v = viewport(node);
+        if (node instanceof SvgUse use) return copied(use, into, v, uses);
+        if (node instanceof SvgText || node instanceof SvgImage) {
+            float[] box = {Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
+            if (node instanceof SvgImage image) cover(box, image.x(), image.y(), image.width(), image.height(), into);
+            else for (SvgTextLayout.Glyph g : glyphs((SvgText) node)) {
+                float[] at = extent(g);
+                cover(box, at[0], at[1], at[2], at[3], into);
+            }
+            return box[0] > box[2] ? null : box;
+        }
         float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
         boolean any = false;
         if (node instanceof SvgShape shape) {
@@ -80,13 +146,17 @@ public final class SvgGeometry {
                 }
             }
         } else {
+            if (node instanceof SvgViewport viewport && !(node instanceof SvgDocument)) {
+                into = new Matrix4f(into);
+                v = enter(into, viewport, viewport.svgStyle(), v[0], v[1]);
+            }
             for (SvgNode child : node.children()) {
                 if (!child.drawn() || child.svgStyle().hidden()) continue;
                 Matrix4f m = new Matrix4f(into);
                 CgVectorPath path = child instanceof SvgShape shape ? shape.geometry(child.svgStyle(), v[0], v[1]) : null;
-                Matrix4f own = child.svgStyle().transform(path, v[0], v[1]);
+                Matrix4f own = transform(child, child.svgStyle(), path, v[0], v[1]);
                 if (own != null) m.mul(own);
-                float[] inner = box(child, m);
+                float[] inner = box(child, m, uses);
                 if (inner == null) continue;
                 minX = Math.min(minX, inner[0]);
                 minY = Math.min(minY, inner[1]);
@@ -140,24 +210,26 @@ public final class SvgGeometry {
             if (n instanceof SvgDocument) continue;
             SvgStyle style = n.svgStyle();
             CgVectorPath path = n instanceof SvgShape shape ? shape.geometry(style, vw, vh) : null;
-            Matrix4f own = style.transform(path, vw, vh);
+            Matrix4f own = transform(n, style, path, vw, vh);
             if (own != null) m.mul(own);
             if (n instanceof SvgViewport viewport && n != node) {
-                float w = style.width().or(vw, vw), h = style.height().or(vh, vh);
-                m.translate(style.x(vw), style.y(vh), 0f);
-                float[] box = viewport.viewBox();
-                if (box != null) {
-                    float[] f = SvgPainter.fit(box[0], box[1], box[2], box[3], viewport.aspect(), 0f, 0f, w, h);
-                    m.translate(f[0], f[1], 0f).scale(f[2], f[3], 1f);
-                    vw = box[2];
-                    vh = box[3];
-                } else {
-                    vw = w;
-                    vh = h;
-                }
+                float[] inside = enter(m, viewport, style, vw, vh);
+                vw = inside[0];
+                vh = inside[1];
             }
         }
         return m;
+    }
+
+    /** Moves {@code m} into a nested {@code svg}'s own units, and answers how big its view is in them. */
+    private static float[] enter(Matrix4f m, SvgViewport viewport, SvgStyle style, float vw, float vh) {
+        float w = style.width().or(vw, vw), h = style.height().or(vh, vh);
+        m.translate(style.x(vw), style.y(vh), 0f);
+        float[] box = viewport.viewBox();
+        if (box == null) return new float[] {w, h};
+        float[] f = SvgPainter.fit(box[0], box[1], box[2], box[3], viewport.aspect(), 0f, 0f, w, h);
+        m.translate(f[0], f[1], 0f).scale(f[2], f[3], 1f);
+        return new float[] {box[2], box[3]};
     }
 
     /** The number of characters in a text and the runs inside it. */

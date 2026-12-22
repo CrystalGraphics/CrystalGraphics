@@ -366,6 +366,12 @@ final class SvgBasicStyle implements SvgStyle {
         return new Matrix4f().translate(bx + origin[0], by + origin[1], 0f).mul(m).translate(-origin[0] - bx, -origin[1] - by, 0f);
     }
 
+    @Override
+    public boolean ownBox() {
+        String space = own().get("transform-box");
+        return space != null && own().containsKey("transform") && space.trim().toLowerCase(Locale.ROOT).matches("(fill|stroke)-box");
+    }
+
     /** {@code transform-origin}: two lengths or keywords, {@code 0 0} where unwritten (the SVG initial). */
     private float[] origin(float bw, float bh) {
         String v = own().get("transform-origin");

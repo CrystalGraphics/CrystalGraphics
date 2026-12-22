@@ -76,6 +76,9 @@ public interface SvgStyle {
     @Nullable
     Matrix4f transform(@Nullable CgVectorPath geometry, float vw, float vh);
 
+    /** Whether {@link #transform} is measured in the node's own box, so a node that is no shape has to be measured. */
+    boolean ownBox();
+
     SvgPointerEvents pointerEvents();
 
     /** The inherited {@code color}, as 0xAARRGGBB: what {@code currentcolor} is. */

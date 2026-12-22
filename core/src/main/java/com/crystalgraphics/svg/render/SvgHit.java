@@ -4,6 +4,7 @@ import com.crystalgraphics.svg.element.SvgText;
 import com.crystalgraphics.svg.element.SvgImage;
 import com.crystalgraphics.image.CgImages;
 import com.crystalgraphics.image.CgImage;
+import com.crystalgraphics.svg.SvgGeometry;
 import com.crystalgraphics.svg.SvgDocument;
 import com.crystalgraphics.svg.SvgNode;
 import com.crystalgraphics.svg.element.SvgGroup;
@@ -84,14 +85,14 @@ public final class SvgHit {
         SvgStyle style = styleOf(node);
         if (style.hidden()) return null;
         CgVectorPath geometry = node instanceof SvgShape shape ? shape.geometry(style, vw, vh) : null;
-        Matrix4f m = style.transform(geometry, vw, vh);
+        Matrix4f m = SvgGeometry.transform(node, style, geometry, vw, vh);
         // The point in this node's own space: undo its transform
         Vector3f at = new Vector3f(x, y, 0f);
         if (m != null) {
             Matrix4f inverse = new Matrix4f(m).invert();
             inverse.transformPosition(at);
         }
-        if (!clipAllows(style, geometry, at.x, at.y)) return null;
+        if (!clipAllows(style, SvgPainter.area(root, node, style, geometry), at.x, at.y)) return null;
         if (node instanceof SvgShape shape) {
             return over(shape, style, geometry, at.x, at.y) ? shape : null;
         }

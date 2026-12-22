@@ -424,7 +424,7 @@ public abstract class SvgNode {
     @Nullable
     public Matrix4f transform() {
         float[] v = SvgGeometry.viewport(this);
-        return svgStyle().transform(null, v[0], v[1]);
+        return SvgGeometry.transform(this, svgStyle(), null, v[0], v[1]);
     }
 
     /** Sets the {@code transform} attribute, in SVG's list syntax: {@code "rotate(45 10 10) scale(2)"}. */

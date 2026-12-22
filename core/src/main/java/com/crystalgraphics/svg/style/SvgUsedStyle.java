@@ -94,6 +94,11 @@ public final class SvgUsedStyle implements SvgStyle {
     }
 
     @Override
+    public boolean ownBox() {
+        return own.ownBox();
+    }
+
+    @Override
     public SvgPointerEvents pointerEvents() {
         return of(Inherited.POINTER_EVENTS).pointerEvents();
     }

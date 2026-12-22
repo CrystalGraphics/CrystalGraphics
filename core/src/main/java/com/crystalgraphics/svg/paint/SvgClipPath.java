@@ -3,6 +3,7 @@ package com.crystalgraphics.svg.paint;
 import com.crystalgraphics.svg.style.SvgStyle;
 import com.crystalgraphics.svg.element.SvgUse;
 import com.crystalgraphics.svg.element.SvgShape;
+import com.crystalgraphics.svg.SvgGeometry;
 import com.crystalgraphics.svg.SvgDocument;
 import com.crystalgraphics.api.vector.CgVectorPath;
 import org.joml.Matrix4f;
@@ -90,7 +91,7 @@ public final class SvgClipPath extends SvgNode {
                 // A use in a clip is the shape it names, moved by the use's x and y and its own transform
                 SvgStyle by = use.svgStyle();
                 if (by.hidden()) continue;
-                Matrix4f turn = by.transform(null, vw, vh);
+                Matrix4f turn = SvgGeometry.transform(use, by, null, vw, vh);
                 if (turn != null) m.mul(turn);
                 m.translate(by.x(vw), by.y(vh), 0f);
                 shape = named;

@@ -3,6 +3,7 @@ package com.crystalgraphics.svg;
 import com.crystalgraphics.svg.element.SvgShape;
 import com.crystalgraphics.svg.render.SvgHit;
 import com.crystalgraphics.svg.style.SvgBasicStyleSource;
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -50,6 +51,26 @@ public class SvgGeometryTest {
         assertEquals(0f, box[0], 0.01f);
         assertEquals(40f, box[2], 0.01f);
         assertEquals(30f, box[3], 0.01f);
+    }
+
+    @Test
+    public void copiesPicturesAndNestedDrawingsHaveBoundsToo() {
+        SvgDocument doc = parse("<rect id='r' width='10' height='10'/>"
+                + "<symbol id='s' viewBox='0 0 5 5'><rect width='5' height='5'/></symbol>"
+                + "<g id='copies'><use href='#r' x='20' y='5' transform='scale(2)'/><use href='#s' x='60' y='0' width='10' height='10'/></g>"
+                + "<g id='picture'><image href='a.png' x='3' y='4' width='20' height='10'/></g>"
+                + "<g id='nested'><svg x='5' y='5' width='40' height='40' viewBox='0 0 10 10'><rect width='10' height='5'/></svg></g>");
+        assertArrayEquals(new float[] {40f, 0f, 30f, 30f}, SvgGeometry.bounds(doc.find("copies")), 0.01f);
+        assertArrayEquals(new float[] {3f, 4f, 20f, 10f}, SvgGeometry.bounds(doc.find("picture")), 0.01f);
+        assertArrayEquals(new float[] {5f, 5f, 40f, 20f}, SvgGeometry.bounds(doc.find("nested")), 0.01f);
+    }
+
+    @Test
+    public void aGroupTurnsAboutItsOwnMiddleWithFillBox() {
+        SvgDocument doc = parse("<g id='g' transform='rotate(180)' style='transform-box: fill-box; transform-origin: center'>"
+                + "<rect id='r' x='10' y='20' width='10' height='10'/><rect x='30' y='20' width='10' height='10'/></g>");
+        float[] at = SvgGeometry.toDocument(doc.find("r"), 10, 20);
+        assertArrayEquals(new float[] {40f, 30f}, at, 0.01f);
     }
 
     @Test
