@@ -52,11 +52,14 @@ public final class CgPathDash {
         return out;
     }
 
-    /**
-     * What a contour's end leaves of a dash is rounding, not a dash, below this share of the contour's length: the
-     * flattened contour is a little shorter than the curve its pattern was measured for.
-     */
+    /** What a contour's start leaves of a dash is rounding, not a dash, below this share of the contour's length. */
     private static final float SLIVER = 1e-3f;
+
+    /**
+     * The same at its end, where the flattened contour is shorter than the curve its pattern was measured for: by a
+     * hundredth, for a circle {@code 8} pixels in radius.
+     */
+    private static final float END_SLIVER = 1e-2f;
 
     /**
      * {@code contours} cut by the on and off lengths of {@code dashes}, starting {@code offset} into the pattern. A closed
@@ -76,7 +79,7 @@ public final class CgPathDash {
                 phase -= dashes[i];
                 i = (i + 1) % dashes.length;
             }
-            float at = -phase, sliver = SLIVER * len;
+            float at = -phase, sliver = SLIVER * len, endSliver = END_SLIVER * len;
             int first = -1, last = -1;
             while (at < len) {
                 float next = at + dashes[i];
@@ -93,8 +96,8 @@ public final class CgPathDash {
                         out.add(c);
                         break;
                     }
-                    boolean cut = next > len || at < 0f;
-                    if (b > a && !(cut && b - a < sliver && dashes[i] > 10f * sliver)) {
+                    float least = next > len ? endSliver : at < 0f ? sliver : 0f;
+                    if (b > a && !(b - a < least && dashes[i] > 4f * least)) {
                         if (a <= sliver) first = out.size();
                         if (b >= len - sliver) last = out.size();
                         out.add(new CgPathFlattener.Contour(cut(c, a, b), false));

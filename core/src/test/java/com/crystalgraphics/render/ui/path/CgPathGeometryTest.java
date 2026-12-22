@@ -94,6 +94,7 @@ public class CgPathGeometryTest {
     public void whatRoundingLeavesAtTheEndIsNoDash() {
         List<CgPathFlattener.Contour> local = CgPathFlattener.flatten(LINE, 1, 0, 0, 1, 0, 0);
         assertEquals(5, CgPathDash.apply(local, CgStroke.of(1f).dash(9.999f, 10f)).size());
+        assertEquals("the curve was measured a little longer", 5, CgPathDash.apply(local, CgStroke.of(1f).dash(9.95f, 10f)).size());
         assertEquals("a short dash is one", 1, CgPathDash.apply(local, CgStroke.of(1f).dash(0.05f, 200f)).size());
     }
 
