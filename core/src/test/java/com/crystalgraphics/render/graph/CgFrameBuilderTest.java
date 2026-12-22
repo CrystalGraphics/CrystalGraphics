@@ -528,4 +528,24 @@ public class CgFrameBuilderTest {
         rec.seal();
         assertThrows(IllegalStateException.class, () -> raster(rec, CgGraphTexture.current()));
     }
+
+    @Test
+    public void aPassMarkedOnce_isLeftOutWhenTheFrameExecutesAgain() {
+        CgGraphTexture atlas = CgGraphTexture.requested("atlas", DESC), picture = CgGraphTexture.requested("picture", DESC);
+        CgRecording rec = new CgRecording();
+        CgRasterPass cell = raster(rec, atlas).once();
+        cell.add(quads(rec, 1, 1, 0));
+        cell.end();
+        CgRasterPass draws = raster(rec, picture);
+        draws.add(sampling(rec, atlas));
+        draws.end();
+        CgFrameGraph graph = new CgFrameGraph();
+        graph.add(rec.seal());
+        CgFrame frame = builder.build(graph);
+        CgFrameCompiler.steps(frame, false, false);
+        assertFalse(frame.skipped[0]);
+        CgFrameCompiler.steps(frame, false, true);
+        assertTrue("a second run would add to the cell again", frame.skipped[0]);
+        assertFalse(frame.skipped[1]);
+    }
 }

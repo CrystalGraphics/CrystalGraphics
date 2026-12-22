@@ -108,6 +108,7 @@ public final class CgRasterPass extends CgPass {
     /** What changed in the target, in its bottom-left pixels -- x, y, width, height -- or null for all of it. */
     @Nullable
     private int[] damage;
+    private boolean once;
 
 
     /** A chunk's scissor: an index into {@link #scissorRects}, {@link #NO_SCISSOR}, or {@link #INHERIT}. */
@@ -179,6 +180,7 @@ public final class CgRasterPass extends CgPass {
         commandLists.clear();
         ended = false;
         damage = null;
+        once = false;
         undamaged = false;
         scissorCount = 0;
         scissor = INHERIT;
@@ -690,6 +692,25 @@ public final class CgRasterPass extends CgPass {
         recording.requireOpen();
         damage = new int[] {x, y, Math.max(0, width), Math.max(0, height)};
         return this;
+    }
+
+    /**
+     * Drawn by the frame's first execution only: executed again, the frame leaves the target as that one did. For a pass
+     * that adds to a target outliving the frame, such as an atlas cell's coverage, which a second run would double.
+     *
+     * <pre>{@code
+     * recording.raster("atlas.cell").color(atlas, CgLoad.load()).once();
+     * }</pre>
+     */
+    public CgRasterPass once() {
+        recording.requireOpen();
+        once = true;
+        return this;
+    }
+
+    /** Whether only the frame's first execution draws it. @see #once */
+    boolean runsOnce() {
+        return once;
     }
 
     /** The rect {@link #damage} limits the pass to, x, y, width, height; null when it draws the whole target. */

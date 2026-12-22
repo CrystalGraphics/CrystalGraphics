@@ -14620,6 +14620,7 @@ com/crystalgraphics/render/graph/CgRasterPass
   method public layer ()I
   method public level ()I
   method public noScissor ()Lcom/crystalgraphics/render/graph/CgRasterPass;
+  method public once ()Lcom/crystalgraphics/render/graph/CgRasterPass;
   method public order (Lcom/crystalgraphics/render/draw/CgOrder;)Lcom/crystalgraphics/render/graph/CgRasterPass;
   method public reads (Lcom/crystalgraphics/api/texture/CgTexture;)Lcom/crystalgraphics/render/graph/CgRasterPass;
   method public reads (Lcom/crystalgraphics/render/graph/CgGraphBuffer;)Lcom/crystalgraphics/render/graph/CgRasterPass;
@@ -17378,6 +17379,7 @@ com/crystalgraphics/render/ui/CgUiRecorder
   method public end ()V
   method public land ()V
   method public layered (Z)V
+  method public once ()V
   method public openPass ()V
   method public passes ()J
   method public recording ()Z

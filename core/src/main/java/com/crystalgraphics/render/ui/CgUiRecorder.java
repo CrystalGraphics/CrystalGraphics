@@ -82,7 +82,7 @@ public final class CgUiRecorder {
     @Nullable private CgSampler sampler;
     private int viewOwner;
     private float viewX, viewY;
-    private boolean layered;
+    private boolean layered, once;
     /** Each pipeline's layer form, made once. Threads: the recorder's own. */
     private final Map<CgPipeline, CgPipeline> layerForms = new IdentityHashMap<>();
 
@@ -103,6 +103,12 @@ public final class CgUiRecorder {
         viewOwner = 0;
         viewX = viewY = 0f;
         layered = false;
+        once = false;
+    }
+
+    /** Its passes are drawn by the frame's first execution only ({@link CgRasterPass#once}). After {@link #begin}. */
+    public void once() {
+        once = true;
     }
 
     /**
@@ -313,6 +319,7 @@ public final class CgUiRecorder {
     public void openPass() {
         if (pass != null) return;
         pass = recording.raster("ui").color(target, load).camera(camera).order(CgOrder.LOOKBACK);
+        if (once) pass.once();
         if (viewOwner != 0 || viewX != 0f || viewY != 0f) pass.view(viewOwner, viewX, viewY);
         passCopies = false;
         load = CgLoad.load();

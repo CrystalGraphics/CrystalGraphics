@@ -203,7 +203,7 @@ final class CgCanvasPaths {
         if (released != null) canvas.recording.release(released);
         if (cell.takeClear()) {
             canvas.recorder.end();
-            canvas.recording.raster("path-atlas-clear").color(atlas, CgLoad.CLEAR).camera(atlasCamera).end();
+            canvas.recording.raster("path-atlas-clear").color(atlas, CgLoad.CLEAR).camera(atlasCamera).once().end();
             CgPathCache.Generation generation = cell.generation();
             canvas.recording.callback("cg.path.atlas-ready", null, () -> CgPathCache.SHARED.ready(generation), atlas);
         }
@@ -228,6 +228,8 @@ final class CgCanvasPaths {
         List<CgPathFlattener.Contour> device = CgPathFlattener.transform(local, ra, rb, rc, rd, rtx, rty);
         int n = cells.fill(device, evenOdd, 0f, 0f);
         coverage.begin(canvas.recording, texture, clear ? CgLoad.CLEAR : CgLoad.load(), lens);
+        // Coverage adds, and an atlas cell outlives the frame: a compositor's redraw would thicken it
+        if (!clear) coverage.once();
         if (n > 0) {
             coverage.draw(CgInstanceKind.CURVE, CgCanvasPrimitives.coverage(), null, null, null, 0, cells.records(), 0, n,
                     x0, y0, x1, y1);

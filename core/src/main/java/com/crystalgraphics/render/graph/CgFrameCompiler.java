@@ -329,6 +329,7 @@ final class CgFrameCompiler {
             return frame.outlives[s];
         }
         if (pass instanceof CgComputePass compute) return frame.outlives[s] && !compute.runsAgain();
+        if (pass instanceof CgRasterPass raster && raster.runsOnce()) return true;
         if (pass.target != null && pass.target.kind() == CgGraphTexture.Kind.HISTORY) return true;   // one version a frame
         return keepRequested && pass.target != null && pass.target.kind() == CgGraphTexture.Kind.REQUESTED;
     }
