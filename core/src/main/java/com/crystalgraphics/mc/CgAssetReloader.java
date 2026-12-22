@@ -244,6 +244,7 @@ public final class CgAssetReloader {
                 LOGGER.error("[hot reload] kept the last good {}: {}", asset, e.getMessage());
             }
         }
+        if (path.endsWith(".svg")) SvgPicture.changed(path);
         String id = toId(path);
         Set<CgReloadListener> snapshot;
         synchronized (listeners) {

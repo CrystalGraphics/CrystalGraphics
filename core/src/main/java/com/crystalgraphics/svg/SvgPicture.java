@@ -429,6 +429,23 @@ public final class SvgPicture {
     }
 
     /**
+     * Drops the pictures read from the file at {@code path}, which was saved over: what hot reload calls. Render
+     * thread.
+     */
+    public static void changed(String path) {
+        String file = CgIO.normalizePath(path);
+        CACHE.entrySet().removeIf(entry -> {
+            String key = entry.getKey();
+            int hash = key.indexOf('#');
+            if (!file.equals(CgIO.normalizePath(hash < 0 ? key : key.substring(0, hash)))) return false;
+            entry.getValue().close();
+            return true;
+        });
+        // Even with none dropped: one whose last save could not be read is in no cache, and is asked for again
+        generation++;
+    }
+
+    /**
      * Loads and parses {@code paths} on the job pool, so the first frame that draws them finds them ready. Parsing
      * touches no device; drawing stays on the frame that draws.
      *

@@ -9,8 +9,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNotSame;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 
 /**
@@ -47,5 +49,27 @@ public class SvgPictureRevalidateTest {
         Files.write(file, WIDER.getBytes(StandardCharsets.UTF_8));
         assertEquals(1, SvgPicture.revalidate());
         assertNotSame("the edit is picked up", first, SvgPicture.of(path));
+    }
+
+    /** A save with a mistake in it, then one that mends it: a holder is told of both. */
+    @Test
+    public void aSavedFileIsReadAgainAndSoIsOneMendedAfterAMistake() throws IOException {
+        file = Files.createTempFile("icon", ".svg");
+        Files.write(file, SQUARE.getBytes(StandardCharsets.UTF_8));
+        String path = file.toAbsolutePath().toString();
+        SvgPicture first = SvgPicture.of(path);
+
+        SvgPicture.changed("mymod:another.svg");
+        assertSame("another file's save drops nothing here", first, SvgPicture.of(path));
+
+        Files.write(file, "<svg".getBytes(StandardCharsets.UTF_8));
+        SvgPicture.changed(path);
+        assertNull("the mistake", SvgPicture.of(path));
+
+        int seen = SvgPicture.generation();
+        Files.write(file, WIDER.getBytes(StandardCharsets.UTF_8));
+        SvgPicture.changed(path);
+        assertNotEquals("told, though nothing was cached", seen, SvgPicture.generation());
+        assertNotNull("the mended file", SvgPicture.of(path));
     }
 }
