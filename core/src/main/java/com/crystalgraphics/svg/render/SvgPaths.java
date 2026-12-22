@@ -268,7 +268,7 @@ public final class SvgPaths {
     public static CgVectorPath outline(CgVectorPath geometry, CgStroke pen) {
         CgVectorPath.Builder out = CgVectorPath.builder();
         for (CgPathFlattener.Contour contour : CgPathStroker.outline(CgPathFlattener.flatten(geometry, 1f, 0f, 0f, 1f, 0f, 0f), pen,
-                CgPathFlattener.TOLERANCE / 4f)) {
+                CgPathFlattener.TOLERANCE)) {
             List<float[]> points = contour.points();
             if (points.size() < 3) continue;
             out.moveTo(points.get(0)[0], points.get(0)[1]);
@@ -282,7 +282,7 @@ public final class SvgPaths {
     public static boolean onStroke(CgVectorPath geometry, CgStroke pen, float x, float y) {
         List<float[][]> outline = new ArrayList<>();
         for (CgPathFlattener.Contour contour : CgPathStroker.outline(CgPathFlattener.flatten(geometry, 1f, 0f, 0f, 1f, 0f, 0f), pen,
-                CgPathFlattener.TOLERANCE / 4f)) {
+                CgPathFlattener.TOLERANCE)) {
             outline.add(contour.points().toArray(new float[0][]));
         }
         return contains(outline, x, y, CgFillRule.NON_ZERO);

@@ -8,8 +8,8 @@ import com.crystalgraphics.api.buffer.CgBufferLayout;
 import com.crystalgraphics.render.draw.CgInstanceKind;
 
 /**
- * A fill's cells as the cell primitive's records ({@link CgInstanceKind#CURVE}): white, each antialiasing the edges on
- * the outline, summed by the coverage material into exact area. What a path's coverage raster draws.
+ * A fill's cells as the cell primitive's records ({@link CgInstanceKind#CURVE}): white, each
+ * covering the exact area of a pixel inside it, summed by the coverage material. What a path's coverage raster draws.
  *
  * <pre>{@code
  * CgPathCells cells = new CgPathCells();
@@ -29,7 +29,12 @@ public final class CgPathCells {
     private static final int WIDTHS = FORMAT.getField("widths").getFloatOffset();
     private static final int FLAGS = FORMAT.getField("flags").getFloatOffset();
 
-    /** The cell primitive's flags: a cell, its outline edges shifted in. Equal to {@code CgCurveRecords}'. */
+    /**
+     * Every edge soft, seams included: neighbours' areas sum to the whole. A hard seam makes the shader estimate a pixel
+     * from each wall on its own, which loses it where two shallow walls meet, flattening the top and bottom of a curve.
+     */
+    private static final int EXACT_CELL = CgCurveRecords.FLAG_CELL | (CgCurveRecords.CELL_TOP | CgCurveRecords.CELL_RIGHT
+            | CgCurveRecords.CELL_BOTTOM | CgCurveRecords.CELL_LEFT) << CgCurveRecords.CELL_EDGE_SHIFT;
 
     private float[] records = new float[FLOATS * 64];
 
@@ -41,7 +46,7 @@ public final class CgPathCells {
     public int fill(List<CgPathFlattener.Contour> contours, boolean evenOdd, float dx, float dy) {
         List<List<float[]>> rings = new ArrayList<>(contours.size());
         for (CgPathFlattener.Contour c : contours) rings.add(c.points());
-        CgPathTriangulator.Fill fill = CgPathTriangulator.fill(rings, evenOdd, 0f, 0f);
+        CgPathTriangulator.Fill fill = CgPathTriangulator.cells(rings, evenOdd, 0f, 0f, null);
         float[] cells = fill.cells();
         int n = fill.slice().length;
         if (records.length < n * FLOATS) records = Arrays.copyOf(records, Math.max(n * FLOATS, records.length * 2));
@@ -60,7 +65,7 @@ public final class CgPathCells {
                 records[o + COLOR0 + k] = 1f;
                 records[o + COLOR1 + k] = 1f;
             }
-            records[o + FLAGS] = CgCurveRecords.FLAG_CELL | (fill.edges()[i] & 15) << CgCurveRecords.CELL_EDGE_SHIFT;
+            records[o + FLAGS] = EXACT_CELL;
         }
         return n;
     }

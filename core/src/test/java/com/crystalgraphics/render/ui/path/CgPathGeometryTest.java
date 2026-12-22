@@ -20,7 +20,7 @@ public class CgPathGeometryTest {
     public void wangsFormulaGrowsWithCurvatureAndSize() {
         // A straight quadratic needs one segment; a bent one needs sqrt(0.25 * |second difference| / tolerance)
         assertEquals(1, CgPathFlattener.quadSegments(0, 0, 50, 0, 100, 0));
-        assertEquals(10, CgPathFlattener.quadSegments(0, 0, 50, 50, 100, 0));
+        assertEquals(20, CgPathFlattener.quadSegments(0, 0, 50, 50, 100, 0));
         assertTrue(CgPathFlattener.cubicSegments(0, 0, 0, 200, 200, 200, 200, 0)
                 > CgPathFlattener.cubicSegments(0, 0, 0, 20, 20, 20, 20, 0));
     }

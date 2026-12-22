@@ -18,8 +18,11 @@ import com.crystalgraphics.api.vector.CgVectorPath;
  */
 public final class CgPathFlattener {
 
-    /** Device pixels a flattened curve may stray from the true one: Skia's default precision, a quarter pixel. */
-    public static final float TOLERANCE = 0.25f;
+    /**
+     * Device pixels a flattened curve may stray from the true one. Finer than Skia's quarter pixel, which turns an icon's
+     * circle into a 16-sided polygon and its edge pixels a fifth too faint.
+     */
+    public static final float TOLERANCE = 0.0625f;
 
     /** The most segments one curve takes, whatever it asks. */
     private static final int MAX_SEGMENTS = 1024;
