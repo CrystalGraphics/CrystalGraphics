@@ -2493,6 +2493,7 @@ com/crystalgraphics/api/canvas/CgCanvas
   method public incompleteDraws ()J
   method public intensity (F)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public kept (Lcom/crystalgraphics/api/canvas/CgKeptLayer;FFFFJ)Lcom/crystalgraphics/api/canvas/CgKeptLayer$Walk;
+  method public kept (Lcom/crystalgraphics/api/canvas/CgKeptLayer;FFFFLorg/joml/Matrix3fc;J)Lcom/crystalgraphics/api/canvas/CgKeptLayer$Walk;
   method public layer ()Lcom/crystalgraphics/api/canvas/CgCanvasLayer;
   method public layer (FFFF)Lcom/crystalgraphics/api/canvas/CgCanvasLayer;
   method public live ()Lcom/crystalgraphics/api/canvas/CgCanvas;
@@ -2539,6 +2540,7 @@ com/crystalgraphics/api/canvas/CgCanvas
   method public textGamma (Lcom/crystalgraphics/text/render/CgTextGamma;)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public thumbnail (Lcom/crystalgraphics/api/canvas/CgKeptLayer;FFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public thumbnail (Lcom/crystalgraphics/api/canvas/CgKeptLayer;FFFFFFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;
+  method public traceOwner (Ljava/lang/String;)Ljava/lang/String;
   method public transform ([F)[F
   method public translate (FF)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public triangle (FFFFFF)Lcom/crystalgraphics/api/canvas/CgCanvasTriangle;
@@ -14622,6 +14624,7 @@ com/crystalgraphics/render/graph/CgRasterPass
   method public noScissor ()Lcom/crystalgraphics/render/graph/CgRasterPass;
   method public once ()Lcom/crystalgraphics/render/graph/CgRasterPass;
   method public order (Lcom/crystalgraphics/render/draw/CgOrder;)Lcom/crystalgraphics/render/graph/CgRasterPass;
+  method public owner (Ljava/lang/String;)Lcom/crystalgraphics/render/graph/CgRasterPass;
   method public reads (Lcom/crystalgraphics/api/texture/CgTexture;)Lcom/crystalgraphics/render/graph/CgRasterPass;
   method public reads (Lcom/crystalgraphics/render/graph/CgGraphBuffer;)Lcom/crystalgraphics/render/graph/CgRasterPass;
   method public readsColor (Lcom/crystalgraphics/render/graph/CgGraphTexture;)Lcom/crystalgraphics/render/graph/CgRasterPass;
@@ -17367,6 +17370,7 @@ com/crystalgraphics/render/ui/CgCanvasTables
 com/crystalgraphics/render/ui/CgUiRecorder
   access public,final
   extends java/lang/Object
+  field public traceOwner Ljava/lang/String;
   field public,static,final DRAWS Ljava/lang/String;
   field public,static,final ELEMENTS Ljava/lang/String;
   field public,static,final LIVE Ljava/lang/String;
@@ -18224,6 +18228,7 @@ com/crystalgraphics/render/view/CgViewPicture
   method public beforeDraw (Ljava/lang/Runnable;)Lcom/crystalgraphics/render/view/CgViewPicture;
   method public camera (Lcom/crystalgraphics/camera/CgCamera;)Lcom/crystalgraphics/render/view/CgViewPicture;
   method public image (IIF)Lcom/crystalgraphics/api/canvas/CgPicture$Image;
+  method public samples (I)Lcom/crystalgraphics/render/view/CgViewPicture;
   method public version ()J
   method public view ()Lcom/crystalgraphics/render/view/CgView;
   method public,static drawPoint ()V
@@ -23610,6 +23615,7 @@ com/crystalgraphics/util/trace/CgChannels
   field public,static,final GL Lcom/crystalgraphics/trace/CgTraceChannel;
   field public,static,final GL_DETAIL Lcom/crystalgraphics/trace/CgTraceChannel;
   field public,static,final GPU_GROUPS Lcom/crystalgraphics/trace/CgTraceChannel;
+  field public,static,final GPU_PASSES Lcom/crystalgraphics/trace/CgTraceChannel;
   field public,static,final IMAGE Lcom/crystalgraphics/trace/CgTraceChannel;
   field public,static,final MISC Lcom/crystalgraphics/trace/CgTraceChannel;
   field public,static,final NET Lcom/crystalgraphics/trace/CgTraceChannel;
