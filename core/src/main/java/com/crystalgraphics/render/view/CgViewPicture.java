@@ -15,6 +15,7 @@ import com.crystalgraphics.api.canvas.CgPicture;
 import com.crystalgraphics.camera.CgCamera;
 import com.crystalgraphics.gpu.resource.CgFrameRing;
 import com.crystalgraphics.gpu.resource.CgTexture2D;
+import com.crystalgraphics.render.scene.CgScene;
 
 /**
  * A view as a picture any canvas shows, from any thread: an editor's viewport, a preview or a minimap in a UI that
@@ -52,6 +53,7 @@ public final class CgViewPicture implements CgPicture {
     private volatile int background = 0xFF000000;
     @Nullable
     private volatile Runnable beforeDraw;
+    private volatile int samples = 1;
     /** The size last asked, packed (width high, height low), and the frame it was asked in. */
     private volatile long size;
     private volatile long asked = -1;
@@ -88,6 +90,25 @@ public final class CgViewPicture implements CgPicture {
     /** What shows where the scene draws nothing, ARGB; opaque black by default. */
     public CgViewPicture background(int argb) {
         background = argb;
+        return this;
+    }
+
+    /**
+     * How many times the size it is shown at its scene is drawn at, 1 or 2: 2 shrinks four pixels into each one shown,
+     * which smooths a scene's edges over a transparent background.
+     *
+     * <pre>{@code
+     * CgViewPicture fighter = CgViewPicture.of(view).background(0).samples(2);
+     * }</pre>
+     *
+     * <ul>
+     *   <li>{@link CgView#pick} takes the pixels it is drawn at: multiply by this.</li>
+     *   <li>A scene with a host level is drawn at the size shown, as its host draws the level.</li>
+     * </ul>
+     */
+    public CgViewPicture samples(int samples) {
+        if (samples < 1 || samples > 2) throw new IllegalArgumentException("samples must be 1 or 2, not " + samples);
+        this.samples = samples;
         return this;
     }
 
@@ -159,7 +180,9 @@ public final class CgViewPicture implements CgPicture {
             view.camera().set(camera);
         }
         long s = size;
-        CgTexture2D texture = view.renderPicture((int) (s >>> 32), (int) s, background);
+        CgScene scene = view.scene();
+        int n = scene != null && scene.hostLevel() != null ? 1 : samples;
+        CgTexture2D texture = view.renderPicture((int) (s >>> 32) * n, (int) s * n, background);
         // Replaced only when the texture is: a new size or the host level's target
         if (texture != imageTexture) {
             imageTexture = texture;
