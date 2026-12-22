@@ -19,9 +19,9 @@ import java.util.List;
  * <ul>
  *   <li>The tags are {@code svg|text} and {@code svg|tspan}, since {@code text} alone is the UI's own text element.</li>
  *   <li>A run continues where the one before ended, unless it has its own {@link #at} or {@link #shift}. A
- *       {@code text-anchor} moves each run about the point it starts at, not a whole line of runs together.</li>
- *   <li>{@link #lists} give a place to each character, and {@link #textLength} fits an element's characters to a length;
- *       either makes the run be set a character at a time, so kerning inside it is lost. Fill and stroke are the CSS text
+ *       {@code text-anchor} moves all the text from one {@code x} or {@code y} to the next, runs together.</li>
+ *   <li>{@link #lists} give a place to each character, and {@link #textLength} fits an element's characters to a length.
+ *       A character with a place of its own starts a new stretch, so it is not kerned with the one before. Fill and stroke are the CSS text
  *       style's: a colour or a CSS gradient (not {@code url(#id)}), an outline, shadows.</li>
  *   <li>{@link #onPath} sets a run's characters one by one along a path, turned with it; {@code side} is read;
  *       {@code method="stretch"} and {@code spacing} are not.</li>

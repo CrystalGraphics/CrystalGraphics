@@ -33,8 +33,7 @@ import com.crystalgraphics.api.paint.gradient.CgSpread;
  *   <li>Coordinates are fractions of the shape's bounds ({@code objectBoundingBox}); {@link #userSpace} makes them the
  *       {@code svg}'s own units.</li>
  *   <li>A gradient with no stops of its own takes those of the one {@link #href} names.</li>
- *   <li>{@code gradientTransform} moves the line or the centre and scales a radius; a turn or skew of the ramp's
- *       bands is not drawn.</li>
+ *   <li>{@link #gradientTransform} moves, turns, scales or skews the ramp.</li>
  *   <li>A radial's {@code fx}, {@code fy} and {@code fr} are a focal circle the first colour starts from.</li>
  *   <li>Its tags are {@code lineargradient} and {@code radialgradient}: a name here is lowercase, so a selector writes
  *       them so.</li>

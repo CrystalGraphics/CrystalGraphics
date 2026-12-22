@@ -14,9 +14,10 @@ import com.crystalgraphics.svg.SvgNode;
  * }</pre>
  *
  * <ul>
- *   <li>The content is in the user space of the masked element. {@code maskUnits}, {@code maskContentUnits} and the
- *       mask's own {@code x}, {@code y}, {@code width} and {@code height} are not read: it covers the whole
- *       {@code svg}.</li>
+ *   <li>It reaches a tenth past the masked element's bounds each way; {@link #region} sets another area. What is outside
+ *       it is hidden.</li>
+ *   <li>The content is in the user space of the masked element, or in fractions of its bounds with
+ *       {@link #contentBoundingBox}.</li>
  *   <li>The tag is {@code mask}: a type selector {@code mask} chooses it.</li>
  * </ul>
  */

@@ -28,8 +28,7 @@ import com.crystalgraphics.api.vector.CgVectorPath;
  * Which shape of an {@link SvgDocument} a point is over: the topmost in paint order whose fill or stroke the point
  * falls in, as {@code pointer-events} says, under the transforms the painter applies.
  *
- * <p>A stroke is hit within half its width of the path, a butt or square cap where the path ends as the cap draws it. Joins
- * are taken as round: a miter's corner is not hit. A nested {@code svg} is a viewport (its content is hit only inside it
+ * <p>A stroke is hit where it is drawn: its width, caps, joins and dashes. A nested {@code svg} is a viewport (its content is hit only inside it
  * unless {@code overflow} shows), a {@code use} is hit where what it names is, and a {@code clip-path} limits where its
  * node can be hit.</p>
  */
