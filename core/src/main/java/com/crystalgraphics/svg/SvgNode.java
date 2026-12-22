@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 import javax.annotation.Nullable;
@@ -152,11 +153,16 @@ public abstract class SvgNode {
     /** Appends {@code child} last; it leaves a parent it had. */
     public SvgNode append(SvgNode child) {
         if (child.parent != null) child.parent.remove(child);
+        insert(children.size(), child);
+        return this;
+    }
+
+    /** Puts {@code child}, which has no parent, at {@code index} among the children. */
+    final void insert(int index, SvgNode child) {
         child.parent = this;
-        children.add(child);
+        children.add(index, child);
         SvgDocument in = document();
         if (in != null) child.enter(in);
-        return this;
     }
 
     /** Takes {@code child} out, where it is one of this node's. */
@@ -235,6 +241,33 @@ public abstract class SvgNode {
             document.listener().declared(this, property, css);
             document.restyle();
         }
+    }
+
+    /** Takes back a presentation attribute. */
+    private void unwrite(Presentation attribute) {
+        if (presentations.remove(attribute) && document != null) {
+            document.listener().undeclared(this, attribute.property() + ": " + attribute.css(), false);
+        }
+    }
+
+    /**
+     * Writes on this node what {@code now} has, in place of what {@code was} had: two readings of one file, the first null
+     * where there was none. What was set since from Java differs from {@code was}, and stays.
+     */
+    final void rewrite(@Nullable SvgNode was, SvgNode now) {
+        SvgNode before = was == null ? new SvgDocument() : was;
+        if (id.equals(before.id) && !id.equals(now.id)) id(now.id);
+        for (String each : before.classes) if (!now.classes.contains(each)) removeClass(each);
+        for (String each : now.classes) if (!before.classes.contains(each)) addClass(each);
+        for (Presentation each : before.presentations) if (!now.presentations.contains(each)) unwrite(each);
+        for (Presentation each : now.presentations) {
+            if (!before.presentations.contains(each) && writtenOwn(each.property()) == null) presentation(each.property(), each.css());
+        }
+        if (inlineStyle.equals(before.inlineStyle) && !inlineStyle.equals(now.inlineStyle)) inlineStyle(now.inlineStyle);
+        if (lang.equals(before.lang) && !lang.equals(now.lang)) lang(now.lang);
+        if (Objects.equals(tabIndex, before.tabIndex)) tabIndex = now.tabIndex;
+        if (aria.equals(before.aria)) aria = now.aria;
+        conditions(now.requiredExtensions, now.systemLanguage);
     }
 
     /** The presentation attributes in the order they were written. */
@@ -453,6 +486,7 @@ public abstract class SvgNode {
 
     /** {@code style="..."}: declarations that beat the sheets' rules. */
     public SvgNode inlineStyle(String declarations) {
+        if (!inlineStyle.isEmpty() && document != null) document.listener().undeclared(this, inlineStyle, true);
         inlineStyle = declarations == null ? "" : declarations;
         inline = new HashMap<>(4);
         for (String declaration : inlineStyle.split(";")) {

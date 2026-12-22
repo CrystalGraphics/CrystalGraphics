@@ -467,7 +467,7 @@ public final class SvgPicture {
         return CompletableFuture.allOf(pending.toArray(new CompletableFuture[0]));
     }
 
-    private static long fingerprint(String text) {
+    static long fingerprint(String text) {
         return ((long) text.length() << 32) | (text.hashCode() & 0xFFFFFFFFL);
     }
 

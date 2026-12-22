@@ -25,7 +25,7 @@ through `SvgPicture`; CrystalGUI's `svg` element uses it with its cascade as the
 | Piece | Job |
 |---|---|
 | `SvgNode` and its kinds (`SvgShape`, `SvgGroup`, `SvgViewport`, `SvgUse`, `SvgText`, `SvgGradient`, ...) | the tree: tag, id, classes, presentation attributes as CSS text, `style=""` |
-| `SvgDocument` | the root `svg`: `viewBox`, `find(id)`, the animation clock, `parse(text, source)` |
+| `SvgDocument` | the root `svg`: `viewBox`, `find(id)`, the animation clock, `parse(text, source)`, `load(path, source)` and `reload()`, which swaps in a saved file's nodes and keeps what Java added |
 | `SvgStyleSource` → `SvgStyle` | what the painter reads of a node: resolved lengths, colours, references. Two sources: the **basic** one (`SvgBasicStyleSource`: attributes, `style=""` and simple `<style>` rules) and CrystalGUI's cascade |
 | `SvgPicture` | the loading facade for files: cache, reload, remote files with their limits, `symbol(id)` |
 | `SvgPictureEngine` | the slot a UI engine fills to draw the files the basic source cannot style |

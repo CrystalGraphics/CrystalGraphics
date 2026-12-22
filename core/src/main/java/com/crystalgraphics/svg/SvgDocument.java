@@ -6,7 +6,10 @@ import java.util.HashMap;
 import com.crystalgraphics.svg.element.SvgView;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import com.crystalgraphics.svg.anim.SmilContainer;
@@ -15,6 +18,7 @@ import com.crystalgraphics.svg.anim.SvgAnimation;
 import com.crystalgraphics.svg.element.SvgUse;
 import com.crystalgraphics.svg.parse.SvgReader;
 import com.crystalgraphics.svg.style.SvgStyleSource;
+import com.crystalgraphics.util.io.CgIO;
 import javax.annotation.Nullable;
 
 /**
@@ -53,6 +57,9 @@ public final class SvgDocument extends SvgNode {
     private float[] rootBox;
     @Nullable
     private String rootAspect;
+    /** The fragment {@link #showView} shows; null for the whole picture. */
+    @Nullable
+    private String shown;
 
     /** An empty document; give it a style source and nodes. */
     public SvgDocument() {
@@ -78,12 +85,110 @@ public final class SvgDocument extends SvgNode {
      * <pre>{@code
      * SvgDocument lantern = SvgDocument.load("mymod:textures/gui/lantern.svg", source);
      * }</pre>
+     *
+     * {@link #reload} reads the file again.
      */
     @Nullable
     public static SvgDocument load(String path, SvgStyleSource source) {
-        String text = SvgPicture.read(path);
-        SvgDocument read = text == null ? null : SvgReader.parse(SvgPicture.withStylesheets(text, path), source, path);
-        return read == null ? null : read.base(path);
+        SvgDocument document = loadOrEmpty(path, source);
+        return document.written == null ? null : document;
+    }
+
+    /** As {@link #load}, an empty document where the file cannot be read, which {@link #reload} fills once it can. */
+    public static SvgDocument loadOrEmpty(String path, SvgStyleSource source) {
+        Reading reading = new Reading(path);
+        SvgDocument read = reading.text == null ? null : SvgReader.parse(reading.text, source, path);
+        SvgDocument document = read == null ? new SvgDocument().source(source) : read;
+        document.file = path;
+        document.files = reading.files;
+        if (read != null) document.took(read, reading);
+        return document.base(path);
+    }
+
+    /** A file's text with its stylesheets in it, and every path that was read for it. */
+    private static final class Reading {
+        @Nullable
+        final String text;
+        final Set<String> files;
+
+        Reading(String path) {
+            try (CgIO.Reads reads = CgIO.recordReads()) {
+                String own = SvgPicture.read(path);
+                text = own == null ? null : SvgPicture.withStylesheets(own, path);
+                files = new LinkedHashSet<>(reads.paths());
+            }
+        }
+    }
+
+    /** The file this was loaded from; null for a document made or parsed. */
+    @Nullable
+    private String file;
+    private Set<String> files = Collections.emptySet();
+    private long fingerprint;
+    /** The file's own attributes on this node, as last read; null until it has been. */
+    @Nullable
+    private SvgDocument written;
+    /** The children that came from the file. */
+    private List<SvgNode> fromFile = new ArrayList<>();
+
+    private void took(SvgDocument read, Reading reading) {
+        fingerprint = SvgPicture.fingerprint(reading.text);
+        fromFile = new ArrayList<>(read.children());
+        written = new SvgDocument();
+        written.rewrite(null, read);
+        written.viewBox = read.viewBox;
+        written.preserveAspectRatio = read.preserveAspectRatio;
+    }
+
+    /** The files this was read from: its own and the stylesheets it names, as {@link CgIO#normalizePath} gives them. */
+    public Set<String> files() {
+        return Collections.unmodifiableSet(files);
+    }
+
+    /**
+     * Reads the file again where it now says something else: its shapes take the place of the ones it had, and its
+     * animations start over.
+     *
+     * <pre>{@code
+     * if (document.reload()) view.layoutAgain();
+     * }</pre>
+     *
+     * <ul>
+     *   <li>What was appended to this document from Java stays, in front of the file's shapes, and so does a value set on
+     *       the root.</li>
+     *   <li>A node of the file kept from {@link #find} is no longer in the document: find it again.</li>
+     *   <li>A file that is gone or not well formed changes nothing, with a warning naming it and the line.</li>
+     * </ul>
+     *
+     * @return whether anything was replaced
+     */
+    public boolean reload() {
+        if (file == null) return false;
+        Reading reading = new Reading(file);
+        files = reading.files;
+        if (reading.text == null || written != null && fingerprint == SvgPicture.fingerprint(reading.text)) return false;
+        SvgDocument read = SvgReader.parse(reading.text, source(), file);
+        if (read == null) return false;
+
+        String targeted = target == null ? null : target.id(), view = shown;
+        showView(null);
+        for (SvgNode old : fromFile) remove(old);
+        SvgDocument before = written;
+        rewrite(before, read);
+        if (before == null || Arrays.equals(viewBox, before.viewBox)) viewBox = read.viewBox;
+        if (before == null || preserveAspectRatio.equals(before.preserveAspectRatio)) preserveAspectRatio = read.preserveAspectRatio;
+        rootAspect = null;
+        took(read, reading);
+        int at = 0;
+        for (SvgNode child : fromFile) {
+            read.remove(child);
+            insert(at++, child);
+        }
+        if (view != null) showView(view);
+        if (targeted != null) target(targeted);
+        setCurrentTime(0f);
+        restyle();
+        return true;
     }
 
     /**
@@ -153,6 +258,7 @@ public final class SvgDocument extends SvgNode {
         }
         viewBox = box;
         preserveAspectRatio = aspect;
+        shown = fragment == null || fragment.isEmpty() ? null : fragment;
         repaint();
         return true;
     }

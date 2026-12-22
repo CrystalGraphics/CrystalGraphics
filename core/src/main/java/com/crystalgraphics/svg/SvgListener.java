@@ -34,6 +34,10 @@ public interface SvgListener {
     default void declared(SvgNode node, String property, String css) {
     }
 
+    /** {@code declarations}, CSS text that was {@code node}'s {@code style} ({@code inline}) or its attributes, are taken back. */
+    default void undeclared(SvgNode node, String declarations, boolean inline) {
+    }
+
     /** {@code node}'s {@code style} attribute changed. */
     default void inlineDeclared(SvgNode node, String declarations) {
     }

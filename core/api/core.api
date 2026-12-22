@@ -21307,6 +21307,7 @@ com/crystalgraphics/svg/SvgDocument
   method public currentTranslate ()[F
   method public currentTranslate (FF)Lcom/crystalgraphics/svg/SvgDocument;
   method public dispatchEvent (Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgDocument;
+  method public files ()Ljava/util/Set;
   method public find (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgNode;
   method public hasSource ()Z
   method public height ()F
@@ -21317,6 +21318,7 @@ com/crystalgraphics/svg/SvgDocument
   method public pauseAnimations ()Lcom/crystalgraphics/svg/SvgDocument;
   method public paused ()Z
   method public preserveAspectRatio (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgDocument;
+  method public reload ()Z
   method public restyled ()V
   method public setCurrentTime (F)Lcom/crystalgraphics/svg/SvgDocument;
   method public showView (Ljava/lang/String;)Z
@@ -21337,6 +21339,7 @@ com/crystalgraphics/svg/SvgDocument
   method public y ()F
   method public y (F)Lcom/crystalgraphics/svg/SvgDocument;
   method public,static load (Ljava/lang/String;Lcom/crystalgraphics/svg/style/SvgStyleSource;)Lcom/crystalgraphics/svg/SvgDocument;
+  method public,static loadOrEmpty (Ljava/lang/String;Lcom/crystalgraphics/svg/style/SvgStyleSource;)Lcom/crystalgraphics/svg/SvgDocument;
   method public,static parse (Ljava/lang/String;Lcom/crystalgraphics/svg/style/SvgStyleSource;)Lcom/crystalgraphics/svg/SvgDocument;
 com/crystalgraphics/svg/SvgGeometry
   access public,final
@@ -21389,6 +21392,7 @@ com/crystalgraphics/svg/SvgListener
   method public repaint ()V
   method public sheetChanged (Lcom/crystalgraphics/svg/SvgNode;)V
   method public targetChanged (Lcom/crystalgraphics/svg/SvgNode;Lcom/crystalgraphics/svg/SvgNode;)V
+  method public undeclared (Lcom/crystalgraphics/svg/SvgNode;Ljava/lang/String;Z)V
 com/crystalgraphics/svg/SvgLog
   access public,final
   extends java/lang/Object
