@@ -115,7 +115,7 @@ public final class CgCanvasLayer implements AutoCloseable {
     /** A {@link CgCanvas#flatLayer} under a turn: the affine its flat picture composites by. */
     boolean flat;
     float placeA, placeB, placeC, placeD, placeX, placeY;
-    /** A {@link CgCanvas#projectedLayer}: its flat picture, {@code density} texels a unit, composites by {@code placement}. */
+    /** A {@link CgCanvas#projectedLayer}: its flat picture, {@code density} texels a unit, shown on the device by {@code placement}. */
     boolean projected;
     float density;
     final Matrix3f placement = new Matrix3f();

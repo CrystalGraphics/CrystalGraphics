@@ -775,7 +775,8 @@ public final class CgCanvas {
      * <ul>
      *   <li>Only the rect is kept: draw nothing outside it that should show.</li>
      *   <li>Where {@code W} is not positive the picture is behind the eye, and not shown.</li>
-     *   <li>The picture is drawn at the resolution its largest side shows at, up to four times the transform's.</li>
+     *   <li>Only what can show of it is drawn, at the resolution its largest side shows at, up to four times the
+     *       transform's: a floor running past the target costs about what the target does.</li>
      * </ul>
      */
     public CgCanvasLayer projectedLayer(float x, float y, float w, float h, Matrix3fc placement) {
@@ -791,6 +792,30 @@ public final class CgCanvas {
      */
     public CgKeptLayer.Walk kept(CgKeptLayer kept, float x, float y, float w, float h, long revision) {
         return keptLayers.walk(kept, x, y, w, h, revision);
+    }
+
+    /**
+     * As {@link #projectedLayer}, its flat picture kept across frames: a card, a floor or a sign in perspective whose
+     * contents rarely change. Turning it draws nothing again; a new {@code revision}, another part of it coming into
+     * view and a nearer look do.
+     *
+     * <pre>{@code
+     * static final CgKeptLayer CARD = new CgKeptLayer();                     // once, kept
+     *
+     * try (CgKeptLayer.Walk walk = canvas.kept(CARD, 0, 0, w, h, turned, revision)) {
+     *     if (walk != null && walk.draws()) drawCard(canvas);                // in the card's own flat units
+     * }
+     * }</pre>
+     *
+     * <ul>
+     *   <li>Null where none of it can show: past the clip, behind the eye, or empty.</li>
+     *   <li>Draw all of the rect on a walk that draws: which part of it can show is the canvas's to work out.</li>
+     *   <li>For contents that change every frame use {@link #projectedLayer}, which keeps no texture.</li>
+     * </ul>
+     */
+    @Nullable
+    public CgKeptLayer.Walk kept(CgKeptLayer kept, float x, float y, float w, float h, Matrix3fc placement, long revision) {
+        return keptLayers.walk(kept, x, y, w, h, placement, revision);
     }
 
     /**

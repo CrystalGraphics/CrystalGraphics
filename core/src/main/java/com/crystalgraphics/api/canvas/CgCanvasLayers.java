@@ -2,7 +2,6 @@ package com.crystalgraphics.api.canvas;
 
 import org.joml.Matrix3f;
 import org.joml.Matrix3fc;
-import org.joml.Vector3f;
 import com.crystalgraphics.api.vector.CgCornerRadii;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -51,6 +50,8 @@ final class CgCanvasLayers {
 
     /** The most device pixels a side a filter's reach makes a picture: past it, what is furthest from showing is left out. */
     private static final int MAX_SIDE = 8192;
+    /** A cropped plane's most texels for each pixel that can show, and what its rect is rounded out to, in texels. */
+    private static final float PLANE_TEXELS = 2f, PLANE_STEP = 64f;
     /** The largest sigma a blur runs at, in texels: past it the picture is reduced first. Skia's is 4. */
     private static final float WORKING_SIGMA = 4f;
     /** The most a blur's own scale-then-blur reduces by ({@link CgGpuOps#blurScaled}); a wider one is shrunk first. */
@@ -126,48 +127,68 @@ final class CgCanvasLayers {
         return l;
     }
 
+    private final CgPlaneClip planeClip = new CgPlaneClip();
+    /** The plane last entered to the device: (X, Y, W) of a point of it. */
+    final Matrix3f toDevice = new Matrix3f();
+
     /** {@link CgCanvas#projectedLayer}: the picture flat at one density, the transform and placement left for later. */
     CgCanvasLayer openProjected(float x, float y, float w, float h, Matrix3fc placement) {
+        enterPlane(x, y, w, h, placement, MAX_SIDE);
+        CgCanvasLayer l = open(planeX, planeY, planeW, planeH);
+        l.flat = true;
+        l.projected = true;
+        l.density = planeDensity;
+        l.placement.set(toDevice);
+        return l;
+    }
+
+    /** What {@link #enterPlane} last entered: the part of a plane that can show, and its texels a unit. */
+    float planeX, planeY, planeW, planeH, planeDensity;
+
+    /**
+     * Saves the state and enters the flat space of a plane {@code placement} shows, at the density its picture needs:
+     * {@link #planeX} and the rest say what of it to draw, {@link #toDevice} where that shows. Nothing where the width
+     * is 0. No side is past {@code maxSide} texels.
+     */
+    void enterPlane(float x, float y, float w, float h, Matrix3fc placement, int maxSide) {
         CgCanvas cv = canvas;
         float a = cv.a, b = cv.b, c = cv.c, d = cv.d, tx = cv.tx, ty = cv.ty;
         float scale = Math.max((float) Math.hypot(a, b), (float) Math.hypot(c, d));
-        float density = scale * magnification(placement, x, y, w, h);
+        toDevice.set(a, b, 0f, c, d, 0f, tx, ty, 1f).mul(placement);
+        float density = scale;
+        if (!planeClip.cut(toDevice, x, y, w, h, cv.cullX0, cv.cullY0, cv.cullX1, cv.cullY1)) {
+            w = h = 0f;
+        } else {
+            // In steps, so a turning plane keeps its picture and its texels where they were
+            density = stepped(Math.max(scale, Math.min(4f * scale, planeClip.magnification())));
+            if (planeClip.cropped) {
+                float cw = planeClip.x1 - planeClip.x0, ch = planeClip.y1 - planeClip.y0;
+                float shown = (cv.cullX1 - cv.cullX0) * (cv.cullY1 - cv.cullY0);
+                density = Math.min(density, stepped((float) Math.sqrt(PLANE_TEXELS * shown / Math.max(1f, cw * ch))));
+                float step = PLANE_STEP / density;
+                float x1 = Math.min(x + w, (float) Math.ceil(planeClip.x1 / step) * step);
+                float y1 = Math.min(y + h, (float) Math.ceil(planeClip.y1 / step) * step);
+                x = Math.max(x, (float) Math.floor(planeClip.x0 / step) * step);
+                y = Math.max(y, (float) Math.floor(planeClip.y0 / step) * step);
+                w = x1 - x;
+                h = y1 - y;
+            }
+        }
         // A picture past the largest side is drawn smaller
-        density = Math.max(1e-3f, Math.min(density, MAX_SIDE / Math.max(1f, Math.max(w, h))));
+        density = Math.max(1e-3f, Math.min(density, maxSide / Math.max(1f, Math.max(w, h))));
         cv.save();
         cv.setTransform(density, 0f, 0f, density, 0f, 0f);
         cv.clipX0 = cv.clipY0 = cv.cullX0 = cv.cullY0 = -Float.MAX_VALUE;
         cv.clipX1 = cv.clipY1 = cv.cullX1 = cv.cullY1 = Float.MAX_VALUE;
-        CgCanvasLayer l = open(x, y, w, h);
-        l.flat = true;
-        l.projected = true;
-        l.density = density;
-        l.placement.set(placement);
-        l.placeA = a;
-        l.placeB = b;
-        l.placeC = c;
-        l.placeD = d;
-        l.placeX = tx;
-        l.placeY = ty;
-        return l;
+        planeX = x;
+        planeY = y;
+        planeW = w;
+        planeH = h;
+        planeDensity = density;
     }
 
-    /** How much longer the rect's longest-growing edge shows than it is, between one and four. */
-    private static float magnification(Matrix3fc placement, float x, float y, float w, float h) {
-        float most = 1f;
-        float[] xs = {x, x + w, x + w, x}, ys = {y, y, y + h, y + h};
-        Vector3f from = new Vector3f(), to = new Vector3f();
-        for (int i = 0; i < 4; i++) {
-            int next = (i + 1) % 4;
-            placement.transform(from.set(xs[i], ys[i], 1f));
-            placement.transform(to.set(xs[next], ys[next], 1f));
-            float length = (float) Math.hypot(xs[next] - xs[i], ys[next] - ys[i]);
-            if (from.z <= 0f || to.z <= 0f) return 4f;
-            if (length > 0f) {
-                most = Math.max(most, (float) Math.hypot(to.x / to.z - from.x / from.z, to.y / to.z - from.y / from.z) / length);
-            }
-        }
-        return Math.min(4f, most);
+    private static float stepped(float density) {
+        return (float) Math.ceil(density * 8f) / 8f;
     }
 
     CgCanvasLayer open(float x, float y, float w, float h) {
@@ -492,7 +513,10 @@ final class CgCanvasLayers {
             return;
         }
         if (!l.opened || l.opacity <= 0f || cv.opacity <= 0f) return;
-        if (l.projected) project(l, filtered(l));
+        if (l.projected) {
+            float d = l.density;
+            project(l.placement, filtered(l), l.x0 / d, l.y0 / d, l.w / d, l.h / d, 1f, 1f, l.opacity);
+        }
         else composite(l, l.change != null ? changed(l) : filtered(l));
     }
 
@@ -1084,48 +1108,54 @@ final class CgCanvasLayers {
                 picture, null, at, ex0, ey0, ex1, ey1);
     }
 
-    /** A projected layer's picture over the bounds of where it shows, each pixel taken back into it. */
-    private void project(CgCanvasLayer l, CgGraphTexture picture) {
-        CgCanvas cv = canvas;
-        // Texels of the picture, from the layer's units: what was drawn at density
-        float width = l.w / l.density, height = l.h / l.density;
-        float left = l.x0 / l.density, top = l.y0 / l.density;
+    /** Where the rect of a plane shows by {@code toDevice}, x0, y0, x1, y1 into {@code out}: whole pixels, a pixel out. */
+    static void planeBounds(Matrix3fc toDevice, float left, float top, float width, float height, float[] out) {
         float x0 = Float.MAX_VALUE, y0 = Float.MAX_VALUE, x1 = -Float.MAX_VALUE, y1 = -Float.MAX_VALUE;
-        boolean behind = false;
-        Vector3f at = new Vector3f();
         for (int i = 0; i < 4; i++) {
-            l.placement.transform(at.set(left + (i == 1 || i == 2 ? width : 0f), top + (i >= 2 ? height : 0f), 1f));
-            if (at.z <= 1e-4f) {
-                behind = true;
-                continue;
+            float x = left + (i == 1 || i == 2 ? width : 0f), y = top + (i >= 2 ? height : 0f);
+            float w = toDevice.m02() * x + toDevice.m12() * y + toDevice.m22();
+            // A corner behind the eye: the picture runs off any bounds, so the whole target is asked
+            if (w <= 1e-4f) {
+                out[0] = out[1] = -MAX_SIDE;
+                out[2] = out[3] = MAX_SIDE;
+                return;
             }
-            float u = at.x / at.z, v = at.y / at.z;
-            float px = l.placeA * u + l.placeC * v + l.placeX, py = l.placeB * u + l.placeD * v + l.placeY;
+            float px = (toDevice.m00() * x + toDevice.m10() * y + toDevice.m20()) / w;
+            float py = (toDevice.m01() * x + toDevice.m11() * y + toDevice.m21()) / w;
             x0 = Math.min(x0, px);
             y0 = Math.min(y0, py);
             x1 = Math.max(x1, px);
             y1 = Math.max(y1, py);
         }
-        // A corner behind the eye: the picture runs off any bounds, so the whole target is asked
-        if (behind) {
-            x0 = y0 = -MAX_SIDE;
-            x1 = y1 = MAX_SIDE;
-        }
-        x0 = Math.max((float) Math.floor(x0) - 1f, cv.clipX0);
-        y0 = Math.max((float) Math.floor(y0) - 1f, cv.clipY0);
-        x1 = Math.min((float) Math.ceil(x1) + 1f, cv.clipX1);
-        y1 = Math.min((float) Math.ceil(y1) + 1f, cv.clipY1);
+        out[0] = (float) Math.floor(x0) - 1f;
+        out[1] = (float) Math.floor(y0) - 1f;
+        out[2] = (float) Math.ceil(x1) + 1f;
+        out[3] = (float) Math.ceil(y1) + 1f;
+    }
+
+    private final float[] planeBounds = new float[4];
+    private final Matrix3f planeBack = new Matrix3f(), planeUnit = new Matrix3f();
+
+    /**
+     * A plane's picture over the bounds of where it shows, each pixel taken back into it. The picture covers the rect
+     * given, in the plane's units, and the top-left {@code (shareX, shareY)} of its texture.
+     */
+    void project(Matrix3fc toDevice, CgGraphTexture picture, float left, float top, float width, float height,
+                 float shareX, float shareY, float opacity) {
+        CgCanvas cv = canvas;
+        planeBounds(toDevice, left, top, width, height, planeBounds);
+        float x0 = Math.max(planeBounds[0], cv.clipX0), y0 = Math.max(planeBounds[1], cv.clipY0);
+        float x1 = Math.min(planeBounds[2], cv.clipX1), y1 = Math.min(planeBounds[3], cv.clipY1);
         if (!(x1 > x0 && y1 > y0)) return;
 
-        // Pixel -> the layer's units (transform undone) -> before the placement -> the picture's 0..1
-        Matrix3f back = new Matrix3f(l.placeA, l.placeB, 0f, l.placeC, l.placeD, 0f, l.placeX, l.placeY, 1f).invert();
-        new Matrix3f(l.placement).invert().mul(back, back);
-        new Matrix3f(1f / width, 0f, 0f, 0f, 1f / height, 0f, -left / width, -top / height, 1f).mul(back, back);
+        // Pixel -> the plane's units -> the picture's 0..1
+        Matrix3f back = planeBack.set(toDevice).invert();
+        planeUnit.set(1f / width, 0f, 0f, 0f, 1f / height, 0f, -left / width, -top / height, 1f).mul(back, back);
 
         CgMaterialInstance instance = filterInstance(CgUiMaterials.project());
-        instance.vec4("_Row0", back.m00(), back.m10(), back.m20(), 0f);
-        instance.vec4("_Row1", back.m01(), back.m11(), back.m21(), 0f);
-        instance.vec4("_Row2", back.m02(), back.m12(), back.m22(), l.opacity);
+        instance.vec4("_Row0", back.m00(), back.m10(), back.m20(), shareX);
+        instance.vec4("_Row1", back.m01(), back.m11(), back.m21(), shareY);
+        instance.vec4("_Row2", back.m02(), back.m12(), back.m22(), opacity);
         cv.pass();
         float[] record = cv.clear();
         CgUiElements.fill(record, 0, CgUiElements.FILL_TEXTURE, 0xFFFFFFFF, 0f);

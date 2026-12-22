@@ -652,6 +652,18 @@ CARET.place(walk, cx, cy, 2, 18);
 canvas.fill(cx, cy, 2, 18, caretColour);
 ```
 
+A card, a floor or a sign seen in perspective is kept flat, and placed by a matrix:
+
+```java
+try (CgKeptLayer.Walk walk = canvas.kept(CARD, 0, 0, w, h, turned, revision)) {
+    if (walk != null && walk.draws()) drawCard(canvas);    // flat, in the card's own units
+}
+```
+
+Turning it draws nothing again. A new `revision`, another part of it coming into view and a nearer look do. The walk is
+null where none of it can show. Only what can show is drawn, so a floor running past the target costs about what the
+target does.
+
 - **It is held while the `revision` you pass and its size in pixels stay the same.** Bump the revision whenever what
   it shows changes. A move is held too: the same picture lands at the new place.
 - **Drawn whole** the first time, after a resize and after `invalidate()`; otherwise only the damage executes. Always

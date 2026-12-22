@@ -4,6 +4,10 @@ import com.crystalgraphics.image.CgImagePlayback;
 import java.util.ArrayList;
 import java.util.List;
 
+import javax.annotation.Nullable;
+
+import org.joml.Matrix3fc;
+
 import com.crystalgraphics.compute.ops.CgGpuOps;
 import com.crystalgraphics.gpu.resource.CgFrameRing;
 import com.crystalgraphics.gpu.resource.CgTextureDesc;
@@ -39,7 +43,34 @@ final class CgCanvasKeptLayers {
         this.canvas = canvas;
     }
 
+    /**
+     * {@link CgCanvas#kept(CgKeptLayer, float, float, float, float, Matrix3fc, long)}: what can show of a plane walked
+     * flat, composited through its perspective. Null where none of it can show.
+     */
+    @Nullable
+    CgKeptLayer.Walk walk(CgKeptLayer kept, float x, float y, float w, float h, Matrix3fc placement, long revision) {
+        CgCanvas cv = canvas;
+        CgCanvasLayers layers = cv.layers;
+        // Short of the largest side: its edges are rounded out to whole texels
+        layers.enterPlane(x, y, w, h, placement, MAX_SIDE - 2);
+        if (!(layers.planeW > 0f && layers.planeH > 0f)) {
+            cv.restore();
+            return null;
+        }
+        CgKeptLayer.Walk walk = walk(kept, layers.planeX, layers.planeY, layers.planeW, layers.planeH, revision,
+                layers.planeDensity);
+        walk.toDevice.set(layers.toDevice);
+        // The plane's space is the walk's alone, which composites outside it
+        if (walk.draws) layers.top().flat = true;
+        else cv.restore();
+        return walk;
+    }
+
     CgKeptLayer.Walk walk(CgKeptLayer kept, float x, float y, float w, float h, long revision) {
+        return walk(kept, x, y, w, h, revision, 0f);
+    }
+
+    private CgKeptLayer.Walk walk(CgKeptLayer kept, float x, float y, float w, float h, long revision, float density) {
         CgCanvas cv = canvas;
         if (cv.recording == null) throw new IllegalStateException("a kept layer on a canvas that records nowhere: begin() first");
         if (!(w > 0f && h > 0f)) throw new IllegalArgumentException("a kept layer of " + w + " x " + h);
@@ -68,6 +99,14 @@ final class CgCanvasKeptLayers {
         walk.y0 = y0;
         walk.opacity = 1f;
         walk.revision = revision;
+        walk.density = density;
+        // Another part of the plane, or another resolution: another picture, even at the same size
+        if (kept.walkedDensity != density || density != 0f && (kept.walkedX != x0 || kept.walkedY != y0)) {
+            kept.invalidate();
+        }
+        kept.walkedDensity = density;
+        kept.walkedX = x0;
+        kept.walkedY = y0;
         if (kept.playbackEpoch >= 0 && kept.playbackEpoch != CgImagePlayback.epoch()) kept.invalidate();
         // Held, unless a picture it drew moved since: then it walks again, damaged only where that picture lies
         boolean held = kept.holds(revision, pw, ph);
@@ -225,6 +264,9 @@ final class CgCanvasKeptLayers {
             kept.texture = kept.pending;
             kept.pending = was;
             kept.shown = CgKeptLayer.Shown.of(kept.texture, l.w, l.h);
+            kept.shownX = walk.x0;
+            kept.shownY = walk.y0;
+            kept.shownDensity = walk.density;
             kept.drawCount++;
         }
         // A degraded picture, or one drawn with a material, shown or not, walks again next frame
@@ -240,17 +282,33 @@ final class CgCanvasKeptLayers {
         CgKeptLayer kept = walk.layer();
         CgKeptLayer.Shown shown = kept.shown;
         if (shown == null) return;
+        // A picture of the other kind, held while the first of this kind is incomplete
+        if (walk.density > 0f != kept.shownDensity > 0f) return;
         int x0 = walk.x0, y0 = walk.y0, w = shown.width(), h = shown.height();
+        float d = kept.shownDensity;
+        if (d > 0f) {
+            CgCanvasLayers.planeBounds(walk.toDevice, kept.shownX / d, kept.shownY / d, w / d, h / d, scratch);
+        } else {
+            scratch[0] = x0;
+            scratch[1] = y0;
+            scratch[2] = x0 + w;
+            scratch[3] = y0 + h;
+        }
         // Composited into a kept layer being walked: it damages where it lands there, and where it was
         for (int i = cv.layers.count - 1; i >= 0; i--) {
             CgCanvasLayer outer = cv.layers.at(i);
             if (outer.kept == null) continue;
-            kept.placement.place(outer.kept.layer(), x0 - outer.x0, y0 - outer.y0, x0 - outer.x0 + w, y0 - outer.y0 + h,
-                    outer.kept.layer().walkFrame);
+            kept.placement.place(outer.kept.layer(), scratch[0] - outer.x0, scratch[1] - outer.y0,
+                    scratch[2] - outer.x0, scratch[3] - outer.y0, outer.kept.layer().walkFrame);
             break;
         }
-        if (walk.opacity <= 0f || cv.opacity <= 0f || cv.clippedOut(x0, y0, x0 + w, y0 + h)) return;
+        if (walk.opacity <= 0f || cv.opacity <= 0f || cv.clippedOut(scratch[0], scratch[1], scratch[2], scratch[3])) return;
         float tw = shown.texture().getWidth(), th = shown.texture().getHeight();
+        if (d > 0f) {
+            cv.layers.project(walk.toDevice, shown.texture(), kept.shownX / d, kept.shownY / d, w / d, h / d, w / tw,
+                    h / th, walk.opacity);
+            return;
+        }
         cv.pass();
         float[] record = cv.clear();
         CgUiElements.fill(record, 0, CgUiElements.FILL_TEXTURE, (Math.round(255f * walk.opacity) << 24) | 0x00FFFFFF, 0f);

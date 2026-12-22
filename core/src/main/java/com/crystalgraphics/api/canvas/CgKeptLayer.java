@@ -4,6 +4,8 @@ import java.util.Arrays;
 
 import javax.annotation.Nullable;
 
+import org.joml.Matrix3f;
+
 import com.crystalgraphics.render.graph.CgExecutor;
 import com.crystalgraphics.render.graph.CgGraphTexture;
 import com.crystalgraphics.render.graph.CgRecording;
@@ -43,6 +45,8 @@ import com.crystalgraphics.render.graph.CgRecording;
  *       shadow missing ({@code CgCanvas#incompleteDraws}) leaves the shown picture standing. After
  *       {@value CgPictureHold#DEADLINE} such walks in a row the pending picture is shown anyway ({@link CgPictureHold}).
  *       A walk whose text drew below its tier at all ({@code CgCanvas#degradedDraws}) walks again next frame.</li>
+ *   <li>Walked with a placement, it is a plane seen in perspective, drawn flat: turning the plane leaves its picture as
+ *       it is, until another part of it shows or it needs another resolution.</li>
  *   <li>It is a {@link CgPicture}: its last finished picture, whatever size it is asked at; {@link #version} moves with
  *       each walk that draws.</li>
  *   <li>A {@link CgPicture} drawn in a walk is followed: while held, the layer keeps it shown, and when its version moves
@@ -133,6 +137,9 @@ public final class CgKeptLayer implements CgPicture {
         int x0, y0;
         float opacity = 1f;
         long revision;
+        /** A plane's: its picture's texels a unit, and where the plane shows on the device. 0 for one composited flat. */
+        float density;
+        final Matrix3f toDevice = new Matrix3f();
         /** The canvas's degraded, incomplete and material draws as the walk opened: more at its close and it walks
          * again, or has holes. */
         long degradedAtOpen, incompleteAtOpen, liveAtOpen, playbackAtOpen;
@@ -205,6 +212,12 @@ public final class CgKeptLayer implements CgPicture {
     /** The canvas that frees it when idle. */
     @Nullable CgCanvas sweeper;
     static final long NONE = Long.MIN_VALUE;
+    /** A plane's last walk: its picture's corner in texels and its texels a unit, 0 when it was flat. */
+    int walkedX, walkedY;
+    float walkedDensity;
+    /** The same of the picture shown. */
+    int shownX, shownY;
+    float shownDensity;
 
     // The walk's damage in texels, top-down, and its tenants
     long walkFrame;
