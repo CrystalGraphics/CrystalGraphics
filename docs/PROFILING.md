@@ -205,6 +205,10 @@ Any interactive scene, profiled over a frame count, one folder, no code:
 - Drops the warm-up (30 frames, `-Dcrystalgraphics.harness.profile.warmup=<n>`), records the profiled
   frames, writes and stops. `crystalgraphics` is always on in this mode; the property adds the rest.
 - **Sizes the ring for the run**: every profiled frame keeps its zones (16,384 a thread a frame;
+- **A run that ends early still writes**: `--seconds`, the scene stopping or the window closing. The folder keeps the
+  name of the count asked for, and `report.txt` opens with `CUT SHORT` and how many frames it has, or with
+  `WARM-UP FRAMES ONLY` when the warm-up never ended. It has no `result.json`, so `bench.py` cannot take it for a
+  whole run.
   `-Dcrystalgraphics.harness.profile.zonesPerFrame=<n>`), and a viewer's saved stop-after-hitch is turned
   off. Without that, dense channels wrap a thread's arena within a dozen frames.
 - Output in `gl-debug-harness/harness-output/<scene>/profile-harness-<n>f/` — the same path every run, so
@@ -579,7 +583,7 @@ same 9 ms moved to the thumbnails'. Switch the suspect off and see where the tim
 | `-Dcrystalgraphics.trace.hitchDumpMs=<ms>` | each frame slower than this: the 240 frames before it to `latest/hitch-<frame>/` (off) |
 | `-Dcrystalgraphics.trace.hitchDumps=<n>` | hitch dumps a run at most (5) |
 | `-Dcrystalgraphics.trace.frameAt=<marker>[,...]` | on exit, `at-<marker>.txt`: the first 5 frames holding each marker, each in full (a first play: `vfx.cue.arrive`) |
-| `-Dcrystalgraphics.harness.profile=<frames>` | harness: warm up, record that many, write `profile-harness-<n>f/`, stop |
+| `-Dcrystalgraphics.harness.profile=<frames>` | harness: warm up, record that many, write `profile-harness-<n>f/`, stop; a run that ends sooner writes what it recorded |
 | `-Dcrystalgraphics.harness.profile.json=true` | also write `trace.json` for ui.perfetto.dev |
 | `-Dcrystalgraphics.harness.repoRoot=<dir>` | where report sources are made relative to (the outermost Gradle build) |
 | `-Dcrystalgraphics.harness.profile.warmup=<n>` | frames dropped first (30); a scene that keeps loading needs hundreds |
