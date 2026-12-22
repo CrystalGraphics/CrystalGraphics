@@ -175,6 +175,7 @@ public final class CgRasterPass extends CgPass {
         state = null;
         order = CgOrder.SORTED;
         gpuZone = -1;
+        owner = null;
         budget = null;
         chunks.clear();
         commandLists.clear();
@@ -619,6 +620,12 @@ public final class CgRasterPass extends CgPass {
         if (ended) throw new IllegalStateException(this + " has ended");
         recording.requireOpen();
         gpuZone = zone;
+        return this;
+    }
+
+    /** Who drew it, beside its name in {@code gpu:} times by pass ({@code crystalgraphics.gpu.passes}); null for nobody. */
+    public CgRasterPass owner(@Nullable String owner) {
+        this.owner = owner;
         return this;
     }
 

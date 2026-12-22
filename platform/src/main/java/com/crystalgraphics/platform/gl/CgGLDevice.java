@@ -346,6 +346,9 @@ public final class CgGLDevice implements CgRHI {
     private static final int FROM_HOST = CgTrace.name("device.fromHost"), TO_HOST = CgTrace.name("device.toHost");
     /** The frame {@code FRAMES_IN_FLIGHT} back retiring: the GPU's pace, a wait. */
     private static final int FRAME_FENCE = CgTrace.waitName("device.frameFence");
+    /** The first calls that reach the window after a swap: where the driver holds a CPU ahead of the GPU, so waits. */
+    private static final int FRAME_PRESENT = CgTrace.waitName("device.present"),
+            FRAME_FENCE_MADE = CgTrace.waitName("device.fence"), FENCE_POLL = CgTrace.waitName("device.fencePoll");
     private static final int FRAME_FLUSH = CgTrace.name("device.frameFlush"), FRAME_ENCODER = CgTrace.name("device.frameEncoder"),
             FRAME_RETIRE = CgTrace.name("device.frameRetire");
 
@@ -677,9 +680,13 @@ public final class CgGLDevice implements CgRHI {
     @Override
     public void endFrame() {
         if (encoder.inPass()) throw new IllegalStateException("endFrame with a pass open");
-        if (presents) present();
-        fences[(int) (frame % FRAMES_IN_FLIGHT)] = gl.glFenceSync();
         long t = CgTrace.stamp(GL_CHANNEL);
+        if (presents) present();
+        CgTrace.zoneDone(GL_CHANNEL, FRAME_PRESENT, t);
+        t = CgTrace.stamp(GL_CHANNEL);
+        fences[(int) (frame % FRAMES_IN_FLIGHT)] = gl.glFenceSync();
+        CgTrace.zoneDone(GL_CHANNEL, FRAME_FENCE_MADE, t);
+        t = CgTrace.stamp(GL_CHANNEL);
         gl.glFlush();
         CgTrace.zoneDone(GL_CHANNEL, FRAME_FLUSH, t);
         frame++;
@@ -711,7 +718,9 @@ public final class CgGLDevice implements CgRHI {
         while (retired + 1 < frame) {
             long next = retired + 1;
             long fence = fences[(int) (next % FRAMES_IN_FLIGHT)];
+            long t = CgTrace.stamp(GL_CHANNEL);
             int r = gl.glClientWaitSync(fence, 0, 0);
+            CgTrace.zoneDone(GL_CHANNEL, FENCE_POLL, t);
             if (r != GL_ALREADY_SIGNALED && r != GL_CONDITION_SATISFIED) break;
             retire(next);
         }

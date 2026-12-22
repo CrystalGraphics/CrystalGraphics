@@ -576,12 +576,19 @@ public final class CgExecutor {
 
     private void timedStep(CgFrame frame, int s, CgPass pass) {
         CgGpuBudget budget = pass.budget;
-        if (pass.gpuZone < 0 && budget == null) {
-            run(frame, s, pass);
-            return;
+        int zone = pass.gpuZone;
+        if (zone < 0 && budget == null) {
+            // An include's passes are timed one by one inside it
+            if (!CgTrace.isEnabled(CgChannels.GPU_PASSES) || pass instanceof CgPass.Include) {
+                run(frame, s, pass);
+                return;
+            }
+            zone = device.gpuZone((pass.owner == null ? pass.name() : pass.name() + " " + pass.owner)
+                    + (pass instanceof CgRasterPass r && r.target != null
+                    ? " " + r.target.getWidth() + "x" + r.target.getHeight() : ""));
         }
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.GL, GPU_TIMER)) {
-            CgGpuTrace.begin(pass.gpuZone >= 0 ? pass.gpuZone : budget.zone(),
+            CgGpuTrace.begin(zone >= 0 ? zone : budget.zone(),
                     budget != null ? budget.slot() : CgGpuTrace.NO_BUDGET);
         }
         try {

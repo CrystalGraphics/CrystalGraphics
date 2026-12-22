@@ -289,6 +289,23 @@ public final class CgCanvas {
         depth = 0;
     }
 
+    /**
+     * Names who draws from here on, for a trace: each pass opened meanwhile is timed as {@code gpu:ui <owner> <size>}
+     * while {@code crystalgraphics.gpu.passes} is on. Answers who drew before, to be given back; null for nobody.
+     *
+     * <pre>{@code
+     * String outer = canvas.traceOwner("minimap");
+     * drawMinimap(canvas);
+     * canvas.traceOwner(outer);
+     * }</pre>
+     */
+    @Nullable
+    public String traceOwner(@Nullable String owner) {
+        String outer = recorder.traceOwner;
+        recorder.traceOwner = owner;
+        return outer;
+    }
+
     /** Lands what is drawn; a later item opens a new pass after whatever is recorded between. */
     public void endPass() {
         recorder.end();

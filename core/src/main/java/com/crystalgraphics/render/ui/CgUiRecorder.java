@@ -93,6 +93,10 @@ public final class CgUiRecorder {
     private int taped;
     private boolean taping;
 
+    /** Who draws now, which a pass opened from here is timed as; null for nobody. */
+    @Nullable
+    public String traceOwner;
+
     /** Records later elements into {@code target} in {@code recording}, seen through {@code camera}. */
     public void begin(CgRecording recording, CgGraphTexture target, CgLoad load, CgCamera camera) {
         end();
@@ -319,6 +323,7 @@ public final class CgUiRecorder {
     public void openPass() {
         if (pass != null) return;
         pass = recording.raster("ui").color(target, load).camera(camera).order(CgOrder.LOOKBACK);
+        if (traceOwner != null) pass.owner(traceOwner);
         if (once) pass.once();
         if (viewOwner != 0 || viewX != 0f || viewY != 0f) pass.view(viewOwner, viewX, viewY);
         passCopies = false;

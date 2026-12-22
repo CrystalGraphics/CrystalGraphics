@@ -31,6 +31,9 @@ public abstract sealed class CgPass permits CgRasterPass, CgComputePass, CgPass.
     final CgRequest request;
     /** Its GPU zone's name id ({@code CgGpuTrace.name}), or -1 when it is not timed on its own. */
     int gpuZone = -1;
+    /** Who drew it, for a trace; null for nobody. */
+    @Nullable
+    String owner;
     /** What its GPU time is charged to, or null. */
     @Nullable
     CgGpuBudget budget;

@@ -43,6 +43,13 @@ public final class CgChannels {
      */
     public static final CgTraceChannel GPU_GROUPS = CgTrace.detailChannel("crystalgraphics.gpu.groups");
 
+    /**
+     * Every pass's GPU time on its own, as counters {@code gpu:<pass> <owner> <width>x<height>}, those of
+     * one name summed: which of a canvas's passes a frame goes to, and who drew them. A pair of timestamps a pass, so only its full name switches it on. Needs the {@code gpu}
+     * channel too.
+     */
+    public static final CgTraceChannel GPU_PASSES = CgTrace.detailChannel("crystalgraphics.gpu.passes");
+
     /** The steps inside every text draw: placement, flattening, sorting, the quad loop. Full name only. */
     public static final CgTraceChannel TEXT_DETAIL = CgTrace.detailChannel("crystalgraphics.text.detail");
 

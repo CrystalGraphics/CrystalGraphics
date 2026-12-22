@@ -2,6 +2,7 @@ package com.crystalgraphics.api.canvas;
 
 import com.crystalgraphics.trace.CgTrace;
 import com.crystalgraphics.trace.CgFrameImages;
+import com.crystalgraphics.util.trace.CgChannels;
 import com.crystalgraphics.render.graph.CgGraphTexture;
 import com.crystalgraphics.render.graph.CgPass;
 import javax.annotation.Nullable;
@@ -32,6 +33,8 @@ import com.crystalgraphics.trace.CgGpuTrace;
 public final class CgCanvasPresenter {
 
     private static final int GPU_UI = CgGpuTrace.name("ui");
+    /** Frames that showed a new picture, and those that showed the last one again: a UI slower than its host. */
+    private static final int SHOWN_NEW = CgTrace.name("ui-frames-new"), SHOWN_AGAIN = CgTrace.name("ui-frames-again");
 
     @Nullable private CgCanvasFrame shown;
     private boolean composites = true;
@@ -57,6 +60,7 @@ public final class CgCanvasPresenter {
      * trace's frame images are due, its picture is photographed for them.
      */
     public void present(CgStageFrame stage, CgCanvasFrame frame) {
+        CgTrace.add(CgChannels.GL, SHOWN_NEW, 1);
         CgCanvasFrame last = shown;
         shown = frame;
         // The last executed in an earlier firing: the buffers it holds are free
@@ -86,6 +90,7 @@ public final class CgCanvasPresenter {
     public boolean redraw(CgStageFrame stage) {
         CgCanvasFrame frame = shown;
         if (!fits(stage, frame)) return false;
+        CgTrace.add(CgChannels.GL, SHOWN_AGAIN, 1);
         // Every pass again: the frame's picture is a requested texture, which keeping requested ones would skip
         CgPass.Include step = stage.includeAgain(frame.frame, false).timed(GPU_UI);
         if (executed != null) step.then(executed);
@@ -97,6 +102,7 @@ public final class CgCanvasPresenter {
     public boolean presentAgain(CgStageFrame stage) {
         CgCanvasFrame frame = shown;
         if (!fits(stage, frame)) return false;
+        CgTrace.add(CgChannels.GL, SHOWN_AGAIN, 1);
         composite(stage, frame);
         return true;
     }
