@@ -119,6 +119,8 @@ final class CgSceneColour {
         boolean beside;
         /** Whether the view's opaque firing drew into {@link #scene} since its last transparent firing's way in. */
         boolean kept;
+        /** Whether {@link #scene} is still what the firing draws into: nothing was encoded for a host to draw over. */
+        boolean carried;
 
         /** The opaque scene's depth: the host's beside it, its own, or null for none. */
         @Nullable
@@ -133,6 +135,10 @@ final class CgSceneColour {
         Opaque opaque = stage.view().state().get(OPAQUE);
         boolean keeping = opaque.kept;
         opaque.kept = false;
+        if (opaque.carried) {
+            opaque.carried = false;
+            return;
+        }
         int w = Math.max(1, stage.view().width()), h = Math.max(1, stage.view().height());
         boolean beside = stage.host().target().lendsAttachments();
         CgFormat depth = beside ? null : stage.host().depthFormat();
@@ -179,6 +185,17 @@ final class CgSceneColour {
         stage.retarget(target, opaque.depthOf());
         stage.view().textures().sceneColor(target, true);
         return true;
+    }
+
+    /**
+     * After the opaque pass of a view drawn straight through: its opaque scene stays the target and becomes the
+     * translucent half's, saving a pass and a copy each way. False, changing nothing, where the scene has a depth of its
+     * own, which the host's has to be given.
+     */
+    boolean carry(CgStageFiring stage) {
+        Opaque opaque = stage.view().state().get(OPAQUE);
+        opaque.carried = opaque.beside;
+        return opaque.carried;
     }
 
     /** After the opaque pass: the opaque scene encoded back into the host's target, kept for the view's transparent firing. */

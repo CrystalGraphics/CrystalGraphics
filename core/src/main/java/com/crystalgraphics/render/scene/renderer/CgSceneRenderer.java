@@ -364,7 +364,10 @@ public final class CgSceneRenderer {
                     if (occlusion != null) pass.texture(CgBindingModel.AMBIENT_OCCLUSION, occlusion);
                     pass.add(base).end();
                 }
-                if (opaqueScene) colour.opaqueOut(firing);
+                // Only the post chain encodes a carried scene, and an OPAQUE renderer draws onto the host's colours
+                boolean carries = opaqueScene && firing.straightThrough() && view.showFlags().post()
+                        && !CgRenderStage.OPAQUE.hasRenderers(scene) && colour.carry(firing);
+                if (opaqueScene && !carries) colour.opaqueOut(firing);
             }
             firing.run(CgRenderStage.OPAQUE);
         }

@@ -59,6 +59,7 @@ public final class CgStageFiring {
     private final CgFrameGraph graph = new CgFrameGraph();
     private CgTextureDesc pyramidDesc;
     private boolean pyramidBuilt;
+    private boolean straight;
 
     public CgStageFiring(String name) {
         this.name = name;
@@ -151,6 +152,15 @@ public final class CgStageFiring {
         view.beginFrame(CgFrameRing.frame(), host.target());
         view.beginDraw();
         begin(host, view, true);
+        straight = true;
+    }
+
+    /**
+     * Whether the view's two halves, its solids and what is seen through, are recorded one after the other: a view of
+     * the engine's own. The game draws between a world's.
+     */
+    public boolean straightThrough() {
+        return straight;
     }
 
     /**
@@ -181,6 +191,7 @@ public final class CgStageFiring {
         frame.depth = null;
         frame.output = null;
         frame.presented = false;
+        straight = false;
         frame.recording.reset();
         pyramidBuilt = false;
     }

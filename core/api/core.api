@@ -17273,6 +17273,7 @@ com/crystalgraphics/render/stage/CgStageFiring
   method public retarget (Lcom/crystalgraphics/render/graph/CgGraphTexture;Lcom/crystalgraphics/render/graph/CgGraphTexture;)V
   method public run (Lcom/crystalgraphics/render/stage/CgRenderStage;)V
   method public scaled ()Z
+  method public straightThrough ()Z
   method public target ()Lcom/crystalgraphics/render/graph/CgGraphTexture;
   method public toString ()Ljava/lang/String;
   method public view ()Lcom/crystalgraphics/render/view/CgView;
