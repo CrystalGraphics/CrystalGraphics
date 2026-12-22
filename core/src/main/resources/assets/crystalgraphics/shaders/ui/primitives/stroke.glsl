@@ -243,10 +243,11 @@ float _cell_exact_area(vec2 p, vec2 p0, vec2 p1, vec2 p2, vec2 p3, float winding
         n = m;
         for (int i = 0; i < n; i++) poly[i] = clipped[i];   // LOOP-BOUND: 8 at most
     }
+    // From the pixel: products of screen coordinates lose up to a tenth of a pixel's area by 1000 x 1000
     float area = 0.0;
     for (int i = 0; i < n; i++) {   // LOOP-BOUND: a clipped quad: 8 corners at most
-        vec2 c = poly[i];
-        vec2 d = poly[(i + 1) % n];
+        vec2 c = poly[i] - p;
+        vec2 d = poly[(i + 1) % n] - p;
         area += c.x * d.y - d.x * c.y;
     }
     return abs(area) * 0.5;
