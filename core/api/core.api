@@ -21336,6 +21336,7 @@ com/crystalgraphics/svg/SvgDocument
   method public x (F)Lcom/crystalgraphics/svg/SvgDocument;
   method public y ()F
   method public y (F)Lcom/crystalgraphics/svg/SvgDocument;
+  method public,static load (Ljava/lang/String;Lcom/crystalgraphics/svg/style/SvgStyleSource;)Lcom/crystalgraphics/svg/SvgDocument;
   method public,static parse (Ljava/lang/String;Lcom/crystalgraphics/svg/style/SvgStyleSource;)Lcom/crystalgraphics/svg/SvgDocument;
 com/crystalgraphics/svg/SvgGeometry
   access public,final
@@ -22041,6 +22042,7 @@ com/crystalgraphics/svg/parse/SvgReader
   extends java/lang/Object
   method public,static numbersOf (Ljava/lang/String;)[F
   method public,static parse (Ljava/lang/String;Lcom/crystalgraphics/svg/style/SvgStyleSource;)Lcom/crystalgraphics/svg/SvgDocument;
+  method public,static parse (Ljava/lang/String;Lcom/crystalgraphics/svg/style/SvgStyleSource;Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgDocument;
   method public,static parseStrict (Ljava/lang/String;Lcom/crystalgraphics/svg/style/SvgStyleSource;II)Lcom/crystalgraphics/svg/SvgDocument;
   method public,static transform (Ljava/lang/String;)Ljava/lang/String;
 com/crystalgraphics/svg/parse/SvgRemote

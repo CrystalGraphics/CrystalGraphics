@@ -71,6 +71,22 @@ public final class SvgDocument extends SvgNode {
     }
 
     /**
+     * The document in the file at {@code path}, styled by {@code source}: {@link #parse} for a file, whose stylesheets and
+     * the files it names beside it are found too. A new one each time, so changing it changes no other. Null, with a
+     * warning naming the file, where there is none or it is not SVG.
+     *
+     * <pre>{@code
+     * SvgDocument lantern = SvgDocument.load("mymod:textures/gui/lantern.svg", source);
+     * }</pre>
+     */
+    @Nullable
+    public static SvgDocument load(String path, SvgStyleSource source) {
+        String text = SvgPicture.read(path);
+        SvgDocument read = text == null ? null : SvgReader.parse(SvgPicture.withStylesheets(text, path), source, path);
+        return read == null ? null : read.base(path);
+    }
+
+    /**
      * The path this document was read from, which lets {@code file.svg#id} name another file beside it. Null for text,
      * and for a file from outside the game, which reaches no other.
      *

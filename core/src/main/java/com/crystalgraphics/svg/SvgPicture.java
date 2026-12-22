@@ -164,17 +164,21 @@ public final class SvgPicture {
     @Nullable
     public static SvgPicture load(String path) {
         if (SvgRemote.is(path)) return SvgRemote.of(path);
-        String text;
-        try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.MISC, "svg.load")) {
-            text = CgIO.loadSource(path);
-        }
-        if (text == null) {
-            SvgLog.warn("SVG {} could not be read", path);
-            return null;
-        }
+        String text = read(path);
+        if (text == null) return null;
         SvgPicture picture = parse(withStylesheets(text, path), path);
         if (picture != null) picture.fingerprint = fingerprint(text);
         return picture;
+    }
+
+    /** The text of the file at {@code path}, or null, with a warning naming it, where there is none. */
+    @Nullable
+    static String read(String path) {
+        try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.MISC, "svg.load")) {
+            String text = CgIO.loadSource(path);
+            if (text == null) SvgLog.warn("SVG {} could not be read", path);
+            return text;
+        }
     }
 
     private static final Pattern STYLESHEET = Pattern.compile("<\\?xml-stylesheet\\b[^?]*?\\bhref\\s*=\\s*[\"']([^\"']+)[\"'][^?]*\\?>");
@@ -183,7 +187,7 @@ public final class SvgPicture {
      * {@code text} with what its {@code <?xml-stylesheet?>} lines name written into it as {@code <style>} elements. A
      * sheet that cannot be read is left out, named in a warning.
      */
-    private static String withStylesheets(String text, String path) {
+    static String withStylesheets(String text, String path) {
         if (!text.contains("<?xml-stylesheet")) return text;
         StringBuilder styles = new StringBuilder();
         Matcher found = STYLESHEET.matcher(text);
@@ -211,7 +215,7 @@ public final class SvgPicture {
     @Nullable
     private static SvgPicture parse(String svg, @Nullable String path) {
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.MISC, "svg.parse")) {
-            SvgDocument document = SvgDocument.parse(svg, SOURCE);
+            SvgDocument document = SvgReader.parse(svg, SOURCE, path);
             if (document == null) return null;
             document.base(path);
             return new SvgPicture(document, svg, path);

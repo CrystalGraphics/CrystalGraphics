@@ -1,6 +1,15 @@
 package com.crystalgraphics.svg;
 
+import com.crystalgraphics.svg.parse.SvgReader;
+import com.crystalgraphics.svg.style.SvgBasicStyleSource;
+
 import org.junit.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -26,6 +35,34 @@ public class SvgPictureParseTest {
     public void textThatIsNotSvgIsNullNotAThrow() {
         assertNull(SvgPicture.parse("<html/>"));
         assertNull(SvgPicture.parse("<svg"));
+    }
+
+    @Test
+    public void aMistakeIsLoggedWithItsFileAndLine() {
+        List<String> said = new ArrayList<>();
+        Handler ear = new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                said.add(record.getMessage());
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        Logger log = Logger.getLogger("crystalgraphics.svg");
+        log.addHandler(ear);
+        try {
+            assertNull(SvgReader.parse("<svg>\n  <circle r=\"4\">\n</svg>", new SvgBasicStyleSource(), "mymod:gem.svg"));
+        } finally {
+            log.removeHandler(ear);
+        }
+        assertEquals(said.toString(), 1, said.size());
+        assertTrue(said.get(0), said.get(0).startsWith("svg is not well formed: mymod:gem.svg: line 3: "));
     }
 
     @Test

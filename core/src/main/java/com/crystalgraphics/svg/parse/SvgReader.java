@@ -37,6 +37,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import javax.annotation.Nullable;
+import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 
 import org.w3c.dom.Document;
@@ -44,6 +45,8 @@ import org.w3c.dom.Element;
 import org.w3c.dom.NamedNodeMap;
 import org.w3c.dom.Node;
 import org.xml.sax.InputSource;
+import org.xml.sax.SAXParseException;
+import org.xml.sax.helpers.DefaultHandler;
 
 /**
  * Reads SVG text into an {@link SvgDocument} and the nodes inside it: what {@link SvgDocument#parse} does.
@@ -80,10 +83,18 @@ public final class SvgReader {
     /** The {@code svg} {@code text} holds, or null where it is not SVG or not well formed. */
     @Nullable
     public static SvgDocument parse(String text, SvgStyleSource source) {
+        return parse(text, source, null);
+    }
+
+    /** As {@link #parse}, the warning naming the file {@code name} the text is from. */
+    @Nullable
+    public static SvgDocument parse(String text, SvgStyleSource source, @Nullable String name) {
         try {
             return parseStrict(text, source, Integer.MAX_VALUE, Integer.MAX_VALUE);
         } catch (Exception wrong) {
-            SvgLog.warn("svg is not well formed: {}", wrong.getMessage());
+            String where = name == null ? "" : name + ": ";
+            if (wrong instanceof SAXParseException at && at.getLineNumber() > 0) where += "line " + at.getLineNumber() + ": ";
+            SvgLog.warn("svg is not well formed: {}{}", where, wrong.getMessage());
             return null;
         }
     }
@@ -105,7 +116,10 @@ public final class SvgReader {
         factory.setXIncludeAware(false);
         // A file's own entities are expanded, as a browser does; one from outside the game gets none
         factory.setExpandEntityReferences(maxElements == Integer.MAX_VALUE);
-        Document document = factory.newDocumentBuilder().parse(new InputSource(new StringReader(text)));
+        DocumentBuilder builder = factory.newDocumentBuilder();
+        // The default handler prints to the console as well as throwing
+        builder.setErrorHandler(new DefaultHandler());
+        Document document = builder.parse(new InputSource(new StringReader(text)));
         Element root = document.getDocumentElement();
         if (!"svg".equals(root.getLocalName())) {
             throw new IllegalArgumentException("the document's root is '" + root.getLocalName() + "', not svg");
