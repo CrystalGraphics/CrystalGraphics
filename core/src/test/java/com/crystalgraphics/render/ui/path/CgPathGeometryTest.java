@@ -81,6 +81,23 @@ public class CgPathGeometryTest {
     }
 
     @Test
+    public void aDashPastAClosedContoursStartIsOnePiece() {
+        List<CgPathFlattener.Contour> square = CgPathFlattener.flatten(
+                CgVectorPath.builder().addRect(0f, 0f, 25f, 25f).build(), 1, 0, 0, 1, 0, 0);
+        List<CgPathFlattener.Contour> pieces = CgPathDash.apply(square, CgStroke.of(1f).dash(10f, 10f).dashOffset(5f));
+        assertEquals(5, pieces.size());   // at 15, 35, 55 and 75, and from 95 to 105, past the corner at 0
+        assertTrue(pieces.stream().allMatch(p -> Math.abs(CgPathDash.length(p) - 10f) < 1e-3f));
+        assertEquals("all the way round, it has no ends", square, CgPathDash.apply(square, CgStroke.of(1f).dash(100f, 20f)));
+    }
+
+    @Test
+    public void whatRoundingLeavesAtTheEndIsNoDash() {
+        List<CgPathFlattener.Contour> local = CgPathFlattener.flatten(LINE, 1, 0, 0, 1, 0, 0);
+        assertEquals(5, CgPathDash.apply(local, CgStroke.of(1f).dash(9.999f, 10f)).size());
+        assertEquals("a short dash is one", 1, CgPathDash.apply(local, CgStroke.of(1f).dash(0.05f, 200f)).size());
+    }
+
+    @Test
     public void aTrimKeepsAFractionOfTheWholeLength() {
         List<CgPathFlattener.Contour> local = CgPathFlattener.flatten(LINE, 1, 0, 0, 1, 0, 0);
         List<CgPathFlattener.Contour> kept = CgPathDash.apply(local, CgStroke.of(1f).trim(0.25f, 0.5f));

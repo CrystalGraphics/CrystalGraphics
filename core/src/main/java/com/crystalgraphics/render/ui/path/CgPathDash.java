@@ -17,7 +17,8 @@ import com.crystalgraphics.api.vector.CgStroke;
  *
  * <ul>
  *   <li>A solid, untrimmed stroke answers its contours as given: closed ones stay closed, so their joints all join.</li>
- *   <li>Anything cut answers open pieces; a closed contour is walked from its first point round to it again.</li>
+ *   <li>Anything cut answers open pieces; a closed contour is walked from its first point round to it again, a dash
+ *       running past that point as one piece. One dash all the way round is the contour itself.</li>
  * </ul>
  */
 public final class CgPathDash {
@@ -51,7 +52,16 @@ public final class CgPathDash {
         return out;
     }
 
-    /** {@code contours} cut by the on and off lengths of {@code dashes}, starting {@code offset} into the pattern. */
+    /**
+     * What a contour's end leaves of a dash is rounding, not a dash, below this share of the contour's length: the
+     * flattened contour is a little shorter than the curve its pattern was measured for.
+     */
+    private static final float SLIVER = 1e-3f;
+
+    /**
+     * {@code contours} cut by the on and off lengths of {@code dashes}, starting {@code offset} into the pattern. A closed
+     * contour's last dash runs on into its first, as Skia's {@code SkDashPath} joins them.
+     */
     static List<CgPathFlattener.Contour> dash(List<CgPathFlattener.Contour> contours, float[] dashes, float offset) {
         float period = 0f;
         for (float d : dashes) period += d;
@@ -66,7 +76,8 @@ public final class CgPathDash {
                 phase -= dashes[i];
                 i = (i + 1) % dashes.length;
             }
-            float at = -phase;
+            float at = -phase, sliver = SLIVER * len;
+            int first = -1, last = -1;
             while (at < len) {
                 float next = at + dashes[i];
                 if (i % 2 == 0 && dashes[i] == 0f) {
@@ -78,10 +89,25 @@ public final class CgPathDash {
                     }
                 } else if (i % 2 == 0 && next > 0f) {
                     float a = Math.max(at, 0f), b = Math.min(next, len);
-                    if (b > a) out.add(new CgPathFlattener.Contour(cut(c, a, b), false));
+                    if (a <= sliver && b >= len - sliver && c.closed()) {
+                        out.add(c);
+                        break;
+                    }
+                    boolean cut = next > len || at < 0f;
+                    if (b > a && !(cut && b - a < sliver && dashes[i] > 10f * sliver)) {
+                        if (a <= sliver) first = out.size();
+                        if (b >= len - sliver) last = out.size();
+                        out.add(new CgPathFlattener.Contour(cut(c, a, b), false));
+                    }
                 }
                 at = next;
                 i = (i + 1) % dashes.length;
+            }
+            if (c.closed() && first >= 0 && last > first) {
+                List<float[]> joined = new ArrayList<>(out.remove(last).points());
+                List<float[]> start = out.get(first).points();
+                joined.addAll(start.subList(1, start.size()));
+                out.set(first, new CgPathFlattener.Contour(joined, false));
             }
         }
         return out;
