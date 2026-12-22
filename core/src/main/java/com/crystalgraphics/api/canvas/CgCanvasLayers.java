@@ -1057,8 +1057,7 @@ final class CgCanvasLayers {
         CgUiElements.rect(filterRecord, 0, quad[0], quad[1], quad[2], quad[3]);
         if (radii != null && !radii.isNone()) {
             CgCornerRadii fit = radii.fitted(box[2], box[3]);
-            CgUiElements.radii(filterRecord, 0, fit.topLeftX(), fit.topLeftY(), fit.topRightX(), fit.topRightY(),
-                    fit.bottomRightX(), fit.bottomRightY(), fit.bottomLeftX(), fit.bottomLeftY());
+            CgUiElements.radii(filterRecord, 0, fit, 1f, 1f);
         }
         CgUiElements.open(filterRecord, 0, box[0] - quad[0], box[1] - quad[1], box[2], box[3]);
         CgUiElements.nodes(filterRecord, 0, CgPalette.pack(node, 0), 0);

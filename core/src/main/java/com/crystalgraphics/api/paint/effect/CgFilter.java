@@ -475,6 +475,7 @@ public final class CgFilter {
      */
     public static CgFilter bend(CgCornerRadii radii, float top, float right, float bottom, float left) {
         Objects.requireNonNull(radii, "radii");
+        if (radii.cuts() != 0) throw new IllegalArgumentException("a border is bent round curves, not cut corners");
         nonNegative(top, "top");
         nonNegative(right, "right");
         nonNegative(bottom, "bottom");

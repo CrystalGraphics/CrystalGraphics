@@ -1,5 +1,6 @@
 package com.crystalgraphics.render.ui.element;
 
+import com.crystalgraphics.api.vector.CgCornerRadii;
 import com.crystalgraphics.api.texture.CgSampler;
 import com.crystalgraphics.gpu.resource.CgBufferLifetime;
 import com.crystalgraphics.gpu.resource.CgShaderBuffer;
@@ -161,14 +162,31 @@ public final class CgUiElements {
         r[at + FLAGS] = Float.intBitsToFloat(on ? flags | flag : flags & ~flag);
     }
 
-    /** Its corners' radii, horizontal and vertical, in CSS order: top-left, top-right, bottom-right, bottom-left. */
+    /**
+     * Its corners' radii, horizontal and vertical, in CSS order: top-left, top-right, bottom-right, bottom-left. Both
+     * of a corner's negative for one cut straight across.
+     */
     public static void radii(float[] r, int at, float tlx, float tly, float trx, float try_, float brx, float bry,
                              float blx, float bly) {
         r[at + RADII] = Float.intBitsToFloat(half2(tlx, tly));
         r[at + RADII + 1] = Float.intBitsToFloat(half2(trx, try_));
         r[at + RADII + 2] = Float.intBitsToFloat(half2(brx, bry));
         r[at + RADII + 3] = Float.intBitsToFloat(half2(blx, bly));
-        flag(r, at, FLAG_ROUNDED, tlx > 0 || tly > 0 || trx > 0 || try_ > 0 || brx > 0 || bry > 0 || blx > 0 || bly > 0);
+        flag(r, at, FLAG_ROUNDED, tlx != 0 || tly != 0 || trx != 0 || try_ != 0 || brx != 0 || bry != 0
+                || blx != 0 || bly != 0);
+    }
+
+    /** {@code c}, corners already fitted to the box, times the record's scale: round or cut. */
+    public static void radii(float[] r, int at, CgCornerRadii c, float kx, float ky) {
+        float tl = sign(c, CgCornerRadii.TOP_LEFT), tr = sign(c, CgCornerRadii.TOP_RIGHT);
+        float br = sign(c, CgCornerRadii.BOTTOM_RIGHT), bl = sign(c, CgCornerRadii.BOTTOM_LEFT);
+        radii(r, at, c.topLeftX() * kx * tl, c.topLeftY() * ky * tl, c.topRightX() * kx * tr, c.topRightY() * ky * tr,
+                c.bottomRightX() * kx * br, c.bottomRightY() * ky * br, c.bottomLeftX() * kx * bl, c.bottomLeftY() * ky * bl);
+    }
+
+    /** What a corner's radii are multiplied by in a record: -1 for one cut straight. */
+    public static float sign(CgCornerRadii c, int corner) {
+        return (c.cuts() & corner) != 0 ? -1f : 1f;
     }
 
     /**

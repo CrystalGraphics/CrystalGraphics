@@ -51,6 +51,18 @@ public class CgVectorPathTest {
     }
 
     @Test
+    public void aCutCornerStaysCutAndAsFarInAsItsSides() {
+        CgCornerRadii cut = CgCornerRadii.of(10f).cut(CgCornerRadii.TOP_LEFT);
+        CgCornerRadii inner = cut.scaled(2f).fitted(100f, 100f).inset(3f, 3f, 3f, 3f);
+        assertEquals(CgCornerRadii.TOP_LEFT, inner.cuts());
+        assertEquals("a round corner loses the inset whole", 17f, inner.topRightX(), 1e-5f);
+        // The two cuts run x + y = 20 and, in the outer box's units, x + y = inner + 3 + 3: 3 apart, square to them
+        assertEquals(3f, (inner.topLeftX() + 6f - 20f) / (float) Math.sqrt(2.0), 1e-4f);
+        CgVectorPath box = CgVectorPath.builder().addRoundRect(0, 0, 20, 20, CgCornerRadii.of(5f).cut()).build();
+        assertEquals("a start, eight straight sides and the close: no curve", 10, box.verbCount());
+    }
+
+    @Test
     public void strokeRules() {
         CgStroke s = CgStroke.of(2f).dash(4f);
         assertEquals("an odd dash list repeats once", 2, s.dashes().length);

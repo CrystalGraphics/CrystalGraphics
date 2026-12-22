@@ -198,6 +198,7 @@ final class CgCanvasBackdrop {
         glass.look(look).size(box.w, box.h);
         CgCornerRadii fit = box.radii == null ? null : box.radii.fitted(box.w, box.h);
         if (fit == null) return glass.radii(0f);
+        if (fit.cuts() != 0) throw new IllegalStateException("glass has no cut corners: clip a square pane to them");
         return glass.radii(fit.topLeftX(), fit.topLeftY(), fit.topRightX(), fit.topRightY(), fit.bottomRightX(),
                 fit.bottomRightY(), fit.bottomLeftX(), fit.bottomLeftY());
     }
@@ -345,9 +346,7 @@ final class CgCanvasBackdrop {
         if (box.radii != null && !box.radii.isNone()) {
             float kx = cv.kx(at), ky = cv.ky(at);
             CgCornerRadii fit = box.radii.fitted(box.w, box.h);
-            CgUiElements.radii(record, 0, fit.topLeftX() * kx, fit.topLeftY() * ky, fit.topRightX() * kx,
-                    fit.topRightY() * ky, fit.bottomRightX() * kx, fit.bottomRightY() * ky, fit.bottomLeftX() * kx,
-                    fit.bottomLeftY() * ky);
+            CgUiElements.radii(record, 0, fit, kx, ky);
         }
         cv.finish(at, 1f);
         cv.element(material, picture, null, at, r[0], r[1], r[2], r[3]);

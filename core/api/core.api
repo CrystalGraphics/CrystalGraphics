@@ -5874,12 +5874,21 @@ com/crystalgraphics/api/texture/CgTextures
 com/crystalgraphics/api/vector/CgCornerRadii
   access public,final,record
   extends java/lang/Record
+  field public,static,final BOTTOM_LEFT I
+  field public,static,final BOTTOM_RIGHT I
+  field public,static,final CUT_INSET F
   field public,static,final NONE Lcom/crystalgraphics/api/vector/CgCornerRadii;
+  field public,static,final TOP_LEFT I
+  field public,static,final TOP_RIGHT I
   method public <init> (FFFFFFFF)V
+  method public <init> (FFFFFFFFI)V
   method public bottomLeftX ()F
   method public bottomLeftY ()F
   method public bottomRightX ()F
   method public bottomRightY ()F
+  method public cut ()Lcom/crystalgraphics/api/vector/CgCornerRadii;
+  method public cut (I)Lcom/crystalgraphics/api/vector/CgCornerRadii;
+  method public cuts ()I
   method public fitted (FF)Lcom/crystalgraphics/api/vector/CgCornerRadii;
   method public inset (FFFF)Lcom/crystalgraphics/api/vector/CgCornerRadii;
   method public isNone ()Z
@@ -17621,7 +17630,9 @@ com/crystalgraphics/render/ui/element/CgUiElements
   method public,static open ([FIFFFF)V
   method public,static paintFrame ([FIFFFFFFFF)V
   method public,static radii ([FIFFFFFFFF)V
+  method public,static radii ([FILcom/crystalgraphics/api/vector/CgCornerRadii;FF)V
   method public,static rect ([FIFFFF)V
+  method public,static sign (Lcom/crystalgraphics/api/vector/CgCornerRadii;I)F
   method public,static unit ([FIF)V
   method public,static uv ([FIFFFF)V
 com/crystalgraphics/render/ui/paint/CgGradientTable

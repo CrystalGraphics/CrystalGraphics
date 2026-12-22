@@ -162,8 +162,8 @@ void fragment(in v2f i, out vec4 fragColor) {
         vec4 w = vec4(widthsBL.y, widthsTR.x, widthsTR.y, widthsBL.x);   // left, top, right, bottom
         vec2 innerHalf = max(halfSize - vec2(w.x + w.z, w.y + w.w) * 0.5, vec2(0.0));
         vec2 innerShift = vec2(w.x - w.z, w.y - w.w) * 0.5;
-        vec4 innerRx = max(rx - vec4(w.x, w.z, w.z, w.x), vec4(0.0));
-        vec4 innerRy = max(ry - vec4(w.y, w.y, w.w, w.w), vec4(0.0));
+        vec4 innerRx = cg_element_inset(rx, vec4(w.x, w.z, w.z, w.x));
+        vec4 innerRy = cg_element_inset(ry, vec4(w.y, w.y, w.w, w.w));
         float inner = sdf_coverage(sdf_rounded_box(p - innerShift, innerHalf, innerRx, innerRy), ramp);
         float sideWidth;
         vec4 edge = cg_element_side(CG_ELEMENT(n).borderColor, w, p, halfSize, rx, ry, sideWidth);

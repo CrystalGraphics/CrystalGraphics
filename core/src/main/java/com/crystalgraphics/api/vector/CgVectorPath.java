@@ -363,14 +363,20 @@ public final class CgVectorPath {
             float x1 = x + width, y1 = y + height;
             moveTo(x + r.topLeftX(), y);
             lineTo(x1 - r.topRightX(), y);
-            corner(x1 - r.topRightX(), y, x1, y + r.topRightY(), x1, y);
+            corner(r, CgCornerRadii.TOP_RIGHT, x1 - r.topRightX(), y, x1, y + r.topRightY(), x1, y);
             lineTo(x1, y1 - r.bottomRightY());
-            corner(x1, y1 - r.bottomRightY(), x1 - r.bottomRightX(), y1, x1, y1);
+            corner(r, CgCornerRadii.BOTTOM_RIGHT, x1, y1 - r.bottomRightY(), x1 - r.bottomRightX(), y1, x1, y1);
             lineTo(x + r.bottomLeftX(), y1);
-            corner(x + r.bottomLeftX(), y1, x, y1 - r.bottomLeftY(), x, y1);
+            corner(r, CgCornerRadii.BOTTOM_LEFT, x + r.bottomLeftX(), y1, x, y1 - r.bottomLeftY(), x, y1);
             lineTo(x, y + r.topLeftY());
-            corner(x, y + r.topLeftY(), x + r.topLeftX(), y, x, y);
+            corner(r, CgCornerRadii.TOP_LEFT, x, y + r.topLeftY(), x + r.topLeftX(), y, x, y);
             return close();
+        }
+
+        /** One corner of a box, round about {@code cx, cy} or cut straight across. */
+        private void corner(CgCornerRadii r, int which, float x0, float y0, float x1, float y1, float cx, float cy) {
+            if ((r.cuts() & which) != 0) lineTo(x1, y1);
+            else corner(x0, y0, x1, y1, cx, cy);
         }
 
         /** A closed ellipse filling the box. */

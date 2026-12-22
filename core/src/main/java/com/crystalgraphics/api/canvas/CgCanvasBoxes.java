@@ -384,7 +384,9 @@ final class CgCanvasBoxes {
         float[] c = corners;
         if (fit == null) {
             Arrays.fill(c, 0f);
+            Arrays.fill(turn, 1f);
         } else {
+            for (int corner = 0; corner < 4; corner++) turn[corner] = CgUiElements.sign(fit, 1 << corner);
             c[0] = fit.topLeftX();
             c[1] = fit.topLeftY();
             c[2] = fit.topRightX();
@@ -403,14 +405,14 @@ final class CgCanvasBoxes {
             inset(c, 2, br, bt);
             inset(c, 4, br, bb);
             inset(c, 6, bl, bb);
-            CgUiElements.clipRadii(record, 0, c[0] * kx, c[1] * ky, c[2] * kx, c[3] * ky, c[4] * kx, c[5] * ky,
-                    c[6] * kx, c[7] * ky);
+            float[] t = turned(kx, ky, 0f);
+            CgUiElements.clipRadii(record, 0, t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7]);
             CgUiElements.clipWidths(record, 0, bt * ky, br * kx, bb * ky, bl * kx);
             CgUiElements.uv(record, 0, (bl + spread + s.dx()) * kx, (bt + spread + s.dy()) * ky,
                     x1 - x0 - (br + spread - s.dx()) * kx, y1 - y0 - (bb + spread - s.dy()) * ky);
-            spread(c, box.w - bl - br, box.h - bt - bb, -spread);
-            CgUiElements.radii(record, 0, c[0] * kx, c[1] * ky, c[2] * kx, c[3] * ky, c[4] * kx, c[5] * ky,
-                    c[6] * kx, c[7] * ky);
+            spread(c, turn, box.w - bl - br, box.h - bt - bb, -spread);
+            turned(kx, ky, 0f);
+            CgUiElements.radii(record, 0, t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7]);
             cv.finish(at, 1f);
             cv.element(material, null, null, at, x0, y0, x1, y1);
             return;
@@ -427,35 +429,56 @@ final class CgCanvasBoxes {
         CgUiElements.fill(record, 0, CgUiElements.FILL_SHADOW, s.argb(), sigma);
         CgUiElements.rect(record, 0, sx0, sy0, sx1, sy1);
         CgUiElements.uv(record, 0, x0 - sx0 + under, y0 - sy0 + under, x1 - sx0 - under, y1 - sy0 - under);
-        CgUiElements.clipRadii(record, 0, Math.max(0f, c[0] * kx - under), Math.max(0f, c[1] * ky - under),
-                Math.max(0f, c[2] * kx - under), Math.max(0f, c[3] * ky - under), Math.max(0f, c[4] * kx - under),
-                Math.max(0f, c[5] * ky - under), Math.max(0f, c[6] * kx - under), Math.max(0f, c[7] * ky - under));
-        spread(c, box.w, box.h, spread);
-        CgUiElements.radii(record, 0, c[0] * kx, c[1] * ky, c[2] * kx, c[3] * ky, c[4] * kx, c[5] * ky,
-                c[6] * kx, c[7] * ky);
+        float[] t = turned(kx, ky, under);
+        CgUiElements.clipRadii(record, 0, t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7]);
+        spread(c, turn, box.w, box.h, spread);
+        turned(kx, ky, 0f);
+        CgUiElements.radii(record, 0, t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7]);
         cv.finish(at, 1f);
         cv.element(material, null, null, at, sx0 - reach, sy0 - reach, sx1 + reach, sy1 + reach);
     }
 
     /** A shadow's working corners: x and y radius each, top-left, top-right, bottom-right, bottom-left. */
     private final float[] corners = new float[8];
+    /** Each of them round, 1, or cut straight, -1; and the corners as a record takes them. */
+    private final float[] turn = new float[4], turned = new float[8];
+
+    /** {@link #corners} less {@code under} in the record's units, a cut one negative. */
+    private float[] turned(float kx, float ky, float under) {
+        for (int i = 0; i < 8; i++) {
+            float sign = turn[i >> 1];
+            turned[i] = sign * Math.max(0f, corners[i] * ((i & 1) == 0 ? kx : ky) - under * per(sign));
+        }
+        return turned;
+    }
+
+    private static float per(float turn) {
+        return turn < 0f ? CgCornerRadii.CUT_INSET : 1f;
+    }
 
     /** The corner at {@code at} less the borders either side of it; square once either radius is used up. */
-    private static void inset(float[] c, int at, float side, float end) {
-        c[at] = Math.max(0f, c[at] - side);
-        c[at + 1] = Math.max(0f, c[at + 1] - end);
+    private void inset(float[] c, int at, float side, float end) {
+        float per = per(turn[at >> 1]);
+        c[at] = Math.max(0f, c[at] - side * per);
+        c[at + 1] = Math.max(0f, c[at + 1] - end * per);
     }
 
     /**
      * The corners of a {@code w} by {@code h} shape grown by {@code spread} on every side, negative to shrink: CSS
      * Backgrounds' outset-adjusted radius, Blink's {@code ComputeOutsetAdjustedBorderRadius}. A radius smaller than the
-     * spread grows by less than it, and a square corner stays square.
+     * spread grows by less than it, and a square corner stays square. {@code turn} is -1 for a cut corner, whose line
+     * moves by the spread.
      */
-    static void spread(float[] c, float w, float h, float spread) {
+    static void spread(float[] c, float[] turn, float w, float h, float spread) {
         if (spread == 0f || !(w > 0f && h > 0f)) return;
         for (int i = 0; i < 8; i += 2) {
             float rx = c[i], ry = c[i + 1];
             if (rx == 0f && ry == 0f) continue;
+            if (turn[i >> 1] < 0f) {
+                c[i] = Math.max(0f, rx + spread * CgCornerRadii.CUT_INSET);
+                c[i + 1] = Math.max(0f, ry + spread * CgCornerRadii.CUT_INSET);
+                continue;
+            }
             float coverage = 2f * Math.min(rx / w, ry / h);
             c[i] = spreadRadius(rx, spread, coverage);
             c[i + 1] = spreadRadius(ry, spread, coverage);
@@ -511,10 +534,6 @@ final class CgCanvasBoxes {
         if (radii == null || radii.isNone()) return;
         float kx = canvas.kx(at), ky = canvas.ky(at);
         CgCornerRadii fit = radii.fitted(box.w, box.h);
-        CgUiElements.radii(canvas.record, 0,
-                fit.topLeftX() * kx, fit.topLeftY() * ky,
-                fit.topRightX() * kx, fit.topRightY() * ky,
-                fit.bottomRightX() * kx, fit.bottomRightY() * ky,
-                fit.bottomLeftX() * kx, fit.bottomLeftY() * ky);
+        CgUiElements.radii(canvas.record, 0, fit, kx, ky);
     }
 }

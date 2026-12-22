@@ -29,7 +29,7 @@ float sdf_rounded_box(vec2 p, vec2 halfSize, vec4 radii) {
 // visually correct (exact only when rx==ry per corner): normalizes the corner-region offset by
 // (rx,ry) before the circular distance evaluation, then scales the result back by min(rx,ry) so
 // AA/coverage stays in consistent real-distance units.
-float sdf_rounded_box(vec2 p, vec2 halfSize, vec4 radiiX, vec4 radiiY) {
+float _sdf_elliptical_box(vec2 p, vec2 halfSize, vec4 radiiX, vec4 radiiY) {
     vec2 rxTopBottom = (p.x > 0.0) ? radiiX.yz : radiiX.xw;
     float rx = (p.y < 0.0) ? rxTopBottom.x : rxTopBottom.y;
     vec2 ryTopBottom = (p.x > 0.0) ? radiiY.yz : radiiY.xw;
@@ -43,6 +43,23 @@ float sdf_rounded_box(vec2 p, vec2 halfSize, vec4 radiiX, vec4 radiiY) {
     }
     vec2 n = max(q, 0.0) / vec2(rx, ry);
     return (length(n) - 1.0) * min(rx, ry) + min(max(q.x, q.y), 0.0);
+}
+
+// How far p is past the line that cuts a corner, cut across and down from it; q is p from the corner, + outwards. A corner
+// that is not cut, its cut 0 or negative, is never past.
+float _sdf_cut(vec2 q, vec2 cut) {
+    return min(cut.x, cut.y) <= 0.0 ? -1e6 : (dot(q, cut.yx) + cut.x * cut.y) / length(cut);
+}
+
+// The elliptical box, a corner with both radii negative cut straight across (CgCornerRadii.cut). Every cut is measured
+// wherever p is, since one may run past the middle of a side.
+float sdf_rounded_box(vec2 p, vec2 halfSize, vec4 radiiX, vec4 radiiY) {
+    float d = _sdf_elliptical_box(p, halfSize, max(radiiX, vec4(0.0)), max(radiiY, vec4(0.0)));
+    if (!any(lessThan(radiiX, vec4(0.0)))) return d;
+    d = max(d, _sdf_cut(vec2(-p.x, -p.y) - halfSize, -vec2(radiiX.x, radiiY.x)));
+    d = max(d, _sdf_cut(vec2(p.x, -p.y) - halfSize, -vec2(radiiX.y, radiiY.y)));
+    d = max(d, _sdf_cut(p - halfSize, -vec2(radiiX.z, radiiY.z)));
+    return max(d, _sdf_cut(vec2(-p.x, p.y) - halfSize, -vec2(radiiX.w, radiiY.w)));
 }
 
 // -- Quadratic Bezier -------------------------------------------------------------------------

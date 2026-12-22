@@ -6,7 +6,7 @@
 // corner's cut-away taken off by four-point Gauss-Legendre quadrature. Within a level of 255 of a true Gaussian while
 // the blur is wide beside the radius, and about ten at worst where it is narrow.
 //
-// Changed: the integral table is evaluated as its function, T(t) = 0.5 * (erf((3 - 6t) / sqrt(2)) + 1), since a second
+// Changed: a corner may be cut straight, both its radii negative, whose indent is a line. And the integral table is evaluated as its function, T(t) = 0.5 * (erf((3 - 6t) / sqrt(2)) + 1), since a second
 // sampler would split the batch; erf is Abramowitz and Stegun 7.1.26 (error 1.5e-7, below the table's 8 bits).
 // Coordinates are the rect's own space: the text shadow passes the quad's unit parameter, sigma per axis.
 #pragma once
@@ -52,8 +52,12 @@ float rect_blur_cdf(float offset, float k) {
 }
 
 // $eval_corner: what one rounded corner takes off the rect's blur, to be added to it. In the top left corner's terms:
-// the arc indents in +x from left and sweeps +y from top; the caller reflects pos and cdfLeft for the others.
+// the arc indents in +x from left and sweeps +y from top; the caller reflects pos and cdfLeft for the others. Both radii
+// negative: a line in the arc's place.
 float rrect_blur_corner(vec2 pos, float top, float left, float rx, float ry, float cdfLeft, float k, float reach) {
+    bool cut = rx < 0.0;
+    rx = abs(rx);
+    ry = abs(ry);
     float yStart = top - pos.y;
     float yEnd = yStart + ry;
     float yLo = yStart, yHi = yEnd, cdfLo, cdfHi;
@@ -77,11 +81,11 @@ float rrect_blur_corner(vec2 pos, float top, float left, float rx, float ry, flo
     float dyNear = 0.0, dyFar = ry;
     if (indentHi < rx) {
         float t = (rx - indentHi) / rx;
-        dyNear = ry * (1.0 - sqrt(max(0.0, 1.0 - t * t)));
+        dyNear = ry * (cut ? t : 1.0 - sqrt(max(0.0, 1.0 - t * t)));
     }
     if (indentLo > 0.0) {
         float t = (rx - indentLo) / rx;
-        dyFar = ry * (1.0 - sqrt(max(0.0, 1.0 - t * t)));
+        dyFar = ry * (cut ? t : 1.0 - sqrt(max(0.0, 1.0 - t * t)));
     }
     float lo = yStart + dyNear, cdfFrom;
     if (lo < yLo) {
@@ -108,7 +112,7 @@ float rrect_blur_corner(vec2 pos, float top, float left, float rx, float ry, flo
     for (int i = 0; i < 4; i++) {
         float y = centre + halfLength * nodes[i];
         float dy = y - yStart;
-        float indent = rx - rx / ry * sqrt(max(0.0, dy * (2.0 * ry - dy)));
+        float indent = rx - rx / ry * (cut ? dy : sqrt(max(0.0, dy * (2.0 * ry - dy))));
         float w = exp(-(y * k) * (y * k)) * weights[i];
         edge += w * rect_blur_cdf(left + indent - pos.x, k);
         total += w;
@@ -125,10 +129,10 @@ float rrect_blur_coverage(vec2 p, vec2 halfSize, vec4 rx, vec4 ry, float sigma) 
     float l = -halfSize.x, t = -halfSize.y, r = halfSize.x, b = halfSize.y;
     float cl = rect_blur_cdf(l - p.x, k), cr = rect_blur_cdf(r - p.x, k);
     float v = (cr - cl) * (rect_blur_cdf(b - p.y, k) - rect_blur_cdf(t - p.y, k));
-    if (rx.x > 0.0 && ry.x > 0.0) v += rrect_blur_corner(p, t, l, rx.x, ry.x, cl, k, reach);
-    if (rx.y > 0.0 && ry.y > 0.0) v += rrect_blur_corner(vec2(2.0 * r - p.x, p.y), t, r, rx.y, ry.y, 1.0 - cr, k, reach);
-    if (rx.z > 0.0 && ry.z > 0.0) v += rrect_blur_corner(2.0 * vec2(r, b) - p, b, r, rx.z, ry.z, 1.0 - cr, k, reach);
-    if (rx.w > 0.0 && ry.w > 0.0) v += rrect_blur_corner(vec2(p.x, 2.0 * b - p.y), b, l, rx.w, ry.w, cl, k, reach);
+    if (rx.x != 0.0 && ry.x != 0.0) v += rrect_blur_corner(p, t, l, rx.x, ry.x, cl, k, reach);
+    if (rx.y != 0.0 && ry.y != 0.0) v += rrect_blur_corner(vec2(2.0 * r - p.x, p.y), t, r, rx.y, ry.y, 1.0 - cr, k, reach);
+    if (rx.z != 0.0 && ry.z != 0.0) v += rrect_blur_corner(2.0 * vec2(r, b) - p, b, r, rx.z, ry.z, 1.0 - cr, k, reach);
+    if (rx.w != 0.0 && ry.w != 0.0) v += rrect_blur_corner(vec2(p.x, 2.0 * b - p.y), b, l, rx.w, ry.w, cl, k, reach);
     return clamp(v, 0.0, 1.0);
 }
 

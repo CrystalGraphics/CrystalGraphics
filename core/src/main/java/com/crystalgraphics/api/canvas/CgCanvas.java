@@ -542,6 +542,11 @@ public final class CgCanvas {
             clipRy[1] = fit.topRightY() * kv;
             clipRy[2] = fit.bottomRightY() * kv;
             clipRy[3] = fit.bottomLeftY() * kv;
+            for (int corner = 0; corner < 4 && fit.cuts() != 0; corner++) {
+                float sign = CgUiElements.sign(fit, 1 << corner);
+                clipRx[corner] *= sign;
+                clipRy[corner] *= sign;
+            }
         }
         pose.identity();
         int entry = CgCanvasTables.of(recording).clips().add(clip, at, pose, targetHeight, x0, y0, x1, y1, rounded ? clipRx : noRadii,

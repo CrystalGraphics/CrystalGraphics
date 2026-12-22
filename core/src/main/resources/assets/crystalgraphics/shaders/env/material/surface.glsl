@@ -70,7 +70,7 @@ struct CgUiInput {
     // picture's local unit); screen pixels per unit; and the step's own coverage. (0, 0, 0, 1) on any other element
     vec4 distance;
     // A box's corner radii, across and down: top-left, top-right, bottom-right, bottom-left, in size's units, as
-    // sdf_rounded_box takes them. 0 at a square corner and on any other element
+    // sdf_rounded_box takes them: negative where the corner is cut straight. 0 at a square corner and on any other element
     vec4 radiiX;
     vec4 radiiY;
 };
@@ -79,7 +79,7 @@ struct CgUiInput {
 // can follow the box's own
 float cg_ui_corner_radius(CgUiInput i) {
     bool right = i.param.x > 0.5, bottom = i.param.y > 0.5;
-    return bottom ? (right ? i.radiiX.z : i.radiiX.w) : (right ? i.radiiX.y : i.radiiX.x);
+    return abs(bottom ? (right ? i.radiiX.z : i.radiiX.w) : (right ? i.radiiX.y : i.radiiX.x));
 }
 
 // How far in from the box's border the pixel is, in i.local's units, followed round its corners: for light, a line or a

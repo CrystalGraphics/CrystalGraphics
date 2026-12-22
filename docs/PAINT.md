@@ -229,7 +229,8 @@ CgStroke drawingOn = PEN.trim(0f, progress);                              // onl
 | `trim(start, end)` | draws the part between two fractions of the outline: a draw-on effect |
 
 **Corner radii** (`CgCornerRadii`), for a box or a rounded rect: `of(r)` all corners, `of(tl, tr, br, bl)` each,
-`elliptical(rx, ry)` an oval corner. Radii that do not fit are scaled down together, as CSS does.
+`elliptical(rx, ry)` an oval corner, `.cut()` corners cut straight across (`.cut(TOP_RIGHT | BOTTOM_LEFT)` for some).
+Radii that do not fit are scaled down together, as CSS does.
 
 ---
 
