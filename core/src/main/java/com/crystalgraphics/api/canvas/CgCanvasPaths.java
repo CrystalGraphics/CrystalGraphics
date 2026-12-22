@@ -24,6 +24,8 @@ import com.crystalgraphics.render.ui.path.CgPathCache;
 import com.crystalgraphics.render.ui.path.CgPathCells;
 import com.crystalgraphics.render.ui.path.CgPathFlattener;
 import com.crystalgraphics.render.ui.path.CgPathStroker;
+import com.crystalgraphics.trace.CgTrace;
+import com.crystalgraphics.util.trace.CgChannels;
 
 /**
  * A canvas's vector paths, filled or stroked: each one's exact-area coverage rasterised (into the shared path atlas
@@ -72,6 +74,11 @@ final class CgCanvasPaths {
         coverage.abandon();
         CgPathCache.SHARED.abandon(canvas);
     }
+
+    /** Paths drawn from the atlas, and those rasterised for their frame alone, by why. */
+    private static final int PATH_CACHED = CgTrace.name("paths-cached"), PATH_PENDING = CgTrace.name("paths-drawn-pending"),
+            PATH_LARGE = CgTrace.name("paths-drawn-large"), PATH_TURNED = CgTrace.name("paths-drawn-turned"),
+            PATH_OFF_GRID = CgTrace.name("paths-drawn-off-grid");
 
     /** {@code path} filled ({@code stroke} null) or stroked in {@code paint}, the element drawn as {@code material}. */
     void draw(CgVectorPath path, @Nullable CgStroke stroke, CgPaint paint, CgMaterialInterface material) {
@@ -133,7 +140,11 @@ final class CgCanvasPaths {
             v0 = 1f - cell.y() / (float) CgPathCache.SIZE;
             v1 = 1f - (cell.y() + h) / (float) CgPathCache.SIZE;
             cv.pathDraws++;
+            CgTrace.add(CgChannels.GL, PATH_CACHED, 1);
         } else {
+            CgTrace.add(CgChannels.GL, cached ? PATH_PENDING : b != 0f || c != 0f || !(a > 0f && d > 0f) ? PATH_TURNED
+                    : (lx1 - lx0) * a > CgPathCache.MAX_PX || (ly1 - ly0) * d > CgPathCache.MAX_PX ? PATH_LARGE
+                    : PATH_OFF_GRID, 1);
             texture = CgGraphTexture.transientTexture("canvas_path", CgTextureDesc.of(w, h, CgPathCache.FORMAT));
             raster(texture, true, rasterCamera.screenLens(w, h), path, stroke, a, b, c, d, rtx - cornerX, rty - cornerY,
                     0f, 0f, w, h);
