@@ -37,15 +37,21 @@ import com.crystalgraphics.render.scene.CgScene;
  *       thread: the draw point copies this one into it.</li>
  *   <li>Its first frame at a size shows nothing: the view is drawn at the next draw point and shown from the next frame
  *       on. {@link #version} moves with each drawing, every frame while it is shown.</li>
- *   <li>Unshown for a few frames, its target is freed; shown again, it is drawn again.</li>
+ *   <li>Unshown for a few frames, it is not drawn; for a couple of seconds, its target is freed. Shown again, it is drawn
+ *       again.</li>
  *   <li>{@code canvas.view} draws a view at once instead, on the render thread only.</li>
  * </ul>
  */
 public final class CgViewPicture implements CgPicture {
 
     private static final Logger LOGGER = LogManager.getLogger("CrystalGraphics");
-    /** Frames a picture may go unshown before its target is freed. */
-    private static final int FORGET_FRAMES = 4;
+    /** Frames a picture may go unasked before it stops being drawn. */
+    private static final int REST_FRAMES = 4;
+    /**
+     * How long it may go unasked before its target is freed. In time: a UI asks from a thread of its own, and one that
+     * falls behind goes on showing its last recording, and this picture in it, for as many frames as it is late.
+     */
+    static final long FORGET_NANOS = 2_000_000_000L;
     private static final List<CgViewPicture> SHOWN = new CopyOnWriteArrayList<>();
 
     private final CgView view;
@@ -56,7 +62,7 @@ public final class CgViewPicture implements CgPicture {
     private volatile int samples = 1;
     /** The size last asked, packed (width high, height low), and the frame it was asked in. */
     private volatile long size;
-    private volatile long asked = -1;
+    private volatile long asked = -1, askedNanos;
     private volatile boolean listed;
     private volatile long version;
     @Nullable
@@ -123,6 +129,7 @@ public final class CgViewPicture implements CgPicture {
     public Image image(int deviceWidth, int deviceHeight, float scale) {
         size = (long) Math.max(1, deviceWidth) << 32 | Math.max(1, deviceHeight);
         asked = CgFrameRing.frame();
+        askedNanos = System.nanoTime();
         if (!listed) {
             synchronized (this) {
                 if (!listed) {
@@ -158,8 +165,8 @@ public final class CgViewPicture implements CgPicture {
 
     private static void drawShown(long frame) {
         for (CgViewPicture picture : SHOWN) {
-            if (frame - picture.asked > FORGET_FRAMES) {
-                picture.forget();
+            if (frame - picture.asked > REST_FRAMES) {
+                if (System.nanoTime() - picture.askedNanos > FORGET_NANOS) picture.forget();
                 continue;
             }
             if (picture.drawnFrame == frame) continue;

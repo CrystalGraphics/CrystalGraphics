@@ -191,8 +191,10 @@ public final class CgPocketLevel implements CgHostLevel, AutoCloseable {
 
     private static final Logger LOGGER = LogManager.getLogger("CgPocketLevel");
     private static final CgHostAllocation ALLOCATION = new CgHostAllocation(CgChannels.PICTURES, "pocket-our-bytes");
-    /** Frames a view may go unasked before its target is freed. */
-    private static final int FORGET_FRAMES = 4;
+    /** Frames a view may go unasked before it stops being drawn. */
+    private static final int REST_FRAMES = 4;
+    /** How long it may go unasked before its target is freed: in time, since a UI thread that falls behind still shows it. */
+    private static final long FORGET_NANOS = 2_000_000_000L;
     /** Frames a new size holds before its target is made: one a step of a dragged edge would show none of them. */
     static final int SETTLED_FRAMES = 8;
     /** Frames a replaced target is kept: a recording made on another thread may still be waiting to sample it. */
@@ -219,6 +221,7 @@ public final class CgPocketLevel implements CgHostLevel, AutoCloseable {
         /** The size asked for and the frame it was first asked, then the size drawn at. */
         int width, height, drawnWidth, drawnHeight;
         long resized, asked;
+        long askedNanos;
         @Nullable Drawn drawn;
         long drawnFrame = -1, drawnStamp = -1;
         /** This draw's partial tick, for {@link #components}. */
@@ -459,6 +462,7 @@ public final class CgPocketLevel implements CgHostLevel, AutoCloseable {
             askList.add(ask);
         }
         ask.asked = CgFrameRing.frame();
+        ask.askedNanos = System.nanoTime();
         if (ask.width != width || ask.height != height) ask.resized = ask.asked;
         ask.width = width;
         ask.height = height;
@@ -510,7 +514,8 @@ public final class CgPocketLevel implements CgHostLevel, AutoCloseable {
         }
         for (int i = askList.size() - 1; i >= 0; i--) {
             Ask ask = askList.get(i);
-            if (frame - ask.asked > FORGET_FRAMES) {
+            if (frame - ask.asked > REST_FRAMES) {
+                if (System.nanoTime() - ask.askedNanos <= FORGET_NANOS) continue;
                 host.forget(level, ask.target);
                 asks.remove(ask.key);
                 askList.set(i, askList.get(askList.size() - 1));
