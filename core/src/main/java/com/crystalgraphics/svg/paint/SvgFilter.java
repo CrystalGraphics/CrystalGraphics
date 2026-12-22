@@ -51,6 +51,9 @@ public final class SvgFilter extends SvgNode {
 
     private static final Set<String> WARNED = new HashSet<>();
 
+    /** The widest and tallest kernel of a feConvolveMatrix: svg_filter.shader's loops stop there. */
+    private static final int MAX_KERNEL = 64;
+
     private float rx = -0.1f, ry = -0.1f, rw = 1.2f, rh = 1.2f;
     private boolean userSpace, primitiveBox, pending;
 
@@ -124,6 +127,10 @@ public final class SvgFilter extends SvgNode {
         Map<Integer, float[]> rects = new HashMap<>();
         int previous = CgFilterGraph.SOURCE_GRAPHIC;
         boolean any = false;
+        // The steps whose result can lie outside the region: the canvas adds room round it for what a filter spreads
+        Set<Integer> spilt = new HashSet<>();
+        boolean room = false;
+        for (SvgNode child : children()) if (child instanceof SvgFilterPrimitive p) room |= SPREADS.contains(p.primitive());
         for (SvgNode child : children()) {
             if (!(child instanceof SvgFilterPrimitive p)) continue;
             g.space(p.svgStyle().linearRgb());
@@ -210,7 +217,7 @@ public final class SvgFilter extends SvgNode {
                     float[] order = p.numbers("order");
                     int ox = order.length > 0 ? (int) order[0] : 3, oy = order.length > 1 ? (int) order[1] : ox;
                     float[] kernel = p.numbers("kernelMatrix");
-                    if (ox < 1 || oy < 1 || kernel.length != ox * oy) {
+                    if (ox < 1 || oy < 1 || ox > MAX_KERNEL || oy > MAX_KERNEL || kernel.length != ox * oy) {
                         // Chromium draws nothing for a filter primitive in error
                         made = g.flood(0x00000000);
                     } else {
@@ -236,8 +243,9 @@ public final class SvgFilter extends SvgNode {
                 }
             }
             any = true;
-            // What lies outside the subregion is cut; the filter region is already the layer
+            // What lies outside a step's subregion is cut there, and outside the filter's region once, at the end
             if (!same(sub, region)) made = g.crop(made, sub[0], sub[1], sub[2], sub[3]);
+            else if (room && spills(name, p, in, in2, spilt)) spilt.add(made);
             rects.put(made, sub);
             previous = made;
             String result = p.attribute("result");
@@ -245,7 +253,22 @@ public final class SvgFilter extends SvgNode {
         }
         // What a graph of no node, or one that only passes the picture through, adds is nothing
         if (!any || previous < 0) return CgFilter.NONE;
+        if (spilt.contains(previous)) g.crop(previous, region[0], region[1], region[2], region[3]);
         return CgFilter.graph(g.build());
+    }
+
+    /** The primitives that carry the picture past where it was. */
+    private static final Set<String> SPREADS =
+            Set.of("feGaussianBlur", "feOffset", "feDropShadow", "feMorphology", "feDisplacementMap");
+
+    /** Whether a step can draw outside the region: it spreads, covers everything, or an input did. */
+    private static boolean spills(String name, SvgFilterPrimitive p, int in, int in2, Set<Integer> spilt) {
+        if (SPREADS.contains(name)) return true;
+        return switch (name) {
+            case "feFlood", "feTurbulence", "feTile", "feDiffuseLighting", "feSpecularLighting", "feComponentTransfer" -> true;
+            case "feComposite" -> "in".equals(p.attribute("operator")) ? spilt.contains(in) && spilt.contains(in2) : true;
+            default -> !spilt.isEmpty();
+        };
     }
 
     private int input(String name, int previous, Map<String, Integer> named, SvgFilterPrimitive at) {

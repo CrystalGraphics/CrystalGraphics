@@ -484,6 +484,9 @@ public final class CgGlslWriter {
     private static int fogMode(CgShaderSpec spec, CgShaderPass pass) {
         if (pass.variant() == CgRenderPassVariant.EMISSIVE) return 2;   // added onto the scene by bloom
         if (spec.blendMode == CgBlendMode.PLUS) return 1;               // its coverage added with its colour
+        // Porter-Duff, over premultiplied pictures: only what is behind decides how much of the colour stays
+        if (spec.blendMode == CgBlendMode.SOURCE_IN || spec.blendMode == CgBlendMode.SOURCE_OUT
+                || spec.blendMode == CgBlendMode.XOR) return 1;
         CgBlendState blend = written(spec, pass);
         if (blend == null || !blend.enabled()) return 0;
         if (blend.dstRgb() == GLC.GL_ONE) return 2;

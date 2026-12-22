@@ -249,6 +249,8 @@ final class CgCanvasLayers {
         l.fb = cv.b;
         l.fc = cv.c;
         l.fd = cv.d;
+        l.fx = cv.tx;
+        l.fy = cv.ty;
         float[] reach = l.reach;
         filter.reach(l.fa, l.fb, l.fc, l.fd, reach);
         List<CgFilter.Op> ops = filter.ops();
@@ -730,17 +732,18 @@ final class CgCanvasLayers {
 
     private CgGraphTexture shaded(CgCanvasLayer l, CgFilterGraph.Node n, CgGraphTexture picture,
                                   @Nullable CgGraphTexture second, int pw, int ph, float mode, float[] v) {
-        float det = l.ta * l.td - l.tb * l.tc;
+        // The filter's space, not the layer's: a box opens its layer in the page's
+        float det = l.fa * l.fd - l.fb * l.fc;
         if (Math.abs(det) < 1e-9f) return picture;
-        float ia = l.td / det, ib = -l.tb / det, ic = -l.tc / det, id = l.ta / det;
+        float ia = l.fd / det, ib = -l.fb / det, ic = -l.fc / det, id = l.fa / det;
         float sx = l.w / (float) pw, sy = l.h / (float) ph;
-        float dx = l.x0 - l.tx, dy = l.y0 - l.ty;
+        float dx = l.x0 - l.fx, dy = l.y0 - l.fy;
         CgGraphTexture out = layerTexture(pw, ph);
         filters.begin(canvas.recording, out, CgLoad.CLEAR, filterLens.screenLens(pw, ph).time(canvas.camera.time()));
         CgMaterialInstance instance = filterInstance(CgUiMaterials.svgFilter());
         instance.set1f("_Mode", mode);
         instance.vec4("_Units", ia * sx, ib * sx, ic * sy, id * sy);
-        instance.vec4("_Origin", ia * dx + ic * dy, ib * dx + id * dy, 0f, 0f);
+        instance.vec4("_Origin", ia * dx + ic * dy, ib * dx + id * dy, pw, ph);
         String[] names = {"_A", "_B", "_C0", "_C1", "_C2", "_K0"};
         for (int k = 0; k < names.length; k++) {
             int at = k * 4;

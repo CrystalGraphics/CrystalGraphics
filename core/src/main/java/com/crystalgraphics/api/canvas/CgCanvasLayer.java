@@ -78,8 +78,8 @@ public final class CgCanvasLayer implements AutoCloseable {
     float clipX0, clipY0, clipX1, clipY1;
     /** What its opening found of the cull rect: what can show of it. */
     float cullX0, cullY0, cullX1, cullY1;
-    /** The transform its filter was given under: {@code x' = fa x + fc y}, {@code y' = fb x + fd y}. */
-    float fa, fb, fc, fd;
+    /** The transform its filter was given under: {@code x' = fa x + fc y + fx}, {@code y' = fb x + fd y + fy}. */
+    float fa, fb, fc, fd, fx, fy;
     /** How far its filter draws past its picture, device pixels: left, top, right, bottom. */
     final float[] reach = new float[4];
     /** The canvas's save depth after its opening. */

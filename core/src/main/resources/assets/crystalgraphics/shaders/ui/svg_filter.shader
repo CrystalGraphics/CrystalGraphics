@@ -11,7 +11,7 @@ Properties {
     _Data  ("Long numbers, one a texel, 256 a row", sampler2D) = "black"
     _Mode  ("See surface()", float) = 0
     _Units ("A texel's step in the filter's units: a b c d of x' = ax + cy, y' = bx + dy", vec4) = (1, 0, 0, 1)
-    _Origin ("The picture's top-left in the filter's units", vec4) = (0, 0, 0, 0)
+    _Origin ("The picture's top-left in the filter's units, and the size of what is drawn in texels", vec4) = (0, 0, 1, 1)
     _A  ("First numbers", vec4) = (0, 0, 0, 0)
     _B  ("Second numbers", vec4) = (0, 0, 0, 0)
     _C0 ("Third numbers", vec4) = (0, 0, 0, 0)
@@ -20,11 +20,12 @@ Properties {
     _K0 ("Sixth numbers", vec4) = (0, 0, 0, 0)
 }
 
-vec2 cg_f_size() { return vec2(textureSize(_MainTex, 0)); }
+// Texels are the result's: a blur hands on a smaller picture, which stands for the same area
+vec2 cg_f_size() { return _Origin.zw; }
 
 // The picture at texel t (y down), edge texels repeated
 vec4 cg_f_fetch(sampler2D tex, vec2 t) {
-    vec2 size = vec2(textureSize(tex, 0));
+    vec2 size = cg_f_size();
     t = clamp(t, vec2(0.5), size - 0.5);
     return textureLod(tex, vec2(t.x, size.y - t.y) / size, 0.0);
 }
@@ -112,7 +113,9 @@ vec4 cg_f_turbulence(vec2 at) {
 
 // ---- feConvolveMatrix: _Data holds the kernel, row-major ----
 vec4 cg_f_convolve(vec2 t) {
-    int ox = int(_A.x), oy = int(_A.y);
+    // SvgFilter.MAX_KERNEL
+    int ox = min(int(_A.x), 64);
+    int oy = min(int(_A.y), 64);
     float divisor = _A.z, bias = _A.w;
     int tx = int(_B.x), ty = int(_B.y), edge = int(_B.z);
     bool keepAlpha = _B.w > 0.5;
@@ -213,11 +216,14 @@ vec4 cg_f_arithmetic(vec2 t) {
 // ---- lighting ----
 vec4 cg_f_lighting(vec2 t, vec2 at) {
     float scale = _A.w;
+    // One of the picture's own texels: less, and a smaller picture's slope would show its texels
+    vec2 texel = max(cg_f_size() / vec2(textureSize(_MainTex, 0)), vec2(1.0));
     float a[9];
-    for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++) a[y * 3 + x] = cg_f_fetch(_MainTex, t + vec2(float(x - 1), float(y - 1))).a;
-    float gx = -scale * 0.25 * ((a[2] + 2.0 * a[5] + a[8]) - (a[0] + 2.0 * a[3] + a[6]));
-    float gy = -scale * 0.25 * ((a[6] + 2.0 * a[7] + a[8]) - (a[0] + 2.0 * a[1] + a[2]));
-    vec3 n = normalize(vec3(gx, gy, 1.0));
+    for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++) a[y * 3 + x] = cg_f_fetch(_MainTex, t + texel * vec2(float(x - 1), float(y - 1))).a;
+    vec2 slope = 0.25 / texel * vec2((a[2] + 2.0 * a[5] + a[8]) - (a[0] + 2.0 * a[3] + a[6]),
+            (a[6] + 2.0 * a[7] + a[8]) - (a[0] + 2.0 * a[1] + a[2]));
+    // The height is in the filter's units, so the slope is too: the same bevel at any size on screen, as Skia's
+    vec3 n = normalize(vec3(-scale * (slope * inverse(mat2(_Units.xy, _Units.zw))), 1.0));
     float type = _B.x;
     vec3 light;
     vec3 color = _C0.rgb;
@@ -245,8 +251,7 @@ vec4 cg_f_lighting(vec2 t, vec2 at) {
 }
 
 void surface(in CgUiInput i, inout CgUiSurface s) {
-    vec2 size = vec2(textureSize(_MainTex, 0));
-    vec2 t = vec2(i.uv.x, 1.0 - i.uv.y) * size;
+    vec2 t = vec2(i.uv.x, 1.0 - i.uv.y) * cg_f_size();
     vec2 at = _Origin.xy + mat2(_Units.xy, _Units.zw) * t;
     // 0 turbulence, 1 convolve, 2 displace, 3 transfer, 4 arithmetic, 5 diffuse, 6 specular, 7 convert, 8 crop, 9 tile,
     // 10 image, 11 morphology across, 12 morphology down

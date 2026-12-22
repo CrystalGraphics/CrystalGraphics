@@ -47,6 +47,10 @@ public class CgGlslWriterTest {
         CgShaderSpec additive = ui.withState(CgMaterialState.builder().blend(CgBlendMode.ADDITIVE).build(), "test");
         assertTrue(write(plus).fragment().contains("#define CG_FOG_MODE 1\n"));
         assertTrue(write(additive).fragment().contains("#define CG_FOG_MODE 2\n"));
+        for (CgBlendMode porterDuff : new CgBlendMode[] {CgBlendMode.SOURCE_IN, CgBlendMode.SOURCE_OUT, CgBlendMode.XOR}) {
+            CgShaderSpec over = ui.withState(CgMaterialState.builder().blend(porterDuff).build(), "test");
+            assertTrue(porterDuff.name(), write(over).fragment().contains("#define CG_FOG_MODE 1\n"));
+        }
         assertThrows(CgShaderError.class, () -> surface("", "s.baseColor = vec3(1.0);")
                 .withState(CgMaterialState.builder().blend(CgBlendMode.PLUS).build(), "test"));
     }
