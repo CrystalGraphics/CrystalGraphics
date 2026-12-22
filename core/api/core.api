@@ -21340,6 +21340,7 @@ com/crystalgraphics/svg/SvgDocument
 com/crystalgraphics/svg/SvgGeometry
   access public,final
   extends java/lang/Object
+  method public,static area (Lcom/crystalgraphics/svg/SvgNode;)Lcom/crystalgraphics/api/vector/CgVectorPath;
   method public,static bounds (Lcom/crystalgraphics/svg/SvgNode;)[F
   method public,static charNumAtPosition (Lcom/crystalgraphics/svg/element/SvgText;FF)I
   method public,static checkEnclosure (Lcom/crystalgraphics/svg/SvgNode;FFFF)Z
@@ -21361,6 +21362,7 @@ com/crystalgraphics/svg/SvgGeometry
   method public,static subStringLength (Lcom/crystalgraphics/svg/element/SvgText;II)F
   method public,static toDocument (Lcom/crystalgraphics/svg/SvgNode;FF)[F
   method public,static totalLength (Lcom/crystalgraphics/svg/element/SvgShape;)F
+  method public,static transform (Lcom/crystalgraphics/svg/SvgNode;Lcom/crystalgraphics/svg/style/SvgStyle;Lcom/crystalgraphics/api/vector/CgVectorPath;FF)Lorg/joml/Matrix4f;
   method public,static viewport (Lcom/crystalgraphics/svg/SvgNode;)[F
 com/crystalgraphics/svg/SvgInfo
   access public,final
@@ -22032,6 +22034,7 @@ com/crystalgraphics/svg/parse/SvgOutsideCss
 com/crystalgraphics/svg/parse/SvgPathData
   access public,final
   extends java/lang/Object
+  method public,static mix (Ljava/lang/String;Ljava/lang/String;F)Ljava/lang/String;
   method public,static parse (Ljava/lang/String;)Lcom/crystalgraphics/api/vector/CgVectorPath;
 com/crystalgraphics/svg/parse/SvgReader
   access public,final
@@ -22185,6 +22188,7 @@ com/crystalgraphics/svg/style/SvgStyle
   method public,abstract nonScalingStroke ()Z
   method public,abstract opacity ()F
   method public,abstract overflowVisible ()Z
+  method public,abstract ownBox ()Z
   method public,abstract path ()Lcom/crystalgraphics/api/vector/CgVectorPath;
   method public,abstract pathLength ()F
   method public,abstract pixelated ()Z
@@ -22366,6 +22370,7 @@ com/crystalgraphics/svg/style/SvgUsedStyle
   method public nonScalingStroke ()Z
   method public opacity ()F
   method public overflowVisible ()Z
+  method public ownBox ()Z
   method public path ()Lcom/crystalgraphics/api/vector/CgVectorPath;
   method public pathLength ()F
   method public pixelated ()Z

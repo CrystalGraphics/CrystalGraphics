@@ -1,5 +1,7 @@
 package com.crystalgraphics.svg.parse;
 
+import javax.annotation.Nullable;
+
 import com.crystalgraphics.api.vector.CgVectorPath;
 
 /**
@@ -20,6 +22,8 @@ import com.crystalgraphics.api.vector.CgVectorPath;
  */
 public final class SvgPathData {
 
+    private static final String COMMANDS = "MmLlHhVvCcSsQqTtAaZz";
+
     private SvgPathData() {
     }
 
@@ -36,7 +40,7 @@ public final class SvgPathData {
             if (in.done()) break;
             char next = in.peek();
             if (Character.isLetter(next)) {
-                if ("MmLlHhVvCcSsQqTtAaZz".indexOf(next) < 0) break;
+                if (COMMANDS.indexOf(next) < 0) break;
                 command = next;
                 in.advance();
                 if (first && command != 'M' && command != 'm') break;
@@ -54,18 +58,7 @@ public final class SvgPathData {
             boolean relative = Character.isLowerCase(command);
             char upper = Character.toUpperCase(command);
             float[] v = new float[7];
-            int count = switch (upper) {
-                case 'M', 'L', 'T' -> 2;
-                case 'H', 'V' -> 1;
-                case 'C' -> 6;
-                case 'S', 'Q' -> 4;
-                default -> 7;
-            };
-            boolean ok = true;
-            for (int i = 0; i < count && ok; i++) {
-                ok = upper == 'A' && (i == 3 || i == 4) ? in.flag(v, i) : in.number(v, i);
-            }
-            if (!ok) break;
+            if (!in.numbers(upper, v)) break;
             // A command after a close starts a contour of its own, from the point the close left
             if (upper != 'M' && !open) {
                 out.moveTo(startX, startY);
@@ -141,6 +134,57 @@ public final class SvgPathData {
         return out.build();
     }
 
+    /**
+     * The path data {@code t} of the way from one path to another, for animating a {@code d}. Null when their commands
+     * differ, so nothing lies between them.
+     *
+     * <pre>{@code
+     * SvgPathData.mix("M0 0 L10 0", "M0 0 L10 8", 0.5f);   // "M0.0 0.0L10.0 4.0"
+     * SvgPathData.mix("M0 0 L10 0", "M0 0 H10", 0.5f);     // null
+     * }</pre>
+     *
+     * An arc's two flags can't lie between {@code 0} and {@code 1}, so they switch halfway.
+     */
+    @Nullable
+    public static String mix(String from, String to, float t) {
+        Reader a = new Reader(from), b = new Reader(to);
+        StringBuilder out = new StringBuilder();
+        char command = 0, other = 0;
+        while (true) {
+            a.skipSeparators();
+            b.skipSeparators();
+            if (a.done() || b.done()) return a.done() && b.done() && out.length() > 0 ? out.toString() : null;
+            command = a.command(command);
+            other = b.command(other);
+            if (command == 0 || command != other) return null;
+            out.append(command);
+            char upper = Character.toUpperCase(command);
+            if (upper == 'Z') continue;
+            float[] u = new float[7], v = new float[7];
+            if (!a.numbers(upper, u) || !b.numbers(upper, v)) return null;
+            for (int i = 0; i < count(upper); i++) {
+                if (i > 0) out.append(' ');
+                if (isFlag(upper, i)) out.append((t < 0.5f ? u[i] : v[i]) != 0f ? '1' : '0');
+                else out.append(u[i] + (v[i] - u[i]) * t);
+            }
+        }
+    }
+
+    /** How many numbers follow a command each time. */
+    private static int count(char upper) {
+        return switch (upper) {
+            case 'M', 'L', 'T' -> 2;
+            case 'H', 'V' -> 1;
+            case 'C' -> 6;
+            case 'S', 'Q' -> 4;
+            default -> 7;
+        };
+    }
+
+    private static boolean isFlag(char upper, int index) {
+        return upper == 'A' && (index == 3 || index == 4);
+    }
+
     /** A cursor over the text: numbers and flags as SVG writes them, with no separator needed where it is clear. */
     private static final class Reader {
         private final String text;
@@ -164,6 +208,29 @@ public final class SvgPathData {
 
         void skipSeparators() {
             while (at < text.length() && (Character.isWhitespace(text.charAt(at)) || text.charAt(at) == ',')) at++;
+        }
+
+        /** The command here, or the one that goes on where a number follows {@code last}'s; 0 for neither. */
+        char command(char last) {
+            char next = peek();
+            if (Character.isLetter(next)) {
+                at++;
+                return COMMANDS.indexOf(next) < 0 ? 0 : next;
+            }
+            return switch (last) {
+                case 'M' -> 'L';
+                case 'm' -> 'l';
+                case 'Z', 'z' -> 0;
+                default -> last;
+            };
+        }
+
+        /** Reads one command's numbers; false where they go wrong. */
+        boolean numbers(char upper, float[] into) {
+            for (int i = 0; i < count(upper); i++) {
+                if (!(isFlag(upper, i) ? flag(into, i) : number(into, i))) return false;
+            }
+            return true;
         }
 
         boolean flag(float[] into, int index) {
