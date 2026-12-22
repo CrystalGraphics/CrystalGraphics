@@ -499,9 +499,8 @@ final class CgCanvasLayers {
     /** The mask drawn into the layer, keeping what it covers: a path's coverage, or a paint over the picture. */
     private void mask(CgCanvasLayer l) {
         CgCanvas cv = canvas;
-        CgMaterialInterface masking = CgUiMaterials.element(CgBlendMode.MASK);
         if (l.maskPath != null) {
-            cv.paths.draw(l.maskPath, l.maskStroke, CgPaint.color(0xFFFFFFFF), masking);
+            cv.paths.draw(l.maskPath, l.maskStroke, CgPaint.color(0xFFFFFFFF), CgUiMaterials.element(CgBlendMode.MASK));
             // Outside the path's bounds nothing was masked: the composite stops there
             float r = CgCanvasPaths.reach(l.maskStroke);
             float[] bounds = cv.affineBounds(l.maskPath.minX() - r, l.maskPath.minY() - r, l.maskPath.maxX() + r,
@@ -517,7 +516,8 @@ final class CgCanvasLayers {
             if (whole) cv.setTransform(1f, 0f, 0f, 1f, 0f, 0f);
             else cv.setTransform(l.ta, l.tb, l.tc, l.td, l.tx, l.ty);
             (whole ? cv.box(l.x0, l.y0, l.w, l.h) : cv.box(l.rectX, l.rectY, l.rectW, l.rectH)).fill(l.maskPaint)
-                    .material(masking).draw();
+                    // Never as its material, which would count as one that may change each frame: nothing masked is kept
+                    .blend(CgBlendMode.MASK).draw();
             cv.restore();
             maskX0 = -Float.MAX_VALUE;
             maskY0 = -Float.MAX_VALUE;
