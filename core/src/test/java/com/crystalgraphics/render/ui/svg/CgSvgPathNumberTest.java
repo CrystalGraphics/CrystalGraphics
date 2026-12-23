@@ -35,6 +35,15 @@ import static org.junit.Assert.assertTrue;
  */
 public class CgSvgPathNumberTest {
 
+    @Test(timeout = 5000)
+    public void aPathEndsAtWhatIsNoCommandAndNoNumber() {
+        for (String d : new String[] {"M20 60 \u2026", "M20 60 L30 60 \u2026", "M0 0 L9 9 Z 5", "\u2026", "M20 60 L30 #", "5 5"}) {
+            CgSvgPath.parse(d);
+            com.crystalgraphics.svg.parse.SvgPathData.parse(d);
+        }
+        assertEquals("what came before is drawn", 2, CgSvgPath.parse("M20 60 L30 60 \u2026 L40 40").get(0).points().size());
+    }
+
     /** Everything the shipped corpus actually contains — the only inputs that have to be fast. */
     @Test
     public void everyNumberInTheShippedCorpusMatchesTheLibraryParser() throws IOException {

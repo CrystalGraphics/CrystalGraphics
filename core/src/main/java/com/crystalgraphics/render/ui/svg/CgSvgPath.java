@@ -63,6 +63,10 @@ public final class CgSvgPath {
             char next = cursor.peekCommand();
             if (next != 0) {
                 command = cursor.readCommand();
+            } else if (!cursor.hasNumber() || command == 'Z' || command == 'z') {
+                // Neither a command nor its numbers: the path is what came before, as the web draws one. Reading on
+                // would read nothing for ever
+                break;
             } else if (command == 'M') {
                 command = 'L';          // implicit lineto after a moveto, per the spec
             } else if (command == 'm') {
