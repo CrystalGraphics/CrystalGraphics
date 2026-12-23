@@ -1529,7 +1529,7 @@ public final class CgCanvas {
 
     // ── The transform ──────────────────────────────────────────────────
 
-    /** Whether the transform has no rotation or skew: what {@link #snapX} and {@link #snapY} need. */
+    /** Whether the transform has no rotation or skew: {@link #snapX} and {@link #snapY} then both land on whole pixels. */
     public boolean rectilinear() {
         return Math.abs(b) < 1e-5f && Math.abs(c) < 1e-5f;
     }
@@ -1568,16 +1568,16 @@ public final class CgCanvas {
 
     /**
      * The X nearest {@code x} that lands on a whole device pixel: hinted icon art keeps its edges sharp there. {@code x}
-     * itself under rotation or skew.
+     * itself where an upright line leans on the screen, by a turn or a {@code skewX}.
      */
     public float snapX(float x) {
-        if (!rectilinear() || Math.abs(a) < 1e-6f) return x;
+        if (Math.abs(c) > 1e-5f || Math.abs(a) < 1e-6f) return x;
         return (Math.round(a * x + tx) - tx) / a;
     }
 
-    /** The Y-axis twin of {@link #snapX}. */
+    /** The Y-axis twin of {@link #snapX}: {@code y} itself where a level line leans. */
     public float snapY(float y) {
-        if (!rectilinear() || Math.abs(d) < 1e-6f) return y;
+        if (Math.abs(b) > 1e-5f || Math.abs(d) < 1e-6f) return y;
         return (Math.round(d * y + ty) - ty) / d;
     }
 

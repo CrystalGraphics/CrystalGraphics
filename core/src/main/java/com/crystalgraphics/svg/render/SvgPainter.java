@@ -685,17 +685,17 @@ public final class SvgPainter {
      * }</pre>
      */
     public static boolean outgrows(SvgNode content, float x, float y, float w, float h) {
-        return outgrows(content, new float[] {-x, -y, 1f, 1f}, w, h);
+        float[] r = reach(content, new float[] {-x, -y, 1f, 1f});
+        float slack = 1e-3f * Math.max(w, h);
+        return r[0] < -slack || r[1] < -slack || r[2] > w + slack || r[3] > h + slack;
     }
 
-    /** Whether what a tile holds, its strokes included, reaches past the tile: only then is each one clipped. */
-    private static boolean outgrows(SvgNode content, float[] placed, float tw, float th) {
+    /** The left, top, right and bottom of what a tile holds, its strokes included, once it's placed there. */
+    private static float[] reach(SvgNode content, float[] placed) {
         float[] b = SvgGeometry.bounds(content);
         float pen = widestPen(content) / 2f;
-        float x0 = placed[0] + (b[0] - pen) * placed[2], y0 = placed[1] + (b[1] - pen) * placed[3];
-        float x1 = placed[0] + (b[0] + b[2] + pen) * placed[2], y1 = placed[1] + (b[1] + b[3] + pen) * placed[3];
-        float slack = 1e-3f * Math.max(tw, th);
-        return x0 < -slack || y0 < -slack || x1 > tw + slack || y1 > th + slack;
+        return new float[] {placed[0] + (b[0] - pen) * placed[2], placed[1] + (b[1] - pen) * placed[3],
+                placed[0] + (b[0] + b[2] + pen) * placed[2], placed[1] + (b[1] + b[3] + pen) * placed[3]};
     }
 
     private static float widestPen(SvgNode node) {
@@ -749,7 +749,12 @@ public final class SvgPainter {
         float[] box = pattern.viewBox();
         float[] f = box == null ? null : fit(box[0], box[1], box[2], box[3], pattern.aspect(), 0f, 0f, tw, th);
         float[] placed = f != null ? f : pattern.contentBoundingBox() ? new float[] {0f, 0f, bw, bh} : new float[] {0f, 0f, 1f, 1f};
-        boolean clipped = !pattern.content().svgStyle().overflowVisible() && outgrows(pattern.content(), placed, tw, th);
+        float[] holds = reach(pattern.content(), placed);
+        float slack = 1e-3f * Math.max(tw, th);
+        boolean clipped = !pattern.content().svgStyle().overflowVisible()
+                && (holds[0] < -slack || holds[1] < -slack || holds[2] > tw + slack || holds[3] > th + slack);
+        // Where the content reaches the tile's edge, that edge goes on a whole device pixel, so two tiles meet without a seam
+        boolean fitX = holds[0] <= slack || holds[2] >= tw - slack, fitY = holds[1] <= slack || holds[3] >= th - slack;
         canvas.save();
         CgCanvasLayer fade = null, content = null;
         try {
@@ -765,11 +770,11 @@ public final class SvgPainter {
                     pushCtm();
                     try {
                         concat(m);
-                        if (clipped) {
-                            // On whole device pixels, so two tiles meet without a seam
-                            float left = canvas.snapX(0f), top = canvas.snapY(0f);
-                            canvas.clip(left, top, canvas.snapX(tw) - left, canvas.snapY(th) - top);
-                        }
+                        float left = fitX ? canvas.snapX(0f) : 0f, top = fitY ? canvas.snapY(0f) : 0f;
+                        float wide = (fitX ? canvas.snapX(tw) : tw) - left, tall = (fitY ? canvas.snapY(th) : th) - top;
+                        if (!(wide > 0f) || !(tall > 0f)) continue;
+                        if (clipped) canvas.clip(left, top, wide, tall);
+                        if (fitX || fitY) concat(step.identity().translate(left, top, 0f).scale(wide / tw, tall / th, 1f));
                         concat(step.identity().translate(placed[0], placed[1], 0f).scale(placed[2], placed[3], 1f));
                         children(pattern.content());
                     } finally {
