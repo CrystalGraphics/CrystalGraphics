@@ -446,6 +446,8 @@ public final class SvgReader {
         if (e.hasAttribute("fill")) a.fill(e.getAttribute("fill"));
     }
 
+    private static final Pattern PAINT_REFERENCE = Pattern.compile("url\\(|context-(?:fill|stroke)", Pattern.CASE_INSENSITIVE);
+
     private static final Set<String> STEP_STYLE = Set.of("id", "class", "style", "flood-color", "flood-opacity", "lighting-color",
             "color-interpolation-filters");
 
@@ -510,8 +512,8 @@ public final class SvgReader {
                     }
                 }
                 default -> {
-                    boolean server = (name.equals("fill") || name.equals("stroke")) && value.toLowerCase(Locale.ROOT).startsWith("url(");
-                    // A paint server is the shorthand's image; a colour is its colour
+                    boolean server = (name.equals("fill") || name.equals("stroke")) && PAINT_REFERENCE.matcher(value).lookingAt();
+                    // A paint server, or the paint of what a marker is on, is the shorthand's image; a colour is its colour
                     String property = server ? name : name.equals("fill") ? "fill-color" : name.equals("stroke") ? "stroke-color" : name;
                     // A paint of none is this engine's transparent
                     boolean none = (name.equals("fill") || name.equals("stroke")) && value.equalsIgnoreCase("none");
