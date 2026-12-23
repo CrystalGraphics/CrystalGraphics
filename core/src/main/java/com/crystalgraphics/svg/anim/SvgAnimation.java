@@ -256,6 +256,21 @@ public final class SvgAnimation extends SvgTypedNode<SvgAnimation> {
         return this;
     }
 
+    /**
+     * {@code keyPoints}: for {@code animateMotion}, how far along the path to be at each key time, from 0 to 1.
+     *
+     * <pre>{@code
+     * // <animateMotion id="drive" keyTimes="0;1" calcMode="linear" begin="indefinite" fill="freeze" dur="1s"><mpath href="#road"/></animateMotion>
+     * trip.animation("drive").keyPoints(0.25f, 0.5f);          // the second quarter of the road
+     * trip.play("drive");
+     * }</pre>
+     */
+    public SvgAnimation keyPoints(float... keyPoints) {
+        this.keyPoints = keyPoints.clone();
+        invalidate();
+        return this;
+    }
+
     /** {@code keyPoints}: for {@code animateMotion}, how far along the path at each key time. */
     public SvgAnimation keyPoints(String list) {
         float[] parsed = floats(list, false);

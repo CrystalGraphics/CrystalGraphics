@@ -21711,6 +21711,7 @@ com/crystalgraphics/svg/anim/SvgAnimation
   method public getCurrentTime ()F
   method public getStartTime ()F
   method public keyPoints (Ljava/lang/String;)Lcom/crystalgraphics/svg/anim/SvgAnimation;
+  method public keyPoints ([F)Lcom/crystalgraphics/svg/anim/SvgAnimation;
   method public keySplines (Ljava/lang/String;)Lcom/crystalgraphics/svg/anim/SvgAnimation;
   method public keyTimes (Ljava/lang/String;)Lcom/crystalgraphics/svg/anim/SvgAnimation;
   method public keyTimes ([F)Lcom/crystalgraphics/svg/anim/SvgAnimation;
