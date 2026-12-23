@@ -446,6 +446,9 @@ public final class SvgReader {
         if (e.hasAttribute("fill")) a.fill(e.getAttribute("fill"));
     }
 
+    private static final Set<String> STEP_STYLE = Set.of("id", "class", "style", "flood-color", "flood-opacity", "lighting-color",
+            "color-interpolation-filters");
+
     private void attributes(SvgNode node, Element e, String tag) {
         NamedNodeMap all = e.getAttributes();
         for (int i = 0; i < all.getLength(); i++) {
@@ -453,7 +456,7 @@ public final class SvgReader {
             String value = css(all.item(i).getNodeValue().trim());
             // A primitive keeps its own attributes (stdDeviation, in, type...); only these are style
             if (node instanceof SvgAnimation && !Set.of("id", "class").contains(name)) continue;
-            if (node instanceof SvgFilterPrimitive && !Set.of("id", "class", "style", "flood-color", "flood-opacity").contains(name)) {
+            if (node instanceof SvgFilterPrimitive && !STEP_STYLE.contains(name)) {
                 continue;
             }
             if (name.equals("role") || name.startsWith("aria-")) {

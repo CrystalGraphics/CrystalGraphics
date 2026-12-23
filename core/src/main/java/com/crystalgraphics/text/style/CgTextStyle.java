@@ -349,6 +349,17 @@ public final class CgTextStyle {
         return (id == null ? "text style" : id) + " " + effect;
     }
 
+    /**
+     * This style painting its glyphs with {@code effect} instead of its own.
+     *
+     * <pre>{@code
+     * CgTextStyle letters = style.with(CgEffect.of(CgEffect.fill("fill").paint(0xFFFFFFFF)));   // no outline, no shadow
+     * }</pre>
+     */
+    public CgTextStyle with(CgEffect effect) {
+        return new CgTextStyle(id, font, bold, size, letterSpacing, skew, transform, raster, effect);
+    }
+
     /** Builds a style: 24 points, no spacing or skew, and the effect's steps added, bottom to top. */
     public static final class Builder {
         @Nullable

@@ -254,6 +254,11 @@ public final class CgTextDraw {
         return this;
     }
 
+    /** The style set, {@link CgTextStyle#PLAIN} if none was. */
+    public CgTextStyle style() {
+        return style;
+    }
+
     /**
      * Whether its style's outlines and shadow offsets stay inside the text's box, as Slate's runs keep them:
      * {@code true}, the default, moves the text in by their reach and {@link #measureSize} counts it; {@code false}

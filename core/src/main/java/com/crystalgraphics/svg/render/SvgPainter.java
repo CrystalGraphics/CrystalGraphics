@@ -3,7 +3,10 @@ package com.crystalgraphics.svg.render;
 import com.crystalgraphics.svg.style.SvgMaskLayer;
 import com.crystalgraphics.svg.SvgGeometry;
 import com.crystalgraphics.api.texture.CgSampler;
+import com.crystalgraphics.api.paint.effect.CgEffect;
 import com.crystalgraphics.api.paint.effect.CgFilterGraph;
+import com.crystalgraphics.text.render.CgTextDraw;
+import com.crystalgraphics.text.style.CgTextStyle;
 import java.util.ArrayList;
 import java.util.function.Consumer;
 import com.crystalgraphics.image.CgImages;
@@ -512,21 +515,100 @@ public final class SvgPainter {
     /** A {@code text} and the runs in it, a stretch at a time. */
     private void drawText(SvgText text) {
         if (text.tag().equals(SvgText.SPAN)) return;   // drawn by its text
-        for (SvgTextLayout.Glyph run : SvgTextLayout.runs(text, this::styleOf, vw, vh)) drawString(run);
+        List<SvgTextLayout.Glyph> runs = SvgTextLayout.runs(text, this::styleOf, vw, vh);
+        for (SvgTextLayout.Glyph run : runs) {
+            SvgStyle style = styleOf(run.owner());
+            if (!style.visible() || style.textHidden() || run.text().isBlank()) continue;
+            SvgNode fill = textServer(run.owner().contextPaint("fill"), style.fill());
+            SvgNode line = textServer(run.owner().contextPaint("stroke"), style.stroke());
+            if (fill == null && line == null) drawString(run, style, null);
+            else drawPainted(run, style, SvgTextLayout.bounds(runs), fill, line);
+        }
     }
 
-    /** Draws {@code g} where it stands, by the CSS text style: fill, stroke and shadows are the element's. */
-    private void drawString(SvgTextLayout.Glyph g) {
-        String content = g.text();
-        SvgStyle style = styleOf(g.owner());
-        if (!style.visible() || style.textHidden() || content.isBlank()) return;
+    /** The gradient or pattern a run's paint names, or null: a colour is the CSS text style's. */
+    @Nullable
+    private SvgNode textServer(@Nullable String context, SvgStyle.Paint paint) {
+        String id = flat ? null : contextual(context, paint).server();
+        SvgNode named = id == null ? null : root.find(id);
+        return named instanceof SvgGradient || named instanceof SvgPattern ? named : null;
+    }
+
+    private static final CgEffect LETTERS = CgEffect.of(CgEffect.fill("fill").paint(0xFFFFFFFF));
+
+    /**
+     * Draws {@code g} filled or outlined by a gradient or a pattern of the drawing: the steps of its CSS text style in
+     * their order, with each fill or stroke the paint names drawn over the run in a layer that the letters then cut.
+     *
+     * @param box the whole text's: what {@code objectBoundingBox} means for every run in it
+     */
+    private void drawPainted(SvgTextLayout.Glyph g, SvgStyle style, CgVectorPath box, @Nullable SvgNode fill, @Nullable SvgNode line) {
+        float width = line == null ? 0f : style.strokeWidth(SvgPaths.diagonal(vw, vh));
+        CgVectorPath cover = SvgTextLayout.cover(g, g.height() + width);
+        List<CgEffect.Step> own = new ArrayList<>();
+        boolean filled = false, lined = !(width > 0f);
+        for (CgEffect.Step step : textDraw(g, style).style().effect().steps()) {
+            boolean fills = fill != null && step.kind() == CgEffect.Kind.FILL, lines = line != null && step.kind() == CgEffect.Kind.STROKE;
+            if (!fills && !lines) {
+                own.add(step);
+                continue;
+            }
+            own = drawSteps(g, style, own);
+            if (fills && !filled) cut(g, style, cover, box, fill, style.fillOpacity(), LETTERS);
+            if (lines && !lined) {
+                cut(g, style, cover, box, line, style.strokeOpacity(), CgEffect.of(CgEffect.stroke("stroke").width(step.width())
+                        .join(step.join()).align(step.align()).paint(0xFFFFFFFF)));
+            }
+            filled |= fills;
+            lined |= lines;
+        }
+        drawSteps(g, style, own);
+        // A style with no stroke of its own for the text
+        if (!lined) cut(g, style, cover, box, line, style.strokeOpacity(), CgEffect.of(CgEffect.stroke("stroke").width(width)
+                .align(CgEffect.Align.CENTRE).paint(0xFFFFFFFF)));
+    }
+
+    private List<CgEffect.Step> drawSteps(SvgTextLayout.Glyph g, SvgStyle style, List<CgEffect.Step> steps) {
+        if (!steps.isEmpty()) drawString(g, style, CgEffect.of(steps));
+        return new ArrayList<>();
+    }
+
+    /** {@code server} painted over {@code cover}, cut to what {@code letters} draws of the run. */
+    private void cut(SvgTextLayout.Glyph g, SvgStyle style, CgVectorPath cover, CgVectorPath box, SvgNode server, float opacity,
+                     CgEffect letters) {
+        try (CgCanvasLayer painted = canvas.layer()) {
+            if (server instanceof SvgPattern pattern) {
+                tiles(pattern, cover, null, box, opacity);
+            } else if (server instanceof SvgGradient gradient) {
+                Matrix4f space = gradient.space(box);
+                CgPaint paint = paint(gradient, cover, box, space, opacity * alphaOf(tint), style.linearColor());
+                if (paint != null && space != null) fillIn(space, cover, paint);
+                else if (paint != null) canvas.fill(cover, paint);
+            }
+            try (CgCanvasLayer mask = canvas.layer().blend(CgBlendMode.MASK)) {
+                drawString(g, style, letters);
+            }
+        }
+    }
+
+    private CgTextDraw textDraw(SvgTextLayout.Glyph g, SvgStyle style) {
         var face = style.font();
+        CgTextDraw draw = canvas.textDraw().text(SvgTextLayout.ordered(style, g.text())).family(face);
+        style.applyText(draw, face);
+        return draw;
+    }
+
+    /**
+     * Draws {@code g} where it stands, by the CSS text style: fill, stroke and shadows are the element's, or
+     * {@code only} in their place.
+     */
+    private void drawString(SvgTextLayout.Glyph g, SvgStyle style, @Nullable CgEffect only) {
         canvas.save();
         pushCtm();
         try {
             concat(step.identity().translate(g.x(), g.y(), 0f).rotateZ(g.rotate()).scale(g.scale(), 1f, 1f));
-            var draw = canvas.textDraw().text(SvgTextLayout.ordered(style, content)).family(face);
-            style.applyText(draw, face);
+            CgTextDraw draw = textDraw(g, style);
+            if (only != null) draw.style(draw.style().with(only)).color(0xFFFFFFFF);
             draw.at(g.left(), g.top()).submit();
         } finally {
             popCtm();
@@ -566,6 +648,29 @@ public final class SvgPainter {
         return id != null && root.find(id) instanceof SvgPattern pattern ? pattern : null;
     }
 
+    /** Whether what a tile holds, its strokes included, reaches past the tile: only then is each one clipped. */
+    private static boolean outgrows(SvgNode content, float[] placed, float tw, float th) {
+        float[] b = SvgGeometry.bounds(content);
+        float pen = widestPen(content) / 2f;
+        float x0 = placed[0] + (b[0] - pen) * placed[2], y0 = placed[1] + (b[1] - pen) * placed[3];
+        float x1 = placed[0] + (b[0] + b[2] + pen) * placed[2], y1 = placed[1] + (b[1] + b[3] + pen) * placed[3];
+        float slack = 1e-3f * Math.max(tw, th);
+        return x0 < -slack || y0 < -slack || x1 > tw + slack || y1 > th + slack;
+    }
+
+    private static float widestPen(SvgNode node) {
+        float widest = 0f;
+        for (SvgNode child : node.children()) {
+            SvgStyle style = child.svgStyle();
+            SvgStyle.Paint line = style.stroke();
+            if (child instanceof SvgShape && (line.server() != null || (line.argb() >>> 24) != 0)) {
+                widest = Math.max(widest, style.strokeWidth(0f));
+            }
+            widest = Math.max(widest, widestPen(child));
+        }
+        return widest;
+    }
+
     /** The pattern's tile drawn at every place it repeats over the shape's bounds, clipped to the shape. */
     private void tiles(SvgPattern named, CgVectorPath shape, @Nullable CgStroke pen, CgVectorPath bounds,
                        float opacity) {
@@ -603,6 +708,8 @@ public final class SvgPainter {
         }
         float[] box = pattern.viewBox();
         float[] f = box == null ? null : fit(box[0], box[1], box[2], box[3], pattern.aspect(), 0f, 0f, tw, th);
+        float[] placed = f != null ? f : pattern.contentBoundingBox() ? new float[] {0f, 0f, bw, bh} : new float[] {0f, 0f, 1f, 1f};
+        boolean clipped = !pattern.content().svgStyle().overflowVisible() && outgrows(pattern.content(), placed, tw, th);
         canvas.save();
         CgCanvasLayer fade = null, content = null;
         try {
@@ -614,12 +721,16 @@ public final class SvgPainter {
                 for (int i = fromI; i < toI; i++) {
                     Matrix4f m = grid == null ? step.identity() : step.set(grid);
                     m.translate(tx + i * tw, ty + j * th, 0f);
-                    if (f != null) m.translate(f[0], f[1], 0f).scale(f[2], f[3], 1f);
-                    else if (pattern.contentBoundingBox()) m.scale(bw, bh, 1f);
                     canvas.save();
                     pushCtm();
                     try {
                         concat(m);
+                        if (clipped) {
+                            // On whole device pixels, so two tiles meet without a seam
+                            float left = canvas.snapX(0f), top = canvas.snapY(0f);
+                            canvas.clip(left, top, canvas.snapX(tw) - left, canvas.snapY(th) - top);
+                        }
+                        concat(step.identity().translate(placed[0], placed[1], 0f).scale(placed[2], placed[3], 1f));
                         children(pattern.content());
                     } finally {
                         popCtm();
@@ -972,9 +1083,15 @@ public final class SvgPainter {
     /** The paint a {@code url(#id)} names among the {@code svg}'s gradients, or null where it names none. */
     @Nullable
     private CgPaint server(@Nullable String id, CgVectorPath geometry, @Nullable Matrix4f space, float opacity, boolean linear) {
-        if (id == null || !(root.find(id) instanceof SvgGradient gradient)) return null;
+        return id != null && root.find(id) instanceof SvgGradient gradient ? paint(gradient, geometry, geometry, space, opacity, linear) : null;
+    }
+
+    /** {@code gradient} over {@code geometry}, its fractions those of {@code box}. */
+    @Nullable
+    private CgPaint paint(SvgGradient gradient, CgVectorPath geometry, CgVectorPath box, @Nullable Matrix4f space, float opacity,
+                          boolean linear) {
         CgVectorPath in = space == null || space.determinant() == 0f ? geometry : SvgPaths.transformed(geometry, new Matrix4f(space).invert());
-        float[] units = gradient.relative() ? SvgPaths.bounds(geometry) : null;
+        float[] units = gradient.relative() ? SvgPaths.bounds(box) : null;
         return gradient.paint(root, in.minX(), in.minY(), in.maxX() - in.minX(), in.maxY() - in.minY(), units, vw, vh, opacity, linear);
     }
 

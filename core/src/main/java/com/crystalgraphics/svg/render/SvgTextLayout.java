@@ -52,6 +52,21 @@ public final class SvgTextLayout {
             return lx >= left * scale && lx <= (left + width) * scale && ly >= top && ly <= top + height;
         }
 
+        /** {@code x, y, width, height} of the character's box in the text's units, whichever way it is turned. */
+        public float[] extent() {
+            float cos = (float) Math.cos(rotate), sin = (float) Math.sin(rotate);
+            float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
+            for (int c = 0; c < 4; c++) {
+                float lx = (left + ((c & 1) == 0 ? 0f : width)) * scale, ly = top + ((c & 2) == 0 ? 0f : height);
+                float cx = x + cos * lx - sin * ly, cy = y + sin * lx + cos * ly;
+                minX = Math.min(minX, cx);
+                minY = Math.min(minY, cy);
+                maxX = Math.max(maxX, cx);
+                maxY = Math.max(maxY, cy);
+            }
+            return new float[] {minX, minY, maxX - minX, maxY - minY};
+        }
+
         private Glyph moved(float dx, float dy) {
             return new Glyph(owner, text, index, x + dx, y + dy, rotate, advance, scale, left, top, width, height);
         }
@@ -105,6 +120,25 @@ public final class SvgTextLayout {
         layout.collect(text);
         layout.anchor();
         return layout.glyphs;
+    }
+
+    /** The box round all of {@code glyphs}: a text's {@code objectBoundingBox}. */
+    static CgVectorPath bounds(List<Glyph> glyphs) {
+        float x0 = Float.MAX_VALUE, y0 = Float.MAX_VALUE, x1 = -Float.MAX_VALUE, y1 = -Float.MAX_VALUE;
+        for (Glyph g : glyphs) {
+            float[] at = g.extent();
+            x0 = Math.min(x0, at[0]);
+            y0 = Math.min(y0, at[1]);
+            x1 = Math.max(x1, at[0] + at[2]);
+            y1 = Math.max(y1, at[1] + at[3]);
+        }
+        return CgVectorPath.builder().addRect(x0, y0, x1 - x0, y1 - y0).build();
+    }
+
+    /** {@code g}'s box grown by {@code reach}: room for ink that leaves it, an italic's lean or a stroke. */
+    static CgVectorPath cover(Glyph g, float reach) {
+        float[] at = g.extent();
+        return CgVectorPath.builder().addRect(at[0] - reach, at[1] - reach, at[2] + 2f * reach, at[3] + 2f * reach).build();
     }
 
     private static boolean fitted(SvgText text) {

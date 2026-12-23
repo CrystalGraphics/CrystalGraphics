@@ -124,7 +124,7 @@ public final class SvgGeometry {
             float[] box = {Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
             if (node instanceof SvgImage image) cover(box, image.x(), image.y(), image.width(), image.height(), into);
             else for (SvgTextLayout.Glyph g : glyphs((SvgText) node)) {
-                float[] at = extent(g);
+                float[] at = g.extent();
                 cover(box, at[0], at[1], at[2], at[3], into);
             }
             return box[0] > box[2] ? null : box;
@@ -270,7 +270,7 @@ public final class SvgGeometry {
 
     /** The box round character {@code i}: x, y, width, height. */
     public static float[] extentOfChar(SvgText text, int i) {
-        return extent(character(text, i));
+        return character(text, i).extent();
     }
 
     /** How character {@code i} is turned, in degrees clockwise. */
@@ -282,7 +282,7 @@ public final class SvgGeometry {
     public static int charNumAtPosition(SvgText text, float x, float y) {
         int found = -1;
         for (SvgTextLayout.Glyph g : glyphs(text)) {
-            float[] box = extent(g);
+            float[] box = g.extent();
             if (x >= box[0] && y >= box[1] && x <= box[0] + box[2] && y <= box[1] + box[3]) found = g.index();
         }
         return found;
@@ -296,20 +296,6 @@ public final class SvgGeometry {
     private static SvgTextLayout.Glyph character(SvgText text, int i) {
         for (SvgTextLayout.Glyph g : glyphs(text)) if (g.index() == i) return g;
         throw new IndexOutOfBoundsException("the text draws no character " + i);
-    }
-
-    private static float[] extent(SvgTextLayout.Glyph g) {
-        float cos = (float) Math.cos(g.rotate()), sin = (float) Math.sin(g.rotate());
-        float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
-        for (int c = 0; c < 4; c++) {
-            float lx = (g.left() + ((c & 1) == 0 ? 0f : g.width())) * g.scale(), ly = g.top() + ((c & 2) == 0 ? 0f : g.height());
-            float x = g.x() + cos * lx - sin * ly, y = g.y() + sin * lx + cos * ly;
-            minX = Math.min(minX, x);
-            minY = Math.min(minY, y);
-            maxX = Math.max(maxX, x);
-            maxY = Math.max(maxY, y);
-        }
-        return new float[] {minX, minY, maxX - minX, maxY - minY};
     }
 
     /** A point in the node's own space as a point in the root's viewBox. */

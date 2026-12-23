@@ -22108,6 +22108,7 @@ com/crystalgraphics/svg/render/SvgTextLayout$Glyph
   method public <init> (Lcom/crystalgraphics/svg/element/SvgText;Ljava/lang/String;IFFFFFFFFF)V
   method public advance ()F
   method public contains (FF)Z
+  method public extent ()[F
   method public height ()F
   method public index ()I
   method public left ()F
@@ -23228,6 +23229,7 @@ com/crystalgraphics/text/render/CgTextDraw
   method public sameAs (Lcom/crystalgraphics/text/render/CgTextDraw;)Z
   method public scopes ([I)Lcom/crystalgraphics/text/render/CgTextDraw;
   method public set (Lcom/crystalgraphics/text/render/CgTextDraw;)Lcom/crystalgraphics/text/render/CgTextDraw;
+  method public style ()Lcom/crystalgraphics/text/style/CgTextStyle;
   method public style (Lcom/crystalgraphics/text/style/CgTextStyle;)Lcom/crystalgraphics/text/render/CgTextDraw;
   method public submit ()Z
   method public targetPx (I)Lcom/crystalgraphics/text/render/CgTextDraw;
@@ -23417,6 +23419,7 @@ com/crystalgraphics/text/style/CgTextStyle
   method public toTree ()Ljava/util/Map;
   method public transform ()Lcom/crystalgraphics/text/style/CgTextStyle$Transform;
   method public transform (Ljava/lang/String;)Ljava/lang/String;
+  method public with (Lcom/crystalgraphics/api/paint/effect/CgEffect;)Lcom/crystalgraphics/text/style/CgTextStyle;
   method public,static builder (Ljava/lang/String;)Lcom/crystalgraphics/text/style/CgTextStyle$Builder;
   method public,static compile (Lcom/crystalgraphics/asset/tree/CgAssetData;Lcom/crystalgraphics/asset/load/CgAssetCompiler$Dependencies;)Lcom/crystalgraphics/text/style/CgTextStyle;
   method public,static register ()V
