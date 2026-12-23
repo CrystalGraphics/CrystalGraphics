@@ -214,6 +214,7 @@ public final class CgCanvas {
         nodeStale = false;
         effect = 0;
         layers.beginTurn();
+        paths.begin();
         keptLayers.sweep();
         picturesPending = 0;
         return this;

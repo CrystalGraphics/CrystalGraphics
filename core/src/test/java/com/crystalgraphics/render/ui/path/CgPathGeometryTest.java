@@ -107,6 +107,20 @@ public class CgPathGeometryTest {
         assertEquals(25f, CgPathDash.length(kept.get(0)), 1e-3f);
     }
 
+    @Test
+    public void outlinesApartAreFilledApartAndARingKeepsItsHole() {
+        CgVectorPath.Builder islands = CgVectorPath.builder();
+        for (int i = 0; i < 400; i++) islands.addCircle(i % 20 * 10 + i * 0.01f, i / 20 * 10 + i % 20 * 0.03f, 3);
+        List<CgPathFlattener.Contour> flat = CgPathFlattener.flatten(islands.build(), 4, 0, 0, 4, 0, 0);
+        assertEquals(400, CgPathCells.apart(flat).size());
+        int alone = 0;
+        for (CgPathFlattener.Contour island : flat) alone += new CgPathCells().fill(List.of(island), false, 0f, 0f);
+        assertEquals("each costs what it does alone", alone, new CgPathCells().fill(flat, false, 0f, 0f));
+
+        CgVectorPath ring = CgVectorPath.builder().addCircle(20, 20, 10).addCircle(20, 20, 5).addCircle(60, 20, 10).build();
+        assertEquals("the ring's two, and the disc", 2, CgPathCells.apart(CgPathFlattener.flatten(ring, 1, 0, 0, 1, 0, 0)).size());
+    }
+
     /** The nonzero-filled area of outline contours, by the shoelace formula on each: they do not overlap here. */
     private static float area(List<CgPathFlattener.Contour> contours) {
         float total = 0f;

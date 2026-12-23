@@ -2,7 +2,10 @@ package com.crystalgraphics.render.ui.path;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import com.crystalgraphics.api.buffer.CgBufferLayout;
 import com.crystalgraphics.render.draw.CgInstanceKind;
@@ -44,15 +47,74 @@ public final class CgPathCells {
      * @return how many records {@link #records()} now holds
      */
     public int fill(List<CgPathFlattener.Contour> contours, boolean evenOdd, float dx, float dy) {
-        List<List<float[]>> rings = new ArrayList<>(contours.size());
-        for (CgPathFlattener.Contour c : contours) rings.add(c.points());
+        int written = 0;
+        for (List<List<float[]>> rings : apart(contours)) written = fill(rings, evenOdd, dx, dy, written);
+        return written;
+    }
+
+    /**
+     * The contours in groups whose boxes touch no other group's: each filled by itself is the same picture, and every
+     * vertex of a contour cuts all that it is filled with, so a map of a thousand islands is a thousand small fills.
+     */
+    static List<List<List<float[]>>> apart(List<CgPathFlattener.Contour> contours) {
+        int n = contours.size();
+        List<List<List<float[]>>> groups = new ArrayList<>();
+        if (n < 2) {
+            for (CgPathFlattener.Contour c : contours) groups.add(Collections.singletonList(c.points()));
+            return groups;
+        }
+        float[][] boxes = new float[n][];
+        Integer[] byTop = new Integer[n];
+        int[] group = new int[n];
+        for (int i = 0; i < n; i++) {
+            float[] b = {Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
+            for (float[] p : contours.get(i).points()) {
+                b[0] = Math.min(b[0], p[0]);
+                b[1] = Math.min(b[1], p[1]);
+                b[2] = Math.max(b[2], p[0]);
+                b[3] = Math.max(b[3], p[1]);
+            }
+            boxes[i] = b;
+            byTop[i] = i;
+            group[i] = i;
+        }
+        Arrays.sort(byTop, (a, b) -> Float.compare(boxes[a][1], boxes[b][1]));
+        int[] open = new int[n];
+        int count = 0;
+        for (int i : byTop) {
+            float[] b = boxes[i];
+            int keep = 0;
+            for (int k = 0; k < count; k++) {
+                float[] o = boxes[open[k]];
+                if (o[3] < b[1]) continue;
+                if (o[0] <= b[2] && b[0] <= o[2]) group[root(group, open[k])] = root(group, i);
+                open[keep++] = open[k];
+            }
+            open[keep] = i;
+            count = keep + 1;
+        }
+        Map<Integer, List<List<float[]>>> byRoot = new LinkedHashMap<>();
+        for (int i = 0; i < n; i++) {
+            byRoot.computeIfAbsent(root(group, i), k -> new ArrayList<>(1)).add(contours.get(i).points());
+        }
+        groups.addAll(byRoot.values());
+        return groups;
+    }
+
+    private static int root(int[] group, int i) {
+        while (group[i] != i) i = group[i] = group[group[i]];
+        return i;
+    }
+
+    /** Writes after the {@code from} records there are; answers how many there are now. */
+    private int fill(List<List<float[]>> rings, boolean evenOdd, float dx, float dy, int from) {
         CgPathTriangulator.Fill fill = CgPathTriangulator.cells(rings, evenOdd, 0f, 0f, null);
         float[] cells = fill.cells();
-        int n = fill.slice().length;
-        if (records.length < n * FLOATS) records = Arrays.copyOf(records, Math.max(n * FLOATS, records.length * 2));
-        Arrays.fill(records, 0, n * FLOATS, 0f);
+        int n = fill.slice().length, all = from + n;
+        if (records.length < all * FLOATS) records = Arrays.copyOf(records, Math.max(all * FLOATS, records.length * 2));
+        Arrays.fill(records, from * FLOATS, all * FLOATS, 0f);
         for (int i = 0; i < n; i++) {
-            int o = i * FLOATS, c = i * 8;
+            int o = (from + i) * FLOATS, c = i * 8;
             records[o + P0] = cells[c] + dx;
             records[o + P0 + 1] = cells[c + 1] + dy;
             records[o + P1] = cells[c + 2] + dx;
@@ -67,7 +129,7 @@ public final class CgPathCells {
             }
             records[o + FLAGS] = EXACT_CELL;
         }
-        return n;
+        return all;
     }
 
     /** The records the last {@link #fill} wrote. */

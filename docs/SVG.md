@@ -99,6 +99,12 @@ in a `use` or a `filter` it is read beside the document that names it, never fro
 own elements); `vector-effect` other than `non-scaling-stroke`; `xml:base`. A pattern that would lay over 4,096 tiles draws none
 and says so.
 
+## What it costs
+
+A small shape drawn where it was the last few frames comes from the path atlas (`CgPathCache`), so a drawing that stands still opens no
+pass of its own. One that moves is rasterised each frame, side by side with the others of its chunk on one sheet
+(`CgCanvasPaths`). Past 256 pixels on a side a shape has a pass to itself. CrystalGUI's `cgui-svg-cost` scene measures it.
+
 ## Limits that the source decides
 
 The basic source skips what needs a UI engine's cascade: `var()`, `calc()`, `attr()`, selectors beyond type, class, id,

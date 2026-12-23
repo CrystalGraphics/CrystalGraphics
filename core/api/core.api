@@ -17380,6 +17380,7 @@ com/crystalgraphics/render/ui/CgCanvasTables
 com/crystalgraphics/render/ui/CgUiRecorder
   access public,final
   extends java/lang/Object
+  field public beforeLand Ljava/lang/Runnable;
   field public traceOwner Ljava/lang/String;
   field public,static,final DRAWS Ljava/lang/String;
   field public,static,final ELEMENTS Ljava/lang/String;
@@ -17695,6 +17696,7 @@ com/crystalgraphics/render/ui/path/CgPathCache
   field public,static,final SIZE I
   method public abandon (Ljava/lang/Object;)V
   method public claim (Lcom/crystalgraphics/render/ui/path/CgPathCache$Key;IILjava/lang/Object;)Lcom/crystalgraphics/render/ui/path/CgPathCache$Entry;
+  method public claim (Lcom/crystalgraphics/render/ui/path/CgPathCache$Key;IILjava/lang/Object;Z)Lcom/crystalgraphics/render/ui/path/CgPathCache$Entry;
   method public claims ()I
   method public destroy ()V
   method public find (Lcom/crystalgraphics/render/ui/path/CgPathCache$Key;)Lcom/crystalgraphics/render/ui/path/CgPathCache$Entry;

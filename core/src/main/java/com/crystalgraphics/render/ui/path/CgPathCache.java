@@ -41,6 +41,8 @@ public final class CgPathCache {
     public static final int SIZE = 1024;
     /** Paths larger than this on either side, in device pixels, are rasterised for their frame alone. */
     public static final int MAX_PX = 128;
+    /** Nanoseconds between two resets by claims that do not insist: from the least, twice as long each time it fills again. */
+    private static final long LEAST_APART = 1_000_000_000L, MOST_APART = 64_000_000_000L;
     /** Empty pixels round a raster, so its antialiased edge and its sampling never meet a neighbour. */
     public static final int PAD = 2;
     /** Coverage sums in alpha: a half float keeps the exact areas. */
@@ -155,6 +157,7 @@ public final class CgPathCache {
     @Nullable private CgGraphTexture previous;
     private int shelfX, shelfY, shelfHeight, generations;
     private volatile int resets;
+    private long lastReset, apart = LEAST_APART;
     private volatile int claims;
 
     private CgPathCache() {
@@ -171,7 +174,17 @@ public final class CgPathCache {
      * true. Null when the atlas is another canvas's to clear first.
      */
     @Nullable
-    public synchronized Entry claim(Key key, int width, int height, Object by) {
+    public Entry claim(Key key, int width, int height, Object by) {
+        return claim(key, width, height, by, true);
+    }
+
+    /**
+     * As {@link #claim(Key, int, int, Object)}; without {@code insists}, also null where the atlas is full and was
+     * placed again a short while ago. For drawings that may hold more shapes than fit, which
+     * would otherwise replace each other's every frame.
+     */
+    @Nullable
+    public synchronized Entry claim(Key key, int width, int height, Object by, boolean insists) {
         Entry existing = entries.get(key);
         if (existing != null) return existing;
         if (width > SIZE || height > SIZE) throw new IllegalArgumentException("a path raster " + width + "x" + height + " past the atlas");
@@ -182,6 +195,13 @@ public final class CgPathCache {
             clears = true;
         } else if (!current.ready && current.owner != by) {
             return null;
+        }
+        boolean full = (shelfX + width > SIZE ? shelfY + shelfHeight : shelfY) + height > SIZE;
+        if (full && !insists) {
+            long since = System.nanoTime() - lastReset;
+            if (resets > 0 && since < apart) return null;
+            // Full again soon after: more is drawn than fits, so it is worth less each time
+            apart = resets > 0 && since < apart * 4 ? Math.min(apart * 2, MOST_APART) : LEAST_APART;
         }
         if (shelfX + width > SIZE) {
             shelfY += shelfHeight;
@@ -197,6 +217,7 @@ public final class CgPathCache {
             entries.clear();
             shelfX = shelfY = shelfHeight = 0;
             resets++;
+            lastReset = System.nanoTime();
         }
         Entry entry = new Entry();
         entry.atlas = current;

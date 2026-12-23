@@ -97,6 +97,13 @@ public final class CgUiRecorder {
     @Nullable
     public String traceOwner;
 
+    /**
+     * Run before a chunk joins its pass, and as the pass ends: for a pass whose picture the chunk samples, which has to
+     * have ended by then. Null for none.
+     */
+    @Nullable
+    public Runnable beforeLand;
+
     /** Records later elements into {@code target} in {@code recording}, seen through {@code camera}. */
     public void begin(CgRecording recording, CgGraphTexture target, CgLoad load, CgCamera camera) {
         end();
@@ -243,6 +250,7 @@ public final class CgUiRecorder {
     /** Lands what is drawn and ends the open pass; later elements need {@link #begin}. */
     public void end() {
         sealChunk();
+        if (beforeLand != null) beforeLand.run();
         // A clear is owed with nothing drawn: a raster ends the pass before its first draw, and the next one loads
         if (pass == null && recording != null && load == CgLoad.CLEAR) openPass();
         if (pass != null) {
@@ -311,6 +319,7 @@ public final class CgUiRecorder {
         drawOpen = false;
         if (!chunkOpen) return;
         chunkOpen = false;
+        if (beforeLand != null) beforeLand.run();
         openPass();
         if (chunkReadsBehind) copyBehind();
         chunkReadsBehind = false;

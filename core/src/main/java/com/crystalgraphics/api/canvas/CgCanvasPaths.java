@@ -1,6 +1,8 @@
 package com.crystalgraphics.api.canvas;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import javax.annotation.Nullable;
 
@@ -29,12 +31,14 @@ import com.crystalgraphics.util.trace.CgChannels;
 
 /**
  * A canvas's vector paths, filled or stroked: each one's exact-area coverage rasterised (into the shared path atlas
- * when it is small, axis-aligned and on the pixel grid, else into a texture for this frame), then one element painting
- * through it. A brush or grid paints through the path's mask in a layer. The coverage pass and the atlas's cells are
+ * when it is small, axis-aligned and either on the pixel grid or drawn where it was the last time, else into a sheet or a
+ * texture for this frame), then one element painting through it. A brush or grid paints through the path's mask in a layer. The coverage pass and the atlas's cells are
  * shared with SVG icons.
  */
 final class CgCanvasPaths {
 
+    /** The least width and height a gradient is laid over: a level line has none, and less loses the shader's precision. */
+    private static final float LEAST_SPAN = 1e-3f;
     /** The largest side a path is rasterised at for a frame; what shows is far smaller. */
     private static final int MAX_RASTER = 8192;
 
@@ -45,8 +49,101 @@ final class CgCanvasPaths {
     final CgCamera atlasCamera = new CgCamera().screenLens(CgPathCache.SIZE, CgPathCache.SIZE);
     final CgCamera rasterCamera = new CgCamera();
 
+    /** Paths up to this many pixels on a side share a sheet; a larger one has a texture for itself. */
+    private static final int SHEET_MAX = 256;
+    /** The largest path that has a cell for standing still, in pixels on a side. */
+    private static final int STILL_MAX = 256;
+    /** A sheet's side: a drawing's first, and the most one grows to. */
+    private static final int SHEET_FIRST = 256, SHEET_LAST = 1024;
+    /** Positions a pixel is divided into for a cached path off the grid: a thirty-second out at most. */
+    private static final int STEPS = 16;
+
+    /**
+     * The coverage of the paths drawn for this frame alone, side by side: one raster pass for all of a chunk's, where a
+     * texture each would be a pass each. Ended as the chunk that samples it lands.
+     */
+    private final CgUiRecorder sheet = new CgUiRecorder();
+    private final CgCamera sheetCamera = new CgCamera();
+    @Nullable private CgGraphTexture sheetTexture;
+    private int sheetSize, sheetX, sheetY, sheetRow;
+
+    /** The cells the open atlas pass builds, opened to every canvas once it has executed. */
+    private final List<CgPathCache.Entry> building = new ArrayList<>();
+    @Nullable private CgGraphTexture buildingIn;
+    private final Runnable landing = this::land;
+
+    /** Which paths were drawn, by hash: in which turn last, and whether one shortly before it drew them too. */
+    private final int[] seen = new int[1 << 13], seenIn = new int[1 << 13];
+    private final boolean[] seenBefore = new boolean[1 << 13];
+    private int turn = 1;
+
     CgCanvasPaths(CgCanvas canvas) {
         this.canvas = canvas;
+    }
+
+    /** A new turn of the canvas. */
+    void begin() {
+        canvas.recorder.beforeLand = landing;
+        turn++;
+    }
+
+    /** Whether {@code hash} was drawn in one of the last few turns; it has been in this one from now. */
+    private boolean seen(int hash) {
+        int mask = seen.length - 1, stalest = -1;
+        for (int i = 0, at = hash * 0x9E3779B9 >>> 19; i < 8; i++, at = at + 1 & mask) {
+            if (seen[at] == hash && seenIn[at] != 0) {
+                if (seenIn[at] != turn) seenBefore[at] = seenIn[at] >= turn - 4;
+                seenIn[at] = turn;
+                return seenBefore[at];
+            }
+            if (stalest < 0 || seenIn[at] < seenIn[stalest]) stalest = at;
+        }
+        seen[stalest] = hash;
+        seenIn[stalest] = turn;
+        seenBefore[stalest] = false;
+        return false;
+    }
+
+    /** Ends the passes the next chunk samples. */
+    private void land() {
+        if (sheetTexture != null) {
+            sheet.end();
+            sheetTexture = null;
+        }
+        if (buildingIn != null) {
+            coverage.end();
+            CgPathCache.Entry[] built = building.toArray(new CgPathCache.Entry[0]);
+            CgGraphTexture atlas = buildingIn;
+            building.clear();
+            buildingIn = null;
+            canvas.recording.callback("cg.path.ready", null, () -> {
+                for (CgPathCache.Entry cell : built) CgPathCache.SHARED.ready(cell);
+            }, atlas);
+        }
+    }
+
+    /** Room for {@code w} by {@code h} in the open sheet, or in a new one; {@link #sheetX}, {@link #sheetY} is its corner. */
+    private void sheetRoom(int w, int h) {
+        if (sheetTexture != null) {
+            if (sheetX + w > sheetSize) {
+                sheetX = 0;
+                sheetY += sheetRow;
+                sheetRow = 0;
+            }
+            if (sheetY + h <= sheetSize) {
+                sheetRow = Math.max(sheetRow, h);
+                return;
+            }
+            sheet.end();
+            sheetSize = Math.min(sheetSize * 2, SHEET_LAST);
+        } else {
+            sheetSize = Math.max(SHEET_FIRST, Integer.highestOneBit(Math.max(w, h) * 2 - 1));
+        }
+        sheetTexture = CgGraphTexture.transientTexture("canvas_paths", CgTextureDesc.of(sheetSize, sheetSize, CgPathCache.FORMAT));
+        sheet.begin(canvas.recording, sheetTexture, CgLoad.CLEAR, sheetCamera.screenLens(sheetSize, sheetSize));
+        sheetX = 0;
+        sheetY = 0;
+        sheetRow = h;
     }
 
     /**
@@ -72,6 +169,10 @@ final class CgCanvasPaths {
     /** Drops what is recorded and not landed, and the atlas cells this canvas claimed: they will never be built. */
     void abandon() {
         coverage.abandon();
+        sheet.abandon();
+        sheetTexture = null;
+        building.clear();
+        buildingIn = null;
         CgPathCache.SHARED.abandon(canvas);
     }
 
@@ -101,22 +202,38 @@ final class CgCanvasPaths {
         float reach = reach(stroke);
         float lx0 = path.minX() - reach, ly0 = path.minY() - reach, lx1 = path.maxX() + reach, ly1 = path.maxY() + reach;
         boolean onGrid = cv.snap;
-        boolean cached = b == 0f && c == 0f && a > 0f && d > 0f && (onGrid || cv.subpixelPaths)
-                && (lx1 - lx0) * a <= CgPathCache.MAX_PX && (ly1 - ly0) * d <= CgPathCache.MAX_PX;
-        // A cached path sits on the pixel grid: its translation snapped, its raster built without it. Off the grid (a
-        // picture's) the raster is the same and lands where the transform says, filtered
-        float rtx = cached ? 0f : tx, rty = cached ? 0f : ty;
-        float placeX = cached ? (onGrid ? Math.round(tx) : tx) : 0f, placeY = cached ? (onGrid ? Math.round(ty) : ty) : 0f;
+        // Off the grid, a path worth a cell is one drawn at this very place the last time: a moving one would claim a
+        // cell a frame
+        boolean inPlace = !onGrid && !cv.subpixelPaths;
+        int most = inPlace ? STILL_MAX : CgPathCache.MAX_PX;
+        boolean small = b == 0f && c == 0f && a > 0f && d > 0f && (lx1 - lx0) * a <= most && (ly1 - ly0) * d <= most;
+        inPlace &= small;
+        float fx = 0f, fy = 0f;
+        if (inPlace) {
+            fx = (float) Math.rint((tx - Math.floor(tx)) * STEPS) / STEPS;
+            fy = (float) Math.rint((ty - Math.floor(ty)) * STEPS) / STEPS;
+            inPlace = seen(((((path.hashCode() * 31 + Objects.hashCode(stroke)) * 31 + Float.floatToIntBits(a)) * 31
+                    + Float.floatToIntBits(d)) * 31 + (int) (fx * STEPS)) * 31 + (int) (fy * STEPS));
+        }
+        boolean cached = small && (onGrid || cv.subpixelPaths || inPlace);
+        CgPathCache.Entry cell = null;
+        // A cached path sits on the pixel grid: its translation snapped, its raster built without it, or with the part of
+        // a pixel it stood at. Off the grid (a picture's) the raster is the same and lands where the transform says, filtered
+        float rtx = inPlace ? fx : cached ? 0f : tx, rty = inPlace ? fy : cached ? 0f : ty;
+        float placeX = inPlace ? (float) Math.floor(tx) : cached ? (onGrid ? Math.round(tx) : tx) : 0f;
+        float placeY = inPlace ? (float) Math.floor(ty) : cached ? (onGrid ? Math.round(ty) : ty) : 0f;
         float[] bounds = cv.affineBounds(lx0, ly0, lx1, ly1, a, b, c, d, rtx, rty);
         int cornerX = (int) Math.floor(bounds[0]) - CgPathCache.PAD, cornerY = (int) Math.floor(bounds[1]) - CgPathCache.PAD;
         int w = (int) Math.ceil(bounds[2]) + CgPathCache.PAD - cornerX, h = (int) Math.ceil(bounds[3]) + CgPathCache.PAD - cornerY;
         float ex0 = placeX + cornerX, ey0 = placeY + cornerY, ex1 = ex0 + w, ey1 = ey0 + h;
         if (cv.clippedOut(ex0, ey0, ex1, ey1)) return;
+        boolean cut = false;
         if (!cached) {
             // A path much larger than what shows is rasterised through the clip: whole, a 256-unit rect under a 75 times
             // scale is a 19,200 pixel texture, which no device holds
             boolean clipped = cv.clipNode == cv.base;
             int[] across = window(cornerX, w, cv.clipX0, cv.clipX1, clipped), down = window(cornerY, h, cv.clipY0, cv.clipY1, clipped);
+            cut = across[1] != w || down[1] != h;
             cornerX = across[0];
             w = across[1];
             cornerY = down[0];
@@ -130,10 +247,10 @@ final class CgCanvasPaths {
 
         CgGraphTexture texture;
         float u0, v0, u1, v1;
-        CgPathCache.Entry cell = cached ? cell(path, stroke, w, h) : null;
+        if (cached) cell = cell(path, inPlace ? new Placed(stroke, fx, fy) : stroke, w, h, !inPlace);
         if (cell != null) {
             texture = cell.texture();
-            if (cell.takeBuild()) build(cell, path, stroke, cornerX, cornerY);
+            if (cell.takeBuild()) build(cell, path, stroke, cornerX, cornerY, rtx, rty);
             u0 = cell.x() / (float) CgPathCache.SIZE;
             u1 = (cell.x() + w) / (float) CgPathCache.SIZE;
             // A render target's row 0 is its bottom
@@ -143,15 +260,32 @@ final class CgCanvasPaths {
             CgTrace.add(CgChannels.GL, PATH_CACHED, 1);
         } else {
             CgTrace.add(CgChannels.GL, cached ? PATH_PENDING : b != 0f || c != 0f || !(a > 0f && d > 0f) ? PATH_TURNED
-                    : (lx1 - lx0) * a > CgPathCache.MAX_PX || (ly1 - ly0) * d > CgPathCache.MAX_PX ? PATH_LARGE
+                    : !small ? PATH_LARGE
                     : PATH_OFF_GRID, 1);
-            texture = CgGraphTexture.transientTexture("canvas_path", CgTextureDesc.of(w, h, CgPathCache.FORMAT));
-            raster(texture, true, rasterCamera.screenLens(w, h), path, stroke, a, b, c, d, rtx - cornerX, rty - cornerY,
-                    0f, 0f, w, h);
-            u0 = 0f;
-            u1 = 1f;
-            v0 = 1f;
-            v1 = 0f;
+            if (w <= SHEET_MAX && h <= SHEET_MAX && !cut) {
+                // Before the sheet: beginning the canvas's pass lands what is open
+                cv.pass();
+                sheetRoom(w, h);
+                texture = sheetTexture;
+                raster(sheet, false, path, stroke, a, b, c, d, rtx - cornerX + sheetX, rty - cornerY + sheetY,
+                        sheetX, sheetY, sheetX + w, sheetY + h);
+                float side = sheetSize;
+                u0 = sheetX / side;
+                u1 = (sheetX + w) / side;
+                v0 = 1f - sheetY / side;
+                v1 = 1f - (sheetY + h) / side;
+                sheetX += w;
+            } else {
+                canvas.recorder.end();
+                texture = CgGraphTexture.transientTexture("canvas_path", CgTextureDesc.of(w, h, CgPathCache.FORMAT));
+                coverage.begin(canvas.recording, texture, CgLoad.CLEAR, rasterCamera.screenLens(w, h));
+                raster(coverage, true, path, stroke, a, b, c, d, rtx - cornerX, rty - cornerY, 0f, 0f, w, h);
+                coverage.end();
+                u0 = 0f;
+                u1 = 1f;
+                v0 = 1f;
+                v1 = 0f;
+            }
         }
 
         cv.pass();
@@ -184,24 +318,38 @@ final class CgCanvasPaths {
         }
     }
 
+    /** A path's stroke, null for a fill, and the part of a pixel it stands at: what a cell off the grid is drawn with. */
+    private record Placed(@Nullable CgStroke stroke, float x, float y) {
+    }
+
     /** The cell for a cached path: claimed, built or pending; null when this canvas rasterises it for its frame. */
     @Nullable
-    private CgPathCache.Entry cell(CgVectorPath path, @Nullable CgStroke stroke, int w, int h) {
-        CgPathCache.Key key = new CgPathCache.Key(path, stroke, canvas.a, canvas.d);
+    private CgPathCache.Entry cell(CgVectorPath path, @Nullable Object style, int w, int h, boolean insists) {
+        CgPathCache.Key key = new CgPathCache.Key(path, style, canvas.a, canvas.d);
         CgPathCache.Entry cell = CgPathCache.SHARED.find(key);
-        if (cell == null) cell = CgPathCache.SHARED.claim(key, w, h, canvas);
+        if (cell == null) cell = CgPathCache.SHARED.claim(key, w, h, canvas, insists);
         // Another canvas's cell, not built yet: drawing it would read a build that may not have executed
         if (cell == null || !cell.ready() && cell.owner() != canvas) return null;
         return cell;
     }
 
-    /** A claimed cell's raster, recorded into this recording, opened to every canvas once it has executed. */
-    private void build(CgPathCache.Entry cell, CgVectorPath path, @Nullable CgStroke stroke, int cornerX, int cornerY) {
+    /** A claimed cell's raster, recorded into this recording with the chunk's other new cells, in one pass. */
+    private void build(CgPathCache.Entry cell, CgVectorPath path, @Nullable CgStroke stroke, int cornerX, int cornerY,
+                       float rtx, float rty) {
         CgGraphTexture atlas = atlasFor(cell);
         cell.origin(-cornerX, -cornerY);
-        raster(atlas, false, atlasCamera, path, stroke, canvas.a, 0f, 0f, canvas.d, cell.x() - cornerX, cell.y() - cornerY,
+        if (buildingIn != atlas) {
+            // The canvas's pass may have read the atlas: this one writes it after, and the next reads what it wrote
+            canvas.recorder.end();
+            canvas.pass();
+            coverage.begin(canvas.recording, atlas, CgLoad.load(), atlasCamera);
+            // Coverage adds, and an atlas cell outlives the frame: a compositor's redraw would thicken it
+            coverage.once();
+            buildingIn = atlas;
+        }
+        raster(coverage, false, path, stroke, canvas.a, 0f, 0f, canvas.d, rtx + cell.x() - cornerX, rty + cell.y() - cornerY,
                 cell.x(), cell.y(), cell.x() + cell.width(), cell.y() + cell.height());
-        canvas.recording.callback("cg.path.ready", null, () -> CgPathCache.SHARED.ready(cell), atlas);
+        building.add(cell);
     }
 
     /**
@@ -222,12 +370,11 @@ final class CgCanvasPaths {
     }
 
     /**
-     * Records {@code path}'s exact-area coverage into {@code texture} under the affine, landing the canvas's pass first:
-     * the raster executes before the element that reads it, and the canvas's earlier items before both.
+     * Draws {@code path}'s exact-area coverage under the affine with {@code into}, inside the rect given; {@code alone}
+     * opens its pass with nothing to draw too, for its clear.
      */
-    private void raster(CgGraphTexture texture, boolean clear, CgCamera lens, CgVectorPath path, @Nullable CgStroke stroke,
-                        float ra, float rb, float rc, float rd, float rtx, float rty, float x0, float y0, float x1, float y1) {
-        canvas.recorder.end();
+    private void raster(CgUiRecorder into, boolean alone, CgVectorPath path, @Nullable CgStroke stroke, float ra, float rb,
+                        float rc, float rd, float rtx, float rty, float x0, float y0, float x1, float y1) {
         List<CgPathFlattener.Contour> local = CgPathFlattener.flatten(path, ra, rb, rc, rd, rtx, rty);
         boolean evenOdd = false;
         if (stroke != null) {
@@ -238,16 +385,12 @@ final class CgCanvasPaths {
         }
         List<CgPathFlattener.Contour> device = CgPathFlattener.transform(local, ra, rb, rc, rd, rtx, rty);
         int n = cells.fill(device, evenOdd, 0f, 0f);
-        coverage.begin(canvas.recording, texture, clear ? CgLoad.CLEAR : CgLoad.load(), lens);
-        // Coverage adds, and an atlas cell outlives the frame: a compositor's redraw would thicken it
-        if (!clear) coverage.once();
         if (n > 0) {
-            coverage.draw(CgInstanceKind.CURVE, CgCanvasPrimitives.coverage(), null, null, null, 0, cells.records(), 0, n,
+            into.draw(CgInstanceKind.CURVE, CgCanvasPrimitives.coverage(), null, null, null, 0, cells.records(), 0, n,
                     x0, y0, x1, y1);
-        } else if (clear) {
-            coverage.openPass();
+        } else if (alone) {
+            into.openPass();
         }
-        coverage.end();
     }
 
     /**
@@ -260,7 +403,7 @@ final class CgCanvasPaths {
         float det = a * d - b * c;
         float ia = d / det, ib = -b / det, ic = -c / det, id = a / det;
         float ttx = cached ? placeX : cv.tx, tty = cached ? placeY : cv.ty;
-        float bw = Math.max(path.maxX() - path.minX(), 1e-6f), bh = Math.max(path.maxY() - path.minY(), 1e-6f);
+        float bw = Math.max(path.maxX() - path.minX(), LEAST_SPAN), bh = Math.max(path.maxY() - path.minY(), LEAST_SPAN);
         // local = inverse * (corner + e - t); unit = (local - min) / size
         float ox = ex0 - ttx, oy = ey0 - tty;
         float lx = ia * ox + ic * oy, ly = ib * ox + id * oy;
