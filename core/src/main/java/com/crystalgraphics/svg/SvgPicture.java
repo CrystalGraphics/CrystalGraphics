@@ -13,6 +13,7 @@ import com.crystalgraphics.svg.element.SvgSymbol;
 import com.crystalgraphics.svg.element.SvgText;
 import com.crystalgraphics.svg.element.SvgUse;
 import com.crystalgraphics.svg.element.SvgView;
+import com.crystalgraphics.svg.render.SvgPainter;
 import com.crystalgraphics.svg.parse.SvgReader;
 import com.crystalgraphics.svg.parse.SvgRemote;
 import com.crystalgraphics.svg.style.SvgBasicStyleSource;
@@ -512,6 +513,16 @@ public final class SvgPicture {
     public boolean usesCurrentColor() {
         return usesCurrentColor;
     }
+
+    /** Whether anything in it is drawn past its {@code viewBox}, or may move there: a place that draws it cuts that off. */
+    public boolean outgrows() {
+        Boolean known = outgrows;
+        if (known == null) outgrows = known = animates() || SvgPainter.outgrows(document, x, y, w, h);
+        return known;
+    }
+
+    @Nullable
+    private volatile Boolean outgrows;
 
     /** Whether nothing in it draws: no shape, text, image or use. */
     public boolean isEmpty() {

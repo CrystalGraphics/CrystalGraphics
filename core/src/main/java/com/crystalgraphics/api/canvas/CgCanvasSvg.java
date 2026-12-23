@@ -55,6 +55,7 @@ final class CgCanvasSvg {
         try {
             cv.translate(ox - doc.minX() * sx, oy - doc.minY() * sy);
             cv.scale(sx, sy);
+            if (doc.outgrows()) cv.clip(doc.minX(), doc.minY(), dw, dh);
             SvgPictureEngine.Live live = doc.live();
             SvgDocument shown = doc.document();
             if (live != null) {

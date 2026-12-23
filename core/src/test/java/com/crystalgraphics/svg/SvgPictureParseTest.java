@@ -83,4 +83,15 @@ public class SvgPictureParseTest {
         IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class, () -> SvgPicture.parse(SHEET).symbol("nope"));
         assertTrue(thrown.getMessage(), thrown.getMessage().contains("id=\"nope\""));
     }
+
+    /** Only then does a brush clip it, so an icon that keeps to its paper costs nothing. */
+    @Test
+    public void aPictureKnowsWhetherItDrawsPastItsFrame() {
+        String land = "<svg viewBox=\"0 0 100 100\"><view id=\"near\" viewBox=\"40 40 10 10\"/><rect x=\"2\" y=\"2\" width=\"96\" height=\"96\"%s/></svg>";
+        SvgPicture whole = SvgPicture.parse(String.format(land, ""));
+        assertFalse(whole.outgrows());
+        assertTrue("a view shows a part of it", whole.symbol("near").outgrows());
+        assertTrue("its line reaches past", SvgPicture.parse(String.format(land, " stroke=\"red\" stroke-width=\"6\"")).outgrows());
+        assertFalse(SvgPicture.parse(SHEET).symbol("dot").outgrows());
+    }
 }

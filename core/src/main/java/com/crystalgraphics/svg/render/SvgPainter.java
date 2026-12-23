@@ -655,6 +655,18 @@ public final class SvgPainter {
         return id != null && root.find(id) instanceof SvgPattern pattern ? pattern : null;
     }
 
+    /**
+     * Whether what {@code content} holds, its strokes included, reaches past the box {@code x, y, w, h} of its own units:
+     * what is drawn into a viewport needs clipping only then.
+     *
+     * <pre>{@code
+     * if (SvgPainter.outgrows(document, 0f, 0f, 24f, 24f)) canvas.clip(0f, 0f, 24f, 24f);
+     * }</pre>
+     */
+    public static boolean outgrows(SvgNode content, float x, float y, float w, float h) {
+        return outgrows(content, new float[] {-x, -y, 1f, 1f}, w, h);
+    }
+
     /** Whether what a tile holds, its strokes included, reaches past the tile: only then is each one clipped. */
     private static boolean outgrows(SvgNode content, float[] placed, float tw, float th) {
         float[] b = SvgGeometry.bounds(content);

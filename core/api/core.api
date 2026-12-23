@@ -21500,6 +21500,7 @@ com/crystalgraphics/svg/SvgPicture
   method public maxY ()F
   method public minX ()F
   method public minY ()F
+  method public outgrows ()Z
   method public source ()Ljava/lang/String;
   method public styled (Lcom/crystalgraphics/svg/style/SvgStyleSource;)Lcom/crystalgraphics/svg/SvgDocument;
   method public symbol (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgPicture;
@@ -22165,6 +22166,7 @@ com/crystalgraphics/svg/render/SvgPainter
   method public stroke (Lcom/crystalgraphics/svg/style/SvgStyle;Lcom/crystalgraphics/api/vector/CgVectorPath;F)Lcom/crystalgraphics/api/vector/CgStroke;
   method public underText (Ljava/util/function/Consumer;)Lcom/crystalgraphics/svg/render/SvgPainter;
   method public,static fit (FFFFLjava/lang/String;FFFF)[F
+  method public,static outgrows (Lcom/crystalgraphics/svg/SvgNode;FFFF)Z
   method public,static scaleAlpha (IF)I
 com/crystalgraphics/svg/render/SvgPaths
   access public,final
