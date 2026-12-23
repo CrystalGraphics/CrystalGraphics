@@ -21923,8 +21923,10 @@ com/crystalgraphics/svg/element/SvgText
   method public shift (FF)Lcom/crystalgraphics/svg/element/SvgText;
   method public startOffset ()F
   method public startOffset (FZ)Lcom/crystalgraphics/svg/element/SvgText;
+  method public startOffset (Ljava/lang/String;)Lcom/crystalgraphics/svg/element/SvgText;
   method public startPercent ()Z
   method public textLength ()F
+  method public textLength (F)Lcom/crystalgraphics/svg/element/SvgText;
   method public textLength (FZ)Lcom/crystalgraphics/svg/element/SvgText;
   method public x ()F
   method public xs ()[F
@@ -22022,10 +22024,13 @@ com/crystalgraphics/svg/paint/SvgFilterPrimitive
 com/crystalgraphics/svg/paint/SvgGradient
   access public,final
   extends com/crystalgraphics/svg/SvgTypedNode
+  method public circle (FFF)Lcom/crystalgraphics/svg/paint/SvgGradient;
   method public drawn ()Z
+  method public focus (FF)Lcom/crystalgraphics/svg/paint/SvgGradient;
   method public gradientTransform (Ljava/lang/String;)Lcom/crystalgraphics/svg/paint/SvgGradient;
   method public href ()Ljava/lang/String;
   method public href (Ljava/lang/String;)Lcom/crystalgraphics/svg/paint/SvgGradient;
+  method public line (FFFF)Lcom/crystalgraphics/svg/paint/SvgGradient;
   method public paint (Lcom/crystalgraphics/svg/SvgDocument;FFFF[FFFFZ)Lcom/crystalgraphics/api/paint/CgPaint;
   method public relative ()Z
   method public set (Ljava/lang/String;FZ)Lcom/crystalgraphics/svg/paint/SvgGradient;

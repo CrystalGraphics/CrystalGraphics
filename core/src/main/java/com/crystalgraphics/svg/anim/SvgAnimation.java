@@ -543,10 +543,7 @@ public final class SvgAnimation extends SvgTypedNode<SvgAnimation> {
             if (in == null || !in.hasSource()) return null;
             if (name != null) property = SvgAttributeProperty.named(name);
             if (property == null && name != null) property = in.source().animated(name);
-            if (property == null && in != null && !warned && name != null) {
-                warned = true;
-                in.source().skipped(in, "attributeName '" + attribute + "' is not a property here");
-            }
+            if (property == null && name != null) warnOnce(attribute + " can't be animated: it isn't a CSS property");
         }
         return property;
     }

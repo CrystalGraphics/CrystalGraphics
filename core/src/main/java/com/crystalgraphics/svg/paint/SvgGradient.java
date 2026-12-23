@@ -107,6 +107,28 @@ public final class SvgGradient extends SvgTypedNode<SvgGradient> {
         return append(new SvgStop(offset).color(argb));
     }
 
+    /**
+     * The line a linear gradient runs along, from its first colour at {@code x1 y1} to its last at {@code x2 y2}: parts
+     * of the shape, 0 to 1, or the drawing's units after {@link #userSpace}.
+     *
+     * <pre>{@code
+     * SvgGradient.linear().line(0, 0, 0, 1)        // top to bottom
+     * }</pre>
+     */
+    public SvgGradient line(float x1, float y1, float x2, float y2) {
+        return set("x1", x1, false).set("y1", y1, false).set("x2", x2, false).set("y2", y2, false);
+    }
+
+    /** The circle a radial gradient's last colour is on, round {@code cx cy}, {@code r} across; in what {@link #line} is. */
+    public SvgGradient circle(float cx, float cy, float r) {
+        return set("cx", cx, false).set("cy", cy, false).set("r", r, false);
+    }
+
+    /** Where a radial gradient's first colour is, instead of the middle of its {@link #circle}. */
+    public SvgGradient focus(float fx, float fy) {
+        return set("fx", fx, false).set("fy", fy, false);
+    }
+
     /** Whether the coordinates are the {@code svg}'s own units rather than fractions of the shape. */
     public SvgGradient userSpace(boolean on) {
         userSpace = on;
@@ -162,7 +184,14 @@ public final class SvgGradient extends SvgTypedNode<SvgGradient> {
         List<int[]> stops = new ArrayList<>();
         List<Float> offsets = new ArrayList<>();
         collect(root, 0, offsets, stops);
-        if (stops.isEmpty() || !(w > 0f) || !(h > 0f)) return null;
+        if (stops.isEmpty()) return null;
+        if (!(w > 0f) || !(h > 0f)) {
+            // A level or upright line has no box to be a fraction of; the drawing's own units still mean something on
+            // it, over the least size a canvas lays a gradient over
+            if (!userSpace) return null;
+            w = Math.max(w, 1e-3f);
+            h = Math.max(h, 1e-3f);
+        }
         if (stops.size() == 1) {
             return CgPaint.color(scale(stops.get(0)[0], opacity));
         }

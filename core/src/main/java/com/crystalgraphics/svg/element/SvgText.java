@@ -92,6 +92,11 @@ public final class SvgText extends SvgTypedNode<SvgText> {
         return this;
     }
 
+    /** {@code textLength}: exactly {@code length} units wide, by the gaps between its letters. */
+    public SvgText textLength(float length) {
+        return textLength(length, false);
+    }
+
     /** The {@code textLength}, or NaN. */
     public float textLength() {
         return textLength;
@@ -168,6 +173,13 @@ public final class SvgText extends SvgTypedNode<SvgText> {
         startPercent = percent;
         repaint();
         return this;
+    }
+
+    /** As the attribute writes it: {@code "50%"} is halfway along the path, {@code "20"} is 20 units. */
+    public SvgText startOffset(String offset) {
+        String t = offset.trim();
+        return t.endsWith("%") ? startOffset(Float.parseFloat(t.substring(0, t.length() - 1)) / 100f, true)
+                : startOffset(Float.parseFloat(t), false);
     }
 
     private String pathData;
