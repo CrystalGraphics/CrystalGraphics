@@ -156,6 +156,24 @@ public final class SvgPicture {
         return loaded;
     }
 
+    /**
+     * Whether {@code path} names an SVG, by how it is written. Nothing is read.
+     *
+     * <pre>{@code
+     * SvgPicture.named("mymod:ui/map.svg#left");           // true, and so is a data:image/svg+xml address
+     * SvgPicture.named("mymod:ui/map.png");                // false
+     * }</pre>
+     */
+    public static boolean named(String path) {
+        if (path.regionMatches(true, 0, "data:", 0, 5)) return path.regionMatches(true, 5, "image/svg+xml", 0, 13);
+        int end = path.length();
+        for (char mark : new char[] {'?', '#'}) {
+            int at = path.indexOf(mark);
+            if (at >= 0 && at < end) end = at;
+        }
+        return end >= 4 && path.regionMatches(true, end - 4, ".svg", 0, 4);
+    }
+
     /** Whether {@code path} is a URL not yet landed or failed, asked for or not; false for a file. Starts nothing. */
     public static boolean loading(String path) {
         return SvgRemote.is(path) && SvgRemote.loading(path);

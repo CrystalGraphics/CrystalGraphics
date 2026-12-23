@@ -13,6 +13,8 @@ import com.crystalgraphics.image.CgImages;
 import java.util.HashSet;
 import java.util.Set;
 import com.crystalgraphics.api.paint.brush.CgBrush;
+import com.crystalgraphics.api.paint.brush.CgFit;
+import com.crystalgraphics.svg.SvgPicture;
 import com.crystalgraphics.image.CgImage;
 import javax.annotation.Nullable;
 import java.util.List;
@@ -630,20 +632,39 @@ public final class SvgPainter {
             if (warned.add("image")) SvgLog.warn("svg: an image of a web address is not drawn");
             return;
         }
-        CgImage image = CgImages.of(node.href());
-        if (!image.ready()) {
-            // Decoding: drawn at a later frame
-            canvas.loading();
-            return;
+        CgBrush brush;
+        float iw, ih;
+        if (SvgPicture.named(node.href())) {
+            SvgPicture picture = SvgPicture.of(node.href());
+            if (picture == null) {
+                if (SvgPicture.loading(node.href())) canvas.loading();
+                return;
+            }
+            iw = picture.width();
+            ih = picture.height();
+            brush = CgBrush.svg(picture).fit(CgFit.FILL);
+        } else {
+            CgImage image = CgImages.of(node.href());
+            if (!image.ready()) {
+                // Decoding: drawn at a later frame
+                canvas.loading();
+                return;
+            }
+            iw = image.width();
+            ih = image.height();
+            brush = CgBrush.image(image);
+            if (style.pixelated()) brush = brush.sampler(CgSampler.NEAREST_CLAMP);
         }
-        if (image.width() <= 0 || image.height() <= 0) return;
-        float w = node.width() > 0f ? node.width() : image.width(), h = node.height() > 0f ? node.height() : image.height();
+        if (!(iw > 0f) || !(ih > 0f)) return;
+        float w = node.width() > 0f ? node.width() : iw, h = node.height() > 0f ? node.height() : ih;
         // The picture's own size fitted into the rectangle: a viewBox the size of the picture
-        float[] f = fit(0f, 0f, image.width(), image.height(), node.aspect(), node.x(), node.y(), w, h);
-        CgBrush brush = CgBrush.image(image);
-        if (style.pixelated()) brush = brush.sampler(CgSampler.NEAREST_CLAMP);
-        canvas.image(brush, f[0], f[1], image.width() * f[2],
-                image.height() * f[3]);
+        float[] f = fit(0f, 0f, iw, ih, node.aspect(), node.x(), node.y(), w, h);
+        float dw = iw * f[2], dh = ih * f[3];
+        // Slice covers the rectangle and is cut at it
+        boolean cut = !style.overflowVisible() && (dw > w * 1.0001f || dh > h * 1.0001f);
+        if (cut) canvas.save().clip(node.x(), node.y(), w, h);
+        canvas.image(brush, f[0], f[1], dw, dh);
+        if (cut) canvas.restore();
     }
 
     /** The markers being drawn, so one that marks itself stops. */

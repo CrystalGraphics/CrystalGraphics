@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
@@ -44,6 +45,17 @@ public class SvgPictureLoadTest {
             // parsing into something of its own that of() then quietly redid.
             assertSame(path + " was re-parsed rather than served from cache", first, SvgPicture.of(path));
         }
+    }
+
+    @Test
+    public void anSvgIsKnownByHowItIsWritten() {
+        assertTrue(SvgPicture.named("mymod:ui/map.svg"));
+        assertTrue(SvgPicture.named("mymod:ui/map.SVG#left"));
+        assertTrue(SvgPicture.named("https://example.com/map.svg?size=2"));
+        assertTrue(SvgPicture.named("data:image/svg+xml,<svg/>"));
+        assertFalse(SvgPicture.named("mymod:ui/map.png"));
+        assertFalse(SvgPicture.named("mymod:ui/map.png#a.svg"));
+        assertFalse(SvgPicture.named("data:image/png;base64,.svg"));
     }
 
     /** A path that cannot be read must not fail the batch, exactly as it would not on the render thread. */

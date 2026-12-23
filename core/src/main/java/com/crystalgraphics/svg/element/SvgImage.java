@@ -2,6 +2,7 @@ package com.crystalgraphics.svg.element;
 
 import com.crystalgraphics.svg.SvgTypedNode;
 import com.crystalgraphics.image.CgImages;
+import com.crystalgraphics.svg.SvgPicture;
 import com.crystalgraphics.svg.SvgNode;
 
 /**
@@ -13,7 +14,8 @@ import com.crystalgraphics.svg.SvgNode;
  *
  * <ul>
  *   <li>The tag is {@code svg|image}: {@code image} alone is the UI's own element.</li>
- *   <li>{@code href} is a resource id ({@code mymod:textures/x.png}) or a {@code data:} address; a web address is not drawn.</li>
+ *   <li>{@code href} is a resource id ({@code mymod:textures/x.png}, or an {@code .svg}) or a {@code data:} address; a web
+ *       address is not drawn.</li>
  *   <li>It draws nothing until the picture has loaded, and nothing if the size is zero. Where the {@code width} and
  *       {@code height} are 0, it takes the picture's own size.</li>
  *   <li>Its own {@code opacity}, {@code transform}, {@code clip-path} and {@code filter} apply as for a shape.</li>
@@ -95,7 +97,8 @@ public final class SvgImage extends SvgTypedNode<SvgImage> {
      * }</pre>
      */
     public SvgImage decode() {
-        if (!href().isEmpty() && !href().contains("://")) CgImages.of(href()).loadNow(1 << 24);
+        // An SVG file is read as it is drawn
+        if (!href().isEmpty() && !href().contains("://") && !SvgPicture.named(href())) CgImages.of(href()).loadNow(1 << 24);
         return this;
     }
 }

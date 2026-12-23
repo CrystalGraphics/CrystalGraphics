@@ -21512,6 +21512,7 @@ com/crystalgraphics/svg/SvgPicture
   method public,static invalidateCache ()V
   method public,static load (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgPicture;
   method public,static loading (Ljava/lang/String;)Z
+  method public,static named (Ljava/lang/String;)Z
   method public,static of (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgPicture;
   method public,static parse (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgPicture;
   method public,static preload (Ljava/util/Collection;)Ljava/util/concurrent/CompletableFuture;

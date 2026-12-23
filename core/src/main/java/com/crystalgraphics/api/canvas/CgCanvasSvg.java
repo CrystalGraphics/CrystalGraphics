@@ -16,12 +16,15 @@ import com.crystalgraphics.svg.SvgPicture;
 final class CgCanvasSvg {
 
     private final CgCanvas canvas;
-    /** One painter for the canvas, pointed at each picture in turn: a draw allocates nothing. */
-    private final SvgPainter painter;
+    /** How deep pictures nest, a picture that shows itself included. */
+    private static final int MAX_DEPTH = 8;
+
+    /** A painter for each depth a picture is drawn at, since one may hold another in an {@code <image>}. */
+    private final SvgPainter[] painters = new SvgPainter[MAX_DEPTH];
+    private int depth;
 
     CgCanvasSvg(CgCanvas canvas) {
         this.canvas = canvas;
-        this.painter = new SvgPainter(canvas);
     }
 
     /** An SVG brush over a rect, fitted as the brush says, tinted by {@code tint}. */
@@ -32,6 +35,9 @@ final class CgCanvasSvg {
         if (doc == null) return;
         float dw = doc.width(), dh = doc.height();
         if (doc.isEmpty() || !(dw > 0f && dh > 0f && w > 0f && h > 0f) || cv.opacity <= 0f) return;
+        if (depth == MAX_DEPTH) return;
+        SvgPainter painter = painters[depth];
+        if (painter == null) painter = painters[depth] = new SvgPainter(cv);
         float sx = w / dw, sy = h / dh, ox = x, oy = y;
         if (brush.fit() == CgFit.CONTAIN) {
             sx = sy = Math.min(sx, sy);
@@ -52,6 +58,7 @@ final class CgCanvasSvg {
         cv.save();
         boolean subpixel = cv.subpixelPaths;
         cv.subpixelPaths = true;
+        depth++;
         try {
             cv.translate(ox - doc.minX() * sx, oy - doc.minY() * sy);
             cv.scale(sx, sy);
@@ -65,6 +72,7 @@ final class CgCanvasSvg {
             painter.document(shown).colors(brush.color(), brush.flat(), tint, stroke)
                     .paintUnits(dw, dh, sx, sy);
         } finally {
+            depth--;
             cv.subpixelPaths = subpixel;
             cv.restore();
         }

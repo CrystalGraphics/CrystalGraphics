@@ -3,6 +3,7 @@ package com.crystalgraphics.svg.render;
 import com.crystalgraphics.svg.element.SvgText;
 import com.crystalgraphics.svg.element.SvgImage;
 import com.crystalgraphics.image.CgImages;
+import com.crystalgraphics.svg.SvgPicture;
 import com.crystalgraphics.image.CgImage;
 import com.crystalgraphics.svg.SvgGeometry;
 import com.crystalgraphics.svg.SvgDocument;
@@ -232,10 +233,18 @@ public final class SvgHit {
         if (events == SvgStyle.SvgPointerEvents.NONE || !answers(events, style.visible(), true, false)) return false;
         float w = image.width(), h = image.height();
         if ((w <= 0f || h <= 0f) && !image.href().isEmpty() && !image.href().contains("://")) {
-            CgImage picture = CgImages.of(image.href());
-            if (picture.ready()) {
-                if (w <= 0f) w = picture.width();
-                if (h <= 0f) h = picture.height();
+            if (SvgPicture.named(image.href())) {
+                SvgPicture picture = SvgPicture.of(image.href());
+                if (picture != null) {
+                    if (w <= 0f) w = picture.width();
+                    if (h <= 0f) h = picture.height();
+                }
+            } else {
+                CgImage picture = CgImages.of(image.href());
+                if (picture.ready()) {
+                    if (w <= 0f) w = picture.width();
+                    if (h <= 0f) h = picture.height();
+                }
             }
         }
         return x >= image.x() && y >= image.y() && x <= image.x() + w && y <= image.y() + h;
