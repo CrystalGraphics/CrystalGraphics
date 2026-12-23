@@ -39,7 +39,7 @@ public final class SvgText extends SvgTypedNode<SvgText> {
     private String content;
     private static final float[] NONE = new float[0];
     private float[] xs = NONE, ys = NONE, dxs = NONE, dys = NONE, rotates = NONE;
-    private float textLength = Float.NaN;
+    private float textLength = Float.NaN, widest = Float.NaN;
     private boolean lengthGlyphs;
 
     private SvgText(String name, String content) {
@@ -95,6 +95,29 @@ public final class SvgText extends SvgTypedNode<SvgText> {
     /** {@code textLength}: exactly {@code length} units wide, by the gaps between its letters. */
     public SvgText textLength(float length) {
         return textLength(length, false);
+    }
+
+    /**
+     * Squeezes the letters where the words would be wider than {@code width} units, and leaves shorter words alone. The
+     * words are measured as they are drawn, so it holds for whatever they say next.
+     *
+     * <pre>{@code
+     * SvgText name = badge.text("name").fitWithin(140);
+     * name.content("Bartholomew Fitzgerald-Jones");           // 140 wide
+     * name.content("Mira");                                   // as wide as it is
+     * }</pre>
+     *
+     * A {@link #textLength} wins over it, and words along a path ignore both. {@code NaN} takes it off.
+     */
+    public SvgText fitWithin(float width) {
+        widest = width;
+        repaint();
+        return this;
+    }
+
+    /** What {@link #fitWithin} was given, or NaN. */
+    public float widest() {
+        return widest;
     }
 
     /** The {@code textLength}, or NaN. */

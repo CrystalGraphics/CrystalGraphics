@@ -21910,6 +21910,7 @@ com/crystalgraphics/svg/element/SvgText
   method public dxs ()[F
   method public dy ()F
   method public dys ()[F
+  method public fitWithin (F)Lcom/crystalgraphics/svg/element/SvgText;
   method public lengthGlyphs ()Z
   method public lists ([F[F[F[F[F)Lcom/crystalgraphics/svg/element/SvgText;
   method public pathData ()Ljava/lang/String;
@@ -21930,6 +21931,7 @@ com/crystalgraphics/svg/element/SvgText
   method public textLength ()F
   method public textLength (F)Lcom/crystalgraphics/svg/element/SvgText;
   method public textLength (FZ)Lcom/crystalgraphics/svg/element/SvgText;
+  method public widest ()F
   method public x ()F
   method public xs ()[F
   method public y ()F

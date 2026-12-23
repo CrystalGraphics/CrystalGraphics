@@ -400,6 +400,8 @@ public final class SvgReader {
             } else if (afterElement && made instanceof SvgText && child.getNodeType() == Node.TEXT_NODE) {
                 // Words after a run are a run of their own, in the style of the text round them
                 String words = child.getNodeValue().replaceAll("\\s+", " ");
+                // The text's own end is trimmed, as its start is
+                if (child.getNextSibling() == null && tag.equals("text") && !preservesSpace(e)) words = words.stripTrailing();
                 if (!words.isEmpty()) made.append(SvgText.span(words));
             }
         }

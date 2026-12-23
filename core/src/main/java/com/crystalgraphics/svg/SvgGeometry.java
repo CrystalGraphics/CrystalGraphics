@@ -263,7 +263,7 @@ public final class SvgGeometry {
             total += CgTextLayout.of(text.content(), text.svgStyle().font()).build().totalWidth();
         }
         for (SvgText run : text.runs()) total += computedTextLength(run);
-        return total;
+        return total > text.widest() ? text.widest() : total;
     }
 
     /**

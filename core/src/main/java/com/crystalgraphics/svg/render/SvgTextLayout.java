@@ -142,7 +142,7 @@ public final class SvgTextLayout {
     }
 
     private static boolean fitted(SvgText text) {
-        if (!Float.isNaN(text.textLength())) return true;
+        if (!Float.isNaN(text.textLength()) || !Float.isNaN(text.widest())) return true;
         for (SvgNode child : text.children()) if (child instanceof SvgText run && fitted(run)) return true;
         return false;
     }
@@ -279,15 +279,20 @@ public final class SvgTextLayout {
                 || cp >= 0xFF00 && cp <= 0xFF60 || cp >= 0x20000;
     }
 
-    /** {@code textLength}: the gaps grow, or the characters stretch ({@code lengthAdjust}). */
+    /** {@code textLength}: the gaps grow, or the characters stretch ({@code lengthAdjust}). {@code fitWithin} only squeezes. */
     private void stretch(SvgText text, int from) {
         float length = text.textLength();
         int count = glyphs.size() - from;
-        if (Float.isNaN(length) || count == 0) return;
+        boolean squeeze = Float.isNaN(length) && !Float.isNaN(text.widest());
+        if (Float.isNaN(length) && !squeeze || count == 0) return;
         // From the first character, which its x and dx have moved from where the pen was
         float startX = glyphs.get(from).x(), startY = glyphs.get(from).y();
         float natural = vertical ? penY - startY : penX - startX;
-        if (text.lengthGlyphs() && natural > 0f && !vertical) {
+        if (squeeze) {
+            if (natural <= text.widest()) return;
+            length = text.widest();
+        }
+        if ((squeeze || text.lengthGlyphs()) && natural > 0f && !vertical) {
             float by = length / natural;
             for (int k = from; k < glyphs.size(); k++) {
                 Glyph g = glyphs.get(k);
@@ -420,7 +425,8 @@ public final class SvgTextLayout {
             if (named != null) base = named;
         }
         float top = switch (base) {
-            case HANGING -> -ascender * 0.8f;
+            // The hanging line is 8/10 of the ascent above the letters' own, as in Blink
+            case HANGING -> -ascender * 0.2f;
             case MIDDLE -> -ascender + layout.metrics().getXHeight() / 2f;
             case CENTRAL, MATHEMATICAL -> -height / 2f;
             case TEXT_TOP -> 0f;
