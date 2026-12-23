@@ -150,6 +150,15 @@ public final class SmilTiming {
             list.removeIf(i -> i.origin == origin && i.time < before);
         }
 
+        /** Moves the written offsets by {@code by}. */
+        void shift(long by) {
+            for (int i = 0; i < list.size(); i++) {
+                Instance at = list.get(i);
+                if (at.origin == Origin.ATTRIBUTE && at.time != SmilTime.INDEFINITE) list.set(i, new Instance(at.time + by, at.origin));
+            }
+            sort();
+        }
+
         void sort() {
             list.sort((a, b) -> Long.compare(a.time, b.time));
         }
@@ -213,6 +222,8 @@ public final class SmilTiming {
     private float lastProgress;
     private int lastRepeat;
     private int order;
+    /** When it joined a running document: what its offsets count from. */
+    private long since;
 
     /** The timing of one element, asking {@code host} for the clock and the others. */
     public SmilTiming(Host host) {
@@ -310,6 +321,19 @@ public final class SmilTiming {
         return this;
     }
 
+    /**
+     * Has the offsets of {@code begin} and {@code end} count from {@code now}, microseconds on the document's clock. In a
+     * browser they count from the document's start, so one a script adds later is over before it shows.
+     */
+    void since(long now) {
+        long by = now - since;
+        since = now;
+        if (by == 0L) return;
+        begins.shift(by);
+        ends.shift(by);
+        instancesChanged = true;
+    }
+
     // ── parsing the lists ──
 
     private void parseList(@Nullable String text, boolean forBegin) {
@@ -327,13 +351,13 @@ public final class SmilTiming {
                 if (value == SmilTime.UNRESOLVED) {
                     parseCondition(item.trim(), forBegin);
                 } else {
-                    list.append(value, Origin.ATTRIBUTE);
+                    list.append(value == SmilTime.INDEFINITE ? value : value + since, Origin.ATTRIBUTE);
                     if (!forBegin) hasEndAttributeSpecified = true;
                 }
             }
         } else if (forBegin) {
             // "If no attribute is present, the default begin value (an offset-value of 0) must be evaluated."
-            list.append(0L, Origin.ATTRIBUTE);
+            list.append(since, Origin.ATTRIBUTE);
         }
         list.sort();
     }

@@ -51,6 +51,9 @@ import com.crystalgraphics.easing.CgEasings;
  *       transforms). Two animations of one property stack, the one that began last on top.</li>
  * </ul>
  *
+ * <p>A time counts from when the animation appears. One in the file starts with the drawing, and one added later starts
+ * as it is added, so {@code shape.append(SvgAnimation.animate("opacity").fromTo("1", "0").dur("1s"))} fades it out now.</p>
+ *
  * <p>Easy to get wrong: a {@code by} animation is additive on its own, a {@code to} animation starts from whatever is
  * beneath it, and {@code set} only ever gives its {@code to} value. An animation that is not valid (a wrong number of
  * {@code keyTimes}, {@code keySplines} not matching them) does nothing, as in a browser.</p>
@@ -328,7 +331,7 @@ public final class SvgAnimation extends SvgTypedNode<SvgAnimation> {
         return this;
     }
 
-    /** Seconds after the {@code svg} began. */
+    /** Seconds after it appeared: with its {@code svg}, or when it was added to one. */
     public SvgAnimation begin(float seconds) {
         return begin(seconds + "s");
     }

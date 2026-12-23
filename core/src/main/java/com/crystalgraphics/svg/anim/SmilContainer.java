@@ -83,6 +83,9 @@ public final class SmilContainer implements SmilTiming.Host {
         for (SvgAnimation gone : animations) {
             if (!found.contains(gone)) gone.timing().disconnect();
         }
+        for (SvgAnimation added : found) {
+            if (!animations.contains(added)) added.timing().since(now);
+        }
         animations.clear();
         animations.addAll(found);
         grouped = -1;

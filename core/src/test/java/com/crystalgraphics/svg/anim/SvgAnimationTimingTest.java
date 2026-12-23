@@ -116,6 +116,20 @@ public class SvgAnimationTimingTest {
     }
 
     @Test
+    public void oneAddedLaterCountsFromWhenItIsAdded() {
+        add(SvgAnimation.animate("v").fromTo("0", "10").dur("1s"));
+        assertNull(at(5f));
+        add(SvgAnimation.animate("v").fromTo("0", "10").dur("2s").begin("1s"));
+        assertNull(at(5.5f));
+        assertEquals(5f, at(7f), DELTA);
+        assertNull(at(8.5f));
+        // An offset written after it was added counts from there too
+        add(SvgAnimation.animate("v").fromTo("0", "10").dur("2s")).begin("3s");
+        assertNull(at(11f));
+        assertEquals(5f, at(12.5f), DELTA);
+    }
+
+    @Test
     public void freezeKeepsTheLastValue() {
         add(SvgAnimation.animate("v").fromTo("0", "10").dur("2s").fill("freeze"));
         assertEquals(10f, at(5f), DELTA);
