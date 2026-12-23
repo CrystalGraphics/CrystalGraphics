@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.element;
 
+import com.crystalgraphics.svg.SvgTypedNode;
 import javax.annotation.Nullable;
 import com.crystalgraphics.svg.SvgNode;
 import java.util.ArrayList;
@@ -28,7 +29,7 @@ import java.util.List;
  *   <li>Where nothing sets {@code font-size}, an {@code svg}'s text is the built-in default CSS rules' size.</li>
  * </ul>
  */
-public final class SvgText extends SvgNode {
+public final class SvgText extends SvgTypedNode<SvgText> {
 
     /** The tag of a text. */
     public static final String TEXT = "text";

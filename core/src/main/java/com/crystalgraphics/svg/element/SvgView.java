@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.element;
 
+import com.crystalgraphics.svg.SvgTypedNode;
 import javax.annotation.Nullable;
 
 import com.crystalgraphics.svg.SvgNode;
@@ -13,7 +14,7 @@ import com.crystalgraphics.svg.SvgNode;
  * document.showView("left");                                  // or on a document of your own
  * }</pre>
  */
-public final class SvgView extends SvgNode {
+public final class SvgView extends SvgTypedNode<SvgView> {
 
     public static final String NAME = "view";
 

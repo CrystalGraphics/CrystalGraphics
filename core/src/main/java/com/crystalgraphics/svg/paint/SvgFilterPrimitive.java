@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.paint;
 
+import com.crystalgraphics.svg.SvgTypedNode;
 import com.crystalgraphics.svg.SvgNode;
 import com.crystalgraphics.svg.parse.SvgReader;
 import java.util.HashMap;
@@ -20,7 +21,7 @@ import javax.annotation.Nullable;
  *
  * <p>The tag is the name lowercased ({@code fegaussianblur}); {@link #primitive()} keeps the SVG spelling.</p>
  */
-public final class SvgFilterPrimitive extends SvgNode {
+public final class SvgFilterPrimitive extends SvgTypedNode<SvgFilterPrimitive> {
 
     private final String primitive;
     private final Map<String, String> attributes = new HashMap<>();

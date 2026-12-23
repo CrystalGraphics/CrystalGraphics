@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.paint;
 
+import com.crystalgraphics.svg.SvgTypedNode;
 import com.crystalgraphics.svg.SvgDocument;
 import org.joml.Matrix4f;
 import com.crystalgraphics.svg.SvgNode;
@@ -24,7 +25,7 @@ import javax.annotation.Nullable;
  *   <li>A shape that needs more than 4096 tiles draws none, and says so once.</li>
  * </ul>
  */
-public final class SvgPattern extends SvgNode {
+public final class SvgPattern extends SvgTypedNode<SvgPattern> {
 
     public static final String NAME = "pattern";
 
@@ -99,6 +100,11 @@ public final class SvgPattern extends SvgNode {
         href = id == null ? "" : id.startsWith("#") ? id.substring(1) : id;
         repaint();
         return this;
+    }
+
+    /** The id of the pattern this one takes what it does not say from, or empty. */
+    public String href() {
+        return href;
     }
 
     /** A pattern as it draws: this one's attributes, the rest from what it refers to; {@code content} holds the nodes. */

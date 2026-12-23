@@ -164,11 +164,12 @@ public final class SvgPainter {
 
     /** Draws into the box {@code x, y, w, h}, the {@code viewBox} fitted into it. */
     public void paint(float x, float y, float w, float h) {
+        root.checkNames();
         float[] box = root.viewBox();
         float bx = box == null ? 0f : box[0], by = box == null ? 0f : box[1];
         vw = box == null ? w : box[2];
         vh = box == null ? h : box[3];
-        float[] fit = root.panned(fit(bx, by, vw, vh, root.aspect(), x, y, w, h), x, y);
+        float[] fit = root.panned(fit(bx, by, vw, vh, root.aspect(), x, y, w, h), x, y, w, h);
         float tx = fit[0], ty = fit[1], sx = fit[2], sy = fit[3];
         canvas.save();
         try {
@@ -412,6 +413,10 @@ public final class SvgPainter {
         SvgStyle.Paint linePaintSpec = contextual(shape.contextPaint("stroke"), style.stroke());
         float fillOpacity = style.fillOpacity(), strokeOpacity = style.strokeOpacity();
         String fillServer = flat ? null : fillPaintSpec.server();
+        if (!flat) {
+            checkPaint(fillPaintSpec, "a fill");
+            checkPaint(linePaintSpec, "a stroke");
+        }
         boolean linear = style.linearColor();
         Matrix4f fillSpace = space(fillServer, geometry);
         CgPaint fillPaint = server(fillServer, geometry, fillSpace, fillOpacity * alphaOf(tint), linear);
@@ -529,7 +534,9 @@ public final class SvgPainter {
     /** The gradient or pattern a run's paint names, or null: a colour is the CSS text style's. */
     @Nullable
     private SvgNode textServer(@Nullable String context, SvgStyle.Paint paint) {
-        String id = flat ? null : contextual(context, paint).server();
+        SvgStyle.Paint spec = contextual(context, paint);
+        String id = flat ? null : spec.server();
+        if (!flat) checkPaint(spec, "a text's fill or stroke");
         SvgNode named = id == null ? null : root.find(id);
         return named instanceof SvgGradient || named instanceof SvgPattern ? named : null;
     }
@@ -790,6 +797,7 @@ public final class SvgPainter {
 
     @Nullable
     private SvgMarker marker(@Nullable String id) {
+        if (id != null) root.expect(id, "a marker");
         return id != null && root.find(id) instanceof SvgMarker marker ? marker : null;
     }
 
@@ -838,7 +846,10 @@ public final class SvgPainter {
     private SvgClipPath clip(SvgStyle style, @Nullable CgVectorPath geometry) {
         String id = style.clipPathId();
         for (int depth = 0; id != null && depth < 8; depth++) {
-            if (!(root.find(id) instanceof SvgClipPath clip)) return null;
+            if (!(root.find(id) instanceof SvgClipPath clip)) {
+                root.expect(id, "a clip-path");
+                return null;
+            }
             if (needsLayer(clip, geometry)) return clip;
             CgVectorPath outline = clipOutline(clip, geometry);
             if (outline != null) canvas.clip(outline);
@@ -984,6 +995,7 @@ public final class SvgPainter {
         CgFilter filter = list.toCg(style.currentColor(),
                 id -> root.find(id) instanceof SvgFilter svgFilter ? svgFilter.compile(geometry, vw, vh) : CgFilter.NONE);
         for (String id : list.references()) {
+            root.expect(id, "a filter");
             // Something the filter draws from is made at the next frame's start
             if (root.find(id) instanceof SvgFilter svgFilter && svgFilter.pending()) canvas.loading();
         }
@@ -1001,6 +1013,7 @@ public final class SvgPainter {
     @Nullable
     private SvgMask mask(SvgStyle style) {
         String id = style.maskId();
+        if (id != null) root.expect(id, "a mask");
         return id != null && root.find(id) instanceof SvgMask mask ? mask : null;
     }
 
@@ -1073,6 +1086,11 @@ public final class SvgPainter {
             0f, 0f, 0f, 0f, 0f,
             0f, 0f, 0f, 0f, 0f,
             0.2125f, 0.7154f, 0.0721f, 0f, 0f};
+
+    /** Warns of a paint that names nothing and has no colour to fall back to: what it paints is not drawn. */
+    private void checkPaint(SvgStyle.Paint paint, String who) {
+        if (paint.server() != null && (paint.argb() >>> 24) == 0 && !paint.server().startsWith("context-")) root.expect(paint.server(), who);
+    }
 
     /** The space the gradient {@code id} names is given in, where it is not the shape's own. */
     @Nullable

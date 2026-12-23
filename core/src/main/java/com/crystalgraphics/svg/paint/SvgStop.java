@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.paint;
 
+import com.crystalgraphics.svg.SvgTypedNode;
 import com.crystalgraphics.svg.SvgNode;
 
 /**
@@ -10,7 +11,7 @@ import com.crystalgraphics.svg.SvgNode;
  * gradient.append(new SvgStop(0f).setStyle("stop-color: gold"));
  * }</pre>
  */
-public final class SvgStop extends SvgNode {
+public final class SvgStop extends SvgTypedNode<SvgStop> {
 
     public static final String NAME = "stop";
 
@@ -31,6 +32,13 @@ public final class SvgStop extends SvgNode {
     public SvgStop offset(float offset) {
         this.offset = Math.max(0f, Math.min(1f, offset));
         repaint();
+        return this;
+    }
+
+    /** Its colour, {@code 0xAARRGGBB}: the {@code stop-color} attribute, which a rule beats. */
+    public SvgStop color(int argb) {
+        presentation("stop-color", "rgba(" + (argb >> 16 & 255) + ", " + (argb >> 8 & 255) + ", " + (argb & 255) + ", "
+                + (argb >>> 24) / 255f + ")");
         return this;
     }
 

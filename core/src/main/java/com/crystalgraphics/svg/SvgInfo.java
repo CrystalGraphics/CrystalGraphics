@@ -8,7 +8,7 @@ package com.crystalgraphics.svg;
  * svg.append(SvgInfo.title("A gold ring"));
  * }</pre>
  */
-public final class SvgInfo extends SvgNode {
+public final class SvgInfo extends SvgTypedNode<SvgInfo> {
 
     private final String text;
 

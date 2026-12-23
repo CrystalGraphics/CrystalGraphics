@@ -54,11 +54,28 @@ float[] there = SvgGeometry.toDocument(track, 5f, 5f);               // through 
 SvgNode hit  = SvgHit.shapeAt(own, px, py, boxWidth, boxHeight);     // the topmost node under a point
 ```
 
+`SvgGeometry.pointAt(track, 40f)` is a `SvgPoint` (its angle in degrees, as `SvgNode.turn` takes), and `SvgGeometry.box(node)` a
+`SvgBounds` in the document's units. `SvgHit.isOn(own, node, x, y)` asks one node, whatever is in front of it.
+
 Text answers character by character: `numberOfChars`, `computedTextLength`, `startPositionOfChar`, `extentOfChar`,
 `charNumAtPosition`. `intersectionList` and `enclosureList` find the nodes in a rectangle.
 
 Time is the document's: `currentTime()`, `setCurrentTime(seconds)`, `pauseAnimations()`, `dispatchEvent(id, "click")`. So is the
-view: `showView(id)` (a `view`, or `svgView(...)`), `currentScale`, `currentTranslate`, and `target(id)`.
+view: `showView(id)` (a `view`, or `svgView(...)`), `view(zoom, x, y)` (part of the drawing, in its own units, whatever the box's
+size), `currentScale`, `currentTranslate`, and `target(id)`.
+
+## Building one in Java
+
+```java
+SvgDocument own = new SvgDocument().source(new SvgBasicStyleSource()).viewBox(0, 0, 100, 60);
+own.append(new SvgDefs().append(SvgGradient.linear().id("hot").stop(0f, 0xFFFF5A4E).stop(1f, 0xFFFFD257)));
+own.append(SvgShape.rect(10, 20, 12, 40).id("monday").addClass("bar"));   // a setter gives back its own kind
+own.append(SvgShape.path(p -> p.move(0, 50).line(100, 50)).id("floor"));
+own.find("monday").moveTo(4, 0).turn(5);                                   // each keeps the other
+```
+
+**What a document names and does not have is logged once**, as it is painted: `url(#id)`, `href`, a `begin` or `end`, a filter's `in`.
+`document.expect(id, who)` is how a new kind of reference joins them.
 
 ## What it draws
 

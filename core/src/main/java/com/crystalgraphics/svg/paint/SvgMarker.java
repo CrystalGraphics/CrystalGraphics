@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.paint;
 
+import com.crystalgraphics.svg.SvgTypedNode;
 import com.crystalgraphics.svg.parse.SvgReader;
 import com.crystalgraphics.svg.SvgNode;
 import javax.annotation.Nullable;
@@ -22,7 +23,7 @@ import javax.annotation.Nullable;
  *   <li>A marker on a shape inside a marker is not drawn.</li>
  * </ul>
  */
-public final class SvgMarker extends SvgNode {
+public final class SvgMarker extends SvgTypedNode<SvgMarker> {
 
     public static final String NAME = "marker";
 

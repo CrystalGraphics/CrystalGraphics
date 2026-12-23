@@ -100,6 +100,11 @@ public final class SmilContainer implements SmilTiming.Host {
         }
     }
 
+    /** Has each animation say what it names that is not there. */
+    public void checkNames() {
+        for (SvgAnimation each : animations) each.checkNames();
+    }
+
     boolean empty() {
         return animations.isEmpty();
     }

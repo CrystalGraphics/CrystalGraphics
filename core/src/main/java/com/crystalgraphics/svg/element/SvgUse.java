@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.element;
 
+import com.crystalgraphics.svg.SvgTypedNode;
 import com.crystalgraphics.svg.SvgGeometry;
 import com.crystalgraphics.svg.style.SvgStyle;
 import com.crystalgraphics.svg.SvgNode;
@@ -20,7 +21,7 @@ import com.crystalgraphics.svg.SvgNode;
  *   <li>A chain of uses that comes round to itself stops after eight.</li>
  * </ul>
  */
-public final class SvgUse extends SvgNode {
+public final class SvgUse extends SvgTypedNode<SvgUse> {
 
     public static final String NAME = "use";
 

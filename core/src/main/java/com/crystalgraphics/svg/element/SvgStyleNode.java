@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.element;
 
+import com.crystalgraphics.svg.SvgTypedNode;
 import com.crystalgraphics.svg.SvgNode;
 
 /**
@@ -10,7 +11,7 @@ import com.crystalgraphics.svg.SvgNode;
  * svg.append(new SvgStyleNode(".track { stroke: #8cf }"));
  * }</pre>
  */
-public final class SvgStyleNode extends SvgNode {
+public final class SvgStyleNode extends SvgTypedNode<SvgStyleNode> {
 
     public static final String NAME = "style";
 

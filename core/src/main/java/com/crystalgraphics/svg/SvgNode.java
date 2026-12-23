@@ -282,7 +282,7 @@ public abstract class SvgNode {
     }
 
     /** Sets {@code tabindex}. A host wires focus as the node joins its document, so set it before appending. */
-    public final SvgNode tabIndex(@Nullable Integer index) {
+    public SvgNode tabIndex(@Nullable Integer index) {
         tabIndex = index;
         return this;
     }
@@ -460,9 +460,72 @@ public abstract class SvgNode {
         return SvgGeometry.transform(this, svgStyle(), null, v[0], v[1]);
     }
 
-    /** Sets the {@code transform} attribute, in SVG's list syntax: {@code "rotate(45 10 10) scale(2)"}. */
+    /**
+     * Sets the {@code transform} attribute, in SVG's list syntax: {@code "rotate(45 10 10) scale(2)"}. What
+     * {@link #moveTo}, {@link #turn} and {@link #resize} had set is gone.
+     */
     public SvgNode transform(String list) {
+        placement = null;
         presentation("transform", SvgReader.transform(list));
+        return this;
+    }
+
+    /** What {@link #moveTo}, {@link #turn} and {@link #resize} have set, after the transform the node already had. */
+    @Nullable
+    private Placement placement;
+
+    private record Placement(String under, float x, float y, float turn, float scale) {
+    }
+
+    private Placement placement() {
+        if (placement != null) return placement;
+        String had = "";
+        for (Presentation each : presentations) if (each.property().equals("transform")) had = each.css().trim();
+        return new Placement(had.equals("none") ? "" : had, 0f, 0f, 0f, 1f);
+    }
+
+    private void place(Placement to) {
+        placement = to;
+        StringBuilder css = new StringBuilder(to.under());
+        if (to.x() != 0f || to.y() != 0f) css.append(" translate(").append(px(to.x())).append(", ").append(px(to.y())).append(')');
+        if (to.turn() != 0f) css.append(" rotate(").append(number(to.turn())).append("deg)");
+        if (to.scale() != 1f) css.append(" scale(").append(number(to.scale())).append(')');
+        presentation("transform", css.length() == 0 ? "none" : css.toString().trim());
+    }
+
+    /**
+     * Moves the node so that its own {@code 0 0} is at {@code x y}: a {@code transform}, so a shape drawn round
+     * {@code 0 0} has its middle there.
+     *
+     * <pre>{@code
+     * SvgShape gem = drawing.shape("gem");
+     * gem.moveTo(60, 40).turn(45).resize(1.5f);   // each keeps the others, whichever comes first
+     * gem.moveTo(80, 40);                         // still turned, still bigger
+     * }</pre>
+     *
+     * <ul>
+     *   <li>It is resized first, then turned round its own {@code 0 0}, then moved.</li>
+     *   <li>A {@code transform} the file gave it stays, and this is done inside it.</li>
+     *   <li>A stylesheet's {@code transform} rule replaces all of it, as it does the attribute.</li>
+     * </ul>
+     */
+    public SvgNode moveTo(float x, float y) {
+        Placement p = placement();
+        place(new Placement(p.under(), x, y, p.turn(), p.scale()));
+        return this;
+    }
+
+    /** Turns the node to {@code degrees}, clockwise, round its own {@code 0 0}. @see #moveTo */
+    public SvgNode turn(float degrees) {
+        Placement p = placement();
+        place(new Placement(p.under(), p.x(), p.y(), degrees, p.scale()));
+        return this;
+    }
+
+    /** Makes the node {@code times} its size, from its own {@code 0 0}. @see #moveTo */
+    public SvgNode resize(float times) {
+        Placement p = placement();
+        place(new Placement(p.under(), p.x(), p.y(), p.turn(), times));
         return this;
     }
 
@@ -528,6 +591,10 @@ public abstract class SvgNode {
 
     /** {@code value} in pixels as CSS text: never in an exponent form, which CSS does not read. */
     public static String px(float value) {
-        return new BigDecimal(Float.toString(value)).toPlainString() + "px";
+        return number(value) + "px";
+    }
+
+    private static String number(float value) {
+        return new BigDecimal(Float.toString(value)).toPlainString();
     }
 }

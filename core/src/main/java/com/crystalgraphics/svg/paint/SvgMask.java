@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.paint;
 
+import com.crystalgraphics.svg.SvgTypedNode;
 import com.crystalgraphics.svg.SvgNode;
 
 /**
@@ -21,7 +22,7 @@ import com.crystalgraphics.svg.SvgNode;
  *   <li>The tag is {@code mask}: a type selector {@code mask} chooses it.</li>
  * </ul>
  */
-public final class SvgMask extends SvgNode {
+public final class SvgMask extends SvgTypedNode<SvgMask> {
 
     public static final String NAME = "mask";
 

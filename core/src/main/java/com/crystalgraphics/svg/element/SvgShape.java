@@ -1,5 +1,7 @@
 package com.crystalgraphics.svg.element;
 
+import java.util.function.Consumer;
+import com.crystalgraphics.svg.SvgTypedNode;
 import com.crystalgraphics.svg.SvgGeometry;
 import java.util.List;
 import com.crystalgraphics.svg.render.SvgPaths;
@@ -34,7 +36,7 @@ import com.crystalgraphics.api.vector.CgVectorPath;
  *       {@code r}.</li>
  * </ul>
  */
-public final class SvgShape extends SvgNode {
+public final class SvgShape extends SvgTypedNode<SvgShape> {
 
     /** Which shape. */
     public enum Kind {
@@ -71,6 +73,23 @@ public final class SvgShape extends SvgNode {
         SvgShape shape = new SvgShape(Kind.PATH);
         shape.presentation("d", "path(\"" + data.replace("\"", "'") + "\")");
         return shape;
+    }
+
+    /**
+     * {@code <path>} from numbers.
+     *
+     * <pre>{@code
+     * SvgShape roof = SvgShape.path(p -> p.move(10, 40).line(40, 10).line(70, 40).close());
+     * }</pre>
+     */
+    public static SvgShape path(Consumer<SvgPathBuilder> draw) {
+        return path(written(draw));
+    }
+
+    private static String written(Consumer<SvgPathBuilder> draw) {
+        SvgPathBuilder path = new SvgPathBuilder();
+        draw.accept(path);
+        return path.toString();
     }
 
     /** {@code <rect>}. */
@@ -430,6 +449,11 @@ public final class SvgShape extends SvgNode {
     /** Sets a path's {@code d} from commands: {@code setPathData}. */
     public SvgShape setPathData(List<SvgPathSegment> segments) {
         return d(SvgPathSegment.text(segments));
+    }
+
+    /** Sets a path's {@code d} from numbers. @see SvgPathBuilder */
+    public SvgShape d(Consumer<SvgPathBuilder> draw) {
+        return d(written(draw));
     }
 
     /** Sets a path's {@code d} attribute. */

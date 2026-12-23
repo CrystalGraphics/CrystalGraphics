@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.element;
 
+import com.crystalgraphics.svg.SvgTypedNode;
 import com.crystalgraphics.image.CgImages;
 import com.crystalgraphics.svg.SvgNode;
 
@@ -18,7 +19,7 @@ import com.crystalgraphics.svg.SvgNode;
  *   <li>Its own {@code opacity}, {@code transform}, {@code clip-path} and {@code filter} apply as for a shape.</li>
  * </ul>
  */
-public final class SvgImage extends SvgNode {
+public final class SvgImage extends SvgTypedNode<SvgImage> {
 
     public static final String NAME = "image";
 

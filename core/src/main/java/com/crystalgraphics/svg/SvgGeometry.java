@@ -180,6 +180,24 @@ public final class SvgGeometry {
         return SvgPaths.along(SvgPaths.flatten(pathOf(shape)), Math.max(0f, Math.min(1f, distance / total)));
     }
 
+    /**
+     * As {@link #pointAtLength}, by name and with its direction in degrees.
+     *
+     * <pre>{@code
+     * SvgPoint half = SvgGeometry.pointAt(road, SvgGeometry.totalLength(road) / 2f);
+     * }</pre>
+     */
+    public static SvgPoint pointAt(SvgShape shape, float distance) {
+        float[] at = pointAtLength(shape, distance);
+        return new SvgPoint(at[0], at[1], (float) Math.toDegrees(at[2]));
+    }
+
+    /** The box round {@code node} in the root's viewBox units, whatever it and the groups round it are moved by. */
+    public static SvgBounds box(SvgNode node) {
+        float[] box = box(node, ctm(node), 0);
+        return box == null ? new SvgBounds(0f, 0f, 0f, 0f) : new SvgBounds(box[0], box[1], box[2] - box[0], box[3] - box[1]);
+    }
+
     /** Whether the point is inside the shape's fill, by its {@code fill-rule}, whatever it is painted with. */
     public static boolean isPointInFill(SvgShape shape, float x, float y) {
         CgFillRule rule = shape.svgStyle().evenOdd() ? CgFillRule.EVEN_ODD : CgFillRule.NON_ZERO;

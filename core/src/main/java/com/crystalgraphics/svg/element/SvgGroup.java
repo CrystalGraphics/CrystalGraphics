@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.element;
 
+import com.crystalgraphics.svg.SvgTypedNode;
 import com.crystalgraphics.svg.SvgNode;
 
 /**
@@ -15,7 +16,7 @@ import com.crystalgraphics.svg.SvgNode;
  * A group with an {@code opacity} below 1 draws its shapes into a layer and fades that, so overlapping shapes do not
  * show through each other.
  */
-public final class SvgGroup extends SvgNode {
+public final class SvgGroup extends SvgTypedNode<SvgGroup> {
 
     public static final String NAME = "g";
 

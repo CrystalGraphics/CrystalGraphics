@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.element;
 
+import com.crystalgraphics.svg.SvgTypedNode;
 import com.crystalgraphics.svg.SvgNode;
 import javax.annotation.Nullable;
 
@@ -13,7 +14,7 @@ import javax.annotation.Nullable;
  * star.setId("star");
  * }</pre>
  */
-public final class SvgSymbol extends SvgNode {
+public final class SvgSymbol extends SvgTypedNode<SvgSymbol> {
 
     public static final String NAME = "symbol";
 

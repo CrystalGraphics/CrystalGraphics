@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.paint;
 
+import com.crystalgraphics.svg.SvgTypedNode;
 import com.crystalgraphics.svg.render.SvgPaths;
 import com.crystalgraphics.api.vector.CgVectorPath;
 import com.crystalgraphics.svg.SvgDocument;
@@ -22,9 +23,8 @@ import com.crystalgraphics.api.paint.gradient.CgSpread;
  * {@code fill: url(#sky)}, in a stylesheet or an attribute.
  *
  * <pre>{@code
- * SvgGradient sky = SvgGradient.linear().setId("sky");          // left to right across the shape
- * sky.append(new SvgStop(0f));                                   // colours are stop-color on each stop
- * sky.append(new SvgStop(1f));
+ * SvgGradient sky = SvgGradient.linear().id("sky").stop(0f, 0xFF24405E).stop(1f, 0xFF6EC6FF);   // left to right
+ * sky.append(new SvgStop(0.5f).addClass("middle"));              // or a rule gives the colour: stop-color
  * defs.append(sky);
  * // .sheet { fill: url(#sky); }
  * }</pre>
@@ -40,7 +40,7 @@ import com.crystalgraphics.api.paint.gradient.CgSpread;
  *   <li>One stop paints that colour; none paints nothing.</li>
  * </ul>
  */
-public final class SvgGradient extends SvgNode {
+public final class SvgGradient extends SvgTypedNode<SvgGradient> {
 
     /** A coordinate and whether it was written as a percentage. */
     private record Coord(float value, boolean percent) {
@@ -96,6 +96,17 @@ public final class SvgGradient extends SvgNode {
         return this;
     }
 
+    /**
+     * Adds a stop: {@code argb} ({@code 0xAARRGGBB}) at {@code offset}, 0 to 1 along the gradient.
+     *
+     * <pre>{@code
+     * defs.append(SvgGradient.linear().id("bar").stop(0f, 0xFFFF5A4E).stop(1f, 0xFFFFD257));
+     * }</pre>
+     */
+    public SvgGradient stop(float offset, int argb) {
+        return append(new SvgStop(offset).color(argb));
+    }
+
     /** Whether the coordinates are the {@code svg}'s own units rather than fractions of the shape. */
     public SvgGradient userSpace(boolean on) {
         userSpace = on;
@@ -115,6 +126,11 @@ public final class SvgGradient extends SvgNode {
         href = id == null ? "" : id.startsWith("#") ? id.substring(1) : id;
         repaint();
         return this;
+    }
+
+    /** The id of the gradient whose stops this one uses where it has none, or empty. */
+    public String href() {
+        return href;
     }
 
     /**

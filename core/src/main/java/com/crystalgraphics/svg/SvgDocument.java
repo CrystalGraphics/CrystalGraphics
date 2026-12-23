@@ -1,5 +1,10 @@
 package com.crystalgraphics.svg;
 
+import java.util.Objects;
+import com.crystalgraphics.svg.paint.SvgPattern;
+import com.crystalgraphics.svg.paint.SvgGradient;
+import com.crystalgraphics.svg.element.SvgText;
+import java.util.HashSet;
 import com.crystalgraphics.svg.render.SvgPainter;
 import java.util.Map;
 import java.util.HashMap;
@@ -38,7 +43,7 @@ import javax.annotation.Nullable;
  *   <li>{@link #advance} moves the animation clock; {@link #setCurrentTime} puts it somewhere.</li>
  * </ul>
  */
-public final class SvgDocument extends SvgNode {
+public final class SvgDocument extends SvgTypedNode<SvgDocument> {
 
     public static final String NAME = "svg";
 
@@ -125,6 +130,9 @@ public final class SvgDocument extends SvgNode {
     private String file;
     private Set<String> files = Collections.emptySet();
     private long fingerprint;
+    /** The file its shapes came from. */
+    @Nullable
+    private String readFrom;
     /** The file's own attributes on this node, as last read; null until it has been. */
     @Nullable
     private SvgDocument written;
@@ -133,11 +141,30 @@ public final class SvgDocument extends SvgNode {
 
     private void took(SvgDocument read, Reading reading) {
         fingerprint = SvgPicture.fingerprint(reading.text);
+        readFrom = file;
+        complaints.clear();
         fromFile = new ArrayList<>(read.children());
         written = new SvgDocument();
         written.rewrite(null, read);
         written.viewBox = read.viewBox;
         written.preserveAspectRatio = read.preserveAspectRatio;
+    }
+
+    /**
+     * Reads the file at {@code path} in place of the one it was made from, if any: {@link #reload}'s rules, so what Java
+     * appended stays. One that cannot be read changes nothing.
+     *
+     * @return whether anything was replaced
+     */
+    public boolean open(String path) {
+        String had = file;
+        file = Objects.requireNonNull(path, "path");
+        if (reload()) {
+            base(path);
+            return true;
+        }
+        if (had != null && !had.equals(path) && !path.equals(readFrom)) file = had;
+        return false;
     }
 
     /** The files this was read from: its own and the stylesheets it names, as {@link CgIO#normalizePath} gives them. */
@@ -166,7 +193,7 @@ public final class SvgDocument extends SvgNode {
         if (file == null) return false;
         Reading reading = new Reading(file);
         files = reading.files;
-        if (reading.text == null || written != null && fingerprint == SvgPicture.fingerprint(reading.text)) return false;
+        if (reading.text == null || written != null && file.equals(readFrom) && fingerprint == SvgPicture.fingerprint(reading.text)) return false;
         SvgDocument read = SvgReader.parse(reading.text, source(), file);
         if (read == null) return false;
 
@@ -489,8 +516,40 @@ public final class SvgDocument extends SvgNode {
         return this;
     }
 
-    /** {@code fit} ({@link SvgPainter#fit}'s answer for a box at {@code left, top}) with the pan and zoom applied. */
-    public float[] panned(float[] fit, float left, float top) {
+    private float viewZoom = 1f, viewX, viewY;
+
+    /**
+     * What of the drawing its box shows: {@code zoom} times its fitted size round the box's middle, moved {@code x, y} of
+     * the drawing's units. {@code 1, 0, 0} is all of it.
+     *
+     * <pre>{@code
+     * document.view(2f, 10f, 0f);     // twice as big, looking 10 units further right
+     * }</pre>
+     *
+     * Unlike {@link #currentTranslate} it doesn't depend on how big the box is. A changed {@code viewBox}, or a
+     * {@link #showView}, changes what the whole drawing is, and this looks at a part of that.
+     */
+    public SvgDocument view(float zoom, float x, float y) {
+        if (!(zoom > 0f)) throw new IllegalArgumentException("a zoom is over 0: " + zoom);
+        viewZoom = zoom;
+        viewX = x;
+        viewY = y;
+        repaint();
+        return this;
+    }
+
+    /**
+     * {@code fit} ({@link SvgPainter#fit}'s answer for a box at {@code left, top}, {@code width} by {@code height}) with
+     * the view, the pan and the zoom applied.
+     */
+    public float[] panned(float[] fit, float left, float top, float width, float height) {
+        if (viewZoom != 1f || viewX != 0f || viewY != 0f) {
+            float cx = left + width / 2f, cy = top + height / 2f;
+            fit[0] = cx + (fit[0] - viewX * fit[2] - cx) * viewZoom;
+            fit[1] = cy + (fit[1] - viewY * fit[3] - cy) * viewZoom;
+            fit[2] *= viewZoom;
+            fit[3] *= viewZoom;
+        }
         fit[0] = left + currentTranslateX + (fit[0] - left) * currentScale;
         fit[1] = top + currentTranslateY + (fit[1] - top) * currentScale;
         fit[2] *= currentScale;
@@ -511,6 +570,59 @@ public final class SvgDocument extends SvgNode {
     void treeChanged() {
         ids = null;
         treeVersion++;
+    }
+
+    private final Set<String> complaints = new HashSet<>();
+    private int namesChecked = -1;
+
+    /** What to call it in a warning: the file it is from. */
+    public String name() {
+        return file != null ? file : base != null ? base : "drawing made in Java";
+    }
+
+    /**
+     * Warns, once until its file is read again, that {@code who} names {@code id}, which nothing here has. Asked as it is
+     * drawn, by when Java has put in what the file leaves out.
+     *
+     * <pre>{@code
+     * if (find(id) == null) document.missing(id, "a fill");   // svg mymod:x.svg: a fill names #gold, and nothing ...
+     * }</pre>
+     */
+    public void missing(String id, String who) {
+        if (complaints.add(who + "#" + id)) {
+            SvgLog.warn("svg {}: {} names #{}, and nothing in the drawing has that id", name(), who, id);
+        }
+    }
+
+    /** Warns, once until its file is read again, that a filter's step takes a {@code result} no step before it made. */
+    public void missingResult(String name, String step, String filter) {
+        if (complaints.add(filter + "/" + step + "/" + name)) {
+            SvgLog.warn("svg {}: in the filter {}, <{}> takes in=\"{}\", and no step before it has that result. It takes the last step's instead",
+                    name(), filter, step, name);
+        }
+    }
+
+    /** {@link #missing} where nothing has {@code id}. */
+    public void expect(String id, String who) {
+        if (!id.isEmpty() && find(id) == null) missing(id, who);
+    }
+
+    /** Checks the names the nodes and their animations hold, once for each change of the tree: as it is drawn. */
+    public void checkNames() {
+        if (namesChecked == treeVersion) return;
+        namesChecked = treeVersion;
+        checkNames(this);
+        smil.checkNames();
+    }
+
+    private void checkNames(SvgNode from) {
+        for (SvgNode node : from.children()) {
+            if (node instanceof SvgUse use) expect(use.href(), "a use");
+            else if (node instanceof SvgText text && text.pathId() != null) expect(text.pathId(), "a textPath");
+            else if (node instanceof SvgGradient gradient) expect(gradient.href(), "a gradient");
+            else if (node instanceof SvgPattern pattern) expect(pattern.href(), "a pattern");
+            checkNames(node);
+        }
     }
 
     /** The node of this document whose id is {@code id}, or null. What {@link SvgUse} and the painting servers look up. */

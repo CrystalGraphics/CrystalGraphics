@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.paint;
 
+import com.crystalgraphics.svg.SvgTypedNode;
 import com.crystalgraphics.image.CgImages;
 import com.crystalgraphics.image.gpu.CgImageTexture;
 import java.util.ArrayList;
@@ -45,7 +46,7 @@ import com.crystalgraphics.api.paint.effect.CgFilterGraph;
  *   <li>The tag is {@code filter}.</li>
  * </ul>
  */
-public final class SvgFilter extends SvgNode {
+public final class SvgFilter extends SvgTypedNode<SvgFilter> {
 
     public static final String NAME = "filter";
 
@@ -271,6 +272,9 @@ public final class SvgFilter extends SvgNode {
         };
     }
 
+    /** Inputs the format has and no browser gives. */
+    private static final Set<String> NOT_HERE = Set.of("BackgroundImage", "BackgroundAlpha", "FillPaint", "StrokePaint");
+
     private int input(String name, int previous, Map<String, Integer> named, SvgFilterPrimitive at) {
         if (name == null || name.isBlank()) return previous;
         return switch (name.trim()) {
@@ -279,6 +283,9 @@ public final class SvgFilter extends SvgNode {
             default -> {
                 // A name nothing made, BackgroundImage and the paints among them, reads the result before it
                 Integer found = named.get(name.trim());
+                if (found == null && document() != null && !NOT_HERE.contains(name.trim())) {
+                    document().missingResult(name.trim(), at.tag(), id());
+                }
                 yield found == null ? previous : found;
             }
         };

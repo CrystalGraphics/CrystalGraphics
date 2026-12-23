@@ -123,7 +123,8 @@ final class SvgBasicStyle implements SvgStyle {
                 if (url.find()) {
                     into.put(property + "-server", referred(url));
                     String rest = value.substring(url.end()).trim();
-                    if (!rest.isEmpty()) into.put(property + "-color", rest);
+                    // With no colour after it, a name nothing has paints nothing
+                    into.put(property + "-color", rest.isEmpty() ? "none" : rest);
                 } else {
                     into.remove(property + "-server");
                     into.put(property + "-color", value);

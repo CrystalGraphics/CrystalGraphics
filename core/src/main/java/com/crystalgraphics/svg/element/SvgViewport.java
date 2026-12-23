@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.element;
 
+import com.crystalgraphics.svg.SvgTypedNode;
 import com.crystalgraphics.svg.SvgGeometry;
 import com.crystalgraphics.svg.SvgNode;
 import javax.annotation.Nullable;
@@ -14,7 +15,7 @@ import javax.annotation.Nullable;
  * inner.append(SvgShape.circle(5, 5, 5));
  * }</pre>
  */
-public final class SvgViewport extends SvgNode {
+public final class SvgViewport extends SvgTypedNode<SvgViewport> {
 
     public static final String NAME = "svg";
 

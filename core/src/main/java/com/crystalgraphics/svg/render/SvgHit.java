@@ -50,10 +50,30 @@ public final class SvgHit {
         hit.vw = box == null ? w : box[2];
         hit.vh = box == null ? h : box[3];
         float[] fit = svg.panned(SvgPainter.fit(box == null ? 0f : box[0], box == null ? 0f : box[1], hit.vw, hit.vh, svg.aspect(),
-                0f, 0f, w, h), 0f, 0f);
+                0f, 0f, w, h), 0f, 0f, w, h);
         // The point in the viewBox's units
         float px = (x - fit[0]) / fit[2], py = (y - fit[1]) / fit[3];
         return hit.children(svg, px, py);
+    }
+
+    /** The shape at {@code (x, y)} of the {@code viewBox}, whatever part of it shows, or null. */
+    @Nullable
+    public static SvgNode shapeAt(SvgDocument svg, float x, float y) {
+        SvgHit hit = new SvgHit(svg);
+        float[] box = svg.viewBox();
+        hit.vw = box == null ? 0f : box[2];
+        hit.vh = box == null ? 0f : box[3];
+        return hit.children(svg, x, y);
+    }
+
+    /** Whether {@code (x, y)} of the {@code viewBox} is on what {@code node} paints, whatever is in front of it. */
+    public static boolean isOn(SvgDocument svg, SvgNode node, float x, float y) {
+        SvgHit hit = new SvgHit(svg);
+        float[] v = SvgGeometry.viewport(node);
+        hit.vw = v[0];
+        hit.vh = v[1];
+        float[] at = node.parent() == null ? new float[] {x, y} : SvgGeometry.fromDocument(node.parent(), x, y);
+        return node == svg ? hit.children(svg, x, y) != null : hit.node(node, at[0], at[1]) != null;
     }
 
     @Nullable

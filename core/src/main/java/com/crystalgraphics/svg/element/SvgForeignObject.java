@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.element;
 
+import com.crystalgraphics.svg.SvgTypedNode;
 import com.crystalgraphics.svg.SvgNode;
 
 /**
@@ -10,7 +11,7 @@ import com.crystalgraphics.svg.SvgNode;
  * svg.append(new SvgForeignObject().at(10, 10, 80, 30));
  * }</pre>
  */
-public final class SvgForeignObject extends SvgNode {
+public final class SvgForeignObject extends SvgTypedNode<SvgForeignObject> {
 
     public static final String NAME = "foreignobject";
 

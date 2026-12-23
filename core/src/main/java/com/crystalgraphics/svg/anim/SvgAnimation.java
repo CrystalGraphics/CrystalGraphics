@@ -1,5 +1,7 @@
 package com.crystalgraphics.svg.anim;
 
+import java.util.Objects;
+import com.crystalgraphics.svg.SvgTypedNode;
 import com.crystalgraphics.svg.render.SvgPaths;
 import java.util.Arrays;
 import com.crystalgraphics.svg.parse.SvgPathData;
@@ -58,7 +60,7 @@ import com.crystalgraphics.easing.CgEasings;
  *
  * <p>Tags: {@code animate}, {@code set}, {@code animatetransform} and {@code animatemotion}.</p>
  */
-public final class SvgAnimation extends SvgNode {
+public final class SvgAnimation extends SvgTypedNode<SvgAnimation> {
 
     /** What drives it. */
     public enum Kind { ANIMATE, SET, TRANSFORM, MOTION }
@@ -195,7 +197,7 @@ public final class SvgAnimation extends SvgNode {
     }
 
     /** The turn of a motion going in {@code direction} radians, as a transform function; empty for none. */
-    private String turn(double direction) {
+    private String facing(double direction) {
         double degrees = (rotateAuto ? Math.toDegrees(direction) : 0d) + rotateBy;
         return degrees == 0d && !rotateAuto ? "" : " rotate(" + degrees + "deg)";
     }
@@ -404,9 +406,42 @@ public final class SvgAnimation extends SvgNode {
         return this;
     }
 
-    /** Hears {@code beginEvent}, {@code repeatEvent} and {@code endEvent}. */
+    /** Hears {@code beginEvent}, {@code repeatEvent} and {@code endEvent}, in place of whatever heard them before. */
     public SvgAnimation onEvent(Consumer<SmilTiming.Event> listener) {
         this.listener = listener == null ? e -> { } : listener;
+        return this;
+    }
+
+    /**
+     * Runs {@code action} each time it ends: {@code endEvent}. As many as are given run, in order.
+     *
+     * <pre>{@code
+     * burst.onEnd(() -> page.close());
+     * }</pre>
+     *
+     * One that repeats ends once, after its last run; one that repeats for ever never does.
+     */
+    public SvgAnimation onEnd(Runnable action) {
+        return on(SmilTiming.Event.END, action);
+    }
+
+    /** Runs {@code action} each time it begins: {@code beginEvent}. */
+    public SvgAnimation onBegin(Runnable action) {
+        return on(SmilTiming.Event.BEGIN, action);
+    }
+
+    /** Runs {@code action} each time it starts another run: {@code repeatEvent}. */
+    public SvgAnimation onRepeat(Runnable action) {
+        return on(SmilTiming.Event.REPEAT, action);
+    }
+
+    private SvgAnimation on(SmilTiming.Event which, Runnable action) {
+        Objects.requireNonNull(action, "action");
+        Consumer<SmilTiming.Event> before = listener;
+        listener = e -> {
+            before.accept(e);
+            if (e == which) action.run();
+        };
         return this;
     }
 
@@ -432,6 +467,15 @@ public final class SvgAnimation extends SvgNode {
     public void endElementAt(float seconds) {
         timing.endAt(SmilTime.fromSeconds(seconds));
         apply();
+    }
+
+    /** Warns, once, of what it names that is not there: the node it moves, its path, and what it begins or ends by. */
+    void checkNames() {
+        SvgDocument in = document();
+        if (in == null) return;
+        if (targetId != null) in.expect(targetId, "an animation's href");
+        if (motionId != null) in.expect(motionId, "an mpath");
+        for (String base : timing.baseIds()) in.expect(base, "an animation's begin or end");
     }
 
     /** The time-keeping of this element, for a host that wants to read it. */
@@ -613,7 +657,11 @@ public final class SvgAnimation extends SvgNode {
                 }
             }
         }
-        if (!parameters()) return false;
+        String wrong = mismatch();
+        if (wrong != null) {
+            warnOnce(wrong);
+            return false;
+        }
         if (mode == Mode.VALUES && calcMode() == Calc.PACED) pace(p);
         valid = true;
         return true;
@@ -636,32 +684,29 @@ public final class SvgAnimation extends SvgNode {
         return v;
     }
 
-    /** What SMIL checks of key times, key points and key splines against each other and the values. */
-    private boolean parameters() {
+    /** What SMIL checks of key times, key points and key splines against each other and the values: what is wrong, or null. */
+    @Nullable
+    private String mismatch() {
         boolean hasPoints = keyPoints.length > 0, hasTimes = keyTimes.length > 0;
-        for (float k : keyTimes) if (Float.isNaN(k)) return false;
-        for (float k : keyPoints) if (Float.isNaN(k)) return false;
-        for (CgCubicBezier b : keySplines) if (b == null) return false;
+        for (float k : keyTimes) if (Float.isNaN(k)) return "keyTimes has to be numbers from 0 to 1, each no less than the one before";
+        for (float k : keyPoints) if (Float.isNaN(k)) return "keyPoints has to be numbers from 0 to 1";
+        for (CgCubicBezier b : keySplines) if (b == null) return "each of keySplines has to be four numbers from 0 to 1";
         Calc c = calcMode();
-        if (hasPoints) {
-            if (!hasTimes || keyTimes.length != keyPoints.length || keyTimes.length < 2) return false;
+        if (hasPoints && (keyTimes.length != keyPoints.length || keyTimes.length < 2)) {
+            return "keyPoints has " + keyPoints.length + " and keyTimes has " + keyTimes.length + ": it needs as many of each, at least 2";
         }
-        if (c == Calc.SPLINE) {
-            if (keySplines.isEmpty()) return false;
-            if (hasPoints && keySplines.size() != keyPoints.length - 1) return false;
-            if (hasTimes && keySplines.size() != keyTimes.length - 1) return false;
-            if (hasTimes && keyTimes[keyTimes.length - 1] != 1f) return false;
+        int steps = mode == Mode.VALUES ? parsed.size() : hasPoints ? keyPoints.length : hasTimes ? keyTimes.length : 2;
+        if (mode == Mode.VALUES && c != Calc.PACED && !hasPoints && hasTimes && steps != keyTimes.length) {
+            return "values has " + steps + " and keyTimes has " + keyTimes.length + ": it needs as many of each";
         }
-        if (mode == Mode.VALUES) {
-            int n = parsed.size();
-            if (n == 0) return false;
-            if (c != Calc.PACED && !hasPoints && hasTimes && n != keyTimes.length) return false;
-            if (c != Calc.DISCRETE && hasTimes && (keyTimes[keyTimes.length - 1] != 1f || keyTimes[0] != 0f)) return false;
-            if (c == Calc.SPLINE && keySplines.size() != n - 1) return false;
-        } else if (hasTimes && c != Calc.DISCRETE && (keyTimes[0] != 0f || keyTimes[keyTimes.length - 1] != 1f)) {
-            return false;
+        if (c == Calc.SPLINE && keySplines.isEmpty()) return "calcMode is spline, and it has no keySplines";
+        if (c == Calc.SPLINE && (mode == Mode.VALUES || hasPoints || hasTimes) && keySplines.size() != steps - 1) {
+            return "keySplines has " + keySplines.size() + " and it needs " + (steps - 1) + ", one for each step between " + steps + " values";
         }
-        return true;
+        if (hasTimes && c != Calc.DISCRETE && (keyTimes[0] != 0f || keyTimes[keyTimes.length - 1] != 1f)) {
+            return "keyTimes has to start at 0 and end at 1";
+        }
+        return null;
     }
 
     /** {@code calcMode="paced"}: key times from the distance between values, where the property can measure it. */
@@ -816,7 +861,7 @@ public final class SvgAnimation extends SvgNode {
         if (keyPoints.length > 0) percent = percentFromKeyPoints(percent);
         else if (calcMode() == Calc.SPLINE && keyTimes.length > 1) percent = spline(percent, keyTimesIndex(percent));
         float[] at = SvgPaths.along(path, percent);
-        String css = "translate(" + at[0] + "px, " + at[1] + "px)" + turn(at[2]);
+        String css = "translate(" + at[0] + "px, " + at[1] + "px)" + facing(at[2]);
         Object motion = p.parse(css);
         if (motion == null) return null;
         // Added after the element's own transform, as the specification says
@@ -857,7 +902,7 @@ public final class SvgAnimation extends SvgNode {
         float t = picked[2];
         float x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t;
         // The way the points are going: what rotate="auto" faces
-        Object motion = p.parse("translate(" + x + "px, " + y + "px)" + turn(Math.atan2(b[1] - a[1], b[0] - a[0])));
+        Object motion = p.parse("translate(" + x + "px, " + y + "px)" + facing(Math.atan2(b[1] - a[1], b[0] - a[0])));
         if (motion == null) return null;
         if (underlying != null) {
             Object sum = p.add(underlying, motion);
@@ -885,7 +930,10 @@ public final class SvgAnimation extends SvgNode {
     private void warnOnce(String what) {
         if (!warned) {
             warned = true;
-            SvgLog.warn("svg animation: {}", what);
+            SvgDocument in = document();
+            SvgNode moved = in == null ? null : resolveTarget();
+            SvgLog.warn("svg {}: <{}>{} does nothing: {}", in == null ? "" : in.name(), tag(),
+                    !id().isEmpty() ? " " + id() : moved == null ? "" : " in <" + moved.tag() + (moved.id().isEmpty() ? "" : " " + moved.id()) + ">", what);
         }
     }
 

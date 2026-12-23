@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.element;
 
+import com.crystalgraphics.svg.SvgTypedNode;
 import com.crystalgraphics.svg.SvgNode;
 
 /**
@@ -13,7 +14,7 @@ import com.crystalgraphics.svg.SvgNode;
  * svg.append(new SvgUse("dot").at(20, 20));
  * }</pre>
  */
-public final class SvgDefs extends SvgNode {
+public final class SvgDefs extends SvgTypedNode<SvgDefs> {
 
     public static final String NAME = "defs";
 

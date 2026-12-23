@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.paint;
 
+import com.crystalgraphics.svg.SvgTypedNode;
 import com.crystalgraphics.svg.style.SvgStyle;
 import com.crystalgraphics.svg.element.SvgUse;
 import com.crystalgraphics.svg.element.SvgShape;
@@ -30,7 +31,7 @@ import com.crystalgraphics.svg.SvgNode;
  *   <li>The tag is {@code clippath}: a name here is lowercase.</li>
  * </ul>
  */
-public final class SvgClipPath extends SvgNode {
+public final class SvgClipPath extends SvgTypedNode<SvgClipPath> {
 
     public static final String NAME = "clippath";
 

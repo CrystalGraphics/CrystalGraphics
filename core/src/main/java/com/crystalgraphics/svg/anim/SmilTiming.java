@@ -338,6 +338,13 @@ public final class SmilTiming {
         list.sort();
     }
 
+    /** The ids {@code begin} and {@code end} name. */
+    List<String> baseIds() {
+        List<String> ids = new ArrayList<>();
+        for (Condition c : conditions) if (!c.baseId.isEmpty()) ids.add(c.baseId);
+        return ids;
+    }
+
     private boolean parseCondition(String text, boolean forBegin) {
         int pos = text.indexOf('+');
         boolean negated = false;
