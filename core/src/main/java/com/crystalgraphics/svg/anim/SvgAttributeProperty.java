@@ -12,7 +12,8 @@ import com.crystalgraphics.svg.paint.SvgMarker;
 import com.crystalgraphics.svg.parse.SvgReader;
 
 /**
- * An attribute that is not style and SMIL still animates: {@code viewBox}, a poly's {@code points} and {@code class}.
+ * An attribute that is not style and SMIL still animates: {@code viewBox}, a poly's {@code points}, a line's ends and
+ * {@code class}.
  * The engine writes these itself, whichever style source the document has.
  *
  * <pre>{@code
@@ -27,13 +28,24 @@ final class SvgAttributeProperty implements SvgAnimatedProperty {
         this.name = name;
     }
 
-    /** The property of {@code attributeName}, lowercased, or null where it is style's to animate. */
+    /** The property of {@code attributeName}, lowercased, on {@code target}, or null where it is style's to animate. */
     @Nullable
-    static SvgAnimatedProperty named(String name) {
+    static SvgAnimatedProperty named(String name, @Nullable SvgNode target) {
         return switch (name) {
             case "viewbox", "points", "class" -> new SvgAttributeProperty(name);
+            // A gradient has these names too, and nothing here to write them
+            case "x1", "y1", "x2", "y2" -> isLine(target) ? new SvgAttributeProperty(name) : null;
             default -> null;
         };
+    }
+
+    private static boolean isLine(@Nullable SvgNode target) {
+        return target instanceof SvgShape shape && shape.kind() == SvgShape.Kind.LINE;
+    }
+
+    /** Whether this is one number of a line. */
+    private boolean isEnd() {
+        return name.length() == 2;
     }
 
     @Override
@@ -47,6 +59,7 @@ final class SvgAttributeProperty implements SvgAnimatedProperty {
         if (name.equals("class")) return css.trim();
         float[] numbers = SvgReader.numbersOf(css);
         if (name.equals("viewbox")) return numbers.length == 4 ? numbers : null;
+        if (isEnd()) return numbers.length == 1 ? numbers : null;
         return numbers.length >= 4 ? numbers : null;
     }
 
@@ -75,7 +88,7 @@ final class SvgAttributeProperty implements SvgAnimatedProperty {
     @Override
     @Nullable
     public Object zero() {
-        return name.equals("viewbox") ? new float[4] : null;
+        return name.equals("viewbox") ? new float[4] : isEnd() ? new float[1] : null;
     }
 
     @Override
@@ -109,6 +122,15 @@ final class SvgAttributeProperty implements SvgAnimatedProperty {
     private Object read(SvgNode target) {
         if (name.equals("class")) return String.join(" ", target.classes());
         if (name.equals("points")) return target instanceof SvgShape shape ? shape.pointList() : null;
+        if (isEnd()) {
+            SvgShape line = (SvgShape) target;
+            return new float[] {switch (name) {
+                case "x1" -> line.x1();
+                case "y1" -> line.y1();
+                case "x2" -> line.x2();
+                default -> line.y2();
+            }};
+        }
         float[] box = target instanceof SvgDocument d ? d.viewBox() : target instanceof SvgViewport v ? v.viewBox()
                 : target instanceof SvgSymbol s ? s.viewBox() : target instanceof SvgMarker m ? m.viewBox()
                 : target instanceof SvgView v ? v.viewBox() : null;
@@ -123,6 +145,14 @@ final class SvgAttributeProperty implements SvgAnimatedProperty {
         if (!(value instanceof float[] n)) return;
         if (name.equals("points")) {
             if (target instanceof SvgShape shape) shape.points(n);
+        } else if (isEnd()) {
+            SvgShape line = (SvgShape) target;
+            switch (name) {
+                case "x1" -> line.x1(n[0]);
+                case "y1" -> line.y1(n[0]);
+                case "x2" -> line.x2(n[0]);
+                default -> line.y2(n[0]);
+            }
         } else if (n.length == 4) {
             // A zero size clears it, which is what a node with none reads back as
             if (target instanceof SvgDocument d) d.viewBox(n[0], n[1], n[2], n[3]);

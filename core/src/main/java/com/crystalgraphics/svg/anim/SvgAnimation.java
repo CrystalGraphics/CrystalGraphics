@@ -39,7 +39,8 @@ import com.crystalgraphics.easing.CgEasings;
  * <ul>
  *   <li>{@code attributeName} is any property the engine has, by its CSS name: {@code r}, {@code cx}, {@code opacity},
  *       {@code fill-color}, {@code stroke-dashoffset}, {@code d}. It animates as the property does in CSS, so a value that
- *       does not interpolate (a keyword) switches halfway, and {@code d} between paths of one shape morphs.</li>
+ *       does not interpolate (a keyword) switches halfway, and {@code d} between paths of one shape morphs. Of what is not
+ *       style, it can be {@code viewBox}, {@code points}, {@code class} and a line's {@code x1 y1 x2 y2}.</li>
  *   <li>Timing is SMIL's: {@code begin} and {@code end} lists of offsets, {@code id.begin}, {@code id.end},
  *       {@code id.repeat(n)} and events, {@code dur}, {@code min}, {@code max}, {@code repeatCount}, {@code repeatDur},
  *       {@code restart} and {@code fill} (see {@link SmilTiming}).</li>
@@ -559,7 +560,7 @@ public final class SvgAnimation extends SvgTypedNode<SvgAnimation> {
             String name = propertyName();
             // A document still being read has no style source, and nothing to animate yet
             if (in == null || !in.hasSource()) return null;
-            if (name != null) property = SvgAttributeProperty.named(name);
+            if (name != null) property = SvgAttributeProperty.named(name, resolveTarget());
             if (property == null && name != null) property = in.source().animated(name);
             if (property == null && name != null) warnOnce(attribute + " can't be animated: it isn't a CSS property");
         }
