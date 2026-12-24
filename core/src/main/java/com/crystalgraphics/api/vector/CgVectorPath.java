@@ -379,13 +379,18 @@ public final class CgVectorPath {
             else corner(x0, y0, x1, y1, cx, cy);
         }
 
-        /** A closed ellipse filling the box. */
+        /** A closed ellipse filling the box, clockwise from its right: where SVG starts one, so where its dashes begin. */
         public Builder addOval(float x, float y, float width, float height) {
-            float rx = width / 2f, ry = height / 2f;
-            return addRoundRect(x, y, width, height, CgCornerRadii.elliptical(rx, ry));
+            float cx = x + width / 2f, cy = y + height / 2f, x1 = x + width, y1 = y + height;
+            moveTo(x1, cy);
+            corner(x1, cy, cx, y1, x1, y1);
+            corner(cx, y1, x, cy, x, y1);
+            corner(x, cy, cx, y, x, y);
+            corner(cx, y, x1, cy, x1, y);
+            return close();
         }
 
-        /** A closed circle. */
+        /** A closed circle, clockwise from its right. */
         public Builder addCircle(float cx, float cy, float radius) {
             return addOval(cx - radius, cy - radius, radius * 2f, radius * 2f);
         }

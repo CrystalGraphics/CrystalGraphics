@@ -32,6 +32,20 @@ public class SvgGeometryTest {
         assertEquals(20f, mid[1], 0.01f);
     }
 
+    /** As in browsers: a progress ring copied from the web turns itself back by 90 degrees to start at the top. */
+    @Test
+    public void aCircleAndAnEllipseStartAtTheirRightAndGoClockwise() {
+        SvgDocument doc = parse("<circle id='c' cx='50' cy='50' r='10'/><ellipse id='e' cx='50' cy='50' rx='20' ry='10'/>");
+        SvgShape circle = (SvgShape) doc.find("c"), ellipse = (SvgShape) doc.find("e");
+        float quarter = SvgGeometry.totalLength(circle) / 4f;
+        SvgPoint first = SvgGeometry.pointAt(circle, 0f), next = SvgGeometry.pointAt(circle, quarter);
+        assertEquals(60f, first.x(), 0.05f);
+        assertEquals(50f, first.y(), 0.05f);
+        assertEquals(50f, next.x(), 0.05f);
+        assertEquals(60f, next.y(), 0.05f);
+        assertEquals(70f, SvgGeometry.pointAt(ellipse, 0f).x(), 0.05f);
+    }
+
     @Test
     public void fillAndStrokeAreTestedWithTheShapesOwnRuleAndPen() {
         SvgDocument doc = parse("<rect id='r' x='10' y='10' width='20' height='20' fill='red' stroke='black' stroke-width='4'/>"
