@@ -727,25 +727,7 @@ public final class SvgPainter {
         // the pattern's transform
         Matrix4f grid = pattern.matrix();
         float[] box4 = {bx - reach, by - reach, bx + bw + reach, by + bh + reach};
-        if (grid != null) {
-            Matrix4f back = new Matrix4f(grid).invert();
-            float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
-            for (int c = 0; c < 4; c++) {
-                float cx = (c & 1) == 0 ? box4[0] : box4[2], cy = (c & 2) == 0 ? box4[1] : box4[3];
-                float qx = back.m00() * cx + back.m10() * cy + back.m30(), qy = back.m01() * cx + back.m11() * cy + back.m31();
-                minX = Math.min(minX, qx);
-                minY = Math.min(minY, qy);
-                maxX = Math.max(maxX, qx);
-                maxY = Math.max(maxY, qy);
-            }
-            box4 = new float[] {minX, minY, maxX, maxY};
-        }
-        int fromI = (int) Math.floor((box4[0] - tx) / tw), toI = (int) Math.ceil((box4[2] - tx) / tw);
-        int fromJ = (int) Math.floor((box4[1] - ty) / th), toJ = (int) Math.ceil((box4[3] - ty) / th);
-        if ((long) (toI - fromI) * (toJ - fromJ) > 4096L) {
-            if (warned.add("many")) SvgLog.warn("svg: a pattern needing over 4096 tiles is not drawn");
-            return;
-        }
+        if (grid != null) box4 = through(new Matrix4f(grid).invert(), box4);
         float[] box = pattern.viewBox();
         float[] f = box == null ? null : fit(box[0], box[1], box[2], box[3], pattern.aspect(), 0f, 0f, tw, th);
         float[] placed = f != null ? f : pattern.contentBoundingBox() ? new float[] {0f, 0f, bw, bh} : new float[] {0f, 0f, 1f, 1f};
@@ -755,13 +737,44 @@ public final class SvgPainter {
                 && (holds[0] < -slack || holds[1] < -slack || holds[2] > tw + slack || holds[3] > th + slack);
         // Where the content reaches the tile's edge, that edge goes on a whole device pixel, so two tiles meet without a seam
         boolean fitX = holds[0] <= slack || holds[2] >= tw - slack, fitY = holds[1] <= slack || holds[3] >= th - slack;
+        // A turned edge has no whole pixels to go on: the grid is drawn square into a picture, and that is turned
+        Matrix4f turned = new Matrix4f();
+        float[] at = canvas.transform(new float[6]);
+        turned.m00(at[0]).m01(at[1]).m10(at[2]).m11(at[3]).m30(at[4]).m31(at[5]);
+        if (grid != null) turned.mul(grid);
+        boolean squared = (fitX || fitY) && (Math.abs(turned.m01()) > 1e-5f || Math.abs(turned.m10()) > 1e-5f)
+                && Math.abs(turned.m00() * turned.m11() - turned.m01() * turned.m10()) > 1e-9f;
+        if (squared) {
+            // What can show of it, and a little past that: a picture is as big as its rectangle, shown or not
+            float edge = 2f / (float) Math.max(1e-6, Math.min(Math.hypot(turned.m00(), turned.m01()), Math.hypot(turned.m10(), turned.m11())));
+            float[] clip = canvas.clipBounds(new float[4]);
+            if (clip[2] - clip[0] < 1e6f && clip[3] - clip[1] < 1e6f) {
+                clip = through(new Matrix4f(turned).invert(), clip);
+                box4 = new float[] {Math.max(box4[0], clip[0]), Math.max(box4[1], clip[1]), Math.min(box4[2], clip[2]), Math.min(box4[3], clip[3])};
+                if (!(box4[2] > box4[0]) || !(box4[3] > box4[1])) return;
+            }
+            box4 = new float[] {box4[0] - edge, box4[1] - edge, box4[2] + edge, box4[3] + edge};
+        }
+        int fromI = (int) Math.floor((box4[0] - tx) / tw), toI = (int) Math.ceil((box4[2] - tx) / tw);
+        int fromJ = (int) Math.floor((box4[1] - ty) / th), toJ = (int) Math.ceil((box4[3] - ty) / th);
+        if ((long) (toI - fromI) * (toJ - fromJ) > 4096L) {
+            if (warned.add("many")) SvgLog.warn("svg: a pattern needing over 4096 tiles is not drawn");
+            return;
+        }
         canvas.save();
-        CgCanvasLayer fade = null, content = null;
+        CgCanvasLayer fade = null, content = null, square = null;
         try {
             if (pen == null) canvas.clip(shape);
             if (opacity < 1f) fade = canvas.layer().opacity(Math.max(0f, opacity));
             // A stroke keeps the tiles where the pen was: they are drawn into a layer the pen then cuts
             if (pen != null) content = canvas.layer();
+            canvas.save();
+            pushCtm();
+            if (squared) {
+                if (grid != null) concat(grid);
+                grid = null;
+                square = canvas.flatLayer(box4[0], box4[1], box4[2] - box4[0], box4[3] - box4[1]);
+            }
             for (int j = fromJ; j < toJ; j++) {
                 for (int i = fromI; i < toI; i++) {
                     Matrix4f m = grid == null ? step.identity() : step.set(grid);
@@ -783,16 +796,35 @@ public final class SvgPainter {
                     }
                 }
             }
+            if (square != null) square.close();
+            square = null;
+            popCtm();
+            canvas.restore();
             if (pen != null) {
                 try (CgCanvasLayer cut = canvas.layer().blend(CgBlendMode.MASK)) {
                     canvas.stroke(shape, pen, 0xFFFFFFFF);
                 }
             }
         } finally {
+            if (square != null) square.close();
             if (content != null) content.close();
             if (fade != null) fade.close();
             canvas.restore();
         }
+    }
+
+    /** The bounding box of the rectangle {@code r}, as {@code left, top, right, bottom}, taken through {@code m}. */
+    private static float[] through(Matrix4f m, float[] r) {
+        float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
+        for (int c = 0; c < 4; c++) {
+            float cx = (c & 1) == 0 ? r[0] : r[2], cy = (c & 2) == 0 ? r[1] : r[3];
+            float qx = m.m00() * cx + m.m10() * cy + m.m30(), qy = m.m01() * cx + m.m11() * cy + m.m31();
+            minX = Math.min(minX, qx);
+            minY = Math.min(minY, qy);
+            maxX = Math.max(maxX, qx);
+            maxY = Math.max(maxY, qy);
+        }
+        return new float[] {minX, minY, maxX, maxY};
     }
 
     /** {@code marker-start}, {@code -mid} and {@code -end}: a copy of each named marker at its vertices. */
