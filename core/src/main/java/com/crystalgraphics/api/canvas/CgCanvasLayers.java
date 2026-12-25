@@ -72,7 +72,7 @@ final class CgCanvasLayers {
     /** What can show of a layer, in the root's device pixels: x0, y0, x1, y1. */
     private final float[] shown = new float[4];
     /** Where a mask path's composite stops, in the outer base's units. */
-    private float maskX0, maskY0, maskX1, maskY1;
+    float maskX0, maskY0, maskX1, maskY1;
     /** Material filters' instances this turn, reused turn to turn: one a layer, since each holds its picture. */
     private final List<CgMaterialInstance> filterInstances = new ArrayList<>();
     private int filterInstancesUsed;
@@ -526,6 +526,8 @@ final class CgCanvasLayers {
     private void mask(CgCanvasLayer l) {
         CgCanvas cv = canvas;
         if (l.maskPath != null) {
+            cv.save();
+            cv.setTransform(l.ma, l.mb, l.mc, l.md, l.mtx, l.mty);
             cv.paths.draw(l.maskPath, l.maskStroke, CgPaint.color(0xFFFFFFFF), CgUiMaterials.element(CgBlendMode.MASK));
             // Outside the path's bounds nothing was masked: the composite stops there
             float r = CgCanvasPaths.reach(l.maskStroke);
@@ -535,6 +537,7 @@ final class CgCanvasLayers {
             maskY0 = bounds[1] - 1f;
             maskX1 = bounds[2] + 1f;
             maskY1 = bounds[3] + 1f;
+            cv.restore();
         } else {
             // On the rect asked for, not the picture's region: a partly clipped one would squash the paint into it
             boolean whole = Float.isNaN(l.rectX);

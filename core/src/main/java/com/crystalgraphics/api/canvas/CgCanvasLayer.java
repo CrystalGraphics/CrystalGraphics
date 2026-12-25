@@ -63,6 +63,8 @@ public final class CgCanvasLayer implements AutoCloseable {
     CgFilter filter;
     CgBlendMode blend;
     @Nullable CgVectorPath maskPath;
+    /** The transform {@link #maskPath} was given under: it is drawn as the layer closes, whatever was set since. */
+    float ma, mb, mc, md, mtx, mty;
     @Nullable CgPaint maskPaint;
     /** A stroked path's mask: the outline, not the fill. */
     @Nullable CgStroke maskStroke;
@@ -181,6 +183,12 @@ public final class CgCanvasLayer implements AutoCloseable {
         settable();
         alone(change == null);
         maskPath = Objects.requireNonNull(path, "path");
+        ma = canvas.a;
+        mb = canvas.b;
+        mc = canvas.c;
+        md = canvas.d;
+        mtx = canvas.tx;
+        mty = canvas.ty;
         maskPaint = null;
         return this;
     }
