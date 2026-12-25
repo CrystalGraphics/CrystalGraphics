@@ -202,12 +202,13 @@ abstract class SingleJarSettings @Inject constructor(private val settings: Setti
                 it.tree == tree && it.branch == branch && it.version == version
             }.pins
         }
+        val sync = System.getProperty("idea.sync.active") == "true"
         settings.gradle.projectsLoaded {
             rootProject.allprojects {
                 pins[path]?.forEach { (key, value) ->
                     if (!hasProperty(key)) extensions.extraProperties.set(key, value)
                 }
-                excludeNodeOutputs()
+                if (sync) excludeNodeOutputs()
                 // After the node's loader plugin: applied before it, ModDevGradle asked a Java 21 toolchain of 26.2
                 if (path in pins) afterEvaluate { excludeRuns() }
             }
@@ -294,6 +295,9 @@ class Targets {
  * their `build`, `.gradle` and dev clients' folders would be indexed with its sources. That project excludes them: every
  * `versions/<node>/` below it, to a depth that reaches a tree's branches (`runtime/mc/modern/<branch>/versions`). The
  * outermost project claims a folder. A node the build includes is a module of its own, which `excludeRuns` covers.
+ *
+ * Only in an IDE sync: it lists every folder of every project, and the configuration cache would then be thrown away by
+ * each picture or trace a harness run writes.
  */
 private fun Project.excludeNodeOutputs() {
     val claimed = rootProject.extensions.extraProperties.let {
