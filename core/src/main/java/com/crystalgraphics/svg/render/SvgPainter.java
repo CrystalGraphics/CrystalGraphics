@@ -351,7 +351,8 @@ public final class SvgPainter {
             if (blend != null) blendLayer = canvas.layer().blend(blend);
             else if (style.isolated()) blendLayer = canvas.layer();
             float opacity = style.opacity();
-            if (opacity < 1f) layer = canvas.layer().opacity(Math.max(0f, opacity));
+            boolean inPaint = opacity < 1f && node instanceof SvgShape shape && paintsOnce(shape, style);
+            if (opacity < 1f && !inPaint) layer = canvas.layer().opacity(Math.max(0f, opacity));
             SvgClipPath textClip = clip(style, area);
             if (textClip != null) paintLayer = canvas.layer();
             if (node instanceof SvgShape && style.crispEdges()) crispLayer = canvas.layer().filter(CRISP);
@@ -362,7 +363,7 @@ public final class SvgPainter {
             if (mask != null && maskLayer == null) maskLayer = canvas.layer();
             CgCanvasLayer filterLayer = filter(style, area);
             try {
-                if (node instanceof SvgShape shape) draw(shape, style, geometry);
+                if (node instanceof SvgShape shape) draw(shape, style, geometry, inPaint ? Math.max(0f, opacity) : 1f);
                 else if (node instanceof SvgText text) {
                     if (underText != null) underText.accept(text);
                     drawText(text);
@@ -407,13 +408,28 @@ public final class SvgPainter {
         ctm.mul(m);
     }
 
-    private void draw(SvgShape shape, SvgStyle style, CgVectorPath geometry) {
+    /**
+     * Whether {@code shape} covers each pixel once, with one colour or gradient: its {@code opacity} is then its paint's,
+     * and it needs no layer. A drawing of a few hundred see-through shapes was as many passes.
+     */
+    static boolean paintsOnce(SvgShape shape, SvgStyle style) {
+        if (style.crispEdges() || !style.filter().isNone()) return false;
+        if (shape.markable() && (style.markerStart() != null || style.markerMid() != null || style.markerEnd() != null)) return false;
+        return !paints(shape, "fill", style.fill()) || !paints(shape, "stroke", style.stroke());
+    }
+
+    private static boolean paints(SvgShape shape, String property, SvgStyle.Paint paint) {
+        return shape.contextPaint(property) != null || paint.server() != null || paint.current() || paint.argb() >>> 24 != 0;
+    }
+
+    /** @param opacity the shape's own, where it is painted in rather than given a layer */
+    private void draw(SvgShape shape, SvgStyle style, CgVectorPath geometry, float opacity) {
         if (geometry.isEmpty() || !style.visible()) return;
         float diagonal = SvgPaths.diagonal(vw, vh);
         ownColor = shape.declaresColor() || usedBy != null && usedBy.declaresColor();
         SvgStyle.Paint fillPaintSpec = contextual(shape.contextPaint("fill"), style.fill());
         SvgStyle.Paint linePaintSpec = contextual(shape.contextPaint("stroke"), style.stroke());
-        float fillOpacity = style.fillOpacity(), strokeOpacity = style.strokeOpacity();
+        float fillOpacity = style.fillOpacity() * opacity, strokeOpacity = style.strokeOpacity() * opacity;
         String fillServer = flat ? null : fillPaintSpec.server();
         if (!flat) {
             checkPaint(fillPaintSpec, "a fill");
