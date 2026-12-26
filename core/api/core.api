@@ -5442,12 +5442,21 @@ com/crystalgraphics/api/text/CgInlineBox
   access public,final,record
   extends java/lang/Record
   method public <init> (FFF)V
+  method public <init> (FFFLcom/crystalgraphics/api/text/CgInlineBox$Edge;)V
   method public ascent ()F
   method public descent ()F
+  method public edge ()Lcom/crystalgraphics/api/text/CgInlineBox$Edge;
   method public width ()F
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/api/text/CgInlineBox$Edge
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final BOTTOM Lcom/crystalgraphics/api/text/CgInlineBox$Edge;
+  field public,static,final TOP Lcom/crystalgraphics/api/text/CgInlineBox$Edge;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/api/text/CgInlineBox$Edge;
+  method public,static values ()[Lcom/crystalgraphics/api/text/CgInlineBox$Edge;
 com/crystalgraphics/api/text/CgJustify
   access public,final,enum
   extends java/lang/Enum

@@ -2,6 +2,7 @@ package com.crystalgraphics.text.layout;
 
 import com.crystalgraphics.text.unicode.CgBidi;
 import com.crystalgraphics.text.unicode.CgGraphemes;
+import com.crystalgraphics.api.text.CgInlineBox;
 import com.crystalgraphics.api.text.CgLineShape;
 import com.crystalgraphics.api.text.CgDecorationRules;
 import com.crystalgraphics.api.text.CgCjkRules;
@@ -1131,14 +1132,8 @@ public final class CgTextLayoutEngine {
             boolean[] lineJustifiable = justifiableByLine.get(lineIndex);
             lineStart[lineIndex] = index;
 
-            CgFontMetrics lineMetrics = computeLineMetrics(line, fallbackMetrics);
-            float thisLineHeight = lineHeightOverride > 0 ? lineHeightOverride : lineMetrics.getLineHeight();
-            // A box taller than a set line height grows its line, as in CSS
-            for (CgShapedRun run : line) {
-                if (run.inlineBox() != null) {
-                    thisLineHeight = Math.max(thisLineHeight, run.inlineBox().ascent() + run.inlineBox().descent());
-                }
-            }
+            CgFontMetrics lineMetrics = computeLineMetrics(line, fallbackMetrics, lineHeightOverride);
+            float thisLineHeight = lineHeightOverride > 0 && !boxed(line) ? lineHeightOverride : lineMetrics.getLineHeight();
             lineHeights[lineIndex] = thisLineHeight;
 
             float lineBaseline = cumulativeY + lineMetrics.getAscender();
@@ -1368,12 +1363,20 @@ public final class CgTextLayoutEngine {
         return new CgTextDecorationRect(x0, x1, y, thickness, argb, fontKey, kind != CgTextDecoration.STRIKETHROUGH);
     }
 
+    private static boolean boxed(List<CgShapedRun> line) {
+        for (CgShapedRun run : line) {
+            if (run.inlineBox() != null) return true;
+        }
+        return false;
+    }
+
     /**
      * The max-over-metrics ({@link CgFontFamily#combineMetrics}) of every distinct resolved
      * font actually used by {@code line}'s runs, falling back to {@code fallbackMetrics} for
      * any run without a resolved font (and for an empty line).
      */
-    private static CgFontMetrics computeLineMetrics(List<CgShapedRun> line, CgFontMetrics fallbackMetrics) {
+    private static CgFontMetrics computeLineMetrics(List<CgShapedRun> line, CgFontMetrics fallbackMetrics,
+                                                  float lineHeightOverride) {
         if (line.isEmpty()) {
             return fallbackMetrics;
         }
@@ -1387,16 +1390,33 @@ public final class CgTextLayoutEngine {
             collected.add(font != null ? font.getMetrics() : fallbackMetrics);
         }
         CgFontMetrics fonts = CgFontFamily.combineMetrics(collected);
-        float ascent = fonts.getAscender(), descent = fonts.getDescender();
-        boolean boxed = false;
+        if (!boxed(line)) return fonts;
+        // CSS 2.1 §10.8.1: half the leading is above the text and half below, and a box is measured against both.
+        // The ascent and descent kept here leave that half out, as a line of text alone has them
+        float height = lineHeightOverride > 0 ? lineHeightOverride : fonts.getLineHeight();
+        float half = (height - fonts.getAscender() - fonts.getDescender()) / 2f;
+        float ascent = fonts.getAscender(), descent = fonts.getDescender(), top = 0, bottom = 0;
         for (CgShapedRun run : line) {
-            if (run.inlineBox() == null) continue;
-            boxed = true;
-            ascent = Math.max(ascent, run.inlineBox().ascent() - run.baselineShift());
-            descent = Math.max(descent, run.inlineBox().descent() + run.baselineShift());
+            CgInlineBox box = run.inlineBox();
+            if (box == null) continue;
+            if (box.edge() == CgInlineBox.Edge.TOP) top = Math.max(top, box.ascent() + box.descent());
+            else if (box.edge() == CgInlineBox.Edge.BOTTOM) bottom = Math.max(bottom, box.ascent() + box.descent());
+            else {
+                ascent = Math.max(ascent, box.ascent() - run.baselineShift() - half);
+                descent = Math.max(descent, box.descent() + run.baselineShift() - half);
+            }
         }
-        if (!boxed) return fonts;
-        return new CgFontMetrics(ascent, descent, fonts.getLineGap(), Math.max(fonts.getLineHeight(), ascent + descent),
+        float held = Math.max(height, ascent + descent + 2 * half);
+        // A box against an edge grows the line away from that edge
+        if (top > held) {
+            descent += top - held;
+            held = top;
+        }
+        if (bottom > held) {
+            ascent += bottom - held;
+            held = bottom;
+        }
+        return new CgFontMetrics(ascent, descent, fonts.getLineGap(), held,
                 fonts.getXHeight(), fonts.getCapHeight(), fonts.getUnderlineOffset(), fonts.getUnderlineThickness(),
                 fonts.getStrikeoutOffset(), fonts.getStrikeoutThickness());
     }
