@@ -52,6 +52,7 @@ import java.util.Set;
  * @param box                room this range holds instead of text; the range is one {@code U+FFFC}
  * @param startSpace         room before the range's first character, such as an inline element's padding and border
  * @param endSpace           the same after its last
+ * @param palette            the palette a colour font draws this range in; null takes the text's
  */
 @Builder
 public record CgStyleSpan(
@@ -68,7 +69,8 @@ public record CgStyleSpan(
         @Nullable CgFontFamilyGroup family,
         @Nullable CgInlineBox box,
         float startSpace,
-        float endSpace
+        float endSpace,
+        @Nullable CgFontPalette palette
 ) {
 
     /** CSS's {@code normal} weight. */
@@ -83,6 +85,15 @@ public record CgStyleSpan(
                        float baselineShift, int decorationArgb) {
         this(start, end, weight, italic, oblique, decorations, argbColor, fontFeatures, baselineShift, decorationArgb,
                 null, null, 0f, 0f);
+    }
+
+    /** A span in the text's own palette. */
+    public CgStyleSpan(int start, int end, float weight, boolean italic, float oblique,
+                       Set<CgTextDecoration> decorations, int argbColor, List<CgFontFeature> fontFeatures,
+                       float baselineShift, int decorationArgb, @Nullable CgFontFamilyGroup family,
+                       @Nullable CgInlineBox box, float startSpace, float endSpace) {
+        this(start, end, weight, italic, oblique, decorations, argbColor, fontFeatures, baselineShift, decorationArgb,
+                family, box, startSpace, endSpace, null);
     }
 
     public CgStyleSpan {

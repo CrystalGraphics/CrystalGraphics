@@ -2,15 +2,21 @@ package com.crystalgraphics.text.color;
 
 import com.crystalgraphics.api.font.CgFont;
 import com.crystalgraphics.api.font.CgFontFamily;
+import com.crystalgraphics.api.font.CgFontFamilyGroup;
 import com.crystalgraphics.api.font.CgFontStyle;
 import com.crystalgraphics.api.text.CgBakedGlyphs;
 import com.crystalgraphics.api.text.CgFontPalette;
+import com.crystalgraphics.api.text.CgStyleSpan;
+import com.crystalgraphics.api.text.CgStyledText;
 import com.crystalgraphics.api.text.CgFontVariantEmoji;
 import com.crystalgraphics.api.text.CgTextLayout;
 import com.crystalgraphics.text.font.CgColourFontPaintTest;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
+
+import java.util.List;
+import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
@@ -55,6 +61,16 @@ public class CgFontPaletteTest {
         for (int argb : CgTextLayout.of("❤", CgFontFamily.of(layered)).build().baked().argbColor()) {
             assertTrue("the plain palette is untouched", argb != 0xFF00FF00);
         }
+    }
+
+    @Test
+    public void aSpansPaletteIsItsOwn() {
+        CgStyleSpan green = CgStyleSpan.builder().start(1).end(2).palette(allGreen()).build();
+        int[] colours = CgTextLayout.of(new CgStyledText("❤❤", List.of(green)),
+                CgFontFamilyGroup.of(Map.of(CgFontStyle.REGULAR, CgFontFamily.of(layered)))).build().baked().argbColor();
+        int greens = 0;
+        for (int argb : colours) if (argb == 0xFF00FF00) greens++;
+        assertTrue(greens > 0 && greens < colours.length / 2 + 1);
     }
 
     @Test
