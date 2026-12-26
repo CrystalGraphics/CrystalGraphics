@@ -32,9 +32,9 @@ public record CgDecodeRequest(String name, CgImageCaps caps, int width, int heig
         }
     }
 
-    /** At the file's size, with {@link CgImageCaps#local()}. */
+    /** At the file's size, with {@link CgImageCaps#strict()}: give an app's own file {@link CgImageCaps#local()}. */
     public static CgDecodeRequest of(String name) {
-        return new CgDecodeRequest(name, CgImageCaps.local(), 0, 0, NEVER);
+        return new CgDecodeRequest(name, CgImageCaps.strict(), 0, 0, NEVER);
     }
 
     public CgDecodeRequest caps(CgImageCaps caps) {

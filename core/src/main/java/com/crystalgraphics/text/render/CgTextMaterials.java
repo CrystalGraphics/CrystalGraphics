@@ -2,6 +2,7 @@ package com.crystalgraphics.text.render;
 
 import com.crystalgraphics.gpu.resource.CgTextureManager;
 import com.crystalgraphics.gpu.resource.CgTexture2DArray;
+import com.crystalgraphics.storage.web.CgDataUrl;
 import com.crystalgraphics.svg.SvgPicture;
 import com.crystalgraphics.api.canvas.CgVectorTiles;
 import com.crystalgraphics.api.state.CgBlendState;
@@ -166,6 +167,7 @@ public final class CgTextMaterials {
 
     /** Whether a picture paint's file is a vector drawing, sampled from a tile of its own ({@link #tile}). */
     public static boolean vector(String path) {
+        if (CgDataUrl.is(path)) return SvgPicture.named(path);
         int end = path.length();
         for (int i = 0; i < path.length(); i++) {
             if (path.charAt(i) == '?' || path.charAt(i) == '#') {
@@ -173,7 +175,7 @@ public final class CgTextMaterials {
                 break;
             }
         }
-        return path.startsWith("data:image/svg") || path.regionMatches(true, Math.max(0, end - 4), ".svg", 0, 4);
+        return path.regionMatches(true, Math.max(0, end - 4), ".svg", 0, 4);
     }
 
     /**

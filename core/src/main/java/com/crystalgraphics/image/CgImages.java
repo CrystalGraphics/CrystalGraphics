@@ -108,7 +108,7 @@ public final class CgImages {
 
     /** The whole file, read within the caps. */
     static byte[] read(String path) throws IOException {
-        int most = CgImageCaps.local().maxEncodedBytes();
+        int most = CgImageCaps.forPath(path).maxEncodedBytes();
         if (CgDataUrl.is(path)) return CgDataUrl.parse(path, most).body();
         try (InputStream in = CgIO.openStream(path)) {
             if (in == null) throw new IOException("no such file");

@@ -199,6 +199,8 @@ public final class CgImageStream {
                 else if (next < count) end("it ends after " + next + " of " + count + " frames");
             } catch (CgImageException e) {
                 end(e.getMessage());
+            } catch (OutOfMemoryError e) {
+                end("not enough memory to decode it");
             }
             closeReader();
         }

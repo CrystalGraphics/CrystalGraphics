@@ -94,7 +94,7 @@ public final class CgEmoji implements CgGlyphPicture {
         CgImageFrames frames;
         try {
             // Checked as it loaded, so only its decode caps apply now
-            frames = CgImageCodecs.decode(file, CgDecodeRequest.of(token()).caps(CgImageCaps.local())).frames();
+            frames = CgImageCodecs.decode(file, CgDecodeRequest.of(token()).caps(CgImageCaps.strict())).frames();
         } catch (CgImageException e) {
             LogManager.getLogger("CrystalGraphics").warn("[crystalgraphics] emoji: {}", e.getMessage());
             return null;

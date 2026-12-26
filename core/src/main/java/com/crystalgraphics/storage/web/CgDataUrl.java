@@ -32,9 +32,9 @@ public final class CgDataUrl {
         this.body = body;
     }
 
-    /** Whether {@code url} has the {@code data:} scheme. */
+    /** Whether {@code url} has the {@code data:} scheme, marked as a server's ({@link CgWeb#ofServer}) or not. */
     public static boolean is(String url) {
-        return url.regionMatches(true, 0, "data:", 0, 5);
+        return url.regionMatches(true, CgWeb.isOfServer(url) ? CgWeb.SERVER.length() : 0, "data:", 0, 5);
     }
 
     /** The URL shortened for a log or an error: its start and its length. */
@@ -51,6 +51,7 @@ public final class CgDataUrl {
      */
     public static CgDataUrl parse(String url, int maxBytes) throws IOException {
         if (!is(url)) throw new IOException("not a data: URL");
+        url = CgWeb.address(url);
         int fragment = url.indexOf('#');
         String input = url.substring(5, fragment < 0 ? url.length() : fragment);
         int comma = input.indexOf(',');

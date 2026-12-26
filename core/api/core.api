@@ -10621,7 +10621,10 @@ com/crystalgraphics/image/codec/CgImageCaps
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
   method public,static emoji ()Lcom/crystalgraphics/image/codec/CgImageCaps;
+  method public,static forPath (Ljava/lang/String;)Lcom/crystalgraphics/image/codec/CgImageCaps;
+  method public,static fromOutside (Ljava/lang/String;)Z
   method public,static local ()Lcom/crystalgraphics/image/codec/CgImageCaps;
+  method public,static strict ()Lcom/crystalgraphics/image/codec/CgImageCaps;
   method public,static web ()Lcom/crystalgraphics/image/codec/CgImageCaps;
 com/crystalgraphics/image/codec/CgImageCodec
   access public,abstract,interface
@@ -21344,6 +21347,7 @@ com/crystalgraphics/svg/SvgDocument
   method public panned ([FFFFF)[F
   method public pauseAnimations ()Lcom/crystalgraphics/svg/SvgDocument;
   method public paused ()Z
+  method public pictureHref (Ljava/lang/String;)Ljava/lang/String;
   method public preserveAspectRatio (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgDocument;
   method public reload ()Z
   method public restyled ()V
@@ -21808,6 +21812,7 @@ com/crystalgraphics/svg/element/SvgImage
   method public href ()Ljava/lang/String;
   method public href (Ljava/lang/String;)Lcom/crystalgraphics/svg/element/SvgImage;
   method public preserveAspectRatio (Ljava/lang/String;)Lcom/crystalgraphics/svg/element/SvgImage;
+  method public source ()Ljava/lang/String;
   method public width ()F
   method public width (Lcom/crystalgraphics/svg/style/SvgStyle;F)F
   method public x ()F

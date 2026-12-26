@@ -241,14 +241,14 @@ public final class SvgHit {
         if (events == SvgStyle.SvgPointerEvents.NONE || !answers(events, style.visible(), true, false)) return false;
         float w = image.width(style, vw), h = image.height(style, vh);
         if ((w <= 0f || h <= 0f) && !image.href().isEmpty() && (CgDataUrl.is(image.href()) || !image.href().contains("://"))) {
-            if (SvgPicture.named(image.href())) {
-                SvgPicture picture = SvgPicture.of(image.href());
+            if (SvgPicture.named(image.source())) {
+                SvgPicture picture = SvgPicture.of(image.source());
                 if (picture != null) {
                     if (w <= 0f) w = picture.width();
                     if (h <= 0f) h = picture.height();
                 }
             } else {
-                CgImage picture = CgImages.of(image.href());
+                CgImage picture = CgImages.of(image.source());
                 if (picture.ready()) {
                     if (w <= 0f) w = picture.width();
                     if (h <= 0f) h = picture.height();

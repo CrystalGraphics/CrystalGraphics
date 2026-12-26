@@ -189,7 +189,7 @@ final class CgEmojiPackCompiler implements CgAssetCompiler<CgEmojiPack> {
     /** Checked against its caps, a moving GIF converted where that is smaller, and every frame read once for its timeline. */
     private static CgEmoji decoded(String namespace, String name, String path, byte[] bytes, boolean icon)
             throws IOException {
-        CgImageCaps caps = icon ? CgImageCaps.local().withMaxSide(CgEmojiPack.MAX_ICON_SIDE) : CgImageCaps.emoji();
+        CgImageCaps caps = icon ? CgImageCaps.strict().withMaxSide(CgEmojiPack.MAX_ICON_SIDE) : CgImageCaps.emoji();
         CgDecodeRequest request = CgDecodeRequest.of(namespace + ":" + path)
                 .caps(caps.withMaxEncodedBytes(CgEmojiPack.MAX_FILE_BYTES));
         CgImageInfo info = CgImageCodecs.info(bytes, request);

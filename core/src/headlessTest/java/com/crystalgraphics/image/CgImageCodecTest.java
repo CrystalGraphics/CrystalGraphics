@@ -60,7 +60,7 @@ public class CgImageCodecTest {
 
     private static void check(CgImageFixtures.Fixture fixture, List<String> faults) throws IOException {
         if (4L * fixture.width() * fixture.height() * fixture.durations().length
-                > CgImageCaps.local().maxDecodedBytes()) {
+                > CgImageCaps.strict().maxDecodedBytes()) {
             stream(fixture, faults);
             return;
         }

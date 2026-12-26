@@ -96,7 +96,7 @@ final class CgImageSource implements CgReloadable {
     }
 
     CgDecodeRequest request() {
-        return CgDecodeRequest.of(name).caps(CgImageCaps.local()).cancelled(() -> disposed);
+        return CgDecodeRequest.of(name).caps(CgImageCaps.forPath(path)).cancelled(() -> disposed);
     }
 
     /** The file's bytes, recorded for reload. */
@@ -214,6 +214,8 @@ final class CgImageSource implements CgReloadable {
                 header(CgImageCodecs.info(read(), request()));
             } catch (IOException | CancellationException e) {
                 fail(e);
+            } catch (OutOfMemoryError e) {
+                outOfMemory();
             }
         });
     }
@@ -223,6 +225,11 @@ final class CgImageSource implements CgReloadable {
         String message = e instanceof CgImageException ? e.getMessage() : name + ": " + e.getMessage();
         if (error == null) LOG.warn("Picture not loaded: {}", message);
         error = message;
+    }
+
+    /** A picture that doesn't fit is a broken one, not a load that never ends. */
+    void outOfMemory() {
+        fail(new IOException("not enough memory to decode it"));
     }
 
     @Override

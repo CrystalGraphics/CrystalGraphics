@@ -55,7 +55,7 @@ import java.util.function.IntSupplier;
 public final class CgImage {
 
     static final int FULL = -1;
-    /** Half-octaves up to 16384, the largest side read. */
+    /** Half-octaves up to 16384; a size past them is the full picture. */
     static final int BUCKETS = 29;
 
     private static final int RESIDENT_FRAMES = 256;
@@ -163,6 +163,8 @@ public final class CgImage {
             }
         } catch (IOException | CancellationException e) {
             source.fail(e);
+        } catch (OutOfMemoryError e) {
+            source.outOfMemory();
         }
         return this;
     }
@@ -398,6 +400,8 @@ public final class CgImage {
                 publish(load, decode(source.read()));
             } catch (IOException | CancellationException e) {
                 source.fail(e);
+            } catch (OutOfMemoryError e) {
+                source.outOfMemory();
             }
         });
     }

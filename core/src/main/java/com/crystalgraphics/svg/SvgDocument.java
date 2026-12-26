@@ -1,5 +1,9 @@
 package com.crystalgraphics.svg;
 
+import com.crystalgraphics.image.codec.CgImageCaps;
+import com.crystalgraphics.storage.web.CgDataUrl;
+import com.crystalgraphics.storage.web.CgWeb;
+import java.util.IdentityHashMap;
 import java.util.Objects;
 import com.crystalgraphics.svg.paint.SvgPattern;
 import com.crystalgraphics.svg.paint.SvgGradient;
@@ -231,6 +235,7 @@ public final class SvgDocument extends SvgTypedNode<SvgDocument> {
      * }</pre>
      */
     public SvgDocument base(@Nullable String path) {
+        pictureHrefs.clear();
         base = path;
         return this;
     }
@@ -241,10 +246,36 @@ public final class SvgDocument extends SvgTypedNode<SvgDocument> {
         return base;
     }
 
+    private boolean outside;
+    /** What {@link #pictureHref} answered: it is asked every draw, and a data: URL may be megabytes. */
+    private final Map<String, String> pictureHrefs = new IdentityHashMap<>();
+
+    /** This document came from outside the game: what it embeds is held to the same limits. */
+    void outside() {
+        outside = true;
+        pictureHrefs.clear();
+    }
+
+    /**
+     * What an {@code image} or {@code feImage} of this document loads for {@code href}: a {@code data:} picture of a file
+     * from outside is marked as one ({@link CgWeb#ofServer}).
+     */
+    public String pictureHref(String href) {
+        if (!CgDataUrl.is(href)) return href;
+        String known = pictureHrefs.get(href);
+        if (known != null) return known;
+        boolean theirs = outside || base != null && CgImageCaps.fromOutside(base);
+        // An animated href brings new strings: forget rather than grow
+        if (pictureHrefs.size() > 64) pictureHrefs.clear();
+        known = theirs ? CgWeb.ofServer(href) : href;
+        pictureHrefs.put(href, known);
+        return known;
+    }
+
     /** The document at {@code path}, beside this one; null where there is none or it may not be reached. */
     @Nullable
     private SvgDocument external(String path) {
-        if (base == null || path.isEmpty() || path.startsWith("data:") || path.contains("://")) return null;
+        if (base == null || path.isEmpty() || CgDataUrl.is(path) || path.contains("://")) return null;
         String resolved = path;
         if (path.indexOf(':') < 0) {
             int colon = base.indexOf(':');

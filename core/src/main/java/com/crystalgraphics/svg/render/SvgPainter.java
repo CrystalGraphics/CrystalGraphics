@@ -789,17 +789,18 @@ public final class SvgPainter {
             drawItself(node, style);
             return;
         }
+        String href = node.source();
         CgBrush brush = null;
         float iw = 0f, ih = 0f;
         // A picture inside the text is drawn; a file does not get to reach the network
         // A data: address holds namespace addresses of its own
-        boolean broken = !CgDataUrl.is(node.href()) && node.href().contains("://");
+        boolean broken = !CgDataUrl.is(href) && href.contains("://");
         if (broken) {
             if (warned.add("image")) SvgLog.warn("svg: an image of a web address is not loaded");
-        } else if (SvgPicture.named(node.href())) {
-            SvgPicture picture = SvgPicture.of(node.href());
+        } else if (SvgPicture.named(href)) {
+            SvgPicture picture = SvgPicture.of(href);
             if (picture == null) {
-                if (SvgPicture.loading(node.href())) {
+                if (SvgPicture.loading(href)) {
                     canvas.loading();
                     return;
                 }
@@ -811,7 +812,7 @@ public final class SvgPainter {
             }
         }
         if (brush == null) {
-            CgImage image = CgImages.of(broken ? BROKEN_IMAGE : node.href());
+            CgImage image = CgImages.of(broken ? BROKEN_IMAGE : href);
             if (!broken && image.error() != null) {
                 broken = true;
                 image = CgImages.of(BROKEN_IMAGE);

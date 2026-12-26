@@ -65,6 +65,11 @@ public final class SvgImage extends SvgTypedNode<SvgImage> {
         return href;
     }
 
+    /** What it loads for {@link #href()}: {@link SvgDocument#pictureHref}. */
+    public String source() {
+        return document() == null ? href() : document().pictureHref(href());
+    }
+
     /** The left edge of its rectangle. */
     public float x() {
         return x;
@@ -111,7 +116,8 @@ public final class SvgImage extends SvgTypedNode<SvgImage> {
      */
     public SvgImage decode() {
         // An SVG file is read as it is drawn
-        if (!href().isEmpty() && !href().contains("://") && !SvgPicture.named(href())) CgImages.of(href()).loadNow(1 << 24);
+        String source = source();
+        if (!source.isEmpty() && !source.contains("://") && !SvgPicture.named(source)) CgImages.of(source).loadNow(1 << 24);
         return this;
     }
 }

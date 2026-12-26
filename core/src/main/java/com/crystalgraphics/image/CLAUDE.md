@@ -43,7 +43,11 @@ CgImages.of("mymod:textures/gui/panel.png").loadNow(1 << 20);     // a small sti
 - **A size is a half-octave bucket** of the longer side, never above the file's. A still is resident whatever its size;
   an animation streams past `residentBytes` or 256 frames (a texture array's layers).
 - **Every file is untrusted**: sizes checked against `CgImageCaps` before allocating, a cancel checkpoint per frame,
-  a broken file gives what it has and says why. A change to a codec or the cache reader runs `CgImageFuzzTest`.
+  a broken file gives what it has and says why, and running out of memory is the picture's error too.
+- **Who a path is from picks its caps** (`CgImageCaps.forPath`): an app's and this computer's files get Chrome's
+  (a frame under 2 GiB); a web address, a mounted namespace and a server's mark get the strict ones. A `data:` URL
+  carries no origin, so whatever reads it from someone else's file marks it (`CgWeb.ofServer`), and the mark keys its
+  own handle: `SheetUrls`, `UiTemplates` and `SvgDocument.pictureHref` do. A change to a codec or the cache reader runs `CgImageFuzzTest`.
 - **A web picture** reads nothing until `CgWeb` hands its bytes over: `SOON` for its size, `VISIBLE` for a draw.
   Meanwhile it counts as loading, and its size comes from the web cache's index (`CgWeb.cachedPicture`). Newer
   bytes swap in place, keeping what shows until they decode; asking for a held path again revalidates it. A failure

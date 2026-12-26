@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg;
 
+import com.crystalgraphics.storage.web.CgDataUrl;
 import java.util.regex.Pattern;
 import java.util.regex.Matcher;
 import com.crystalgraphics.svg.style.SvgStyleSource;
@@ -176,7 +177,8 @@ public final class SvgPicture {
      * }</pre>
      */
     public static boolean named(String path) {
-        if (path.regionMatches(true, 0, "data:", 0, 5)) return path.regionMatches(true, 5, "image/svg+xml", 0, 13);
+        // Past the scheme's colon, so a server's mark costs no copy of the URL
+        if (CgDataUrl.is(path)) return path.regionMatches(true, path.indexOf(':') + 1, "image/svg+xml", 0, 13);
         int end = path.length();
         for (char mark : new char[] {'?', '#'}) {
             int at = path.indexOf(mark);
@@ -223,7 +225,7 @@ public final class SvgPicture {
         Matcher found = STYLESHEET.matcher(text);
         while (found.find()) {
             String href = found.group(1);
-            if (href.startsWith("#") || href.contains("://") || href.startsWith("data:")) continue;
+            if (href.startsWith("#") || href.contains("://") || CgDataUrl.is(href)) continue;
             String at = href.indexOf(':') >= 0 ? href : path.substring(0, Math.max(path.lastIndexOf('/'), path.indexOf(':')) + 1) + href;
             String css = CgIO.loadSource(at);
             if (css == null) SvgLog.warn("svg {}: its stylesheet {} could not be read", path, href);
@@ -281,6 +283,7 @@ public final class SvgPicture {
         }
         SvgPicture picture = new SvgPicture(document, svg, name);
         picture.outside = true;
+        document.outside();
         picture.heavy = svg.length() > MAX_STYLED_BYTES || expanded(document, new IdentityHashMap<>(), 0) > MAX_STYLED_ELEMENTS;
         return id == null ? picture : picture.symbol(id);
     }
@@ -335,6 +338,7 @@ public final class SvgPicture {
         picture.symbolOf = base;
         picture.part = id;
         picture.outside = base.outside;
+        if (base.outside) fresh.outside();
         picture.heavy = base.heavy;
         return picture;
     }
@@ -383,6 +387,7 @@ public final class SvgPicture {
         if (fresh == null) return null;
         // A file from outside the game reaches no other
         fresh.base(outside ? null : base.source);
+        if (outside) fresh.outside();
         if (part != null) {
             base.show(fresh, part);
             fresh.target(part);

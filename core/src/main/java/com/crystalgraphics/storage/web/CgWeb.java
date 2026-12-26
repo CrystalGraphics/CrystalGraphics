@@ -132,13 +132,14 @@ public final class CgWeb {
      * }</pre>
      *
      * <ul>
-     *   <li>Anything but {@code http(s)} is returned as it is: it is no web address to route.</li>
+     *   <li>A {@code data:} URL is marked too, so it is held to a server's limits rather than this app's.</li>
+     *   <li>Anything else is returned as it is.</li>
      *   <li>The server fetches only what it allowed the player ({@link CgWebRoute#allow}), by the unmarked URL.</li>
      * </ul>
      */
     public static String ofServer(String url) {
         String trimmed = url.trim();
-        return !isOfServer(trimmed) && CgWebUrl.is(trimmed) ? SERVER + trimmed : url;
+        return !isOfServer(trimmed) && (CgWebUrl.is(trimmed) || CgDataUrl.is(trimmed)) ? SERVER + trimmed : url;
     }
 
     /** Whether {@code url} is marked as a server's ({@link #ofServer}). */

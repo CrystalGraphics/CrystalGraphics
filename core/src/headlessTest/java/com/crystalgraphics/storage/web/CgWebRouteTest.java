@@ -1,5 +1,6 @@
 package com.crystalgraphics.storage.web;
 
+import com.crystalgraphics.image.codec.CgImageCaps;
 import com.crystalgraphics.image.codec.CgDecodeRequest;
 import com.crystalgraphics.image.codec.CgImageCodecs;
 import com.crystalgraphics.job.CgJob;
@@ -291,6 +292,8 @@ public class CgWebRouteTest {
             rig.restart();
             rig.tick(30);
             assertTrue(CgServerMounts.isMounted("linked"));
+            assertEquals("a server's pictures are held to the strict limits",
+                    CgImageCaps.strict(), CgImageCaps.forPath("linked:ui/a.png"));
             assertEquals(CgWebResource.State.READY, await(players.get(0).fetch(url("named.png"))).state());
             assertEquals(CgWebResource.State.READY,
                     await(players.get(0).fetch(url("imported.css"), CgWeb.Kind.STYLESHEET)).state());

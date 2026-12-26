@@ -318,7 +318,7 @@ public final class SvgFilter extends SvgTypedNode<SvgFilter> {
             warn("feImage href=" + href, "a web address; it draws nothing");
             return g.flood(0x00000000);
         }
-        CgImage image = CgImages.of(href).loadNow(1 << 22);
+        CgImage image = CgImages.of(document() == null ? href : document().pictureHref(href)).loadNow(1 << 22);
         if (!image.ready() || image.width() <= 0 || image.height() <= 0) return g.flood(0x00000000);
         var texture = CgImageTexture.of(image).flat();
         if (texture == null) return g.flood(0x00000000);
