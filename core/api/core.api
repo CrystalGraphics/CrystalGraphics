@@ -21515,6 +21515,8 @@ com/crystalgraphics/svg/SvgPicture
   method public maxY ()F
   method public minX ()F
   method public minY ()F
+  method public naturalHeight ()F
+  method public naturalWidth ()F
   method public outgrows ()Z
   method public sized ()Z
   method public source ()Ljava/lang/String;
