@@ -3,6 +3,7 @@ import cgbuildlogic.consumerApi
 import cgbuildlogic.consumerApiPreferring
 import cgbuildlogic.publishedModule
 import cgbuildlogic.registerDownloadTasks
+import java.net.URI
 import java.security.MessageDigest
 import java.io.File as JFile
 
@@ -286,7 +287,27 @@ onJava8Copy("fieldsOfOnJava8Copy", "CgFieldsOfTest against the Java 8 copies of 
 
 // ── unicodeTest: text against Unicode's own test files ──
 // Compiled for Java 8 against the Java 8 copies, because what Java's own classes answer depends on the JVM that runs
-// them. By hand, after CrystalGUI's tools/conformance/unicode.py: ./gradlew :core:unicode :core:unicodeOnJava8
+// them. By hand: ./gradlew :core:unicode :core:unicodeOnJava8. CrystalGUI's `conformance` runs the first.
+val unicodeFiles by tasks.registering {
+    description = "Downloads Unicode's test files, once for every checkout on the computer."
+    val version = "18.0.0"
+    val to = File(System.getProperty("user.home"), ".cache/crystalgui/unicode/$version")
+    val files = listOf("BidiTest.txt", "BidiCharacterTest.txt", "auxiliary/LineBreakTest.txt", "auxiliary/GraphemeBreakTest.txt",
+            "auxiliary/WordBreakTest.txt")
+    onlyIf { files.any { !File(to, it.substringAfter('/')).isFile } }
+    doLast {
+        to.mkdirs()
+        for (file in files) {
+            val into = File(to, file.substringAfter('/'))
+            if (into.isFile) continue
+            logger.lifecycle("Downloading Unicode's $file")
+            // Moved into place, so half a download is seen as none
+            val part = File(to, into.name + ".part")
+            URI.create("https://www.unicode.org/Public/$version/ucd/$file").toURL().openStream().use { from -> part.outputStream().use { from.copyTo(it) } }
+            if (!part.renameTo(into)) throw GradleException("could not write $into")
+        }
+    }
+}
 val unicodeTest: SourceSet by sourceSets.creating
 dependencies { "unicodeTestImplementation"("junit:junit:$junitVer") }
 run {
@@ -318,6 +339,9 @@ run {
                     .getOrElse(layout.buildDirectory.dir("conformance").get().asFile.absolutePath))
             testLogging { showStandardStreams = true }
             outputs.upToDateWhen { false }
+            dependsOn(unicodeFiles)
+            // CrystalGUI's command prints what failed, and still plays its other suites
+            ignoreFailures = gradle.parent?.startParameter?.taskNames.orEmpty().any { it.substringAfterLast(':') == "conformance" }
         }
     }
 }

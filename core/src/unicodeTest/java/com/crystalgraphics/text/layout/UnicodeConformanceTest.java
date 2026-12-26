@@ -30,7 +30,6 @@ import java.util.Map;
  * Right-to-left order, line breaks and characters, against Unicode's own test files. Run it on the Java it ships for:
  *
  * <pre>{@code
- * python -I tools/conformance/unicode.py          # once, from CrystalGUI: downloads the files
  * ./gradlew :core:unicode :core:unicodeOnJava8
  * }</pre>
  *
@@ -46,7 +45,7 @@ public class UnicodeConformanceTest {
         String at = System.getProperty("crystalgraphics.unicode");
         data = Paths.get(at);
         if (!Files.isRegularFile(data.resolve("LineBreakTest.txt"))) {
-            throw new IOException("No Unicode test files in " + at + ": python -I tools/conformance/unicode.py");
+            throw new IOException("No Unicode test files in " + at + ": ./gradlew :core:unicodeFiles");
         }
         results = Paths.get(System.getProperty("crystalgraphics.unicode.results"));
         Files.createDirectories(results);
