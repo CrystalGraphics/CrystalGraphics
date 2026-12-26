@@ -123,7 +123,7 @@ public final class CgShapedRun {
     /** Per-glyph horizontal offset in logical layout pixels. */
     private float[] offsetsX;
 
-    /** Per-glyph vertical offset in logical layout pixels. */
+    /** Per-glyph vertical offset in logical layout pixels, positive down. */
     private float[] offsetsY;
 
     /** Sum of all {@code advancesX} values (total run width in logical layout pixels). */
