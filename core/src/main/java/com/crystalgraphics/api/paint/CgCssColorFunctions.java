@@ -85,9 +85,9 @@ final class CgCssColorFunctions {
         Space space = functionSpace(name);
         if (space == null) return null;
         boolean relative = inside.startsWith("from ");
-        boolean own = space == Space.HWB || space == Space.LAB || space == Space.LCH;
+        boolean own = space == Space.HWB || space == Space.LAB || space == Space.LCH || space == Space.OKLAB || space == Space.OKLCH;
         // CgColor reads the other functions itself, but not with a missing channel
-        if (!relative && !own && !split(inside).contains("none") && !inside.contains("calc(")) return null;
+        if (!relative && !own && !split(inside).contains("none") && inside.indexOf('(') < 0) return null;
         if (!relative) {
             List<String> written = split(inside);
             // The comma syntax writes its alpha with no slash
@@ -211,8 +211,8 @@ final class CgCssColorFunctions {
         double value;
         if (named != null && named.containsKey(token)) {
             value = named.get(token);
-        } else if (token.startsWith("calc(") && token.endsWith(")")) {
-            value = new Calc(token.substring(5, token.length() - 1), present(named), space.percent[index]).read();
+        } else if (token.endsWith(")")) {
+            value = new Calc(token, present(named), space.percent[index]).read();
             // CSS reads NaN as 0, and holds an infinite channel to its range
             if (Double.isNaN(value) || space.hue == index && Double.isInfinite(value)) return 0;
             if (Double.isInfinite(value)) value = Math.signum(value) * space.percent[index];
@@ -222,9 +222,12 @@ final class CgCssColorFunctions {
             value = token.endsWith("%") ? number(token.substring(0, token.length() - 1)) / 100 * space.percent[index]
                     : number(token);
         }
-        // Lightness is held to its range and chroma to none below zero, as they are read
+        // Lightness and chroma are held to their range as they are read, save that OKLab may pass white: it is how an
+        // HDR colour is written
         boolean labLike = space == Space.LAB || space == Space.OKLAB, lchLike = space == Space.LCH || space == Space.OKLCH;
-        if (index == 0 && (labLike || lchLike)) return Math.max(0, Math.min(space.percent[0], value));
+        if (index == 0 && (labLike || lchLike)) {
+            return Math.max(0, space == Space.LAB || space == Space.LCH ? Math.min(100, value) : value);
+        }
         return index == 1 && lchLike ? Math.max(0, value) : value;
     }
 
@@ -239,8 +242,8 @@ final class CgCssColorFunctions {
     private static double alpha(String token, Map<String, Double> named) {
         if (token.equals("none")) return Double.NaN;
         if (named != null && named.containsKey(token)) return named.get(token);
-        if (token.startsWith("calc(") && token.endsWith(")")) {
-            double value = new Calc(token.substring(5, token.length() - 1), present(named), 1).read();
+        if (token.endsWith(")")) {
+            double value = new Calc(token, present(named), 1).read();
             return Double.isNaN(value) ? 0 : clamp01(value);
         }
         double a = token.endsWith("%") ? number(token.substring(0, token.length() - 1)) / 100 : number(token);
@@ -820,6 +823,7 @@ final class CgCssColorFunctions {
             }
             String word = text.substring(start, at);
             if (word.isEmpty()) throw new IllegalArgumentException("calc(): '" + text + "'");
+            if (take('(')) return function(word);
             Double name = named.get(word);
             type = name == null && word.endsWith("%") ? Type.PERCENT
                     : name == null && word.endsWith("deg") ? Type.ANGLE : Type.NUMBER;
@@ -834,6 +838,58 @@ final class CgCssColorFunctions {
             if (type == Type.PERCENT) return number(word.substring(0, word.length() - 1)) / 100 * percent;
             if (type == Type.ANGLE) return number(word.substring(0, word.length() - 3));
             return number(word);
+        }
+
+        /** {@code word(…)}, the bracket already taken. An angle is in degrees, and a plain number is radians. */
+        private double function(String word) {
+            List<Double> args = new ArrayList<>(3);
+            boolean angle = false;
+            do {
+                args.add(sum());
+                angle |= type == Type.ANGLE;
+                skip();
+            } while (take(','));
+            if (!take(')')) throw new IllegalArgumentException("calc(): '" + text + "'");
+            int count = args.size();
+            double a = args.get(0), b = count > 1 ? args.get(1) : 0;
+            type = Type.NUMBER;
+            if (count == 1) {
+                double radians = angle ? Math.toRadians(a) : a;
+                switch (word) {
+                    case "calc" -> { return a; }
+                    case "sin" -> { return Math.sin(radians); }
+                    case "cos" -> { return Math.cos(radians); }
+                    case "tan" -> { return Math.tan(radians); }
+                    case "asin", "acos", "atan" -> {
+                        type = Type.ANGLE;
+                        return Math.toDegrees(word.equals("asin") ? Math.asin(a) : word.equals("acos") ? Math.acos(a) : Math.atan(a));
+                    }
+                    case "sqrt" -> { return Math.sqrt(a); }
+                    case "exp" -> { return Math.exp(a); }
+                    case "log" -> { return Math.log(a); }
+                    case "abs" -> { return Math.abs(a); }
+                    case "sign" -> { return Math.signum(a); }
+                    default -> { }
+                }
+            }
+            switch (word) {
+                case "min" -> { return args.stream().mapToDouble(Double::doubleValue).min().getAsDouble(); }
+                case "max" -> { return args.stream().mapToDouble(Double::doubleValue).max().getAsDouble(); }
+                case "clamp" -> { if (count == 3) return Math.max(a, Math.min(b, args.get(2))); }
+                case "pow" -> { if (count == 2) return Math.pow(a, b); }
+                case "log" -> { if (count == 2) return Math.log(a) / Math.log(b); }
+                case "mod" -> { if (count == 2) return a - b * Math.floor(a / b); }
+                case "rem" -> { if (count == 2) return a % b; }
+                case "hypot" -> { return Math.sqrt(args.stream().mapToDouble(v -> v * v).sum()); }
+                case "atan2" -> {
+                    if (count == 2) {
+                        type = Type.ANGLE;
+                        return Math.toDegrees(Math.atan2(a, b));
+                    }
+                }
+                default -> { }
+            }
+            throw new IllegalArgumentException("calc(): no " + word + "() of " + count + " in '" + text + "'");
         }
 
         private void skip() {
