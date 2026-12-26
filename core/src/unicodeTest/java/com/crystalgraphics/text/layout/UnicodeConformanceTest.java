@@ -7,6 +7,7 @@ import com.crystalgraphics.text.unicode.CgBidi;
 import com.crystalgraphics.text.unicode.CgGraphemes;
 import com.google.gson.GsonBuilder;
 import org.junit.AfterClass;
+import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
@@ -33,7 +34,7 @@ import java.util.Map;
  * ./gradlew :core:unicode :core:unicodeOnJava8
  * }</pre>
  *
- * <p>A case is one line of a file. Scores and failures are written to {@code build/conformance}, or to
+ * <p>Every case passes, so one that fails is a failed test. A case is one line of a file. Scores and failures are written to {@code build/conformance}, or to
  * {@code -PconformanceDir=<folder>}. Written in Java 8's syntax.</p>
  */
 public class UnicodeConformanceTest {
@@ -74,6 +75,7 @@ public class UnicodeConformanceTest {
                         field[3].split(" "), field[4]));
             }
         }
+        score.requireAll();
     }
 
     /** The same for every pattern of character kinds, each kind stood for by one character. */
@@ -103,6 +105,7 @@ public class UnicodeConformanceTest {
                 score.check(line + "  (" + String.join(" ", levels) + ")", wrong);
             }
         }
+        score.requireAll();
     }
 
     /**
@@ -204,6 +207,7 @@ public class UnicodeConformanceTest {
                 score.check(marks, found.equals(expected) ? null : "breaks at " + found + ", not " + expected);
             }
         }
+        score.requireAll();
     }
 
     private static BufferedReader open(String name) throws IOException {
@@ -242,6 +246,11 @@ public class UnicodeConformanceTest {
             Map<String, String> failed = failing.get(page);
             if (failed == null) failing.put(page, failed = new LinkedHashMap<>());
             failed.put(what.replaceAll("\\s+", " "), wrong);
+        }
+
+        void requireAll() {
+            Map<String, String> failed = failing.get(page);
+            if (failed != null) Assert.fail(page + ": " + failed.size() + " cases fail, listed in the suite's json");
         }
 
         static void write() throws IOException {
