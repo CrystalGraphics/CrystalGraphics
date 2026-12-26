@@ -39,6 +39,7 @@ float cg_gradient_position(int g, int count, int k) {
 
 // Its colour at t, premultiplied, the spread folding t into its stops first.
 vec4 cg_gradient_color(int g, float t) {
+    if (t <= CG_GRADIENT_NONE) return vec4(0.0);
     vec4 head = GRADIENT_DATA(g).v;
     int count = int(head.z + 0.5);
     float first = cg_gradient_position(g, count, 0);

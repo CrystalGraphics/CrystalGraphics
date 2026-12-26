@@ -41,21 +41,33 @@ float cg_gradient_radial_t(vec2 p, vec2 centre, vec2 radii) {
     return length((p - centre) / max(radii, vec2(1e-4)));
 }
 
+// A t meaning no colour: the pixel is on none of the circles a focal gradient sweeps.
+#define CG_GRADIENT_NONE (-1e20)
+
 // t from the focal circle (`focus`, radius `fr` of the end circle) to the ellipse of `radii` about `centre`: SVG's
-// radial gradient with fx, fy, fr. The focal circle is brought inside the ellipse, so every point has one t.
+// radial gradient with fx, fy, fr, the largest t whose circle passes through p. A focus outside the ellipse makes a
+// cone, with CG_GRADIENT_NONE beside it.
 float cg_gradient_focal_t(vec2 p, vec2 centre, vec2 radii, vec2 focus, float fr) {
     vec2 r = max(radii, vec2(1e-4));
     vec2 f = (focus - centre) / r;
-    float reach = max(0.998 - fr, 0.0);
-    float len = length(f);
-    if (len > reach) f *= reach / len;
     vec2 d = -f;
     vec2 q = (p - centre) / r - f;
     float dr = 1.0 - fr;
     float a = dot(d, d) - dr * dr;   // negative: the focal circle is inside
     float b = dot(q, d) + fr * dr;
     float c = dot(q, q) - fr * fr;
-    return (b - sqrt(max(b * b - a * c, 0.0))) / a;
+    float under = b * b - a * c;
+    // Inside, every pixel is on a circle: rounding at the focus must not say otherwise, or it leaves a hole
+    if (a <= -1e-5) return (b - sqrt(max(under, 0.0))) / a;
+    float t;
+    if (a < 1e-5) {                  // the focus is on the ellipse
+        if (abs(b) < 1e-7) return CG_GRADIENT_NONE;
+        t = c / (2.0 * b);
+    } else {
+        if (under < 0.0) return CG_GRADIENT_NONE;
+        t = (b + sqrt(under)) / a;
+    }
+    return fr + t * dr < 0.0 ? CG_GRADIENT_NONE : t;
 }
 
 // t round `centre`, one clockwise turn from `startTurns`; p and centre in the box's own units, so it turns evenly.

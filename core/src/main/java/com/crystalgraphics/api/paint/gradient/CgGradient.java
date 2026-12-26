@@ -113,7 +113,8 @@ public final class CgGradient implements CgPaint {
 
     /**
      * {@link #radial} with a focal circle: 0 on the circle of radius {@code focalRadius} about ({@code focusX},
-     * {@code focusY}), 1 on the ellipse. A focus outside the ellipse is brought just inside it.
+     * {@code focusY}), 1 on the ellipse. A focus outside the ellipse draws a cone from it, transparent beside the
+     * cone, as SVG 2 does.
      *
      * <pre>{@code
      * CgGradient lit = CgGradient.focal(0.5f, 0.5f, 0.5f, 0.5f, 0.3f, 0.3f, 0f)    // the highlight up and left
