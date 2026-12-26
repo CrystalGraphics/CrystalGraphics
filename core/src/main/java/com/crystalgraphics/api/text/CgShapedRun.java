@@ -1,5 +1,6 @@
 package com.crystalgraphics.api.text;
 
+import javax.annotation.Nullable;
 import com.crystalgraphics.api.emoji.CgEmoji;
 import com.crystalgraphics.api.font.CgFont;
 import com.crystalgraphics.api.font.CgFontKey;
@@ -151,6 +152,10 @@ public final class CgShapedRun {
 
     /** See {@link CgStyleSpan#decorationArgb()} — {@code 0} means "draw it in the text's own colour". */
     private int decorationArgb;
+
+    /** See {@link CgStyleSpan#palette()}; null takes the paragraph's. */
+    @Nullable
+    private CgFontPalette palette;
 
     /** OpenType features to enable for this run's shaping. See {@link CgStyleSpan#fontFeatures()}. */
     private List<CgFontFeature> fontFeatures = List.of();

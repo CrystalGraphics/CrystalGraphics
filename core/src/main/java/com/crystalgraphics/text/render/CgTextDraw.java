@@ -1,5 +1,6 @@
 package com.crystalgraphics.text.render;
 
+import com.crystalgraphics.api.paint.effect.CgEffectPaint;
 import java.util.List;
 import com.crystalgraphics.render.ui.effect.CgEffectQuads;
 import com.crystalgraphics.api.font.CgFont;
@@ -80,6 +81,7 @@ public final class CgTextDraw {
     int[] layerScopes = new int[0];
     int scopedLayers;
     boolean contained = true;
+    float paintX, paintY, paintW, paintH;
     int clip;
     int spatialNode, effectNode;
     CgTextGamma gamma = CgTextGamma.initial();
@@ -121,6 +123,7 @@ public final class CgTextDraw {
         glyphScopes = null;
         scopedLayers = 0;
         contained = true;
+        paintX = paintY = paintW = paintH = 0f;
         clip = 0;
         spatialNode = effectNode = 0;
         gamma = CgTextGamma.initial();
@@ -136,6 +139,7 @@ public final class CgTextDraw {
                 && font == other.font && family == other.family && maxWidth == other.maxWidth
                 && maxHeight == other.maxHeight && targetPx == other.targetPx && x == other.x && y == other.y
                 && rgba == other.rgba && opacity == other.opacity && style == other.style && contained == other.contained && clip == other.clip
+                && paintX == other.paintX && paintY == other.paintY && paintW == other.paintW && paintH == other.paintH
                 && spatialNode == other.spatialNode && effectNode == other.effectNode && gamma.equals(other.gamma)
                 && sameScopes(other);
     }
@@ -160,6 +164,10 @@ public final class CgTextDraw {
         if (layerScopes.length < other.scopedLayers) layerScopes = new int[other.layerScopes.length];
         System.arraycopy(other.layerScopes, 0, layerScopes, 0, other.scopedLayers);
         contained = other.contained;
+        paintX = other.paintX;
+        paintY = other.paintY;
+        paintW = other.paintW;
+        paintH = other.paintH;
         clip = other.clip;
         spatialNode = other.spatialNode;
         effectNode = other.effectNode;
@@ -266,6 +274,23 @@ public final class CgTextDraw {
      */
     public CgTextDraw contained(boolean contained) {
         this.contained = contained;
+        return this;
+    }
+
+    /**
+     * The box a {@link CgEffectPaint.Space#BOX} paint spans, in {@link #at}'s coordinates. Without one it spans the
+     * whole text.
+     *
+     * <pre>{@code
+     * // one gradient down a panel, shown by each label in it
+     * draw.at(8f, 24f).paintBox(0f, 0f, 200f, 120f);
+     * }</pre>
+     */
+    public CgTextDraw paintBox(float x, float y, float width, float height) {
+        paintX = x;
+        paintY = y;
+        paintW = width;
+        paintH = height;
         return this;
     }
 

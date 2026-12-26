@@ -384,7 +384,7 @@ public final class CgTextLayoutEngine {
                 .advancesX(advances).offsetsX(r.offsetsX()).offsetsY(r.offsetsY())
                 .totalAdvance(r.totalAdvance() + added)
                 .sourceStart(r.sourceStart()).sourceEnd(r.sourceEnd())
-                .argbColor(r.argbColor()).decorations(r.decorations()).decorationArgb(r.decorationArgb())
+                .argbColor(r.argbColor()).decorations(r.decorations()).decorationArgb(r.decorationArgb()).palette(r.palette())
                 .shapedAs(r).baselineShift(r.baselineShift())
                 .safeToBreakBefore(r.safeToBreakBefore())
                 .syntheticBold(r.syntheticBold()).syntheticSkew(r.syntheticSkew()).emoji(r.emoji());
@@ -835,7 +835,7 @@ public final class CgTextLayoutEngine {
                 .advancesX(r.advancesX()).offsetsX(r.offsetsX()).offsetsY(r.offsetsY())
                 .totalAdvance(r.totalAdvance())
                 .sourceStart(r.sourceStart() + offset).sourceEnd(r.sourceEnd() + offset)
-                .argbColor(r.argbColor()).decorations(r.decorations()).decorationArgb(r.decorationArgb())
+                .argbColor(r.argbColor()).decorations(r.decorations()).decorationArgb(r.decorationArgb()).palette(r.palette())
                 .shapedAs(r).baselineShift(r.baselineShift())
                 .safeToBreakBefore(r.safeToBreakBefore())
                 .syntheticBold(r.syntheticBold()).syntheticSkew(r.syntheticSkew()).emoji(r.emoji());
@@ -900,7 +900,7 @@ public final class CgTextLayoutEngine {
                 .glyphIds(run.glyphIds()).clusterIds(run.clusterIds()).advancesX(run.advancesX())
                 .offsetsX(run.offsetsX()).offsetsY(run.offsetsY()).totalAdvance(run.totalAdvance())
                 .sourceStart(run.sourceStart()).sourceEnd(run.sourceEnd())
-                .argbColor(span.argbColor()).decorations(span.decorations()).decorationArgb(span.decorationArgb())
+                .argbColor(span.argbColor()).decorations(span.decorations()).decorationArgb(span.decorationArgb()).palette(span.palette())
                 .shapedAs(run).baselineShift(span.baselineShift() + run.baselineShift())
                 .safeToBreakBefore(run.safeToBreakBefore())
                 .syntheticBold(face.syntheticBold()).syntheticSkew(face.syntheticSkew()).emoji(run.emoji());
@@ -939,6 +939,7 @@ public final class CgTextLayoutEngine {
                         .oblique(span.oblique())
                         .decorations(span.decorations())
                         .decorationArgb(span.decorationArgb())
+                        .palette(span.palette())
                         .argbColor(span.argbColor())
                         .fontFeatures(span.fontFeatures())
                         .baselineShift(span.baselineShift())
@@ -1070,6 +1071,7 @@ public final class CgTextLayoutEngine {
                     .argbColor(run.argbColor())
                     .decorations(run.decorations())
                     .decorationArgb(run.decorationArgb())
+                    .palette(run.palette())
                     .baselineShift(run.baselineShift())
                     .syntheticBold(run.syntheticBold())
                     .syntheticSkew(run.syntheticSkew());
@@ -1161,12 +1163,13 @@ public final class CgTextLayoutEngine {
                 float baselineShift = run.baselineShift();
                 CgGlyphPicture token = run.emoji();
                 CgColorGlyphs colour = font == null || token != null ? CgColorGlyphs.NONE : CgColorGlyphs.of(font);
-                int[] layerColours = colour.isEmpty() ? null : colour.colours(palette);
+                CgFontPalette colours = run.palette() != null ? run.palette() : palette;
+                int[] layerColours = colour.isEmpty() ? null : colour.colours(colours);
                 CgColorFont strikes = font == null || token != null ? null : CgColorFont.of(font);
                 for (int i = 0; i < ids.length; i++) {
                     // A pack token is its picture, and so is a colour font's strike or painting, which wins over
                     // layers as in a browser; otherwise a colour emoji is its layers, bottom first, at one position
-                    CgGlyphPicture picture = token != null || strikes == null ? token : strikes.picture(ids[i], palette);
+                    CgGlyphPicture picture = token != null || strikes == null ? token : strikes.picture(ids[i], colours);
                     int colourGlyph = picture != null || colour.isEmpty() ? -1 : colour.find(ids[i]);
                     int layers = colourGlyph < 0 ? 1 : colour.layerCount(colourGlyph);
                     if (picture == null && font != null && font.isPictureOnly()) picture = CgColorFont.BLANK;

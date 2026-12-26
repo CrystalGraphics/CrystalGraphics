@@ -154,7 +154,8 @@ public class CgLineBreaker {
             CgShapedRun run = pending.poll();
             float remainingWidth = maxWidth > 0 ? limit - currentWidth : Float.MAX_VALUE;
 
-            if (maxWidth > 0 && run.totalAdvance() - hangs(context, run) - spaces(context, run) > remainingWidth) {
+            if (maxWidth > 0 && run.totalAdvance() - hangs(context, run) - spaces(context, run) - edgeGap(context, run, run.sourceEnd())
+                    > remainingWidth) {
                 // Try to split the run against the CURRENT line's remaining space first —
                 // finalizing the line before even attempting a split (the old behavior) threw
                 // away however much of the run would still have fit, leaving the line short of
@@ -203,6 +204,7 @@ public class CgLineBreaker {
                         float fragRemaining = maxWidth > 0 ? limit - currentWidth : Float.MAX_VALUE;
                         // The space a piece ends with hangs past the edge, as it did where the split was chosen
                         if (maxWidth > 0 && fragment.totalAdvance() - hangs(context, fragment) - spaces(context, fragment)
+                                - edgeGap(context, fragment, fragment.sourceEnd())
                                 > fragRemaining
                                 && !currentLine.isEmpty()) {
                             lines.add(reorderVisually(currentLine));
@@ -691,6 +693,7 @@ public class CgLineBreaker {
                 .argbColor(run.argbColor())
                 .decorations(run.decorations())
                 .decorationArgb(run.decorationArgb())
+                .palette(run.palette())
                 .shapedAs(run)
                 .baselineShift(run.baselineShift())
                 .syntheticBold(run.syntheticBold())
@@ -727,6 +730,14 @@ public class CgLineBreaker {
             width += advances[glyph];
         }
         return width;
+    }
+
+    /** The room autospacing left after {@code end}, where a line ends there: no part of the line. */
+    private float edgeGap(CgReshapeContext context, CgShapedRun run, int end) {
+        if (context == null || run.fontKey() == null || end <= 0) return 0f;
+        String text = context.sourceText();
+        return end < text.length() && CgCjk.spaced(text.codePointBefore(end), text.codePointAt(end), cjk)
+                ? 0.125f * run.fontKey().getTargetPx() : 0f;
     }
 
     /** The advance of a comma or stop ending {@code run} that may hang outside its line. */
@@ -855,7 +866,8 @@ public class CgLineBreaker {
             int inked = breakPos;
             while (!breakSpaces && inked > 0 && hangs(context.sourceText().charAt(runStart + inked - 1))) inked--;
             if (inked > 0 && cjk.hangsEnd() && CgCjk.stop(context.sourceText().charAt(runStart + inked - 1))) inked--;
-            float width = measurePrefixWidth(context, run, runStart, inked, reshaper, byteToChar);
+            float width = measurePrefixWidth(context, run, runStart, inked, reshaper, byteToChar)
+                    - edgeGap(context, run, runStart + inked);
             if (width <= availableWidth) {
                 best = breakPos;
                 lo = mid + 1;

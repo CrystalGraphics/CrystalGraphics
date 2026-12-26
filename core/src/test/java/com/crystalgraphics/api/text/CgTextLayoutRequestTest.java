@@ -193,6 +193,18 @@ public class CgTextLayoutRequestTest {
         assertEquals(explicit.lines(), implicit.lines());
     }
 
+    @Test
+    public void testAutospace_theGapAfterALinesLastCharacterDoesNotWrapIt() {
+        CgFontFamily family = family();
+        float fits = CgTextLayout.of("国国", family).build().totalWidth();
+        CgTextLayout layout = CgTextLayout.of("国国X", family)
+                .flow(CgTextFlow.builder().cjk(CgCjkRules.builder().autospaceAlpha(true).build()).build())
+                .maxWidth(fits + 0.1f)
+                .build();
+
+        assertEquals(2, layout.lines().get(0).get(0).glyphIds().length);
+    }
+
     // ---------------------------------------------------------------
     //  Helpers
     // ---------------------------------------------------------------

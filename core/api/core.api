@@ -4726,6 +4726,7 @@ com/crystalgraphics/api/paint/effect/CgEffectPaint$Kind
 com/crystalgraphics/api/paint/effect/CgEffectPaint$Space
   access public,final,enum
   extends java/lang/Enum
+  field public,static,final BOX Lcom/crystalgraphics/api/paint/effect/CgEffectPaint$Space;
   field public,static,final DISTANCE Lcom/crystalgraphics/api/paint/effect/CgEffectPaint$Space;
   field public,static,final GLYPH Lcom/crystalgraphics/api/paint/effect/CgEffectPaint$Space;
   field public,static,final LINE Lcom/crystalgraphics/api/paint/effect/CgEffectPaint$Space;
@@ -5567,6 +5568,8 @@ com/crystalgraphics/api/text/CgShapedRun
   method public offsetsX ([F)Lcom/crystalgraphics/api/text/CgShapedRun;
   method public offsetsY ()[F
   method public offsetsY ([F)Lcom/crystalgraphics/api/text/CgShapedRun;
+  method public palette ()Lcom/crystalgraphics/api/text/CgFontPalette;
+  method public palette (Lcom/crystalgraphics/api/text/CgFontPalette;)Lcom/crystalgraphics/api/text/CgShapedRun;
   method public resolvedFont ()Lcom/crystalgraphics/api/font/CgFont;
   method public resolvedFont (Lcom/crystalgraphics/api/font/CgFont;)Lcom/crystalgraphics/api/text/CgShapedRun;
   method public rtl ()Z
@@ -5594,6 +5597,7 @@ com/crystalgraphics/api/text/CgStyleSpan
   field public,static,final NORMAL_WEIGHT F
   method public <init> (IIFZFLjava/util/Set;ILjava/util/List;FI)V
   method public <init> (IIFZFLjava/util/Set;ILjava/util/List;FILcom/crystalgraphics/api/font/CgFontFamilyGroup;Lcom/crystalgraphics/api/text/CgInlineBox;FF)V
+  method public <init> (IIFZFLjava/util/Set;ILjava/util/List;FILcom/crystalgraphics/api/font/CgFontFamilyGroup;Lcom/crystalgraphics/api/text/CgInlineBox;FFLcom/crystalgraphics/api/text/CgFontPalette;)V
   method public argbColor ()I
   method public baselineShift ()F
   method public bold ()Z
@@ -5606,6 +5610,7 @@ com/crystalgraphics/api/text/CgStyleSpan
   method public fontFeatures ()Ljava/util/List;
   method public italic ()Z
   method public oblique ()F
+  method public palette ()Lcom/crystalgraphics/api/text/CgFontPalette;
   method public start ()I
   method public startSpace ()F
   method public weight ()F
@@ -5628,6 +5633,7 @@ com/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder
   method public fontFeatures (Ljava/util/List;)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public italic (Z)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public oblique (F)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
+  method public palette (Lcom/crystalgraphics/api/text/CgFontPalette;)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public start (I)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public startSpace (F)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public toString ()Ljava/lang/String;
@@ -22811,6 +22817,7 @@ com/crystalgraphics/text/cache/CgFontRegistry
   method public getPendingAsyncGlyphCount ()I
   method public getResolvedMsdfConfig (Lcom/crystalgraphics/api/font/CgFontKey;)Lcom/crystalgraphics/text/msdf/CgMsdfAtlasConfig;
   method public isEmojiStandIn (Lcom/crystalgraphics/api/text/CgGlyphPicture;ILcom/crystalgraphics/api/font/CgGlyphPlacement;)Z
+  method public isLarge (Lcom/crystalgraphics/api/font/CgGlyphPlacement;)Z
   method public maxShadowCellPx ()I
   method public maxStrokeWidthEm (Lcom/crystalgraphics/api/font/CgFont;)F
   method public maxStrokeWidthEm (Lcom/crystalgraphics/api/font/CgFontFamily;)F
@@ -22821,6 +22828,7 @@ com/crystalgraphics/text/cache/CgFontRegistry
   method public resolveEmoji (Lcom/crystalgraphics/api/text/CgGlyphPicture;IJ)Lcom/crystalgraphics/api/font/CgGlyphPlacement;
   method public resolveEmojiShadowCell (Lcom/crystalgraphics/api/text/CgGlyphPicture;ILcom/crystalgraphics/text/shadow/CgShadowCell;J)Lcom/crystalgraphics/api/font/CgGlyphPlacement;
   method public resolveGlyph (Lcom/crystalgraphics/api/font/CgFont;Lcom/crystalgraphics/api/font/CgGlyphKey;IIJ)Lcom/crystalgraphics/api/font/CgGlyphPlacement;
+  method public resolveLargeGlyph (Lcom/crystalgraphics/api/font/CgFont;Lcom/crystalgraphics/api/font/CgGlyphKey;IIJ)Lcom/crystalgraphics/api/font/CgGlyphPlacement;
   method public resolveMsdfAtlasConfig (Lcom/crystalgraphics/api/font/CgFontKey;)Lcom/crystalgraphics/text/msdf/CgMsdfAtlasConfig;
   method public resolveShadowCell (Lcom/crystalgraphics/api/font/CgFont;Lcom/crystalgraphics/api/font/CgFontKey;IZILcom/crystalgraphics/text/shadow/CgShadowCell;J)Lcom/crystalgraphics/api/font/CgGlyphPlacement;
   method public tickFrame (J)V
@@ -23130,6 +23138,8 @@ com/crystalgraphics/text/msdf/CgMsdfAtlasConfig
   field public,static,final DEFAULT_PAGE_SIZE I
   field public,static,final DEFAULT_PX_RANGE F
   field public,static,final DEFAULT_SPACING_PX I
+  field public,static,final LARGE_ATLAS_SCALE_PX I
+  field public,static,final LARGE_PX_RANGE F
   field public,static,final WIDE_PX_RANGE F
   method public <init> (IFIIFZZZIIDDLcom/crystalgraphics/text/msdf/CgMsdfEdgeColoringMode;D)V
   method public <init> (IFIIFZZZIIDDLcom/crystalgraphics/text/msdf/CgMsdfEdgeColoringMode;DZ)V
@@ -23399,6 +23409,7 @@ com/crystalgraphics/text/render/CgTextDraw
   method public layout (Lcom/crystalgraphics/api/text/CgTextLayout;)Lcom/crystalgraphics/text/render/CgTextDraw;
   method public measure ()Lcom/crystalgraphics/api/text/CgTextLayout;
   method public measureSize (Lorg/joml/Vector2f;)Lorg/joml/Vector2f;
+  method public paintBox (FFFF)Lcom/crystalgraphics/text/render/CgTextDraw;
   method public paragraph (Lcom/crystalgraphics/api/text/CgShapedParagraph;)Lcom/crystalgraphics/text/render/CgTextDraw;
   method public reset ()Lcom/crystalgraphics/text/render/CgTextDraw;
   method public sameAs (Lcom/crystalgraphics/text/render/CgTextDraw;)Z
@@ -23461,6 +23472,7 @@ com/crystalgraphics/text/render/CgTextMaterials
 com/crystalgraphics/text/render/CgTextRaster
   access public,final
   extends java/lang/Object
+  field public,static,final LARGE_ENTER I
   field public,static,final MAX_PX I
   field public,static,final MIN_PX I
   field public,static,final MSDF_ENTER I
