@@ -144,8 +144,10 @@ public final class CgVectorTiles {
                 canvas.scale(w / key.w(), h / key.h()).translate(-key.x(), -key.y());
                 new SvgPainter(canvas, key.node().document()).paintNode(key.node());
             } else {
-                // Filled edge to edge: canvas.svg keeps the file's shape, and the tile already has it
-                canvas.svg(key.svg(), 0f, 0f, w, h);
+                // Filled edge to edge, the tile having the file's shape. Scaled here, as canvas.svg never scales an
+                // unsized file
+                canvas.scale(w / key.svg().width(), h / key.svg().height());
+                canvas.svg(key.svg(), 0f, 0f, key.svg().width(), key.svg().height());
             }
             canvas.end();
         }
