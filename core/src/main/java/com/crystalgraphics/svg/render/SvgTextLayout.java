@@ -8,6 +8,7 @@ import java.util.function.Function;
 
 import javax.annotation.Nullable;
 
+import com.crystalgraphics.api.text.CgShapedRun;
 import com.crystalgraphics.api.text.CgTextLayout;
 import com.crystalgraphics.api.vector.CgVectorPath;
 import com.crystalgraphics.svg.SvgNode;
@@ -251,13 +252,16 @@ public final class SvgTextLayout {
      */
     private void close(int from, StringBuilder joined, SvgStyle style, CgFontFamily face) {
         if (joined.length() == 0 || characters && glyphs.size() - from < 2) return;
-        float shaped = CgTextLayout.of(ordered(style, joined.toString()), face).build().totalWidth();
+        CgTextLayout whole = CgTextLayout.of(ordered(style, joined.toString()), face).build();
+        float shaped = whole.totalWidth();
         if (!(shaped > 0f)) return;
         float x = glyphs.get(from).x();
         if (!characters) {
             Glyph g = glyphs.get(from);
+            // A later character may bring a taller face, which lowers the whole line's baseline
+            float top = g.top() + ascent(CgTextLayout.of(g.text(), face).build()) - ascent(whole);
             glyphs.set(from, new Glyph(g.owner(), joined.toString(), g.index(), x, g.y(), g.rotate(), shaped, g.scale(), g.left(),
-                    g.top(), shaped, g.height()));
+                    top, shaped, g.height()));
         } else {
             float apart = 0f;
             for (int k = from; k < glyphs.size(); k++) apart += glyphs.get(k).advance();
@@ -329,18 +333,23 @@ public final class SvgTextLayout {
         List<Char> chars = new ArrayList<>();
         chars(text, style, chars);
         float[] widths = new float[chars.size()];
+        float[] kerns = new float[chars.size()];
         float run = 0f;
         for (int k = 0; k < chars.size(); k++) {
             Char c = chars.get(k);
-            widths[k] = CgTextLayout.of(c.text(), c.style().font()).build().totalWidth();
-            run += widths[k] + spacing(c.style(), c.cp()) + c.dx();
+            widths[k] = width(c.text(), c.style());
+            // A pair's kerning, which a letter measured alone loses
+            if (k > 0 && chars.get(k - 1).style() == c.style()) {
+                kerns[k] = width(chars.get(k - 1).text() + c.text(), c.style()) - widths[k - 1] - widths[k];
+            }
+            run += kerns[k] + widths[k] + spacing(c.style(), c.cp()) + c.dx();
         }
         float distance = text.startPercent() ? text.startOffset() * total : text.startOffset();
         distance -= anchorShare(style) * run;
         float off = 0f;
         for (int k = 0; k < chars.size(); k++) {
             Char c = chars.get(k);
-            distance += c.dx();
+            distance += c.dx() + kerns[k];
             off += c.dy();
             float w = widths[k], mid = distance + w / 2f;
             distance += w + spacing(c.style(), c.cp());
@@ -354,6 +363,10 @@ public final class SvgTextLayout {
             penX = p[0];
             penY = p[1];
         }
+    }
+
+    private static float width(String text, SvgStyle style) {
+        return CgTextLayout.of(text, style.font()).build().totalWidth();
     }
 
     /** A character set along a path: whose it is, and how far its own {@code dx} and {@code dy} move it along and off. */
@@ -446,7 +459,7 @@ public final class SvgTextLayout {
      * {@code baseline-shift}.
      */
     static float baselineTop(SvgStyle style, SvgText owner, CgTextLayout layout) {
-        float ascender = layout.metrics().getAscender(), height = layout.totalHeight();
+        float ascender = ascent(layout), height = layout.totalHeight();
         SvgStyle.Baseline base = style.dominantBaseline();
         String align = style.alignmentBaseline();
         if (align != null) {
@@ -472,6 +485,16 @@ public final class SvgTextLayout {
             default -> -ascender;
         };
         return top - baselineShift(style, owner, height);
+    }
+
+    /** How far below its top a line's baseline is: the tallest of the family's face and the fallbacks it drew with. */
+    private static float ascent(CgTextLayout layout) {
+        float ascent = layout.metrics().getAscender();
+        if (layout.lines().isEmpty()) return ascent;
+        for (CgShapedRun run : layout.lines().get(0)) {
+            if (run.resolvedFont() != null) ascent = Math.max(ascent, run.resolvedFont().getMetrics().getAscender());
+        }
+        return ascent;
     }
 
     /** {@code baseline-shift}: up by a length, a percentage of the font size, or {@code sub} and {@code super}. */

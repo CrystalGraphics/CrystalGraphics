@@ -100,6 +100,7 @@ public final class SvgPainter {
         this.flatStroke = 0f;
         this.uses = 0;
         this.drawn = 0;
+        this.selfDraws = 0;
         this.savedDepth = 0;
         this.underText = null;
         return this;
@@ -784,6 +785,10 @@ public final class SvgPainter {
 
     private void drawImage(SvgImage node, SvgStyle style) {
         if (node.href().isEmpty()) return;
+        if (node.href().startsWith("#")) {
+            drawItself(node, style);
+            return;
+        }
         CgBrush brush = null;
         float iw = 0f, ih = 0f;
         // A picture inside the text is drawn; a file does not get to reach the network
@@ -835,6 +840,43 @@ public final class SvgPainter {
         if (cut) canvas.save().clip(node.x(), node.y(), w, h);
         canvas.image(brush, f[0], f[1], dw, dh);
         if (cut) canvas.restore();
+    }
+
+    /** Whether the document is being drawn inside itself, where an image naming it again draws nothing. */
+    private boolean insideItself;
+    /** Times it has been this paint: each is the whole document again, so a file of such images is held to a few. */
+    private int selfDraws;
+    private static final int MAX_SELF_DRAWS = 4;
+
+    /** An image of the document it is in, {@code href="#..."}: Chromium draws the whole of it there, once. */
+    private void drawItself(SvgImage node, SvgStyle style) {
+        if (insideItself || selfDraws >= MAX_SELF_DRAWS) return;
+        selfDraws++;
+        float outerW = vw, outerH = vh;
+        float[] box = root.viewBox();
+        if (box == null) box = new float[] {0f, 0f, outerW, outerH};
+        float w = node.width(style, outerW), h = node.height(style, outerH);
+        if (!(w > 0f)) w = box[2];
+        if (!(h > 0f)) h = box[3];
+        float[] f = fit(box[0], box[1], box[2], box[3], node.aspect(), node.x(), node.y(), w, h);
+        insideItself = true;
+        canvas.save();
+        pushCtm();
+        try {
+            canvas.clip(node.x(), node.y(), w, h);
+            canvas.translate(f[0], f[1]);
+            canvas.scale(f[2], f[3]);
+            ctm.translate(f[0], f[1], 0f).scale(f[2], f[3], 1f);
+            vw = box[2];
+            vh = box[3];
+            children(root);
+        } finally {
+            vw = outerW;
+            vh = outerH;
+            popCtm();
+            canvas.restore();
+            insideItself = false;
+        }
     }
 
     /** The markers being drawn, so one that marks itself stops. */

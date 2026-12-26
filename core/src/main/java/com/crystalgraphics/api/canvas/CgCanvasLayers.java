@@ -741,6 +741,7 @@ final class CgCanvasLayers {
         float ia = l.fd / det, ib = -l.fb / det, ic = -l.fc / det, id = l.fa / det;
         float sx = l.w / (float) pw, sy = l.h / (float) ph;
         float dx = l.x0 - l.fx, dy = l.y0 - l.fy;
+        if (n.kind() == CgFilterGraph.Kind.TILE && l.fb == 0f && l.fc == 0f) v = wholePixelTile(v, l.fa / sx, l.fd / sy);
         CgGraphTexture out = layerTexture(pw, ph);
         filters.begin(canvas.recording, out, CgLoad.CLEAR, filterLens.screenLens(pw, ph).time(canvas.camera.time()));
         CgMaterialInstance instance = filterInstance(CgUiMaterials.svgFilter());
@@ -761,6 +762,16 @@ final class CgCanvasLayers {
         filters.draw(CgInstanceKind.ELEMENT, instance, null, picture, null, 0, filterRecord, 0, 1, 0f, 0f, pw, ph);
         filters.end();
         return out;
+    }
+
+    /** A tile cut down to whole pixels, as Chrome repeats one: {@code v[2]} and {@code v[3]} are its size. */
+    private static float[] wholePixelTile(float[] v, float across, float down) {
+        float w = (float) Math.floor(v[2] * Math.abs(across) + 0.01f), h = (float) Math.floor(v[3] * Math.abs(down) + 0.01f);
+        if (w < 1f || h < 1f) return v;
+        float[] whole = v.clone();
+        whole[2] = w / Math.abs(across);
+        whole[3] = h / Math.abs(down);
+        return whole;
     }
 
     /** One texture drawn into a node's result: where, and how it lands on what is under it. */
