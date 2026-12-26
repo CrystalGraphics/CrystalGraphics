@@ -693,6 +693,7 @@ public class CgLineBreaker {
                 .argbColor(run.argbColor())
                 .decorations(run.decorations())
                 .decorationArgb(run.decorationArgb())
+                .palette(run.palette())
                 .shapedAs(run)
                 .baselineShift(run.baselineShift())
                 .syntheticBold(run.syntheticBold())
