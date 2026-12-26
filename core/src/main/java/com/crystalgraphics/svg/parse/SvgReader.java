@@ -608,6 +608,20 @@ public final class SvgReader {
         return n.length > 0 ? n[0] : 0f;
     }
 
+    /** An angle in radians: {@code deg}, {@code rad}, {@code grad} or {@code turn}; a bare number is degrees; else 0. */
+    public static float angleOf(String text) {
+        String t = text.trim().toLowerCase(Locale.ROOT);
+        try {
+            if (t.endsWith("deg")) return (float) Math.toRadians(Float.parseFloat(t.substring(0, t.length() - 3)));
+            if (t.endsWith("grad")) return (float) Math.toRadians(Float.parseFloat(t.substring(0, t.length() - 4)) * 0.9);
+            if (t.endsWith("rad")) return Float.parseFloat(t.substring(0, t.length() - 3));
+            if (t.endsWith("turn")) return (float) (Float.parseFloat(t.substring(0, t.length() - 4)) * 2 * Math.PI);
+            return (float) Math.toRadians(Float.parseFloat(t));
+        } catch (NumberFormatException wrong) {
+            return 0f;
+        }
+    }
+
     /** The numbers in {@code text}, for what lives beside the reader. */
     public static float[] numbersOf(String text) {
         return numbers(text);

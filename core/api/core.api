@@ -22159,6 +22159,7 @@ com/crystalgraphics/svg/parse/SvgPathData
 com/crystalgraphics/svg/parse/SvgReader
   access public,final
   extends java/lang/Object
+  method public,static angleOf (Ljava/lang/String;)F
   method public,static numbersOf (Ljava/lang/String;)[F
   method public,static parse (Ljava/lang/String;Lcom/crystalgraphics/svg/style/SvgStyleSource;)Lcom/crystalgraphics/svg/SvgDocument;
   method public,static parse (Ljava/lang/String;Lcom/crystalgraphics/svg/style/SvgStyleSource;Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgDocument;

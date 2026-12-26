@@ -893,8 +893,7 @@ public final class SvgPainter {
         if (orient.startsWith("auto")) {
             angle = (float) Math.toDegrees(radians) + (orient.equals("auto-start-reverse") && atStart ? 180f : 0f);
         } else {
-            float[] n = SvgReader.numbersOf(orient);
-            if (n.length > 0) angle = n[0];
+            angle = (float) Math.toDegrees(SvgReader.angleOf(orient));
         }
         float unit = marker.userSpace() ? 1f : strokeWidth;
         float[] box = marker.viewBox();

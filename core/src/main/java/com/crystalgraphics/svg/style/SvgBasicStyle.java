@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.style;
 
+import com.crystalgraphics.svg.parse.SvgReader;
 import com.crystalgraphics.svg.element.SvgUse;
 import java.util.IdentityHashMap;
 import com.crystalgraphics.api.material.CgBlendMode;
@@ -409,9 +410,9 @@ final class SvgBasicStyle implements SvgStyle {
                 case "scale" -> m.scale(num(args[0], 1f), args.length > 1 ? num(args[1], 1f) : num(args[0], 1f), 1f);
                 case "scaleX" -> m.scale(num(args[0], 1f), 1f, 1f);
                 case "scaleY" -> m.scale(1f, num(args[0], 1f), 1f);
-                case "rotate" -> m.rotateZ(angle(args[0]));
-                case "skewX" -> m.mul(new Matrix4f().m10((float) Math.tan(angle(args[0]))));
-                case "skewY" -> m.mul(new Matrix4f().m01((float) Math.tan(angle(args[0]))));
+                case "rotate" -> m.rotateZ(SvgReader.angleOf(args[0]));
+                case "skewX" -> m.mul(new Matrix4f().m10((float) Math.tan(SvgReader.angleOf(args[0]))));
+                case "skewY" -> m.mul(new Matrix4f().m01((float) Math.tan(SvgReader.angleOf(args[0]))));
                 case "matrix" -> {
                     if (args.length < 6) continue;
                     m.mul(new Matrix4f().m00(num(args[0], 1f)).m01(num(args[1], 0f)).m10(num(args[2], 0f))
@@ -431,20 +432,6 @@ final class SvgBasicStyle implements SvgStyle {
             return Float.parseFloat(text.trim());
         } catch (NumberFormatException wrong) {
             return initial;
-        }
-    }
-
-    /** An angle in radians: {@code deg}, {@code rad}, {@code grad} or {@code turn}; a bare number is degrees. */
-    private static float angle(String text) {
-        String t = text.trim().toLowerCase(Locale.ROOT);
-        try {
-            if (t.endsWith("deg")) return (float) Math.toRadians(Float.parseFloat(t.substring(0, t.length() - 3)));
-            if (t.endsWith("grad")) return (float) Math.toRadians(Float.parseFloat(t.substring(0, t.length() - 4)) * 0.9);
-            if (t.endsWith("rad")) return Float.parseFloat(t.substring(0, t.length() - 3));
-            if (t.endsWith("turn")) return (float) (Float.parseFloat(t.substring(0, t.length() - 4)) * 2 * Math.PI);
-            return (float) Math.toRadians(Float.parseFloat(t));
-        } catch (NumberFormatException wrong) {
-            return 0f;
         }
     }
 
