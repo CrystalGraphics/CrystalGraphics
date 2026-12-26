@@ -290,6 +290,16 @@ public final class SvgUsedStyle implements SvgStyle {
     }
 
     @Override
+    public float letterSpacing() {
+        return of(Inherited.LETTER_SPACING).letterSpacing();
+    }
+
+    @Override
+    public float wordSpacing() {
+        return of(Inherited.WORD_SPACING).wordSpacing();
+    }
+
+    @Override
     @Nullable
     public String alignmentBaseline() {
         return own.alignmentBaseline();

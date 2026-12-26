@@ -1,7 +1,9 @@
 package com.crystalgraphics.svg;
 
 import com.crystalgraphics.svg.element.SvgShape;
+import com.crystalgraphics.svg.element.SvgText;
 import com.crystalgraphics.svg.render.SvgHit;
+import com.crystalgraphics.svg.render.SvgTextLayout;
 import com.crystalgraphics.svg.style.SvgBasicStyleSource;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
@@ -121,6 +123,28 @@ public class SvgGeometryTest {
         assertEquals("the use is the hit", doc.find("u"), SvgHit.shapeAt(doc, 10, 70, 100, 100));
         assertNotNull("the left half of the clipped rect", SvgHit.shapeAt(doc, 5, 10, 100, 100));
         assertNull("its right half is clipped away", SvgHit.shapeAt(doc, 15, 10, 100, 100));
+    }
+
+    @Test
+    public void letterAndWordSpacingFollowEachCharacter() {
+        SvgDocument doc = parse("<text id='plain' x='0' y='20'>ab cd</text>"
+                + "<g letter-spacing='10'><text id='letters' x='0' y='40'>ab cd</text></g>"
+                + "<text id='words' x='0' y='60' word-spacing='7'>ab cd</text>");
+        SvgText plain = (SvgText) doc.find("plain"), letters = (SvgText) doc.find("letters"), words = (SvgText) doc.find("words");
+        float at = SvgGeometry.startPositionOfChar(plain, 3)[0];
+        assertEquals("three characters before it", at + 30f, SvgGeometry.startPositionOfChar(letters, 3)[0], 0.5f);
+        assertEquals("one space before it", at + 7f, SvgGeometry.startPositionOfChar(words, 3)[0], 0.5f);
+        assertEquals(SvgGeometry.computedTextLength(plain) + 50f, SvgGeometry.computedTextLength(letters), 0.01f);
+    }
+
+    /** What is drawn is laid out in whole stretches, not a character at a time: a space inside one still owes its spacing. */
+    @Test
+    public void wordSpacingMovesTheWordsThatAreDrawn() {
+        SvgText words = (SvgText) parse("<text id='t' x='0' y='20' word-spacing='7'>ab cd ef</text>").find("t");
+        var each = SvgTextLayout.of(words, SvgNode::svgStyle, 100f, 100f);
+        var runs = SvgTextLayout.runs(words, SvgNode::svgStyle, 100f, 100f);
+        assertEquals("a stretch for each word", 3, runs.size());
+        for (SvgTextLayout.Glyph run : runs) assertEquals(run.text(), each.get(run.index()).x(), run.x(), 0.5f);
     }
 
     /** A group's box is what its mask, clip and filter are fractions of, so it follows the size the drawing is shown at. */

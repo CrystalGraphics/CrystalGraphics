@@ -56,7 +56,7 @@ public interface SvgStyle {
     enum Inherited {
         COLOR, FILL, STROKE, FILL_OPACITY, STROKE_OPACITY, FILL_RULE, CLIP_RULE, STROKE_WIDTH, LINE_CAP, LINE_JOIN,
         MITER_LIMIT, DASHES, DASH_OFFSET, PAINT_ORDER, VISIBILITY, POINTER_EVENTS, MARKER_START, MARKER_MID, MARKER_END,
-        TEXT_ANCHOR, DOMINANT_BASELINE, FONT, SHAPE_RENDERING, IMAGE_RENDERING, COLOR_INTERPOLATION
+        TEXT_ANCHOR, LETTER_SPACING, WORD_SPACING, DOMINANT_BASELINE, FONT, SHAPE_RENDERING, IMAGE_RENDERING, COLOR_INTERPOLATION
     }
 
     /** Whether the node says {@code property} itself, by a rule or an attribute, instead of taking its parent's. */
@@ -183,6 +183,16 @@ public interface SvgStyle {
     // -- text
 
     TextAnchor textAnchor();
+
+    /** {@code letter-spacing}: what follows each character of a text, in the text's units; 0 is {@code normal}. */
+    default float letterSpacing() {
+        return 0f;
+    }
+
+    /** {@code word-spacing}: what follows each space of a text, on top of {@link #letterSpacing}. */
+    default float wordSpacing() {
+        return 0f;
+    }
 
     /** {@code alignment-baseline} as a sheet or an attribute gives it, or null. Not inherited. */
     @Nullable

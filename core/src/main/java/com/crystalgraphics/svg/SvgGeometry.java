@@ -279,7 +279,11 @@ public final class SvgGeometry {
         if (!Float.isNaN(text.textLength())) return text.textLength();
         float total = 0f;
         if (!text.content().isEmpty()) {
-            total += CgTextLayout.of(text.content(), text.svgStyle().font()).build().totalWidth();
+            var style = text.svgStyle();
+            String content = text.content();
+            total += CgTextLayout.of(content, style.font()).build().totalWidth()
+                    + style.letterSpacing() * content.codePointCount(0, content.length())
+                    + style.wordSpacing() * content.chars().filter(c -> c == ' ').count();
         }
         for (SvgText run : text.runs()) total += computedTextLength(run);
         return total > text.widest() ? text.widest() : total;

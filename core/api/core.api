@@ -22271,7 +22271,9 @@ com/crystalgraphics/svg/style/SvgStyle
   access public,abstract,interface
   extends java/lang/Object
   method public instance (Lcom/crystalgraphics/svg/SvgNode;)Lcom/crystalgraphics/svg/style/SvgStyle;
+  method public letterSpacing ()F
   method public stable ()Z
+  method public wordSpacing ()F
   method public,abstract alignmentBaseline ()Ljava/lang/String;
   method public,abstract alphaMask ()Z
   method public,abstract applyText (Lcom/crystalgraphics/text/render/CgTextDraw;Lcom/crystalgraphics/api/font/CgFontFamily;)V
@@ -22370,6 +22372,7 @@ com/crystalgraphics/svg/style/SvgStyle$Inherited
   field public,static,final FILL_RULE Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
   field public,static,final FONT Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
   field public,static,final IMAGE_RENDERING Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
+  field public,static,final LETTER_SPACING Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
   field public,static,final LINE_CAP Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
   field public,static,final LINE_JOIN Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
   field public,static,final MARKER_END Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
@@ -22384,6 +22387,7 @@ com/crystalgraphics/svg/style/SvgStyle$Inherited
   field public,static,final STROKE_WIDTH Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
   field public,static,final TEXT_ANCHOR Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
   field public,static,final VISIBILITY Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
+  field public,static,final WORD_SPACING Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
   method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
   method public,static values ()[Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;
 com/crystalgraphics/svg/style/SvgStyle$Paint
@@ -22480,6 +22484,7 @@ com/crystalgraphics/svg/style/SvgUsedStyle
   method public hidden ()Z
   method public instance (Lcom/crystalgraphics/svg/SvgNode;)Lcom/crystalgraphics/svg/style/SvgStyle;
   method public isolated ()Z
+  method public letterSpacing ()F
   method public lightingColor ()I
   method public lineCap ()Lcom/crystalgraphics/api/vector/CgStrokeCap;
   method public lineJoin ()Lcom/crystalgraphics/api/vector/CgStrokeJoin;
@@ -22516,6 +22521,7 @@ com/crystalgraphics/svg/style/SvgUsedStyle
   method public transform (Lcom/crystalgraphics/api/vector/CgVectorPath;FF)Lorg/joml/Matrix4f;
   method public visible ()Z
   method public width ()Lcom/crystalgraphics/svg/style/SvgStyle$Size;
+  method public wordSpacing ()F
   method public x (F)F
   method public y (F)F
 com/crystalgraphics/tag/CgGameplayTag

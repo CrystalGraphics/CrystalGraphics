@@ -86,6 +86,8 @@ public final class SvgTextLayout {
     private final List<SvgText> open = new ArrayList<>();
     private final List<Integer> bases = new ArrayList<>();
     private float penX, penY;
+    /** The letter and word spacing owed after the last character set. */
+    private float gap;
     private int index;
     /** Whether every character gets a glyph of its own; else a stretch is one. */
     private boolean characters;
@@ -190,11 +192,12 @@ public final class SvgTextLayout {
             float x = listed(i, SvgText::xs, false), y = listed(i, SvgText::ys, false);
             float shiftX = listed(i, SvgText::dxs, false), shiftY = listed(i, SvgText::dys, false);
             float turned = listed(i, SvgText::rotates, true);
-            boolean placed = !Float.isNaN(x) || !Float.isNaN(y) || !Float.isNaN(shiftX) && shiftX != 0f
+            boolean placed = gap != 0f || !Float.isNaN(x) || !Float.isNaN(y) || !Float.isNaN(shiftX) && shiftX != 0f
                     || !Float.isNaN(shiftY) && shiftY != 0f || !Float.isNaN(turned) && turned != 0f;
             if (stretch >= 0 && !placed) {
                 if (!characters) {
                     whole.appendCodePoint(cp);
+                    gap = spacing(style, cp);
                     continue;
                 }
             } else if (stretch >= 0) {
@@ -202,6 +205,10 @@ public final class SvgTextLayout {
                 stretch = -1;
             }
             String glyph = new String(Character.toChars(cp));
+            // letter-spacing and word-spacing follow the character before, whichever element it was in
+            if (vertical) penY += gap;
+            else penX += gap;
+            gap = spacing(style, cp);
             if (!Float.isNaN(x) || !Float.isNaN(y) || glyphs.isEmpty()) chunks.add(glyphs.size());
             if (!Float.isNaN(x)) penX = x;
             if (!Float.isNaN(y)) penY = y;
@@ -232,6 +239,10 @@ public final class SvgTextLayout {
             }
         }
         if (stretch >= 0) close(stretch, whole, style, face);
+    }
+
+    private static float spacing(SvgStyle style, int cp) {
+        return style.letterSpacing() + (cp == ' ' ? style.wordSpacing() : 0f);
     }
 
     /**
@@ -324,7 +335,8 @@ public final class SvgTextLayout {
         for (int at = 0, k = 0; at < content.length(); k++) {
             int cp = content.codePointAt(at);
             at += Character.charCount(cp);
-            run += widths[k] = CgTextLayout.of(new String(Character.toChars(cp)), face).build().totalWidth();
+            widths[k] = CgTextLayout.of(new String(Character.toChars(cp)), face).build().totalWidth();
+            run += widths[k] + spacing(style, cp);
         }
         float distance = text.startPercent() ? text.startOffset() * total : text.startOffset();
         distance -= anchorShare(style) * run;
@@ -334,7 +346,7 @@ public final class SvgTextLayout {
             at += Character.charCount(cp);
             int i = index++;
             float w = widths[k], mid = distance + w / 2f;
-            distance += w;
+            distance += w + spacing(style, cp);
             if (mid < 0f || mid > total) continue;
             CgTextLayout measured = CgTextLayout.of(glyph, face).build();
             float[] p = SvgPaths.along(contours, mid / total);
@@ -385,6 +397,7 @@ public final class SvgTextLayout {
             if (from >= to) continue;
             Glyph first = glyphs.get(from), last = glyphs.get(to - 1);
             float span = vertical ? last.y() + last.advance() - first.y() : last.x() + last.advance() - first.x();
+            span += spacing(styles.apply(last.owner()), last.text().codePointBefore(last.text().length()));
             float shift = -anchorShare(styles.apply(first.owner())) * span;
             if (shift == 0f) continue;
             for (int k = from; k < to; k++) glyphs.set(k, glyphs.get(k).moved(vertical ? 0f : shift, vertical ? shift : 0f));

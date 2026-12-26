@@ -452,6 +452,26 @@ final class SvgCachedStyle implements SvgStyle {
         return v_textAnchor;
     }
 
+    private float v_letterSpacing;
+    @Override
+    public float letterSpacing() {
+        if ((done & (1L << 51)) == 0) {
+            v_letterSpacing = in.letterSpacing();
+            done |= 1L << 51;
+        }
+        return v_letterSpacing;
+    }
+
+    private float v_wordSpacing;
+    @Override
+    public float wordSpacing() {
+        if ((done & (1L << 52)) == 0) {
+            v_wordSpacing = in.wordSpacing();
+            done |= 1L << 52;
+        }
+        return v_wordSpacing;
+    }
+
     @Override
     @Nullable
     public String alignmentBaseline() {

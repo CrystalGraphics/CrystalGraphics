@@ -145,7 +145,7 @@ final class SvgBasicStyle implements SvgStyle {
             case "fill-color", "fill-server", "stroke-color", "stroke-server", "fill-opacity", "stroke-opacity", "fill-rule",
                  "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-miterlimit", "stroke-dasharray",
                  "stroke-dashoffset", "visibility", "color", "pointer-events", "paint-order", "marker-start", "marker-mid",
-                 "marker-end", "text-anchor", "font-size", "font-weight", "color-interpolation-filters", "shape-rendering",
+                 "marker-end", "text-anchor", "letter-spacing", "word-spacing", "font-size", "font-weight", "color-interpolation-filters", "shape-rendering",
                  "image-rendering", "color-interpolation", "direction", "white-space" -> true;
             default -> false;
         };
@@ -174,6 +174,8 @@ final class SvgBasicStyle implements SvgStyle {
             case MARKER_MID -> new String[] {"marker-mid"};
             case MARKER_END -> new String[] {"marker-end"};
             case TEXT_ANCHOR -> new String[] {"text-anchor"};
+            case LETTER_SPACING -> new String[] {"letter-spacing"};
+            case WORD_SPACING -> new String[] {"word-spacing"};
             case DOMINANT_BASELINE -> new String[] {"dominant-baseline"};
             case SHAPE_RENDERING -> new String[] {"shape-rendering"};
             case IMAGE_RENDERING -> new String[] {"image-rendering"};
@@ -732,6 +734,16 @@ final class SvgBasicStyle implements SvgStyle {
             case "end" -> TextAnchor.END;
             default -> TextAnchor.START;
         };
+    }
+
+    @Override
+    public float letterSpacing() {
+        return length(value("letter-spacing"), fontSize(), 0f);
+    }
+
+    @Override
+    public float wordSpacing() {
+        return length(value("word-spacing"), fontSize(), 0f);
     }
 
     @Override
