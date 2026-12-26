@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * CSS Color 4 and 5's colour functions that {@link CgColor#css} reads beyond hex, {@code rgb()}, {@code hsl()},
@@ -22,7 +23,8 @@ import java.util.Map;
  *
  * <ul>
  *   <li>Answers a linear colour, unclamped: a colour outside sRGB is kept until it is packed.</li>
- *   <li>A channel may be {@code none}, which counts as 0, except that {@code color-mix()} takes the other colour's.</li>
+ *   <li>A channel may be {@code none}, which counts as 0, except that {@code color-mix()} takes the other colour's. It
+ *       stays missing through a conversion, in the channel that means the same: a hue, a lightness, a red.</li>
  *   <li>{@code calc()} takes {@code infinity} and {@code NaN}. In a relative colour a channel name is a number, so
  *       {@code calc(r + 10%)} is refused, as in CSS.</li>
  *   <li>{@code color()}'s spaces: {@code srgb}, {@code srgb-linear}, {@code display-p3}, {@code display-p3-linear}, {@code a98-rgb},
@@ -106,7 +108,7 @@ final class CgCssColorFunctions {
         }
         CgColor origin = CgColor.css(parts.get(1));
         double a = alpha(parts.get(3), Map.of("alpha", (double) origin.a()));
-        return new CgColor(origin.r(), origin.g(), origin.b(), (float) a);
+        return new CgColor(origin.r(), origin.g(), origin.b(), Double.isNaN(a) ? 0 : (float) a);
     }
 
     /** {@code contrast-color(<colour>)}: black or white, whichever reads better on it, white where they tie. */
@@ -180,45 +182,65 @@ final class CgCssColorFunctions {
 
     /** {@code oklch(from <colour> l c h / alpha)}: the colour's own channels, named, changed by what is written. */
     private static CgColor relative(Space space, String from, List<String> after) {
-        CgColor origin = CgColor.css(from);
-        double[] own = fromLinear(space, origin);
+        double[] c = relativeChannels(space, from, after);
+        return toColor(space, c, c[3]);
+    }
+
+    /** {@code relative}'s channels and alpha, a missing one {@code NaN}: a name keeps what it names missing. */
+    private static double[] relativeChannels(Space space, String from, List<String> after) {
+        double[] own = components(space, from);
         String[] names = space.channels();
         Map<String, Double> named = new HashMap<>();
-        for (int i = 0; i < 3; i++) named.put(names[i], Double.isNaN(own[i]) ? 0 : own[i]);
-        named.put("alpha", (double) origin.a());
+        for (int i = 0; i < 3; i++) named.put(names[i], own[i]);
+        named.put("alpha", own[3]);
 
         int slash = after.indexOf("/");
         List<String> channels = slash < 0 ? after : after.subList(0, slash);
         if (channels.size() != 3 || slash >= 0 && after.size() != slash + 2) {
             throw new IllegalArgumentException("not a CSS colour: from " + from + " " + after);
         }
-        double[] c = new double[3];
+        double[] c = new double[4];
         for (int i = 0; i < 3; i++) c[i] = channel(space, i, channels.get(i), named);
-        double alpha = slash < 0 ? origin.a() : alpha(after.get(slash + 1), named);
-        return toColor(space, c, alpha);
+        c[3] = slash < 0 ? own[3] : alpha(after.get(slash + 1), named);
+        return c;
     }
 
     /** One channel: a number, a percentage of its reference, a hue's angle, {@code none}, a name or {@code calc()}. */
     private static double channel(Space space, int index, String token, Map<String, Double> named) {
         if (token.equals("none")) return Double.NaN;
-        if (named != null && named.containsKey(token)) return named.get(token);
-        if (token.startsWith("calc(") && token.endsWith(")")) {
-            double value = new Calc(token.substring(5, token.length() - 1), named == null ? Map.of() : named,
-                    space.percent[index]).read();
+        double value;
+        if (named != null && named.containsKey(token)) {
+            value = named.get(token);
+        } else if (token.startsWith("calc(") && token.endsWith(")")) {
+            value = new Calc(token.substring(5, token.length() - 1), present(named), space.percent[index]).read();
             // CSS reads NaN as 0, and holds an infinite channel to its range
             if (Double.isNaN(value) || space.hue == index && Double.isInfinite(value)) return 0;
-            return Double.isInfinite(value) ? Math.signum(value) * space.percent[index] : value;
+            if (Double.isInfinite(value)) value = Math.signum(value) * space.percent[index];
+        } else if (space.hue == index) {
+            return angle(token);
+        } else {
+            value = token.endsWith("%") ? number(token.substring(0, token.length() - 1)) / 100 * space.percent[index]
+                    : number(token);
         }
-        if (space.hue == index) return angle(token);
-        if (token.endsWith("%")) return number(token.substring(0, token.length() - 1)) / 100 * space.percent[index];
-        return number(token);
+        // Lightness is held to its range and chroma to none below zero, as they are read
+        boolean labLike = space == Space.LAB || space == Space.OKLAB, lchLike = space == Space.LCH || space == Space.OKLCH;
+        if (index == 0 && (labLike || lchLike)) return Math.max(0, Math.min(space.percent[0], value));
+        return index == 1 && lchLike ? Math.max(0, value) : value;
+    }
+
+    /** The names as {@code calc()} reads them, where a missing channel is 0. */
+    private static Map<String, Double> present(Map<String, Double> named) {
+        if (named == null) return Map.of();
+        Map<String, Double> out = new HashMap<>(named);
+        out.replaceAll((name, value) -> Double.isNaN(value) ? 0 : value);
+        return out;
     }
 
     private static double alpha(String token, Map<String, Double> named) {
-        if (token.equals("none")) return 0;
+        if (token.equals("none")) return Double.NaN;
         if (named != null && named.containsKey(token)) return named.get(token);
         if (token.startsWith("calc(") && token.endsWith(")")) {
-            double value = new Calc(token.substring(5, token.length() - 1), named == null ? Map.of() : named, 1).read();
+            double value = new Calc(token.substring(5, token.length() - 1), present(named), 1).read();
             return Double.isNaN(value) ? 0 : clamp01(value);
         }
         double a = token.endsWith("%") ? number(token.substring(0, token.length() - 1)) / 100 : number(token);
@@ -265,6 +287,8 @@ final class CgCssColorFunctions {
 
     // ── color-mix() ─────────────────────────────────────────────────────────
 
+    private static final Pattern NO_ALPHA = Pattern.compile("/\\s*none\\s*\\)\\s*$");
+
     /** {@code in <space> [<method> hue], <colour> [<p>], <colour> [<p>]}. */
     private static CgColor mix(String inside) {
         List<String> args = topLevelCommas(inside);
@@ -284,29 +308,31 @@ final class CgCssColorFunctions {
         else if (p2 == null) p2 = 1 - p1;
         else if (p1 == null) p1 = 1 - p2;
         double sum = p1 + p2;
-        if (sum <= 0) return new CgColor(0, 0, 0, 0);
         double alphaScale = Math.min(1, sum);
-        double t = p2 / sum;
+        // Two shares of nothing keep the even mix's colour, unseen
+        double t = sum <= 0 ? 0.5 : p2 / sum;
 
-        CgColor a = (CgColor) first[0], b = (CgColor) second[0];
-        double[] x = inSpace(space, (String) first[2], a), y = inSpace(space, (String) second[2], b);
+        double[] x = components(space, (String) first[2]), y = components(space, (String) second[2]);
         // A missing channel takes the other colour's
         for (int i = 0; i < 3; i++) {
             if (Double.isNaN(x[i])) x[i] = Double.isNaN(y[i]) ? 0 : y[i];
             if (Double.isNaN(y[i])) y[i] = x[i];
         }
-        double alpha = a.a() + (b.a() - a.a()) * t;
+        // A missing alpha takes the other colour's, as a missing channel does; with both missing nothing is premultiplied
+        boolean unseen = Double.isNaN(x[3]) && Double.isNaN(y[3]);
+        double alphaA = unseen ? 1 : Double.isNaN(x[3]) ? y[3] : x[3], alphaB = unseen ? 1 : Double.isNaN(y[3]) ? alphaA : y[3];
+        double alpha = alphaA + (alphaB - alphaA) * t;
         double[] out = new double[3];
         for (int i = 0; i < 3; i++) {
             if (i == space.hue) {
                 out[i] = hue(x[i], y[i], t, method);
             } else {
-                double px = x[i] * a.a(), py = y[i] * b.a();
+                double px = x[i] * alphaA, py = y[i] * alphaB;
                 double mixed = px + (py - px) * t;
                 out[i] = alpha == 0 ? mixed : mixed / alpha;
             }
         }
-        return toColor(space, out, alpha * alphaScale);
+        return toColor(space, out, unseen ? 0 : alpha * alphaScale);
     }
 
     private static Space mixSpace(String name) {
@@ -337,23 +363,89 @@ final class CgCssColorFunctions {
         return new Object[]{CgColor.css(colour), p, colour};
     }
 
-    /** {@code colour}'s channels in {@code space}: as written when it's written in that space, so {@code none} stays. */
-    private static double[] inSpace(Space space, String css, CgColor colour) {
-        String v = css.trim();
-        int open = v.indexOf('(');
-        if (open > 0 && v.endsWith(")")) {
-            String name = v.substring(0, open);
-            List<String> parts = split(v.substring(open + 1, v.length() - 1).trim());
-            if (!parts.isEmpty() && !parts.get(0).equals("from")) {
-                if (name.equals("color") && predefined(parts.get(0)) == space) {
-                    return channels(space, parts.subList(1, parts.size()));
-                }
-                // The comma syntax writes its alpha with no slash
-                if (parts.size() == 4 && !parts.contains("/")) parts = parts.subList(0, 3);
-                if (functionSpace(name) == space) return channels(space, parts);
-            }
+    // ── Missing channels ────────────────────────────────────────────────────
+
+    /** A colour function's own space, and its channels and alpha with a missing one {@code NaN}. */
+    private record Written(Space space, double[] c) {
+    }
+
+    /**
+     * {@code css}'s channels and alpha in {@code space}, a missing one {@code NaN}: as written where it is written in
+     * that space, else converted, the missing carried to the channel that means the same (CSS Color 4 §12.2).
+     */
+    private static double[] components(Space space, String css) {
+        Written written = written(css.trim().toLowerCase(Locale.ROOT));
+        CgColor colour = CgColor.css(css);
+        double[] out;
+        if (written != null && written.space == space) {
+            out = written.c.clone();
+        } else {
+            double[] own = fromLinear(space, colour);
+            out = new double[]{own[0], own[1], own[2], colour.a()};
+            if (written != null) carry(written, space, out);
         }
-        return fromLinear(space, colour);
+        // alpha() has no channels of its own to carry
+        if (NO_ALPHA.matcher(css).find()) out[3] = Double.NaN;
+        return out;
+    }
+
+    /** Null for a hex, a name, or a function that only answers with a colour, as {@code color-mix()} does. */
+    private static Written written(String v) {
+        int open = v.indexOf('(');
+        if (open <= 0 || !v.endsWith(")")) return null;
+        String name = v.substring(0, open).trim();
+        List<String> parts = split(v.substring(open + 1, v.length() - 1).trim());
+        boolean relative = !parts.isEmpty() && parts.get(0).equals("from");
+        if (name.equals("color")) {
+            int at = relative ? 2 : 0;
+            Space space = parts.size() > at ? predefined(parts.get(at)) : null;
+            if (space == null) return null;
+            List<String> after = parts.subList(at + 1, parts.size());
+            return new Written(space, relative ? relativeChannels(space, parts.get(1), after) : channels(space, after));
+        }
+        Space space = functionSpace(name);
+        if (space == null) return null;
+        if (relative) {
+            return parts.size() < 2 ? null : new Written(space, relativeChannels(space, parts.get(1), parts.subList(2, parts.size())));
+        }
+        // The comma syntax writes its alpha with no slash
+        if (parts.size() == 4 && !parts.contains("/")) parts.add(3, "/");
+        double[] c = channels(space, parts);
+        for (int i = 0; space == Space.RGB && i < 3; i++) {
+            if (!Double.isNaN(c[i])) c[i] = Math.max(0, Math.min(255, c[i]));
+        }
+        return new Written(space, c);
+    }
+
+    private static final int RED = 1, GREEN = 2, BLUE = 4, LIGHTNESS = 8, COLOURFULNESS = 16, HUE = 32, GREEN_RED = 64,
+            BLUE_YELLOW = 128, WHITENESS = 256, BLACKNESS = 512;
+
+    /** What each channel of {@code space} measures: the same measure in another space is the analogous channel. */
+    private static int[] measures(Space space) {
+        return switch (space) {
+            case HSL -> new int[]{HUE, COLOURFULNESS, LIGHTNESS};
+            case HWB -> new int[]{HUE, WHITENESS, BLACKNESS};
+            case LAB, OKLAB -> new int[]{LIGHTNESS, GREEN_RED, BLUE_YELLOW};
+            case LCH, OKLCH -> new int[]{LIGHTNESS, COLOURFULNESS, HUE};
+            default -> new int[]{RED, GREEN, BLUE};
+        };
+    }
+
+    private static void carry(Written from, Space to, double[] out) {
+        int[] theirs = measures(from.space), mine = measures(to);
+        int missing = 0;
+        for (int i = 0; i < 3; i++) {
+            if (Double.isNaN(from.c[i])) missing |= theirs[i];
+        }
+        // Two channels that only make sense together carry to the two that say the same
+        if ((missing & (GREEN_RED | BLUE_YELLOW)) == (GREEN_RED | BLUE_YELLOW)) missing |= COLOURFULNESS | HUE;
+        if ((missing & (COLOURFULNESS | HUE)) == (COLOURFULNESS | HUE)) missing |= GREEN_RED | BLUE_YELLOW;
+        if ((missing & (WHITENESS | BLACKNESS)) == (WHITENESS | BLACKNESS)) missing |= COLOURFULNESS | LIGHTNESS;
+        if (Double.isNaN(from.c[0]) && Double.isNaN(from.c[1]) && Double.isNaN(from.c[2])) missing = ~0;
+        for (int i = 0; i < 3; i++) {
+            if ((missing & mine[i]) != 0) out[i] = Double.NaN;
+        }
+        if (Double.isNaN(from.c[3])) out[3] = Double.NaN;
     }
 
     private static List<String> topLevelCommas(String text) {
@@ -393,7 +485,7 @@ final class CgCssColorFunctions {
         double[] z = new double[3];
         for (int i = 0; i < 3; i++) z[i] = Double.isNaN(c[i]) ? 0 : c[i];
         double[] lin = toLinear(space, z);
-        return new CgColor((float) lin[0], (float) lin[1], (float) lin[2], (float) clamp01(alpha));
+        return new CgColor((float) lin[0], (float) lin[1], (float) lin[2], Double.isNaN(alpha) ? 0 : (float) clamp01(alpha));
     }
 
     /** Linear sRGB, unclamped. */

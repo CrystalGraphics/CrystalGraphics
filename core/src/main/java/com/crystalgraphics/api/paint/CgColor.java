@@ -483,7 +483,8 @@ public record CgColor(float r, float g, float b, float a) {
     }
 
     private static int byteOf(float value) {
-        return Math.round(clamp01(value) * 255f);
+        // A half that linear light left a hair short still rounds up, as a browser's does
+        return (int) (clamp01(value) * 255f + 0.501f);
     }
 
     private static float clamp01(float v) {
