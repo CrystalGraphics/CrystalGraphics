@@ -243,12 +243,16 @@ public final class CgTextLayoutEngine {
                     float room = (i == 0 ? firstIndent : laterIndent) + shape.left(y, lineHeight);
                     if (cjk.trimStart() || cjk.spaceFirst() && i > 0) room -= trimmedStart(paraLines.get(i), slice.context());
                     List<CgShapedRun> line = indented(paraLines.get(i), room);
-                    CgTextAlign align = i == paraLines.size() - 1 ? lastAlign : knobs.align();
+                    boolean spread = flow.spread() != CgTextFlow.Spread.NONE;
+                    CgTextAlign align = spread ? CgTextAlign.JUSTIFY : i == paraLines.size() - 1 ? lastAlign : knobs.align();
                     if (align == CgTextAlign.JUSTIFY && maxWidth > 0 && flow.justify() != CgJustify.NONE) {
                         float ink = lineWidth(line) - hanging(line, slice.context(), flow)
                                 - hangingEnd(line, slice.context(), cjk, p == slices.size() - 1 && i == paraLines.size() - 1,
                                 maxWidth);
-                        line = justified(line, slice.context(), flow.justify(), maxWidth - taken - ink);
+                        List<CgShapedRun> stretched = justified(line, slice.context(), flow.justify(), maxWidth - taken - ink,
+                                flow.spread() == CgTextFlow.Spread.AROUND);
+                        if (spread && stretched == line) align = CgTextAlign.CENTER;
+                        line = stretched;
                     }
                     allLines.add(line);
                     justifiableByLine.add(computeJustifiable(paragraph, lineBreakBoundaries, line));
@@ -331,9 +335,10 @@ public final class CgTextLayoutEngine {
     /**
      * {@code line} with {@code spare} shared among the places {@code justify} stretches, as extra advance after each.
      * The spaces it ends with hang past the edge and take none.
+     * With {@code ends}, one share more is left over, half at each end.
      */
     private static List<CgShapedRun> justified(List<CgShapedRun> line, CgReshapeContext context, CgJustify justify,
-                                               float spare) {
+                                               float spare, boolean ends) {
         if (spare <= 0f || context == null) return line;
         String text = context.sourceText();
         int end = 0;
@@ -360,7 +365,7 @@ public final class CgTextLayoutEngine {
             }
         }
         if (places.isEmpty()) return line;
-        float each = spare / places.size();
+        float each = spare / (places.size() + (ends ? 1 : 0));
         List<CgShapedRun> out = new ArrayList<>(line);
         for (int i = 0; i < places.size(); ) {
             int r = places.get(i)[0];
@@ -373,7 +378,7 @@ public final class CgTextLayoutEngine {
             }
             out.set(r, withAdvances(run, advances, added));
         }
-        return out;
+        return ends ? indented(out, each / 2f) : out;
     }
 
     /** {@code r} under new advances, {@code added} wider in all. The shared run is never changed. */

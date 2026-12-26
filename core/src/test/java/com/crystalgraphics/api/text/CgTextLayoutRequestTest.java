@@ -70,6 +70,20 @@ public class CgTextLayoutRequestTest {
         assertEquals(expectedOffset, layout.baked().penX()[lineStart[1]], 0.05f);
     }
 
+    @Test
+    public void testSpread_aroundLeavesHalfAGapAtEachEnd_andCentresWhatCannotStretch() {
+        CgFontFamily family = family();
+        CgTextFlow around = CgTextFlow.builder().spread(CgTextFlow.Spread.AROUND).build();
+        float natural = CgTextLayout.of("a b", family).build().totalWidth();
+        float[] spread = CgTextLayout.of("a b", family).flow(around).maxWidth(natural + 40f).build().baked().penX();
+        // one place to stretch, the space: 20 in it and 10 at each end
+        assertEquals(10f, spread[0], 0.05f);
+
+        float word = CgTextLayout.of("ab", family).build().totalWidth();
+        float[] centred = CgTextLayout.of("ab", family).flow(around).maxWidth(word + 40f).build().baked().penX();
+        assertEquals(20f, centred[0], 0.05f);
+    }
+
     // ---------------------------------------------------------------
     //  maxLines / ellipsis
     // ---------------------------------------------------------------

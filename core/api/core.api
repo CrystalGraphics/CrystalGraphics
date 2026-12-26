@@ -5725,7 +5725,7 @@ com/crystalgraphics/api/text/CgTextFlow
   access public,final,record
   extends java/lang/Record
   field public,static,final DEFAULT Lcom/crystalgraphics/api/text/CgTextFlow;
-  method public <init> (FFZZLcom/crystalgraphics/api/text/CgTextAlign;Lcom/crystalgraphics/api/text/CgJustify;Lcom/crystalgraphics/api/text/CgHyphens;Lcom/crystalgraphics/api/text/CgCjkRules;Lcom/crystalgraphics/api/text/CgDecorationRules;Z)V
+  method public <init> (FFZZLcom/crystalgraphics/api/text/CgTextAlign;Lcom/crystalgraphics/api/text/CgJustify;Lcom/crystalgraphics/api/text/CgHyphens;Lcom/crystalgraphics/api/text/CgCjkRules;Lcom/crystalgraphics/api/text/CgDecorationRules;ZLcom/crystalgraphics/api/text/CgTextFlow$Spread;)V
   method public alignLast ()Lcom/crystalgraphics/api/text/CgTextAlign;
   method public breakSpaces ()Z
   method public cjk ()Lcom/crystalgraphics/api/text/CgCjkRules;
@@ -5736,6 +5736,7 @@ com/crystalgraphics/api/text/CgTextFlow
   method public indentFraction ()F
   method public indentHanging ()Z
   method public justify ()Lcom/crystalgraphics/api/text/CgJustify;
+  method public spread ()Lcom/crystalgraphics/api/text/CgTextFlow$Spread;
   method public toBuilder ()Lcom/crystalgraphics/api/text/CgTextFlow$CgTextFlowBuilder;
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
@@ -5755,7 +5756,16 @@ com/crystalgraphics/api/text/CgTextFlow$CgTextFlowBuilder
   method public indentFraction (F)Lcom/crystalgraphics/api/text/CgTextFlow$CgTextFlowBuilder;
   method public indentHanging (Z)Lcom/crystalgraphics/api/text/CgTextFlow$CgTextFlowBuilder;
   method public justify (Lcom/crystalgraphics/api/text/CgJustify;)Lcom/crystalgraphics/api/text/CgTextFlow$CgTextFlowBuilder;
+  method public spread (Lcom/crystalgraphics/api/text/CgTextFlow$Spread;)Lcom/crystalgraphics/api/text/CgTextFlow$CgTextFlowBuilder;
   method public toString ()Ljava/lang/String;
+com/crystalgraphics/api/text/CgTextFlow$Spread
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final AROUND Lcom/crystalgraphics/api/text/CgTextFlow$Spread;
+  field public,static,final BETWEEN Lcom/crystalgraphics/api/text/CgTextFlow$Spread;
+  field public,static,final NONE Lcom/crystalgraphics/api/text/CgTextFlow$Spread;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/api/text/CgTextFlow$Spread;
+  method public,static values ()[Lcom/crystalgraphics/api/text/CgTextFlow$Spread;
 com/crystalgraphics/api/text/CgTextLayout
   access public,final,record
   extends java/lang/Record
