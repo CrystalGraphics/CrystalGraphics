@@ -854,13 +854,13 @@ public class CgFont {
         int unitsPerEM = face.getUnitsPerEM();
         float scale = (float) targetPx / unitsPerEM;
 
-        float ascender = face.getAscender() * scale;
-        float descender = Math.abs(face.getDescender() * scale);
-        float faceHeight = face.getHeight() * scale;
-        float lineGap = faceHeight - ascender - descender;
-        if (lineGap < 0) {
-            lineGap = 0;
-        }
+        // Whole pixels, as Blink rounds them (SimpleFontData): a baseline and every line below it then sit where
+        // a browser's do
+        float rawAscender = face.getAscender() * scale;
+        float rawDescender = Math.abs(face.getDescender() * scale);
+        float ascender = Math.round(rawAscender);
+        float descender = Math.round(rawDescender);
+        float lineGap = Math.max(0, Math.round(face.getHeight() * scale - rawAscender - rawDescender));
         float lineHeight = ascender + descender + lineGap;
 
         float xHeight = measureGlyphHeight(face, 'x', scale);
