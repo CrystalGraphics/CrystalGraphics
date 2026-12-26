@@ -217,7 +217,7 @@ public class CgColorTest {
         }
         for (String space : new String[] {"xyz", "xyz-d50", "xyz-d65"}) near("color(from gold " + space + " x y z)", 0xFFFFD700);
         near("color(from red srgb b g r / 50%)", 0x800000FF);
-        near("color(from rgb(255 0 0) srgb calc(r * 0.5) g calc(b + 100%))", 0xFF8000FF);
+        near("color(from rgb(255 0 0) srgb calc(r * 0.5) g calc(b + 1))", 0xFF8000FF);
     }
 
     @Test

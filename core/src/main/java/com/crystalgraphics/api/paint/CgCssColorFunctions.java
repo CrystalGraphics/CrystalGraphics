@@ -23,7 +23,8 @@ import java.util.Map;
  * <ul>
  *   <li>Answers a linear colour, unclamped: a colour outside sRGB is kept until it is packed.</li>
  *   <li>A channel may be {@code none}, which counts as 0, except that {@code color-mix()} takes the other colour's.</li>
- *   <li>{@code calc()} works only in a relative colour's channels, with numbers, percentages and its channel names.</li>
+ *   <li>{@code calc()} works only in a relative colour's channels. A channel name is a number, so {@code calc(r + 10%)}
+ *       is refused, as in CSS.</li>
  *   <li>{@code color()}'s spaces: {@code srgb}, {@code srgb-linear}, {@code display-p3}, {@code a98-rgb},
  *       {@code prophoto-rgb}, {@code rec2020}, {@code xyz}, {@code xyz-d50}, {@code xyz-d65}; no commas.</li>
  * </ul>
@@ -637,6 +638,10 @@ final class CgCssColorFunctions {
         private final Map<String, Double> named;
         private final double percent;
         private int at;
+        /** What the value last read is. CSS adds only like to like, and scales only by a number. */
+        private Type type = Type.NUMBER;
+
+        private enum Type { NUMBER, PERCENT, ANGLE }
 
         Calc(String text, Map<String, Double> named, double percent) {
             this.text = text;
@@ -655,9 +660,12 @@ final class CgCssColorFunctions {
             double value = product();
             while (true) {
                 skip();
-                if (take('+')) value += product();
-                else if (take('-')) value -= product();
-                else return value;
+                boolean add = take('+');
+                if (!add && !take('-')) return value;
+                Type left = type;
+                double right = product();
+                if (type != left) throw new IllegalArgumentException("calc(): '" + text + "' mixes types");
+                value = add ? value + right : value - right;
             }
         }
 
@@ -665,9 +673,15 @@ final class CgCssColorFunctions {
             double value = unit();
             while (true) {
                 skip();
-                if (take('*')) value *= unit();
-                else if (take('/')) value /= unit();
-                else return value;
+                boolean times = take('*');
+                if (!times && !take('/')) return value;
+                Type left = type;
+                double right = unit();
+                if (type != Type.NUMBER && (!times || left != Type.NUMBER)) {
+                    throw new IllegalArgumentException("calc(): '" + text + "' scales by a value with a unit");
+                }
+                if (type == Type.NUMBER) type = left;
+                value = times ? value * right : value / right;
             }
         }
 
@@ -688,9 +702,11 @@ final class CgCssColorFunctions {
             String word = text.substring(start, at);
             if (word.isEmpty()) throw new IllegalArgumentException("calc(): '" + text + "'");
             Double name = named.get(word);
+            type = name == null && word.endsWith("%") ? Type.PERCENT
+                    : name == null && word.endsWith("deg") ? Type.ANGLE : Type.NUMBER;
             if (name != null) return name;
-            if (word.endsWith("%")) return number(word.substring(0, word.length() - 1)) / 100 * percent;
-            if (word.endsWith("deg")) return number(word.substring(0, word.length() - 3));
+            if (type == Type.PERCENT) return number(word.substring(0, word.length() - 1)) / 100 * percent;
+            if (type == Type.ANGLE) return number(word.substring(0, word.length() - 3));
             return number(word);
         }
 
