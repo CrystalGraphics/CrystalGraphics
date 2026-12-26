@@ -5709,8 +5709,9 @@ com/crystalgraphics/api/text/CgTextFlow
   access public,final,record
   extends java/lang/Record
   field public,static,final DEFAULT Lcom/crystalgraphics/api/text/CgTextFlow;
-  method public <init> (FFZZLcom/crystalgraphics/api/text/CgTextAlign;Lcom/crystalgraphics/api/text/CgJustify;Lcom/crystalgraphics/api/text/CgHyphens;Lcom/crystalgraphics/api/text/CgCjkRules;Lcom/crystalgraphics/api/text/CgDecorationRules;)V
+  method public <init> (FFZZLcom/crystalgraphics/api/text/CgTextAlign;Lcom/crystalgraphics/api/text/CgJustify;Lcom/crystalgraphics/api/text/CgHyphens;Lcom/crystalgraphics/api/text/CgCjkRules;Lcom/crystalgraphics/api/text/CgDecorationRules;Z)V
   method public alignLast ()Lcom/crystalgraphics/api/text/CgTextAlign;
+  method public breakSpaces ()Z
   method public cjk ()Lcom/crystalgraphics/api/text/CgCjkRules;
   method public decorations ()Lcom/crystalgraphics/api/text/CgDecorationRules;
   method public hyphens ()Lcom/crystalgraphics/api/text/CgHyphens;
@@ -5728,6 +5729,7 @@ com/crystalgraphics/api/text/CgTextFlow$CgTextFlowBuilder
   access public
   extends java/lang/Object
   method public alignLast (Lcom/crystalgraphics/api/text/CgTextAlign;)Lcom/crystalgraphics/api/text/CgTextFlow$CgTextFlowBuilder;
+  method public breakSpaces (Z)Lcom/crystalgraphics/api/text/CgTextFlow$CgTextFlowBuilder;
   method public build ()Lcom/crystalgraphics/api/text/CgTextFlow;
   method public cjk (Lcom/crystalgraphics/api/text/CgCjkRules;)Lcom/crystalgraphics/api/text/CgTextFlow$CgTextFlowBuilder;
   method public decorations (Lcom/crystalgraphics/api/text/CgDecorationRules;)Lcom/crystalgraphics/api/text/CgTextFlow$CgTextFlowBuilder;

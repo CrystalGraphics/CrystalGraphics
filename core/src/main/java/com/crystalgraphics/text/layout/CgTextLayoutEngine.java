@@ -200,8 +200,8 @@ public final class CgTextLayoutEngine {
         CgHyphens hyphens = knobs.flow().hyphens();
         CgCjkRules cjk = knobs.flow().cjk();
         CgLineBreaker breaker = knobs.wordBreak() == CgWordBreak.NORMAL && knobs.breakLongWords()
-                && hyphens.equals(CgHyphens.MANUAL) && cjk.equals(CgCjkRules.DEFAULT) ? LINE_BREAKER
-                : new CgLineBreaker(knobs.wordBreak(), knobs.breakLongWords(), hyphens, cjk);
+                && hyphens.equals(CgHyphens.MANUAL) && cjk.equals(CgCjkRules.DEFAULT) && !flow.breakSpaces() ? LINE_BREAKER
+                : new CgLineBreaker(knobs.wordBreak(), knobs.breakLongWords(), hyphens, cjk, flow.breakSpaces());
         for (int p = 0; p < slices.size(); p++) {
             CgShapedParagraph.Slice slice = slices.get(p);
             // The lines indented are the first of all, or of each paragraph; `hanging` indents all the others
@@ -244,7 +244,7 @@ public final class CgTextLayoutEngine {
                     List<CgShapedRun> line = indented(paraLines.get(i), room);
                     CgTextAlign align = i == paraLines.size() - 1 ? lastAlign : knobs.align();
                     if (align == CgTextAlign.JUSTIFY && maxWidth > 0 && flow.justify() != CgJustify.NONE) {
-                        float ink = lineWidth(line) - hanging(line, slice.context())
+                        float ink = lineWidth(line) - hanging(line, slice.context(), flow)
                                 - hangingEnd(line, slice.context(), cjk, p == slices.size() - 1 && i == paraLines.size() - 1,
                                 maxWidth);
                         line = justified(line, slice.context(), flow.justify(), maxWidth - taken - ink);
@@ -253,7 +253,7 @@ public final class CgTextLayoutEngine {
                     justifiableByLine.add(computeJustifiable(paragraph, lineBreakBoundaries, line));
                     lineWidths.add(lineWidth(line));
                     // Alignment shares out what the line leaves, so what is taken on the right counts as used
-                    inkedWidths.add(taken + lineWidth(line) - hanging(line, slice.context()) - hangingEnd(line, slice.context(),
+                    inkedWidths.add(taken + lineWidth(line) - hanging(line, slice.context(), flow) - hangingEnd(line, slice.context(),
                             cjk, p == slices.size() - 1 && i == paraLines.size() - 1, maxWidth));
                     contexts.add(slice.context());
                     aligns.add(align);
@@ -337,7 +337,7 @@ public final class CgTextLayoutEngine {
         String text = context.sourceText();
         int end = 0;
         for (CgShapedRun run : line) end = Math.max(end, run.sourceEnd());
-        while (end > 0 && text.charAt(end - 1) == ' ') end--;
+        while (end > 0 && CgLineBreaker.hangs(text.charAt(end - 1))) end--;
         List<int[]> places = new ArrayList<>();     // run, glyph
         for (int r = 0; r < line.size(); r++) {
             CgShapedRun run = line.get(r);
@@ -414,7 +414,7 @@ public final class CgTextLayoutEngine {
         if (run.rtl() || advances.length == 0) return 0f;
         String text = context.sourceText();
         int at = run.sourceEnd() - 1, glyph = advances.length - 1;
-        while (at >= run.sourceStart() && glyph >= 0 && text.charAt(at) == ' ') {
+        while (at >= run.sourceStart() && glyph >= 0 && CgLineBreaker.hangs(text.charAt(at))) {
             at--;
             glyph--;
         }
@@ -425,15 +425,15 @@ public final class CgTextLayoutEngine {
         return cjk.forceEnd() || cjk.allowEnd() && maxWidth > 0 && lineWidth(line) > maxWidth ? advances[glyph] : 0f;
     }
 
-    /** The advance of the spaces a line ends with. */
-    private static float hanging(List<CgShapedRun> line, CgReshapeContext context) {
-        if (line.isEmpty() || context == null) return 0f;
+    /** The advance of the spaces a line ends with that hang past it. */
+    private static float hanging(List<CgShapedRun> line, CgReshapeContext context, CgTextFlow flow) {
+        if (line.isEmpty() || context == null || flow.breakSpaces()) return 0f;
         CgShapedRun last = line.get(line.size() - 1);
         float[] advances = last.advancesX();
         if (last.rtl() || advances == null) return 0f;
         float width = 0f;
         for (int at = last.sourceEnd() - 1, glyph = advances.length - 1;
-             at >= last.sourceStart() && glyph >= 0 && context.sourceText().charAt(at) == ' '; at--, glyph--) {
+             at >= last.sourceStart() && glyph >= 0 && CgLineBreaker.hangs(context.sourceText().charAt(at)); at--, glyph--) {
             width += advances[glyph];
         }
         return width;
