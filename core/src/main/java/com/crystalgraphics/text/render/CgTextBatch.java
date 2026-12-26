@@ -735,6 +735,7 @@ public final class CgTextBatch {
         int effectiveTargetPx = resolved.effectiveTargetPx();
         boolean wantMsdf = resolved.wantMsdf();
         CgTextLayout layout = resolved.layout();
+        boolean large = wantMsdf && !world && effectiveTargetPx >= CgTextRaster.LARGE_ENTER && onlyFilled(draw.style);
         int glyphCount;
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "glyph.resolveGlyphs")) {
             // The pose's own sub-pixel phase: a transform moves text through the pose, not through at().
@@ -744,7 +745,7 @@ public final class CgTextBatch {
             synchronized (registry) {
                 // 0: a glyph's colour is its span's, or none, so a fill tells a span's colour from its own paint.
                 glyphCount = resolvedGlyphs.resolve(layout, originX, originY, frame, world,
-                        effectiveTargetPx, wantMsdf, fontKey, 0, posePhase.x);
+                        effectiveTargetPx, wantMsdf, large, fontKey, 0, posePhase.x);
             }
         }
         CgTrace.counter(CgChannels.TEXT, "draw.glyphCount", glyphCount);
@@ -763,7 +764,7 @@ public final class CgTextBatch {
                 hole = true;
                 break;
             }
-            if (wantMsdf && placement.hasGeometry() && !placement.isDistanceField() && !placement.isPicture()) standIn = true;
+            if (wantMsdf && !placement.isPicture() && resolvedGlyphs.isStandIn(placement, large)) standIn = true;
         }
         if (hole || standIn) degradedDraws++;
         if (hole) incompleteDraws++;
@@ -834,6 +835,15 @@ public final class CgTextBatch {
             if (kind.isBevel() || kind == CgEffect.Kind.SATIN) return true;
         }
         return false;
+    }
+
+    /** Whether {@code style} only fills its glyphs, reading nothing of a field but its edge. */
+    private static boolean onlyFilled(CgTextStyle style) {
+        List<CgEffect.Step> steps = style.effect().steps();
+        for (int i = 0; i < steps.size(); i++) {
+            if (steps.get(i).kind() != CgEffect.Kind.FILL || overDistance(steps.get(i))) return false;
+        }
+        return true;
     }
 
     private static boolean hasOutline(CgTextStyle style) {

@@ -178,6 +178,8 @@ public class CgFontRegistry {
 
     /** The narrow config with the range widened: the band a non-dense face gets. */
     private final CgMsdfAtlasConfig wideAtlasConfig;
+    /** What {@link #resolveLargeGlyph} stores, for a face of either band. */
+    private final CgMsdfAtlasConfig largeAtlasConfig;
 
     /**
      * Per-frame async-commit upload budget, in estimated pixel-data bytes rather
@@ -299,6 +301,8 @@ public class CgFontRegistry {
         this.wideAtlasConfig = msdfAtlasConfig.pxRange() >= CgMsdfAtlasConfig.WIDE_PX_RANGE
                 ? msdfAtlasConfig
                 : msdfAtlasConfig.withPxRange(CgMsdfAtlasConfig.WIDE_PX_RANGE);
+        this.largeAtlasConfig = msdfAtlasConfig.withAtlasScalePx(CgMsdfAtlasConfig.LARGE_ATLAS_SCALE_PX)
+                .withPxRange(CgMsdfAtlasConfig.LARGE_PX_RANGE);
     }
 
     // ────────────────────────────────────────────────────────────────────
@@ -550,6 +554,36 @@ public class CgFontRegistry {
                 new CgRasterGlyphKey(rasterFontKey, key.getGlyphId(), false, subPixelBucket,
                         key.isSyntheticBold(), key.getSyntheticSkew()));
         return bitmapWithinBudget(font, atlasKey, rasterFontKey, effectiveTargetPx, subPixelBucket, currentFrame);
+    }
+
+    /**
+     * {@link #resolveGlyph} for very large text that is only filled: the glyph from the finer field, or what
+     * {@code resolveGlyph} answers while a worker makes that one.
+     *
+     * <pre>{@code
+     * CgGlyphPlacement p = registry.resolveLargeGlyph(font, key, 256, 0, frame);
+     * if (!registry.isLarge(p)) degraded++;     // draw again next frame
+     * }</pre>
+     *
+     * @param key a distance-field key
+     */
+    public synchronized CgGlyphPlacement resolveLargeGlyph(CgFont font, CgGlyphKey key, int effectiveTargetPx,
+                                                           int subPixelBucket, long currentFrame) {
+        if (font.isDisposed()) {
+            throw new IllegalStateException("Cannot resolve glyph on disposed font: " + font.getKey());
+        }
+        registerFont(font);
+        CgGlyphKey atlasKey = toMsdfAtlasGlyphKey(key, largeAtlasConfig);
+        CgGlyphPlacement cached = getMsdfAtlas(largeAtlasConfig).get(atlasKey, currentFrame);
+        if (cached != null) return cached;
+        submitMsdfGlyphJob(font, atlasKey, toMsdfAtlasKey(key.getFontKey(), largeAtlasConfig), true);
+        return resolveGlyph(font, key, effectiveTargetPx, subPixelBucket, currentFrame);
+    }
+
+    /** Whether {@code placement} is from the finer field {@link #resolveLargeGlyph} asks for. */
+    public boolean isLarge(CgGlyphPlacement placement) {
+        return placement.isDistanceField()
+                && placement.key().getFontKey().getTargetPx() == largeAtlasConfig.atlasScalePx();
     }
 
     /**

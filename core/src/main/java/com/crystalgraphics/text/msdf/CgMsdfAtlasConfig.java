@@ -120,6 +120,16 @@ public record CgMsdfAtlasConfig(int atlasScalePx, float pxRange, int pageSize, i
      * per level, and past 12 that merges strokes a kanji keeps apart. @see CgMsdfFieldStorageTest</p>
      */
     public static final float WIDE_PX_RANGE = 24f;
+
+    /**
+     * The scale and range of the field very large text is filled from. Magnified past about twice, a field of
+     * {@link #DEFAULT_ATLAS_SCALE_PX} shows its texels: curves turn into short straight lines, and its eight bits put
+     * small steps in a nearly level stroke. This one is three times as fine in both, and cannot carry an outline or a
+     * shadow, which need more reach.
+     */
+    public static final int LARGE_ATLAS_SCALE_PX = 240;
+    public static final float LARGE_PX_RANGE = 24f;
+
     public static final int DEFAULT_PAGE_SIZE = 1024;
     public static final int DEFAULT_SPACING_PX = 1;
     public static final float DEFAULT_MITER_LIMIT = 2.0f;

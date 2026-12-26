@@ -31,6 +31,12 @@ public final class CgTextRaster {
      */
     public static final int MSDF_ENTER = 33, MSDF_EXIT = 31;
 
+    /**
+     * From here, text that is only filled takes {@code CgMsdfAtlasConfig.LARGE_ATLAS_SCALE_PX}'s field: twice the size
+     * the ordinary one is stored at. No hysteresis: a size crossing back finds the other field still in the atlas.
+     */
+    public static final int LARGE_ENTER = 160;
+
     /** A size moves to N+1 at N + this, back to N-1 at N - this. */
     private static final float HYSTERESIS = 0.75f;
 
