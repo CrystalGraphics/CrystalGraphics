@@ -201,8 +201,8 @@ public final class CgTextLayoutEngine {
         CgHyphens hyphens = knobs.flow().hyphens();
         CgCjkRules cjk = knobs.flow().cjk();
         CgLineBreaker breaker = knobs.wordBreak() == CgWordBreak.NORMAL && knobs.breakLongWords()
-                && hyphens.equals(CgHyphens.MANUAL) && cjk.equals(CgCjkRules.DEFAULT) ? LINE_BREAKER
-                : new CgLineBreaker(knobs.wordBreak(), knobs.breakLongWords(), hyphens, cjk);
+                && hyphens.equals(CgHyphens.MANUAL) && cjk.equals(CgCjkRules.DEFAULT) && !flow.breakSpaces() ? LINE_BREAKER
+                : new CgLineBreaker(knobs.wordBreak(), knobs.breakLongWords(), hyphens, cjk, flow.breakSpaces());
         for (int p = 0; p < slices.size(); p++) {
             CgShapedParagraph.Slice slice = slices.get(p);
             // The lines indented are the first of all, or of each paragraph; `hanging` indents all the others
@@ -245,7 +245,7 @@ public final class CgTextLayoutEngine {
                     List<CgShapedRun> line = indented(paraLines.get(i), room);
                     CgTextAlign align = i == paraLines.size() - 1 ? lastAlign : knobs.align();
                     if (align == CgTextAlign.JUSTIFY && maxWidth > 0 && flow.justify() != CgJustify.NONE) {
-                        float ink = lineWidth(line) - hanging(line, slice.context())
+                        float ink = lineWidth(line) - hanging(line, slice.context(), flow)
                                 - hangingEnd(line, slice.context(), cjk, p == slices.size() - 1 && i == paraLines.size() - 1,
                                 maxWidth);
                         line = justified(line, slice.context(), flow.justify(), maxWidth - taken - ink);
@@ -254,7 +254,7 @@ public final class CgTextLayoutEngine {
                     justifiableByLine.add(computeJustifiable(paragraph, lineBreakBoundaries, line));
                     lineWidths.add(lineWidth(line));
                     // Alignment shares out what the line leaves, so what is taken on the right counts as used
-                    inkedWidths.add(taken + lineWidth(line) - hanging(line, slice.context()) - hangingEnd(line, slice.context(),
+                    inkedWidths.add(taken + lineWidth(line) - hanging(line, slice.context(), flow) - hangingEnd(line, slice.context(),
                             cjk, p == slices.size() - 1 && i == paraLines.size() - 1, maxWidth));
                     contexts.add(slice.context());
                     aligns.add(align);
@@ -338,7 +338,7 @@ public final class CgTextLayoutEngine {
         String text = context.sourceText();
         int end = 0;
         for (CgShapedRun run : line) end = Math.max(end, run.sourceEnd());
-        while (end > 0 && text.charAt(end - 1) == ' ') end--;
+        while (end > 0 && CgLineBreaker.hangs(text.charAt(end - 1))) end--;
         List<int[]> places = new ArrayList<>();     // run, glyph
         for (int r = 0; r < line.size(); r++) {
             CgShapedRun run = line.get(r);
@@ -415,7 +415,7 @@ public final class CgTextLayoutEngine {
         if (run.rtl() || advances.length == 0) return 0f;
         String text = context.sourceText();
         int at = run.sourceEnd() - 1, glyph = advances.length - 1;
-        while (at >= run.sourceStart() && glyph >= 0 && text.charAt(at) == ' ') {
+        while (at >= run.sourceStart() && glyph >= 0 && CgLineBreaker.hangs(text.charAt(at))) {
             at--;
             glyph--;
         }
@@ -426,15 +426,15 @@ public final class CgTextLayoutEngine {
         return cjk.forceEnd() || cjk.allowEnd() && maxWidth > 0 && lineWidth(line) > maxWidth ? advances[glyph] : 0f;
     }
 
-    /** The advance of the spaces a line ends with. */
-    private static float hanging(List<CgShapedRun> line, CgReshapeContext context) {
-        if (line.isEmpty() || context == null) return 0f;
+    /** The advance of the spaces a line ends with that hang past it. */
+    private static float hanging(List<CgShapedRun> line, CgReshapeContext context, CgTextFlow flow) {
+        if (line.isEmpty() || context == null || flow.breakSpaces()) return 0f;
         CgShapedRun last = line.get(line.size() - 1);
         float[] advances = last.advancesX();
         if (last.rtl() || advances == null) return 0f;
         float width = 0f;
         for (int at = last.sourceEnd() - 1, glyph = advances.length - 1;
-             at >= last.sourceStart() && glyph >= 0 && context.sourceText().charAt(at) == ' '; at--, glyph--) {
+             at >= last.sourceStart() && glyph >= 0 && CgLineBreaker.hangs(context.sourceText().charAt(at)); at--, glyph--) {
             width += advances[glyph];
         }
         return width;
@@ -1282,11 +1282,9 @@ public final class CgTextLayoutEngine {
         switch (style) {
             case SOLID -> out.add(line);
             case DOUBLE -> {
-                // Below an underline, above an overline, either side of a line-through's middle
-                float first = kind == CgTextDecoration.STRIKETHROUGH ? y - t : y;
-                float second = first + (kind == CgTextDecoration.OVERLINE ? -2f * t : 2f * t);
-                out.add(piece(line, x0, x1, first));
-                out.add(piece(line, x0, x1, second));
+                // The second line a pixel clear of the first: above an overline, below the others
+                out.add(line);
+                out.add(piece(line, x0, x1, y + (kind == CgTextDecoration.OVERLINE ? -t - 1f : t + 1f)));
             }
             case DOTTED, DASHED -> {
                 float on = style == CgDecorationStyle.DOTTED ? t : 3f * t, off = style == CgDecorationStyle.DOTTED ? t : 2f * t;
@@ -1324,38 +1322,25 @@ public final class CgTextLayoutEngine {
                                                                float asked, float underlineAt) {
         CgFontMetrics metrics = font != null ? font.getMetrics() : fallbackMetrics;
         float fontSizePx = fontKey != null ? fontKey.getTargetPx() : (metrics.getAscender() + metrics.getDescender());
-        // THE FONT'S OWN LINES FIRST, as a browser takes them from `post` and `OS/2`; Blink's fallbacks only for a
-        // face that states none. An overline has no metric of its own anywhere, so it takes the underline's weight.
-        float fallback = Math.max(1f, fontSizePx / 10f);
-        float underlineThickness = asked > 0f ? asked
-                : metrics.hasUnderline() ? Math.max(1f, metrics.getUnderlineThickness()) : fallback;
-        float thickness;
-        float y;
-        switch (kind) {
-            case STRIKETHROUGH -> {
-                thickness = asked > 0f ? asked
-                        : metrics.hasStrikeout() ? Math.max(1f, metrics.getStrikeoutThickness()) : fallback;
-                // Centered on half of x-height — the visual middle of lowercase letters, not a
-                // fraction of the full ascent (which overshoots into cap-height/ascender territory
-                // for fonts with generous ascent headroom, confirmed visually too high in the demo).
-                y = metrics.hasStrikeout() ? baseline + metrics.getStrikeoutOffset() : baseline - metrics.getXHeight() / 2f;
-            }
-            case OVERLINE -> {
-                thickness = underlineThickness;
-                y = baseline - metrics.getAscender() + thickness / 2f;
-            }
-            default -> {
-                thickness = underlineThickness;
-                if (!Float.isNaN(underlineAt)) {
-                    y = baseline + underlineAt + thickness / 2f;
-                } else if (metrics.hasUnderline()) {
-                    y = baseline + metrics.getUnderlineOffset();
-                } else {
-                    float gap = Math.max(1f, (float) Math.ceil(thickness / 2f));
-                    y = baseline + gap;
-                }
-            }
+        // Blink's TextDecorationInfo and DecorationLinePainter: auto is a tenth of the font size, a negative knob is
+        // from-font, and a line is drawn whole pixels thick, at least one, its top on a pixel
+        boolean fromFont = asked < 0f;
+        float thickness = asked > 0f ? Math.round(asked) : fontSizePx / 10f;
+        if (fromFont && kind == CgTextDecoration.STRIKETHROUGH && metrics.hasStrikeout()) {
+            thickness = metrics.getStrikeoutThickness();
+        } else if (fromFont && kind != CgTextDecoration.STRIKETHROUGH && metrics.hasUnderline()) {
+            thickness = metrics.getUnderlineThickness();
         }
+        thickness = Math.max(1f, (float) Math.floor(thickness));
+        // y is the line's middle. A line-through's is two thirds of the way down the ascent, an overline grows up from
+        // the text's top, and an underline with no offset keeps a gap below the baseline
+        float y = switch (kind) {
+            case STRIKETHROUGH -> baseline - metrics.getAscender() / 3f;
+            case OVERLINE -> baseline - metrics.getAscender() - thickness / 2f;
+            default -> baseline + thickness / 2f
+                    + (Float.isNaN(underlineAt) ? Math.max(1f, (float) Math.ceil(thickness / 2f)) : underlineAt);
+        };
+        y = (float) Math.floor(y - thickness / 2f + 0.5f) + thickness / 2f;
         // THE DECORATION'S OWN COLOUR WHERE IT HAS ONE, and the glyphs' otherwise -- CSS's
         // `text-decoration-color: currentColor` default, in the one line that can express it. The rect
         // has carried its own colour since it was written; nothing upstream could ever say what it was.

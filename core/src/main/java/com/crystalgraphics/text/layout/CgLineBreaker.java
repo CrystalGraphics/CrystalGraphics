@@ -66,6 +66,7 @@ public class CgLineBreaker {
     private final CgCjkRules cjk;
     private final CgWordBreak wordBreak;
     private final boolean breakLongWords;
+    private final boolean breakSpaces;
 
     public CgLineBreaker() {
         this(CgWordBreak.NORMAL, true);
@@ -81,6 +82,12 @@ public class CgLineBreaker {
     }
 
     CgLineBreaker(CgWordBreak wordBreak, boolean breakLongWords, CgHyphens hyphens, CgCjkRules cjk) {
+        this(wordBreak, breakLongWords, hyphens, cjk, false);
+    }
+
+    CgLineBreaker(CgWordBreak wordBreak, boolean breakLongWords, CgHyphens hyphens, CgCjkRules cjk,
+                  boolean breakSpaces) {
+        this.breakSpaces = breakSpaces;
         this.cjk = cjk;
         this.hyphens = hyphens;
         this.wordBreak = wordBreak;
@@ -262,6 +269,18 @@ public class CgLineBreaker {
         };
     }
 
+    /** {@code boundaries} and one after each space {@code segment} holds. */
+    private static int[] afterEverySpace(String segment, int[] boundaries) {
+        int[] all = new int[boundaries.length + segment.length()];
+        int count = 0, next = 0;
+        for (int at = 1; at < segment.length(); at++) {
+            boolean given = next < boundaries.length && boundaries[next] == at;
+            if (given) next++;
+            if (given || hangs(segment.charAt(at - 1))) all[count++] = at;
+        }
+        return Arrays.copyOf(all, count);
+    }
+
     /**
      * Splits a run at line-break boundaries ({@link CgWebLineBreaks}). Finds the largest boundary whose
      * re-shaped prefix still fits {@code availableWidth} via binary search — width
@@ -309,6 +328,7 @@ public class CgLineBreaker {
         int[] boundaries;
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "lineBreak.collectBoundaries")) {
             boundaries = breakOpportunities(segment, wordBreak, cjk.lineBreak());
+            if (breakSpaces) boundaries = afterEverySpace(segment, boundaries);
         }
         // A break after a soft hyphen shows a hyphen, so it is searched for apart, with the hyphen's width
         int[] divisions = wordBreak == CgWordBreak.BREAK_ALL ? NO_BREAKS : divisions(sourceText, runStart, runEnd);
@@ -670,6 +690,7 @@ public class CgLineBreaker {
                 .safeToBreakBefore(safeToBreakBefore)
                 .argbColor(run.argbColor())
                 .decorations(run.decorations())
+                .decorationArgb(run.decorationArgb())
                 .shapedAs(run)
                 .baselineShift(run.baselineShift())
                 .syntheticBold(run.syntheticBold())
@@ -690,19 +711,25 @@ public class CgLineBreaker {
      *
      * @return the largest fitting boundary, or {@code -1} if even the first one doesn't fit
      */
-    /** The advance of a comma or stop ending {@code run} that may hang outside its line. */
-    private static float spaces(CgReshapeContext context, CgShapedRun run) {
-        if (context == null || run.rtl()) return 0f;
+    /** Whether {@code c} hangs past the end of its line: a space, a tab or an ideographic space, as in Blink. */
+    static boolean hangs(char c) {
+        return c == ' ' || c == '\t' || c == '\u3000';
+    }
+
+    /** The advance of the spaces ending {@code run} that hang outside its line. */
+    private float spaces(CgReshapeContext context, CgShapedRun run) {
+        if (breakSpaces || context == null || run.rtl()) return 0f;
         float[] advances = run.advancesX();
         float width = 0f;
         // A space is one glyph of its own
         for (int at = run.sourceEnd(), glyph = advances.length - 1;
-             at > run.sourceStart() && glyph >= 0 && context.sourceText().charAt(at - 1) == ' '; at--, glyph--) {
+             at > run.sourceStart() && glyph >= 0 && hangs(context.sourceText().charAt(at - 1)); at--, glyph--) {
             width += advances[glyph];
         }
         return width;
     }
 
+    /** The advance of a comma or stop ending {@code run} that may hang outside its line. */
     private float hangs(CgReshapeContext context, CgShapedRun run) {
         if (!cjk.hangsEnd() || context == null || run.rtl() || run.sourceEnd() <= run.sourceStart()) return 0f;
         float[] advances = run.advancesX();
@@ -826,7 +853,7 @@ public class CgLineBreaker {
             // The space a line breaks after hangs past the edge, as in CSS: counted, a word that just fits didn't, and
             // the next line began with the space
             int inked = breakPos;
-            while (inked > 0 && context.sourceText().charAt(runStart + inked - 1) == ' ') inked--;
+            while (!breakSpaces && inked > 0 && hangs(context.sourceText().charAt(runStart + inked - 1))) inked--;
             if (inked > 0 && cjk.hangsEnd() && CgCjk.stop(context.sourceText().charAt(runStart + inked - 1))) inked--;
             float width = measurePrefixWidth(context, run, runStart, inked, reshaper, byteToChar);
             if (width <= availableWidth) {

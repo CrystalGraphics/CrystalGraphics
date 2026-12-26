@@ -23,8 +23,9 @@ import java.util.Map;
  * <ul>
  *   <li>Answers a linear colour, unclamped: a colour outside sRGB is kept until it is packed.</li>
  *   <li>A channel may be {@code none}, which counts as 0, except that {@code color-mix()} takes the other colour's.</li>
- *   <li>{@code calc()} works only in a relative colour's channels, with numbers, percentages and its channel names.</li>
- *   <li>{@code color()}'s spaces: {@code srgb}, {@code srgb-linear}, {@code display-p3}, {@code a98-rgb},
+ *   <li>{@code calc()} takes {@code infinity} and {@code NaN}. In a relative colour a channel name is a number, so
+ *       {@code calc(r + 10%)} is refused, as in CSS.</li>
+ *   <li>{@code color()}'s spaces: {@code srgb}, {@code srgb-linear}, {@code display-p3}, {@code display-p3-linear}, {@code a98-rgb},
  *       {@code prophoto-rgb}, {@code rec2020}, {@code xyz}, {@code xyz-d50}, {@code xyz-d65}; no commas.</li>
  * </ul>
  *
@@ -41,7 +42,7 @@ final class CgCssColorFunctions {
         RGB(false, -1, 255, 255, 255), HSL(true, 0, 0, 100, 100), HWB(true, 0, 0, 100, 100),
         LAB(false, -1, 100, 125, 125), LCH(true, 2, 100, 150, 0), OKLAB(false, -1, 1, 0.4, 0.4),
         OKLCH(true, 2, 1, 0.4, 0), SRGB(false, -1, 1, 1, 1), SRGB_LINEAR(false, -1, 1, 1, 1),
-        DISPLAY_P3(false, -1, 1, 1, 1), A98_RGB(false, -1, 1, 1, 1), PROPHOTO_RGB(false, -1, 1, 1, 1),
+        DISPLAY_P3(false, -1, 1, 1, 1), DISPLAY_P3_LINEAR(false, -1, 1, 1, 1), A98_RGB(false, -1, 1, 1, 1), PROPHOTO_RGB(false, -1, 1, 1, 1),
         REC2020(false, -1, 1, 1, 1), XYZ_D65(false, -1, 1, 1, 1), XYZ_D50(false, -1, 1, 1, 1);
 
         final boolean polar;
@@ -58,7 +59,7 @@ final class CgCssColorFunctions {
         /** The names a relative colour's channels are read by. */
         String[] channels() {
             return switch (this) {
-                case RGB, SRGB, SRGB_LINEAR, DISPLAY_P3, A98_RGB, PROPHOTO_RGB, REC2020 -> new String[]{"r", "g", "b"};
+                case RGB, SRGB, SRGB_LINEAR, DISPLAY_P3, DISPLAY_P3_LINEAR, A98_RGB, PROPHOTO_RGB, REC2020 -> new String[]{"r", "g", "b"};
                 case HSL -> new String[]{"h", "s", "l"};
                 case HWB -> new String[]{"h", "w", "b"};
                 case LAB, OKLAB -> new String[]{"l", "a", "b"};
@@ -78,16 +79,34 @@ final class CgCssColorFunctions {
         if (name.equals("color-mix")) return mix(inside);
         if (name.equals("contrast-color")) return contrasting(inside);
         if (name.equals("color")) return color(inside);
+        if (name.equals("alpha")) return faded(inside);
         Space space = functionSpace(name);
         if (space == null) return null;
         boolean relative = inside.startsWith("from ");
         boolean own = space == Space.HWB || space == Space.LAB || space == Space.LCH;
         // CgColor reads the other functions itself, but not with a missing channel
-        if (!relative && !own && !split(inside).contains("none")) return null;
-        if (!relative) return absolute(space, split(inside));
+        if (!relative && !own && !split(inside).contains("none") && !inside.contains("calc(")) return null;
+        if (!relative) {
+            List<String> written = split(inside);
+            // The comma syntax writes its alpha with no slash
+            if (written.size() == 4 && !written.contains("/")) written.add(3, "/");
+            return absolute(space, written);
+        }
         List<String> parts = split(inside.substring(5));
         if (parts.isEmpty()) throw new IllegalArgumentException("not a CSS colour: " + value);
         return relative(space, parts.get(0), parts.subList(1, parts.size()));
+    }
+
+    /** {@code alpha(from <colour> / <alpha>)}: that colour, with another alpha. */
+    private static CgColor faded(String inside) {
+        List<String> parts = split(inside);
+        if (topLevelCommas(inside).size() > 1 || parts.size() != 4 || !parts.get(2).equals("/")
+                || !parts.get(0).equals("from")) {
+            throw new IllegalArgumentException("alpha() is 'from <colour> / <alpha>': " + inside);
+        }
+        CgColor origin = CgColor.css(parts.get(1));
+        double a = alpha(parts.get(3), Map.of("alpha", (double) origin.a()));
+        return new CgColor(origin.r(), origin.g(), origin.b(), (float) a);
     }
 
     /** {@code contrast-color(<colour>)}: black or white, whichever reads better on it, white where they tie. */
@@ -115,6 +134,7 @@ final class CgCssColorFunctions {
             case "srgb" -> Space.SRGB;
             case "srgb-linear" -> Space.SRGB_LINEAR;
             case "display-p3" -> Space.DISPLAY_P3;
+            case "display-p3-linear" -> Space.DISPLAY_P3_LINEAR;
             case "a98-rgb" -> Space.A98_RGB;
             case "prophoto-rgb" -> Space.PROPHOTO_RGB;
             case "rec2020" -> Space.REC2020;
@@ -183,8 +203,11 @@ final class CgCssColorFunctions {
         if (token.equals("none")) return Double.NaN;
         if (named != null && named.containsKey(token)) return named.get(token);
         if (token.startsWith("calc(") && token.endsWith(")")) {
-            if (named == null) throw new IllegalArgumentException("calc() only works in a relative colour: " + token);
-            return new Calc(token.substring(5, token.length() - 1), named, space.percent[index]).read();
+            double value = new Calc(token.substring(5, token.length() - 1), named == null ? Map.of() : named,
+                    space.percent[index]).read();
+            // CSS reads NaN as 0, and holds an infinite channel to its range
+            if (Double.isNaN(value) || space.hue == index && Double.isInfinite(value)) return 0;
+            return Double.isInfinite(value) ? Math.signum(value) * space.percent[index] : value;
         }
         if (space.hue == index) return angle(token);
         if (token.endsWith("%")) return number(token.substring(0, token.length() - 1)) / 100 * space.percent[index];
@@ -194,8 +217,9 @@ final class CgCssColorFunctions {
     private static double alpha(String token, Map<String, Double> named) {
         if (token.equals("none")) return 0;
         if (named != null && named.containsKey(token)) return named.get(token);
-        if (token.startsWith("calc(") && token.endsWith(")") && named != null) {
-            return clamp01(new Calc(token.substring(5, token.length() - 1), named, 1).read());
+        if (token.startsWith("calc(") && token.endsWith(")")) {
+            double value = new Calc(token.substring(5, token.length() - 1), named == null ? Map.of() : named, 1).read();
+            return Double.isNaN(value) ? 0 : clamp01(value);
         }
         double a = token.endsWith("%") ? number(token.substring(0, token.length() - 1)) / 100 : number(token);
         return clamp01(a);
@@ -244,6 +268,8 @@ final class CgCssColorFunctions {
     /** {@code in <space> [<method> hue], <colour> [<p>], <colour> [<p>]}. */
     private static CgColor mix(String inside) {
         List<String> args = topLevelCommas(inside);
+        // The space may be left out, for oklab
+        if (args.size() == 2 && !args.get(0).trim().startsWith("in ")) args.add(0, "in oklab");
         if (args.size() != 3) throw new IllegalArgumentException("color-mix() takes a space and two colours");
         String[] how = args.get(0).trim().split("\\s+");
         if (how.length < 2 || !how[0].equals("in")) throw new IllegalArgumentException("color-mix() starts with 'in'");
@@ -258,7 +284,7 @@ final class CgCssColorFunctions {
         else if (p2 == null) p2 = 1 - p1;
         else if (p1 == null) p1 = 1 - p2;
         double sum = p1 + p2;
-        if (sum <= 0) throw new IllegalArgumentException("color-mix(): the shares add up to 0");
+        if (sum <= 0) return new CgColor(0, 0, 0, 0);
         double alphaScale = Math.min(1, sum);
         double t = p2 / sum;
 
@@ -377,6 +403,7 @@ final class CgCssColorFunctions {
             case SRGB -> linear(c);
             case SRGB_LINEAR -> c;
             case DISPLAY_P3 -> xyzD65ToLinear(times(P3_TO_XYZ, linear(c)));
+            case DISPLAY_P3_LINEAR -> xyzD65ToLinear(times(P3_TO_XYZ, c));
             case A98_RGB -> xyzD65ToLinear(times(A98_TO_XYZ, power(c, 563.0 / 256)));
             case PROPHOTO_RGB -> xyzD65ToLinear(d50ToD65(times(PROPHOTO_TO_XYZ_D50, prophotoLinear(c))));
             case REC2020 -> xyzD65ToLinear(times(REC2020_TO_XYZ, power(c, 2.4)));
@@ -399,6 +426,7 @@ final class CgCssColorFunctions {
             case SRGB -> gamma(lin);
             case SRGB_LINEAR -> lin;
             case DISPLAY_P3 -> gamma(times(XYZ_TO_P3, linearToXyzD65(lin)));
+            case DISPLAY_P3_LINEAR -> times(XYZ_TO_P3, linearToXyzD65(lin));
             case A98_RGB -> power(times(XYZ_TO_A98, linearToXyzD65(lin)), 256.0 / 563);
             case PROPHOTO_RGB -> prophotoGamma(times(XYZ_D50_TO_PROPHOTO, d65ToD50(linearToXyzD65(lin))));
             case REC2020 -> power(times(XYZ_TO_REC2020, linearToXyzD65(lin)), 1 / 2.4);
@@ -637,6 +665,10 @@ final class CgCssColorFunctions {
         private final Map<String, Double> named;
         private final double percent;
         private int at;
+        /** What the value last read is. CSS adds only like to like, and scales only by a number. */
+        private Type type = Type.NUMBER;
+
+        private enum Type { NUMBER, PERCENT, ANGLE }
 
         Calc(String text, Map<String, Double> named, double percent) {
             this.text = text;
@@ -655,9 +687,12 @@ final class CgCssColorFunctions {
             double value = product();
             while (true) {
                 skip();
-                if (take('+')) value += product();
-                else if (take('-')) value -= product();
-                else return value;
+                boolean add = take('+');
+                if (!add && !take('-')) return value;
+                Type left = type;
+                double right = product();
+                if (type != left) throw new IllegalArgumentException("calc(): '" + text + "' mixes types");
+                value = add ? value + right : value - right;
             }
         }
 
@@ -665,9 +700,15 @@ final class CgCssColorFunctions {
             double value = unit();
             while (true) {
                 skip();
-                if (take('*')) value *= unit();
-                else if (take('/')) value /= unit();
-                else return value;
+                boolean times = take('*');
+                if (!times && !take('/')) return value;
+                Type left = type;
+                double right = unit();
+                if (type != Type.NUMBER && (!times || left != Type.NUMBER)) {
+                    throw new IllegalArgumentException("calc(): '" + text + "' scales by a value with a unit");
+                }
+                if (type == Type.NUMBER) type = left;
+                value = times ? value * right : value / right;
             }
         }
 
@@ -688,9 +729,18 @@ final class CgCssColorFunctions {
             String word = text.substring(start, at);
             if (word.isEmpty()) throw new IllegalArgumentException("calc(): '" + text + "'");
             Double name = named.get(word);
+            type = name == null && word.endsWith("%") ? Type.PERCENT
+                    : name == null && word.endsWith("deg") ? Type.ANGLE : Type.NUMBER;
             if (name != null) return name;
-            if (word.endsWith("%")) return number(word.substring(0, word.length() - 1)) / 100 * percent;
-            if (word.endsWith("deg")) return number(word.substring(0, word.length() - 3));
+            switch (word) {
+                case "infinity" -> { return Double.POSITIVE_INFINITY; }
+                case "nan" -> { return Double.NaN; }
+                case "pi" -> { return Math.PI; }
+                case "e" -> { return Math.E; }
+                default -> { }
+            }
+            if (type == Type.PERCENT) return number(word.substring(0, word.length() - 1)) / 100 * percent;
+            if (type == Type.ANGLE) return number(word.substring(0, word.length() - 3));
             return number(word);
         }
 

@@ -216,7 +216,14 @@ public final class CgColorFont {
     private HBPaintList paint(Key key, int ppem) {
         synchronized (font) {
             font.setPpem(ppem, ppem);
-            return font.paintGlyph(key.glyphId(), key.palette().select(palettes), FOREGROUND, key.palette().overrides());
+            // Every colour as an override, which is what a mix needs
+            int[] colours = key.palette().colours(palettes);
+            int[] pairs = colours.length == 0 ? null : new int[colours.length * 2];
+            for (int i = 0; i < colours.length; i++) {
+                pairs[2 * i] = i;
+                pairs[2 * i + 1] = colours[i];
+            }
+            return font.paintGlyph(key.glyphId(), key.palette().select(palettes), FOREGROUND, pairs);
         }
     }
 

@@ -29,11 +29,14 @@ import javax.annotation.Nullable;
  * @param hyphens        where a word may be divided; soft hyphens alone by default
  * @param cjk            break strictness, spacing and hanging punctuation
  * @param decorations    where underlines and the like are left out
+ * @param breakSpaces    CSS {@code white-space: break-spaces}: a space takes room at a line's end instead of hanging
+ *                       past it, and a line may break after each one
  */
 @Builder(toBuilder = true)
 public record CgTextFlow(float indent, float indentFraction, boolean indentHanging, boolean indentEachLine,
                          @Nullable CgTextAlign alignLast, @Nullable CgJustify justify, @Nullable CgHyphens hyphens,
-                         @Nullable CgCjkRules cjk, @Nullable CgDecorationRules decorations) {
+                         @Nullable CgCjkRules cjk, @Nullable CgDecorationRules decorations,
+                         boolean breakSpaces) {
 
     public static final CgTextFlow DEFAULT = builder().build();
 
