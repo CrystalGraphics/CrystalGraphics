@@ -29,6 +29,10 @@ public final class CgLineBreaks {
     private static final int WIDE = 0x80, JOINED = 0x100, CLASS = 0x7F;
     private static final CgUnicode CLASSES = new CgUnicode(CgLineData.CLASSES);
 
+    /** Working arrays a thread keeps, so a call allocates its answer alone; longer text makes its own. */
+    private static final int KEPT = 1 << 14;
+    private static final ThreadLocal<int[][]> SCRATCH = ThreadLocal.withInitial(() -> new int[3][256]);
+
     private CgLineBreaks() {
     }
 
@@ -36,8 +40,8 @@ public final class CgLineBreaks {
     public static int[] opportunities(CharSequence text) {
         int length = text.length();
         // The units rules LB9 and LB10 leave: a character with the marks on it
-        int[] start = new int[length];
-        int[] unit = new int[length];
+        int[][] scratch = scratch(length);
+        int[] start = scratch[0], unit = scratch[1], breaks = scratch[2];
         int count = 0;
         for (int i = 0; i < length; ) {
             int cp = Character.codePointAt(text, i);
@@ -57,7 +61,6 @@ public final class CgLineBreaks {
             }
             i += Character.charCount(cp);
         }
-        int[] breaks = new int[count];
         int found = 0;
         // What the rules look back for: the last unit that is no space, a number still running, indicators counted
         int beforeSpaces = 0, indicators = 0;
@@ -72,6 +75,16 @@ public final class CgLineBreaks {
             if (breaks(unit, count, i, beforeSpaces, number, closedNumber, indicators)) breaks[found++] = start[i];
         }
         return Arrays.copyOf(breaks, found);
+    }
+
+    private static int[][] scratch(int length) {
+        if (length > KEPT) return new int[3][length];
+        int[][] kept = SCRATCH.get();
+        if (kept[0].length < length) {
+            int size = Integer.highestOneBit(length - 1) << 1;
+            for (int i = 0; i < kept.length; i++) kept[i] = new int[size];
+        }
+        return kept;
     }
 
     private static boolean takesMarks(int type) {
