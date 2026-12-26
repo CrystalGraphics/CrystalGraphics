@@ -43,7 +43,14 @@ import com.crystalgraphics.api.paint.gradient.CgSpread;
 public final class SvgGradient extends SvgTypedNode<SvgGradient> {
 
     /** A coordinate and whether it was written as a percentage. */
-    private record Coord(float value, boolean percent) {
+    private static final class Coord {
+        private float value;
+        private boolean percent;
+
+        Coord(float value, boolean percent) {
+            this.value = value;
+            this.percent = percent;
+        }
     }
 
     private final boolean radial;
@@ -78,7 +85,7 @@ public final class SvgGradient extends SvgTypedNode<SvgGradient> {
 
     /**
      * Sets one of {@code x1 y1 x2 y2} (linear) or {@code cx cy r fx fy fr} (radial); a fraction, or a percentage of the
-     * span. An unset {@code fx} or {@code fy} is the centre's.
+     * span. An unset {@code fx} or {@code fy} is the centre's, and NaN unsets one.
      */
     public SvgGradient set(String name, float value, boolean percent) {
         int i = switch (name) {
@@ -91,7 +98,14 @@ public final class SvgGradient extends SvgTypedNode<SvgGradient> {
             case "fy" -> radial ? 5 : -1;
             default -> -1;
         };
-        if (i >= 0 && i < at.length) at[i] = new Coord(value, percent);
+        if (i >= 0 && i < at.length) {
+            if (Float.isNaN(value)) at[i] = null;
+            else if (at[i] == null) at[i] = new Coord(value, percent);
+            else {
+                at[i].value = value;
+                at[i].percent = percent;
+            }
+        }
         repaint();
         return this;
     }
@@ -246,6 +260,45 @@ public final class SvgGradient extends SvgTypedNode<SvgGradient> {
             out |= (int) Math.round(Math.pow(x + (y - x) * t, 1d / 2.2) * 255d) << shift;
         }
         return out;
+    }
+
+    /**
+     * A coordinate by name as {@code {number, fraction}}, one of them 0: {@code 50%} is {@code {0, 0.5}}. Empty for an
+     * unset {@code fx} or {@code fy}, or a name this kind of gradient has not got.
+     */
+    public float[] coordinate(String name) {
+        int i = switch (name) {
+            case "x1", "cx" -> 0;
+            case "y1", "cy" -> 1;
+            case "x2", "r" -> 2;
+            case "y2" -> radial ? -1 : 3;
+            case "fr" -> radial ? 3 : -1;
+            case "fx" -> radial ? 4 : -1;
+            case "fy" -> radial ? 5 : -1;
+            default -> -1;
+        };
+        if (i < 0 || i >= at.length || at[i] == null) return new float[0];
+        return at[i].percent ? new float[] {0f, at[i].value} : new float[] {at[i].value, 0f};
+    }
+
+    /** Whether coordinates are the {@code svg}'s units: {@code gradientUnits="userSpaceOnUse"}. */
+    public boolean userSpace() {
+        return userSpace;
+    }
+
+    /** {@code pad}, {@code reflect} or {@code repeat}. */
+    public String spreadMethod() {
+        return spread == CgSpread.REFLECT ? "reflect" : spread == CgSpread.REPEAT ? "repeat" : "pad";
+    }
+
+    /** The {@code gradientTransform} as written, or empty. */
+    public String gradientTransform() {
+        return transformText;
+    }
+
+    /** Whether this is a {@code radialGradient}. */
+    public boolean isRadial() {
+        return radial;
     }
 
     private float raw(int i, float view) {

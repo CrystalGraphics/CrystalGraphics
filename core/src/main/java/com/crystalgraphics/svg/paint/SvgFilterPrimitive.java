@@ -37,9 +37,14 @@ public final class SvgFilterPrimitive extends SvgTypedNode<SvgFilterPrimitive> {
         return primitive;
     }
 
-    /** An attribute by its SVG name, as written; null where it is not. */
-    public SvgFilterPrimitive attribute(String name, String value) {
-        attributes.put(name, value);
+    /** Numbers an animation puts over what is written, so that moving one formats and parses nothing. */
+    @Nullable
+    private Map<String, float[]> moving;
+
+    /** Sets an attribute by its SVG name, as written; null takes it back. */
+    public SvgFilterPrimitive attribute(String name, @Nullable String value) {
+        if (value == null) attributes.remove(name);
+        else attributes.put(name, value);
         repaint();
         return this;
     }
@@ -52,13 +57,34 @@ public final class SvgFilterPrimitive extends SvgTypedNode<SvgFilterPrimitive> {
 
     /** The first number of the attribute, or {@code fallback}. */
     public float number(String name, float fallback) {
-        float[] n = SvgReader.numbersOf(attributes.getOrDefault(name, ""));
+        float[] n = numbers(name);
         return n.length > 0 ? n[0] : fallback;
     }
 
     /** Every number of the attribute; empty where it is not written. */
     public float[] numbers(String name) {
-        return SvgReader.numbersOf(attributes.getOrDefault(name, ""));
+        float[] now = moving == null ? null : moving.get(name);
+        return now != null ? now : SvgReader.numbersOf(attributes.getOrDefault(name, ""));
+    }
+
+    /**
+     * Puts {@code values} over the numbers of {@code name} until given null; the array is kept, not copied. What an
+     * animation writes: {@link #attribute} still says what is written.
+     */
+    public SvgFilterPrimitive animated(String name, @Nullable float[] values) {
+        if (values != null) {
+            if (moving == null) moving = new HashMap<>(2);
+            moving.put(name, values);
+        } else if (moving != null) {
+            moving.remove(name);
+        }
+        repaint();
+        return this;
+    }
+
+    /** Whether the numbers of {@code name} are written or animated. */
+    public boolean has(String name) {
+        return attributes.containsKey(name) || moving != null && moving.containsKey(name);
     }
 
     @Override

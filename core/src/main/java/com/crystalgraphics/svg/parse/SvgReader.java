@@ -413,6 +413,7 @@ public final class SvgReader {
         SvgAnimation a = tag.equals("set") ? SvgAnimation.set(name, e.getAttribute("to"))
                 : tag.equals("animateTransform") ? SvgAnimation.animateTransform(e.hasAttribute("type") ? e.getAttribute("type") : "translate")
                 : SvgAnimation.animate(name);
+        if (tag.equals("animateTransform") && !name.isEmpty()) a.attributeName(name);
         if (!tag.equals("set")) {
             String values = e.getAttribute("values");
             if (e.hasAttribute("values")) {

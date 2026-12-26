@@ -71,6 +71,11 @@ public final class SvgMask extends SvgTypedNode<SvgMask> {
                 : new float[] {bx + x * bw, by + y * bh, width * bw, height * bh};
     }
 
+    /** The region as written, {@code x y width height}: fractions of the bounds, or units where {@link #userSpace}. */
+    public float[] region() {
+        return new float[] {x, y, width, height};
+    }
+
     @Override
     public boolean drawn() {
         return false;

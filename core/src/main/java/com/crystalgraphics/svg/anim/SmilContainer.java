@@ -38,6 +38,8 @@ public final class SmilContainer implements SmilTiming.Host {
     private final List<SvgAnimation> animations = new ArrayList<>();
     private long now;
     private boolean changed;
+    private final List<SvgAnimation> snapshot = new ArrayList<>();
+    private boolean walking;
 
     /** What writes a property of an element now. */
     private static final class Writer {
@@ -193,10 +195,22 @@ public final class SmilContainer implements SmilTiming.Host {
     private void updateAt(long time, boolean seek) {
         for (int pass = 0; pass < MAX_PASSES; pass++) {
             changed = false;
-            for (SvgAnimation a : new ArrayList<>(animations)) {
-                SmilTiming t = a.timing();
-                t.updateInterval(time);
-                for (SmilTiming.Event e : t.updateActiveState(time, seek)) a.fire(e);
+            // A listener may add or take away animations, so a copy is walked; the same one each time unless it seeks
+            List<SvgAnimation> walk = walking ? new ArrayList<>(animations.size()) : snapshot;
+            walk.clear();
+            for (int i = 0; i < animations.size(); i++) walk.add(animations.get(i));
+            boolean outer = walking;
+            walking = true;
+            try {
+                for (int i = 0; i < walk.size(); i++) {
+                    SvgAnimation a = walk.get(i);
+                    SmilTiming t = a.timing();
+                    t.updateInterval(time);
+                    List<SmilTiming.Event> events = t.updateActiveState(time, seek);
+                    for (int e = 0; e < events.size(); e++) a.fire(events.get(e));
+                }
+            } finally {
+                walking = outer;
             }
             if (!changed) break;
         }

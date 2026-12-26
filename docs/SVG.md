@@ -60,6 +60,11 @@ SvgNode hit  = SvgHit.shapeAt(own, px, py, boxWidth, boxHeight);     // the topm
 Text answers character by character: `numberOfChars`, `computedTextLength`, `startPositionOfChar`, `extentOfChar`,
 `charNumAtPosition`. `intersectionList` and `enclosureList` find the nodes in a rectangle.
 
+SMIL animates a style property through the style source, and every other attribute a browser animates (a stop's
+`offset`, a filter step's numbers, `viewBox`, `href`...) through `anim/SvgAttributeProperty`, which writes the node's own
+setters, so it works under any source and everything that uses a gradient or a filter is drawn again. `accessKey()` in
+`begin` and `end` is ignored, as in browsers.
+
 Time is the document's: `currentTime()`, `setCurrentTime(seconds)`, `pauseAnimations()`, `dispatchEvent(id, "click")`. So is the
 view: `showView(id)` (a `view`, or `svgView(...)`), `view(zoom, x, y)` (part of the drawing, in its own units, whatever the box's
 size), `currentScale`, `currentTranslate`, and `target(id)`.
@@ -120,6 +125,6 @@ picture's colour unless a `color` is written at or above the node.
 ## Tests
 
 Under `svg/`: `style/SvgBasicStyleTest`, `SvgGeometryTest`, `SvgPictureLoadTest`, `SvgPictureParseTest`, `SvgPictureRevalidateTest`,
-`SvgExternalTest`, `SvgPictureRemoteTest` (headless), `parse/SvgPathDataTest`, `render/SvgPathsTest`, `anim/SvgAnimationTimingTest`. CrystalGUI's
+`SvgExternalTest`, `SvgPictureRemoteTest` (headless), `parse/SvgPathDataTest`, `render/SvgPathsTest`, `anim/SvgAnimationTimingTest`, `anim/SvgAttributeAnimationTest`. CrystalGUI's
 `widget/svg` tests cover the cascade. The static pictures of the W3C/WPT `svg/` directory are compared with Chromium's through the
 harness scene `cgui-wpt-svg`.

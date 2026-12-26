@@ -1,6 +1,7 @@
 package com.crystalgraphics.svg.anim;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -531,6 +532,13 @@ public final class SmilTiming {
         instanceListChanged();
     }
 
+    /** {@code events} with one more; a frame with none makes no list. */
+    private static List<Event> with(List<Event> events, Event event) {
+        if (events.isEmpty()) events = new ArrayList<>(3);
+        events.add(event);
+        return events;
+    }
+
     // ── durations ──
 
     private long simpleDuration() {
@@ -761,11 +769,11 @@ public final class SmilTiming {
         boolean isActive = state == State.ACTIVE;
         boolean restarted = intervalChanged && previous.end == interval.begin;
         intervalChanged = false;
-        List<Event> events = new ArrayList<>(3);
-        if (wasActive && !isActive || restarted) events.add(Event.END);
+        List<Event> events = Collections.emptyList();
+        if (wasActive && !isActive || restarted) events = with(events, Event.END);
         if (contributing(now)) {
             if (!wasActive && isActive || restarted) {
-                events.add(Event.BEGIN);
+                events = with(events, Event.BEGIN);
                 waitingForFirst = false;
             }
             if (!skipRepeat) {
@@ -773,7 +781,7 @@ public final class SmilTiming {
                 int repeat = lastComputedRepeat;
                 if (repeat != 0 && repeat != lastRepeat) {
                     notifyDependents(now, SmilTime.UNRESOLVED, repeat, Origin.REPEAT);
-                    events.add(Event.REPEAT);
+                    events = with(events, Event.REPEAT);
                 }
                 lastProgress = progress;
                 lastRepeat = repeat;

@@ -439,7 +439,9 @@ public final class SvgDocument extends SvgTypedNode<SvgDocument> {
 
     private static int count(SvgNode from) {
         int count = 0;
-        for (SvgNode child : from.children()) {
+        List<SvgNode> children = from.children();
+        for (int i = 0; i < children.size(); i++) {
+            SvgNode child = children.get(i);
             if (child instanceof SvgAnimation) count++;
             count += count(child);
         }

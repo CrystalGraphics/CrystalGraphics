@@ -130,13 +130,60 @@ public final class SvgPattern extends SvgTypedNode<SvgPattern> {
             if (view == null) view = from.viewBox;
             if (fit == null) fit = from.aspect;
             if (turn.isEmpty()) turn = from.transformText;
-            if (content == null && !from.children().isEmpty()) content = from;
+            if (content == null && hasContent(from)) content = from;
             from = !from.href.isEmpty() && svg.find(from.href) instanceof SvgPattern next && next != from ? next : null;
         }
         return new Tile(Float.isNaN(x) ? 0f : x, Float.isNaN(y) ? 0f : y, Float.isNaN(width) ? 0f : width,
                 Float.isNaN(height) ? 0f : height, user != null && user, box != null && box, view,
                 fit == null ? "xMidYMid meet" : fit, turn.isEmpty() ? null : SvgTransforms.parse(turn),
                 content == null ? this : content);
+    }
+
+    /** The {@code x y width height} written here, NaN for one left to {@link #href}. */
+    public float[] tileAttributes() {
+        return new float[] {x, y, width, height};
+    }
+
+    /** {@code patternUnits} as written here: true for {@code userSpaceOnUse}, null where it is left unsaid. */
+    @Nullable
+    public Boolean writtenUserSpace() {
+        return userSpace;
+    }
+
+    /** {@code patternContentUnits} as written here: true for {@code objectBoundingBox}, null where unsaid. */
+    @Nullable
+    public Boolean writtenContentBoundingBox() {
+        return contentBoundingBox;
+    }
+
+    /** Takes back {@code patternUnits} or {@code patternContentUnits}. */
+    public SvgPattern unset(String attribute) {
+        if (attribute.equals("patternUnits")) userSpace = null;
+        else if (attribute.equals("patternContentUnits")) contentBoundingBox = null;
+        repaint();
+        return this;
+    }
+
+    @Nullable
+    public float[] viewBox() {
+        return viewBox;
+    }
+
+    /** {@code preserveAspectRatio} as written here, or null. */
+    @Nullable
+    public String aspect() {
+        return aspect;
+    }
+
+    /** The {@code patternTransform} as written, or empty. */
+    public String patternTransform() {
+        return transformText;
+    }
+
+    /** Whether it has something to tile, which an animation or a description alone is not. */
+    private static boolean hasContent(SvgPattern pattern) {
+        for (SvgNode child : pattern.children()) if (child.drawn()) return true;
+        return false;
     }
 
     @Override

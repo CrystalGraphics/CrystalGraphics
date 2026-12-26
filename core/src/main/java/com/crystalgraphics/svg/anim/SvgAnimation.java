@@ -39,8 +39,13 @@ import com.crystalgraphics.easing.CgEasings;
  * <ul>
  *   <li>{@code attributeName} is any property the engine has, by its CSS name: {@code r}, {@code cx}, {@code opacity},
  *       {@code fill-color}, {@code stroke-dashoffset}, {@code d}. It animates as the property does in CSS, so a value that
- *       does not interpolate (a keyword) switches halfway, and {@code d} between paths of one shape morphs. Of what is not
- *       style, it can be {@code viewBox}, {@code points}, {@code class} and a line's {@code x1 y1 x2 y2}.</li>
+ *       does not interpolate (a keyword) switches halfway, and {@code d} between paths of one shape morphs.</li>
+ *   <li>It is also any attribute a browser animates that is not style, by its SVG name, on the element that has it: a
+ *       {@code stop}'s {@code offset}; a gradient's {@code x1 y1 x2 y2 cx cy r fx fy fr gradientUnits spreadMethod
+ *       gradientTransform}; a pattern's, mask's and filter's region and units; every filter primitive's, light's and
+ *       transfer function's own ({@code stdDeviation}, {@code values}, {@code baseFrequency}...); a marker's; a
+ *       {@code text}'s {@code x y dx dy rotate textLength} and a {@code textPath}'s {@code startOffset}; {@code viewBox},
+ *       {@code preserveAspectRatio}, {@code href}, {@code points}, {@code class} and a line's ends.</li>
  *   <li>Timing is SMIL's: {@code begin} and {@code end} lists of offsets, {@code id.begin}, {@code id.end},
  *       {@code id.repeat(n)} and events, {@code dur}, {@code min}, {@code max}, {@code repeatCount}, {@code repeatDur},
  *       {@code restart} and {@code fill} (see {@link SmilTiming}).</li>
@@ -331,6 +336,24 @@ public final class SvgAnimation extends SvgTypedNode<SvgAnimation> {
         return this;
     }
 
+    /**
+     * {@code attributeName}: what it moves. Only {@link #animateTransform} needs it, to move a gradient's or a
+     * pattern's transform instead of the element's own.
+     *
+     * <pre>{@code
+     * gradient.append(SvgAnimation.animateTransform("rotate").attributeName("gradientTransform")
+     *         .fromTo("0 0.5 0.5", "360 0.5 0.5").dur("4s").repeatIndefinitely());
+     * }</pre>
+     *
+     * Set it before the animation is appended.
+     */
+    public SvgAnimation attributeName(String name) {
+        attribute = name == null ? "" : name.trim();
+        property = null;
+        invalidate();
+        return this;
+    }
+
     /** The id of the element it animates, in place of the one it sits in. */
     public SvgAnimation target(String id) {
         targetId = id == null || id.isEmpty() ? null : id.startsWith("#") ? id.substring(1) : id;
@@ -550,7 +573,11 @@ public final class SvgAnimation extends SvgTypedNode<SvgAnimation> {
 
     @Nullable
     String propertyName() {
-        return attribute.isEmpty() ? null : attribute.toLowerCase(Locale.ROOT);
+        if (attribute.isEmpty()) return null;
+        String name = attribute.toLowerCase(Locale.ROOT);
+        if (name.startsWith("xlink:")) name = name.substring(6);
+        // The one attribute whose property is spelled otherwise
+        return name.equals("pathlength") ? "path-length" : name;
     }
 
     @Nullable
@@ -579,6 +606,7 @@ public final class SvgAnimation extends SvgTypedNode<SvgAnimation> {
     private void invalidate() {
         valid = null;
         parsed = new ArrayList<>();
+        mixed = summed = null;
         mode = Mode.NONE;
         motionPoints = null;
         contours = null;
@@ -693,7 +721,9 @@ public final class SvgAnimation extends SvgTypedNode<SvgAnimation> {
     @Nullable
     private Object parse(SvgAnimatedProperty p, @Nullable String text) {
         if (text == null) return null;
-        String css = kind == Kind.TRANSFORM ? SvgReader.transform(transformType + "(" + text + ")") : text.trim();
+        // An attribute's transform is read in SVG's own syntax; the element's is style, so in CSS's
+        String css = kind != Kind.TRANSFORM ? text.trim() : p instanceof SvgAttributeProperty ? transformType + "(" + text + ")"
+                : SvgReader.transform(transformType + "(" + text + ")");
         if (p.name().equals("d") && !css.startsWith("path(")) css = "path(\"" + css + "\")";
         Object v = p.parse(css);
         if (v == null) warnOnce("value '" + text + "' for " + attribute + " does not read");
@@ -787,10 +817,10 @@ public final class SvgAnimation extends SvgTypedNode<SvgAnimation> {
         if (!p.interpolates() && mode == Mode.VALUES) c = Calc.DISCRETE;
         int n = parsed.size();
         if (mode == Mode.VALUES) {
-            float[] picked = pick(percent, n, c);
-            fromIndex = (int) picked[0];
-            toIndex = (int) picked[1];
-            effective = picked[2];
+            pick(percent, n, c);
+            fromIndex = pickedFrom;
+            toIndex = pickedTo;
+            effective = pickedAt;
         } else {
             fromIndex = 0;
             toIndex = 1;
@@ -809,7 +839,8 @@ public final class SvgAnimation extends SvgTypedNode<SvgAnimation> {
         Object toValue = parsed.get(toIndex);
         if (fromValue == null || toValue == null) return toValue;
         if (!p.interpolates()) return effective < 0.5f ? fromValue : toValue;
-        Object result = p.interpolate(fromValue, toValue, effective);
+        Object result = p.interpolate(fromValue, toValue, effective, mixed);
+        if (result != fromValue && result != toValue) mixed = result;
         boolean cumulative = accumulate && mode != Mode.TO;
         boolean addsToUnderlying = (additive || mode == Mode.BY) && mode != Mode.TO;
         if (cumulative && repeat > 0) {
@@ -821,14 +852,20 @@ public final class SvgAnimation extends SvgTypedNode<SvgAnimation> {
             }
         }
         if (addsToUnderlying && underlying != null) {
-            Object sum = p.add(underlying, result);
-            if (sum != null) result = sum;
+            Object sum = p.add(underlying, result, summed);
+            if (sum != null) result = summed = sum;
         }
         return result;
     }
 
+    /** Buffers this animation's values are mixed and summed into, so that playing one makes nothing each frame. */
+    @Nullable
+    private Object mixed, summed;
+    private int pickedFrom, pickedTo;
+    private float pickedAt;
+
     /** The two values {@code percent} of the way through lies between, and how far between them, for {@code n} values. */
-    private float[] pick(float percent, int n, Calc c) {
+    private void pick(float percent, int n, Calc c) {
         int fromIndex, toIndex;
         float effective;
         if (percent == 1f || n == 1) {
@@ -862,7 +899,9 @@ public final class SvgAnimation extends SvgTypedNode<SvgAnimation> {
                 if (c == Calc.SPLINE) effective = spline(effective, index);
             }
         }
-        return new float[] {fromIndex, toIndex, effective};
+        pickedFrom = fromIndex;
+        pickedTo = toIndex;
+        pickedAt = effective;
     }
 
     // ── animateMotion ──
@@ -913,9 +952,9 @@ public final class SvgAnimation extends SvgTypedNode<SvgAnimation> {
     private Object motionPointValue(SvgAnimatedProperty p, @Nullable Object underlying, List<float[]> points) {
         int n = points.size();
         if (n == 0) return null;
-        float[] picked = pick(timing.progress(), n, calcMode() == Calc.PACED ? Calc.LINEAR : calcMode());
-        float[] a = points.get((int) picked[0]), b = points.get((int) picked[1]);
-        float t = picked[2];
+        pick(timing.progress(), n, calcMode() == Calc.PACED ? Calc.LINEAR : calcMode());
+        float[] a = points.get(pickedFrom), b = points.get(pickedTo);
+        float t = pickedAt;
         float x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t;
         // The way the points are going: what rotate="auto" faces
         Object motion = p.parse("translate(" + x + "px, " + y + "px)" + facing(Math.atan2(b[1] - a[1], b[0] - a[0])));
@@ -968,6 +1007,12 @@ public final class SvgAnimation extends SvgTypedNode<SvgAnimation> {
     public float getStartTime() {
         SmilTiming.Interval interval = timing.interval();
         return interval.resolved() ? (float) SmilTime.toSeconds(interval.begin) : Float.NaN;
+    }
+
+    /** One run's length in seconds, {@code getSimpleDuration}; NaN where {@code dur} is unsaid or {@code indefinite}. */
+    public float getSimpleDuration() {
+        long simple = timing.simpleDurationTime();
+        return SmilTime.isFinite(simple) ? (float) SmilTime.toSeconds(simple) : Float.NaN;
     }
 
     /** The document's clock in seconds: {@code getCurrentTime}; 0 outside a document. */

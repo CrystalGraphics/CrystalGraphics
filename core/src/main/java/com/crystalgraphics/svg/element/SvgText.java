@@ -84,6 +84,43 @@ public final class SvgText extends SvgTypedNode<SvgText> {
         return this;
     }
 
+    /** One of {@code x y dx dy rotate}; empty where it is not written. */
+    public float[] list(String name) {
+        return switch (name) {
+            case "x" -> xs;
+            case "y" -> ys;
+            case "dx" -> dxs;
+            case "dy" -> dys;
+            case "rotate" -> rotates;
+            default -> NONE;
+        };
+    }
+
+    /** Sets one of {@code x y dx dy rotate}, copying into the array it has where the count is the same. */
+    public SvgText list(String name, float[] values) {
+        float[] had = list(name);
+        float[] now = values.length == 0 ? NONE : had.length == values.length && had != NONE ? had : new float[values.length];
+        System.arraycopy(values, 0, now, 0, values.length);
+        switch (name) {
+            case "x" -> xs = now;
+            case "y" -> ys = now;
+            case "dx" -> dxs = now;
+            case "dy" -> dys = now;
+            case "rotate" -> rotates = now;
+            default -> {
+            }
+        }
+        repaint();
+        return this;
+    }
+
+    /** The id of the path the run follows, with or without the {@code #}; null for none. */
+    public SvgText href(String id) {
+        pathId = id == null || id.isEmpty() ? null : id.startsWith("#") ? id.substring(1) : id;
+        repaint();
+        return this;
+    }
+
     /** {@code textLength}: the length the element's characters are fitted to; {@code glyphs} stretches them, else the gaps grow. */
     public SvgText textLength(float length, boolean glyphs) {
         textLength = length;

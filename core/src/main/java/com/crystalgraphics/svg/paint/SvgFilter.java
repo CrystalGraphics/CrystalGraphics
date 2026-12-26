@@ -441,7 +441,7 @@ public final class SvgFilter extends SvgTypedNode<SvgFilter> {
                             bx + l.number("x", 0f) * bw, by + l.number("y", 0f) * bh, l.number("z", 0f) * bd,
                             bx + l.number("pointsAtX", 0f) * bw, by + l.number("pointsAtY", 0f) * bh, l.number("pointsAtZ", 0f) * bd,
                             l.number("specularExponent", 1f),
-                            l.attribute("limitingConeAngle") == null ? -1f : Math.abs(l.number("limitingConeAngle", 0f)));
+                            !l.has("limitingConeAngle") ? -1f : Math.abs(l.number("limitingConeAngle", 0f)));
                 }
                 default -> {
                 }
@@ -455,6 +455,21 @@ public final class SvgFilter extends SvgTypedNode<SvgFilter> {
         synchronized (WARNED) {
             if (WARNED.add(what)) SvgLog.warn("svg filter: {} is not drawn yet, leaving {} out", what, subject);
         }
+    }
+
+    /** The region as written, {@code x y width height}; see {@link #userSpace}. */
+    public float[] region() {
+        return new float[] {rx, ry, rw, rh};
+    }
+
+    /** Whether the region is in the {@code svg}'s units: {@code filterUnits="userSpaceOnUse"}. */
+    public boolean userSpace() {
+        return userSpace;
+    }
+
+    /** Whether {@code primitiveUnits} is {@code objectBoundingBox}. */
+    public boolean primitiveBox() {
+        return primitiveBox;
     }
 
     @Override

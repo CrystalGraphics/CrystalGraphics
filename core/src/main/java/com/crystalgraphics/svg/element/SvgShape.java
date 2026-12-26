@@ -159,7 +159,8 @@ public final class SvgShape extends SvgTypedNode<SvgShape> {
 
     /** Moves a line's ends, or a poly's points, and draws again. */
     public SvgShape points(float... points) {
-        this.points = points.clone();
+        if (this.points.length == points.length) System.arraycopy(points, 0, this.points, 0, points.length);
+        else this.points = points.clone();
         kept = null;
         keptStrokeFor = null;
         keptFilledOf = null;

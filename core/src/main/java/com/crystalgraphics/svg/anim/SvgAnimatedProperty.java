@@ -33,6 +33,20 @@ public interface SvgAnimatedProperty {
     Object interpolate(Object from, Object to, float t);
 
     /**
+     * {@link #interpolate}, reusing {@code into} where it can: an earlier answer of this method that nothing else holds,
+     * or null. What a property may skip.
+     */
+    default Object interpolate(Object from, Object to, float t, @Nullable Object into) {
+        return interpolate(from, to, t);
+    }
+
+    /** {@link #add}, reusing {@code into} as {@link #interpolate(Object, Object, float, Object)} does. */
+    @Nullable
+    default Object add(Object a, Object b, @Nullable Object into) {
+        return add(a, b);
+    }
+
+    /**
      * {@code a} and {@code b} summed, for {@code additive} and {@code accumulate}; null where this property's values do
      * not add (a keyword, a colour), and then an animation of it only switches between its values.
      */
