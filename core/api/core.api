@@ -23672,6 +23672,11 @@ com/crystalgraphics/text/unicode/CgLineBreaks
   access public,final
   extends java/lang/Object
   method public,static opportunities (Ljava/lang/CharSequence;)[I
+com/crystalgraphics/text/unicode/CgVerticalOrientation
+  access public,final
+  extends java/lang/Object
+  method public,static runEnd (Ljava/lang/CharSequence;I)I
+  method public,static upright (I)Z
 com/crystalgraphics/text/unicode/CgWords
   access public,final
   extends java/lang/Object
