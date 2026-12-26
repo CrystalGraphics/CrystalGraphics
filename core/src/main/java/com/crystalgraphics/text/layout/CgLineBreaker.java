@@ -249,6 +249,25 @@ public class CgLineBreaker {
     }
 
     /**
+     * Where {@code segment} may wrap: offsets to break after, ascending, excluding 0 and its length. What both wrapping
+     * and the Unicode conformance run go by.
+     */
+    static int[] breakOpportunities(String segment, CgWordBreak wordBreak, CgCjkRules.LineBreak rule) {
+        if (rule == CgCjkRules.LineBreak.ANYWHERE) return collectBoundaries(CHARACTER_ITERATOR.get(), segment);
+        // CORRECTED: the JDK's line iterator is a legacy ruleset. @see CgBreakOpportunities
+        return switch (wordBreak) {
+            case NORMAL -> CgCjk.apply(segment,
+                    CgBreakOpportunities.correct(segment, collectBoundaries(LINE_ITERATOR.get(), segment)), rule);
+            case KEEP_ALL -> Arrays.stream(CgBreakOpportunities.correct(segment,
+                            collectBoundaries(LINE_ITERATOR.get(), segment)))
+                    .filter(at -> !(isCjk(segment.codePointBefore(at)) && isCjk(segment.codePointAt(at)))).toArray();
+            // Any character, but a space stays at the end of its line
+            case BREAK_ALL -> Arrays.stream(collectBoundaries(CHARACTER_ITERATOR.get(), segment))
+                    .filter(at -> segment.charAt(at) != ' ').toArray();
+        };
+    }
+
+    /**
      * Splits a run at Unicode line-break boundaries (UAX #14, via
      * {@link BreakIterator#getLineInstance}). Finds the largest boundary whose
      * re-shaped prefix still fits {@code availableWidth} via binary search — width
@@ -295,23 +314,7 @@ public class CgLineBreaker {
 
         int[] boundaries;
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "lineBreak.collectBoundaries")) {
-            // CORRECTED, because the JDK's line iterator is a legacy ruleset rather than the
-            // annex it is named after -- it breaks `a.b` and `a:b` and never breaks `a/b`.
-            // @see CgBreakOpportunities
-            boundaries = switch (wordBreak) {
-                case NORMAL -> CgBreakOpportunities.correct(segment, collectBoundaries(LINE_ITERATOR.get(), segment));
-                case KEEP_ALL -> Arrays.stream(CgBreakOpportunities.correct(segment,
-                                collectBoundaries(LINE_ITERATOR.get(), segment)))
-                        .filter(at -> !(isCjk(segment.codePointBefore(at)) && isCjk(segment.codePointAt(at)))).toArray();
-                // Any character, but a space stays at the end of its line
-                case BREAK_ALL -> Arrays.stream(collectBoundaries(BreakIterator.getCharacterInstance(), segment))
-                        .filter(at -> segment.charAt(at) != ' ').toArray();
-            };
-        }
-        if (cjk.lineBreak() == CgCjkRules.LineBreak.ANYWHERE) {
-            boundaries = collectBoundaries(BreakIterator.getCharacterInstance(), segment);
-        } else if (wordBreak == CgWordBreak.NORMAL) {
-            boundaries = CgCjk.apply(segment, boundaries, cjk.lineBreak());
+            boundaries = breakOpportunities(segment, wordBreak, cjk.lineBreak());
         }
         // A break after a soft hyphen shows a hyphen, so it is searched for apart, with the hyphen's width
         int[] divisions = wordBreak == CgWordBreak.BREAK_ALL ? NO_BREAKS : divisions(sourceText, runStart, runEnd);
@@ -927,7 +930,7 @@ public class CgLineBreaker {
      * Each returned offset is a position where {@code segment} may be split, matching the
      * "break *after* this position" convention {@link #buildFragments} expects.
      */
-    private static int[] collectBoundaries(BreakIterator iterator, String segment) {
+    static int[] collectBoundaries(BreakIterator iterator, String segment) {
         iterator.setText(segment);
         int length = segment.length();
 

@@ -527,7 +527,7 @@ public final class CgTextLayoutEngine {
     }
 
     /** {@code [start, end)} char ranges for each paragraph, split on {@code \r\n}/{@code \r}/{@code \n}. */
-    private static List<int[]> paragraphRanges(String text) {
+    static List<int[]> paragraphRanges(String text) {
         List<int[]> ranges = new ArrayList<>();
         int len = text.length();
         int start = 0;
