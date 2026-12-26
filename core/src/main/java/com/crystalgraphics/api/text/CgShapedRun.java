@@ -169,6 +169,9 @@ public final class CgShapedRun {
     /** Whether lowercase letters were shaped as capitals: small capitals made from a smaller size of the font. */
     private boolean upper;
 
+    /** Whether the run was shaped top to bottom, its glyphs standing upright in a vertical line. */
+    private boolean upright;
+
     /** The room a run of no glyphs holds, whose line grows to fit it; null for text. */
     private CgInlineBox inlineBox;
 
@@ -178,6 +181,7 @@ public final class CgShapedRun {
         this.bidiLevel = from.bidiLevel;
         this.language = from.language;
         this.upper = from.upper;
+        this.upright = from.upright;
         this.inlineBox = from.inlineBox;
         return this;
     }

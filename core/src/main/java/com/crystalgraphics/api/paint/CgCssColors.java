@@ -29,7 +29,7 @@ public final class CgCssColors {
 
     static {
         // CSS Color 4's system colours and the deprecated ones: what Chrome answers on Windows in its light scheme
-        system(0xFFFFFFFF, "canvas", "window", "background", "appworkspace", "activecaption", "inactivecaption", "infobackground", "menu", "scrollbar", "field", "highlighttext", "selecteditemtext");
+        system(0xFFFFFFFF, "canvas", "window", "background", "appworkspace", "activecaption", "inactivecaption", "infobackground", "menu", "scrollbar", "field", "highlighttext", "selecteditemtext", "accentcolortext");
         system(0xFF000000, "canvastext", "captiontext", "infotext", "menutext", "windowtext", "fieldtext", "buttontext", "marktext", "buttonborder", "activeborder");
         system(0xFF000000, "inactiveborder", "threeddarkshadow", "threedhighlight", "threedlightshadow", "threedshadow", "windowframe");
         system(0xFFF0F0F0, "buttonface", "buttonhighlight", "buttonshadow", "threedface");
@@ -39,6 +39,7 @@ public final class CgCssColors {
         system(0xFFFFFF00, "mark");
         system(0xFF0078D7, "highlight");
         system(0xFF1967D2, "selecteditem");
+        system(0xFF0075FF, "accentcolor");
         NAMED.put("aliceblue", 0xFFF0F8FF);
         NAMED.put("antiquewhite", 0xFFFAEBD7);
         NAMED.put("aqua", 0xFF00FFFF);

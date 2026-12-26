@@ -5245,7 +5245,7 @@ com/crystalgraphics/api/text/CgBakedGlyphs
   field public,static,final EMPTY Lcom/crystalgraphics/api/text/CgBakedGlyphs;
   field public,static,final LAYER B
   field public,static,final OWN_COLOUR B
-  method public <init> (I[Lcom/crystalgraphics/api/font/CgFontKey;[Lcom/crystalgraphics/api/font/CgFont;[I[F[F[F[I[Z[F[I[Lcom/crystalgraphics/api/text/CgTextDecorationRect;[Z[F[B[Lcom/crystalgraphics/api/text/CgGlyphPicture;)V
+  method public <init> (I[Lcom/crystalgraphics/api/font/CgFontKey;[Lcom/crystalgraphics/api/font/CgFont;[I[F[F[F[I[Z[F[I[Lcom/crystalgraphics/api/text/CgTextDecorationRect;[Z[F[B[Lcom/crystalgraphics/api/text/CgGlyphPicture;[Z)V
   method public argbColor ()[I
   method public colourLayer ()[B
   method public decorations ()[Lcom/crystalgraphics/api/text/CgTextDecorationRect;
@@ -5262,6 +5262,7 @@ com/crystalgraphics/api/text/CgBakedGlyphs
   method public penY ()[F
   method public syntheticBold ()[Z
   method public syntheticSkew ()[F
+  method public upright ()[Z
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
@@ -5445,9 +5446,13 @@ com/crystalgraphics/api/text/CgInlineBox
   extends java/lang/Record
   method public <init> (FFF)V
   method public <init> (FFFLcom/crystalgraphics/api/text/CgInlineBox$Edge;)V
+  method public <init> (FFFLcom/crystalgraphics/api/text/CgInlineBox$Edge;FF)V
   method public ascent ()F
   method public descent ()F
   method public edge ()Lcom/crystalgraphics/api/text/CgInlineBox$Edge;
+  method public endOverhang ()F
+  method public overhanging (FF)Lcom/crystalgraphics/api/text/CgInlineBox;
+  method public startOverhang ()F
   method public width ()F
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
@@ -5494,7 +5499,7 @@ com/crystalgraphics/api/text/CgParagraphKnobs
   access public,final,record
   extends java/lang/Record
   field public,static,final DEFAULT Lcom/crystalgraphics/api/text/CgParagraphKnobs;
-  method public <init> (Lcom/crystalgraphics/api/text/CgTextDirection;FLcom/crystalgraphics/api/text/CgTextAlign;ILjava/lang/String;FFZLcom/crystalgraphics/api/text/CgFontPalette;Lcom/crystalgraphics/api/text/CgFontVariantEmoji;FFFLcom/crystalgraphics/api/text/CgWordBreak;ZLcom/crystalgraphics/api/text/CgDecorationStyle;Lcom/crystalgraphics/api/text/CgTextFlow;)V
+  method public <init> (Lcom/crystalgraphics/api/text/CgTextDirection;FLcom/crystalgraphics/api/text/CgTextAlign;ILjava/lang/String;FFZLcom/crystalgraphics/api/text/CgFontPalette;Lcom/crystalgraphics/api/text/CgFontVariantEmoji;FFFLcom/crystalgraphics/api/text/CgWordBreak;ZLcom/crystalgraphics/api/text/CgDecorationStyle;Lcom/crystalgraphics/api/text/CgTextFlow;Lcom/crystalgraphics/api/text/CgTextOrientation;)V
   method public align ()Lcom/crystalgraphics/api/text/CgTextAlign;
   method public breakLongWords ()Z
   method public decorationStyle ()Lcom/crystalgraphics/api/text/CgDecorationStyle;
@@ -5505,6 +5510,7 @@ com/crystalgraphics/api/text/CgParagraphKnobs
   method public letterSpacing ()F
   method public lineHeightOverride ()F
   method public maxLines ()I
+  method public orientation ()Lcom/crystalgraphics/api/text/CgTextOrientation;
   method public palette ()Lcom/crystalgraphics/api/text/CgFontPalette;
   method public tabStopWidth ()F
   method public underlineOffset ()F
@@ -5590,6 +5596,8 @@ com/crystalgraphics/api/text/CgShapedRun
   method public totalAdvance (F)Lcom/crystalgraphics/api/text/CgShapedRun;
   method public upper ()Z
   method public upper (Z)Lcom/crystalgraphics/api/text/CgShapedRun;
+  method public upright ()Z
+  method public upright (Z)Lcom/crystalgraphics/api/text/CgShapedRun;
 com/crystalgraphics/api/text/CgStyleSpan
   access public,final,record
   extends java/lang/Record
@@ -5725,7 +5733,7 @@ com/crystalgraphics/api/text/CgTextFlow
   access public,final,record
   extends java/lang/Record
   field public,static,final DEFAULT Lcom/crystalgraphics/api/text/CgTextFlow;
-  method public <init> (FFZZLcom/crystalgraphics/api/text/CgTextAlign;Lcom/crystalgraphics/api/text/CgJustify;Lcom/crystalgraphics/api/text/CgHyphens;Lcom/crystalgraphics/api/text/CgCjkRules;Lcom/crystalgraphics/api/text/CgDecorationRules;Z)V
+  method public <init> (FFZZLcom/crystalgraphics/api/text/CgTextAlign;Lcom/crystalgraphics/api/text/CgJustify;Lcom/crystalgraphics/api/text/CgHyphens;Lcom/crystalgraphics/api/text/CgCjkRules;Lcom/crystalgraphics/api/text/CgDecorationRules;ZLcom/crystalgraphics/api/text/CgTextFlow$Spread;)V
   method public alignLast ()Lcom/crystalgraphics/api/text/CgTextAlign;
   method public breakSpaces ()Z
   method public cjk ()Lcom/crystalgraphics/api/text/CgCjkRules;
@@ -5736,6 +5744,7 @@ com/crystalgraphics/api/text/CgTextFlow
   method public indentFraction ()F
   method public indentHanging ()Z
   method public justify ()Lcom/crystalgraphics/api/text/CgJustify;
+  method public spread ()Lcom/crystalgraphics/api/text/CgTextFlow$Spread;
   method public toBuilder ()Lcom/crystalgraphics/api/text/CgTextFlow$CgTextFlowBuilder;
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
@@ -5755,7 +5764,16 @@ com/crystalgraphics/api/text/CgTextFlow$CgTextFlowBuilder
   method public indentFraction (F)Lcom/crystalgraphics/api/text/CgTextFlow$CgTextFlowBuilder;
   method public indentHanging (Z)Lcom/crystalgraphics/api/text/CgTextFlow$CgTextFlowBuilder;
   method public justify (Lcom/crystalgraphics/api/text/CgJustify;)Lcom/crystalgraphics/api/text/CgTextFlow$CgTextFlowBuilder;
+  method public spread (Lcom/crystalgraphics/api/text/CgTextFlow$Spread;)Lcom/crystalgraphics/api/text/CgTextFlow$CgTextFlowBuilder;
   method public toString ()Ljava/lang/String;
+com/crystalgraphics/api/text/CgTextFlow$Spread
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final AROUND Lcom/crystalgraphics/api/text/CgTextFlow$Spread;
+  field public,static,final BETWEEN Lcom/crystalgraphics/api/text/CgTextFlow$Spread;
+  field public,static,final NONE Lcom/crystalgraphics/api/text/CgTextFlow$Spread;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/api/text/CgTextFlow$Spread;
+  method public,static values ()[Lcom/crystalgraphics/api/text/CgTextFlow$Spread;
 com/crystalgraphics/api/text/CgTextLayout
   access public,final,record
   extends java/lang/Record
@@ -5791,6 +5809,7 @@ com/crystalgraphics/api/text/CgTextLayout$Request
   method public maxHeight (F)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
   method public maxLines (I)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
   method public maxWidth (F)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
+  method public orientation (Lcom/crystalgraphics/api/text/CgTextOrientation;)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
   method public palette (Lcom/crystalgraphics/api/text/CgFontPalette;)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
   method public shape ()Lcom/crystalgraphics/api/text/CgShapedParagraph;
   method public tabStopWidth (F)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
@@ -5799,6 +5818,14 @@ com/crystalgraphics/api/text/CgTextLayout$Request
   method public variantEmoji (Lcom/crystalgraphics/api/text/CgFontVariantEmoji;)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
   method public wordBreak (Lcom/crystalgraphics/api/text/CgWordBreak;)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
   method public wordSpacing (F)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
+com/crystalgraphics/api/text/CgTextOrientation
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final HORIZONTAL Lcom/crystalgraphics/api/text/CgTextOrientation;
+  field public,static,final MIXED Lcom/crystalgraphics/api/text/CgTextOrientation;
+  field public,static,final UPRIGHT Lcom/crystalgraphics/api/text/CgTextOrientation;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/api/text/CgTextOrientation;
+  method public,static values ()[Lcom/crystalgraphics/api/text/CgTextOrientation;
 com/crystalgraphics/api/text/CgWordBreak
   access public,final,enum
   extends java/lang/Enum
@@ -23062,7 +23089,7 @@ com/crystalgraphics/text/layout/CgShapedRunCache
   extends java/lang/Object
   method public,static clear ()V
   method public,static familyKey (Lcom/crystalgraphics/api/font/CgFontFamily;)Lcom/crystalgraphics/text/layout/CgShapedRunCache$FamilyKey;
-  method public,static runs (Ljava/lang/String;Lcom/crystalgraphics/api/font/CgFontFamily;Lcom/crystalgraphics/api/text/CgTextDirection;FZLcom/crystalgraphics/api/text/CgFontVariantEmoji;Ljava/util/function/Supplier;)Ljava/util/List;
+  method public,static runs (Ljava/lang/String;Lcom/crystalgraphics/api/font/CgFontFamily;Lcom/crystalgraphics/api/text/CgTextDirection;FZLcom/crystalgraphics/api/text/CgFontVariantEmoji;Lcom/crystalgraphics/api/text/CgTextOrientation;Ljava/util/function/Supplier;)Ljava/util/List;
   method public,static size ()I
 com/crystalgraphics/text/layout/CgShapedRunCache$FamilyKey
   access public,final,record
@@ -23111,7 +23138,7 @@ com/crystalgraphics/text/layout/CgTextShaper
   method public <init> ()V
   method public shape (Ljava/lang/String;IILcom/crystalgraphics/api/font/CgFontKey;Lcom/crystalgraphics/api/font/CgFont;ZLcom/crystalgraphics/harfbuzz/HBFont;)Lcom/crystalgraphics/api/text/CgShapedRun;
   method public shape (Ljava/lang/String;IILcom/crystalgraphics/api/font/CgFontKey;Lcom/crystalgraphics/api/font/CgFont;ZLcom/crystalgraphics/harfbuzz/HBFont;Ljava/util/List;)Lcom/crystalgraphics/api/text/CgShapedRun;
-  method public shape (Ljava/lang/String;IILcom/crystalgraphics/api/font/CgFontKey;Lcom/crystalgraphics/api/font/CgFont;ZLcom/crystalgraphics/harfbuzz/HBFont;Ljava/util/List;Ljava/lang/String;Z)Lcom/crystalgraphics/api/text/CgShapedRun;
+  method public shape (Ljava/lang/String;IILcom/crystalgraphics/api/font/CgFontKey;Lcom/crystalgraphics/api/font/CgFont;ZLcom/crystalgraphics/harfbuzz/HBFont;Ljava/util/List;Ljava/lang/String;ZZ)Lcom/crystalgraphics/api/text/CgShapedRun;
 com/crystalgraphics/text/layout/CgWebLineBreaks
   access public,final
   extends java/lang/Object
@@ -23662,6 +23689,11 @@ com/crystalgraphics/text/unicode/CgLineBreaks
   access public,final
   extends java/lang/Object
   method public,static opportunities (Ljava/lang/CharSequence;)[I
+com/crystalgraphics/text/unicode/CgVerticalOrientation
+  access public,final
+  extends java/lang/Object
+  method public,static runEnd (Ljava/lang/CharSequence;I)I
+  method public,static upright (I)Z
 com/crystalgraphics/text/unicode/CgWords
   access public,final
   extends java/lang/Object
