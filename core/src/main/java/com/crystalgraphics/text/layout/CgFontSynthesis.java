@@ -6,9 +6,12 @@ import com.crystalgraphics.api.font.CgFontKey;
 import com.crystalgraphics.api.font.CgFontSettings;
 import com.crystalgraphics.api.text.CgFontFeature;
 import com.crystalgraphics.api.text.CgShapedRun;
+import com.crystalgraphics.api.text.CgTextOrientation;
+import com.crystalgraphics.text.unicode.CgVerticalOrientation;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -28,9 +31,31 @@ final class CgFontSynthesis {
     private static final Map<CgFontKey, Boolean> HAS_SMALL_CAPS = new ConcurrentHashMap<>();
 
     static void shape(CgTextShaper shaper, String text, CgFontFamily.ResolvedFontRun run, boolean rtl,
-                      CgFontSettings settings, List<CgFontFeature> features, List<CgShapedRun> out) {
+                      CgFontSettings settings, List<CgFontFeature> features, CgTextOrientation orientation,
+                      List<CgShapedRun> out) {
         CgFont font = run.getSource().requireFont();
         int from = run.getStart(), to = run.getEnd();
+        if (orientation != CgTextOrientation.MIXED) {
+            facing(shaper, text, run, from, to, font, rtl, settings, features, orientation == CgTextOrientation.UPRIGHT,
+                    out);
+            return;
+        }
+        List<CgShapedRun> pieces = new ArrayList<>(1);
+        for (int at = from, end; at < to; at = end) {
+            end = Math.min(to, CgVerticalOrientation.runEnd(text, at));
+            int before = pieces.size();
+            facing(shaper, text, run, at, end, font, rtl, settings, features,
+                    CgVerticalOrientation.upright(text.codePointAt(at)), pieces);
+            // Right to left, the later piece is further left
+            if (rtl) Collections.rotate(pieces, pieces.size() - before);
+        }
+        out.addAll(pieces);
+    }
+
+    /** {@code [from, to)}, which faces one way, its small capitals and positions made where the face has none. */
+    private static void facing(CgTextShaper shaper, String text, CgFontFamily.ResolvedFontRun run, int from, int to,
+                               CgFont font, boolean rtl, CgFontSettings settings, List<CgFontFeature> features,
+                               boolean upright, List<CgShapedRun> out) {
         if (settings.synthesizePosition()) {
             boolean up = enabled(features, "sups");
             String tag = up ? "sups" : "subs";
@@ -40,7 +65,7 @@ final class CgFontSynthesis {
                 rest.removeIf(feature -> feature.tag().equals(tag));
                 CgFont small = sized(font, POSITION);
                 float shift = font.getKey().getTargetPx() * (up ? -SUPER_UP : SUB_DOWN);
-                out.add(one(shaper, text, from, to, small, rtl, rest, settings, false).baselineShift(shift));
+                out.add(one(shaper, text, from, to, small, rtl, rest, settings, false, upright).baselineShift(shift));
                 return;
             }
         }
@@ -55,19 +80,20 @@ final class CgFontSynthesis {
                 while (end < to && shrinks(text.codePointAt(end), allCaps) == shrunk) {
                     end += Character.charCount(text.codePointAt(end));
                 }
-                out.add(one(shaper, text, at, end, shrunk ? small : font, rtl, features, settings, shrunk));
+                out.add(one(shaper, text, at, end, shrunk ? small : font, rtl, features, settings, shrunk, upright));
                 at = end;
             }
             return;
         }
-        out.add(one(shaper, text, from, to, font, rtl, features, settings, false));
+        out.add(one(shaper, text, from, to, font, rtl, features, settings, false, upright));
     }
 
     private static CgShapedRun one(CgTextShaper shaper, String text, int from, int to, CgFont font, boolean rtl,
-                                   List<CgFontFeature> features, CgFontSettings settings, boolean upper) {
+                                   List<CgFontFeature> features, CgFontSettings settings, boolean upper,
+                                   boolean upright) {
         synchronized (font.faceLock()) {
             return shaper.shape(text, from, to, font.getKey(), font, rtl, font.getHbFontInternal(), features,
-                            settings.language(), upper)
+                            settings.language(), upper, upright)
                     .syntheticBold(settings.syntheticBold()).syntheticSkew(settings.syntheticSkew());
         }
     }

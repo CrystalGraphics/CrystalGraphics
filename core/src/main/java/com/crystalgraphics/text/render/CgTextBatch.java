@@ -1270,6 +1270,8 @@ public final class CgTextBatch {
                 bakeOrigin.set(quadX + shear * (baseline - quadY), quadY, 0f);
                 bakeRight.set(quadW, 0f, 0f);
                 bakeUp.set(-shear * quadH, quadH, 0f);
+                boolean[] upright = isDecoration ? null : layout.baked().upright();
+                if (upright != null && upright[localIndex]) turnUpright();
                 pose.transformPosition(bakeOrigin);
                 pose.transformDirection(bakeRight);
                 pose.transformDirection(bakeUp);
@@ -1335,6 +1337,16 @@ public final class CgTextBatch {
                 CgTrace.counter(CgChannels.TEXT, "draw.quadLoop.slowIters", traceSlowIters);
             }
         }
+    }
+
+    /** Where the placed glyph's pen is, which an upright glyph turns about. */
+    private float pivotX, pivotY;
+
+    /** The quad a quarter turn anticlockwise about its pen, for a line that is drawn turned clockwise. */
+    private void turnUpright() {
+        bakeOrigin.set(pivotX + (bakeOrigin.y - pivotY), pivotY - (bakeOrigin.x - pivotX), 0f);
+        bakeRight.set(bakeRight.y, -bakeRight.x, 0f);
+        bakeUp.set(bakeUp.y, -bakeUp.x, 0f);
     }
 
     /** {@link #mapMaterial}'s answer: a material's run uv (a, b) + (u, v) * (c, d). */
@@ -1517,11 +1529,15 @@ public final class CgTextBatch {
         float baseline = resolvedGlyphs.originY + resolvedGlyphs.glyphY[localIndex] + dy;
         quadX = resolvedGlyphs.originX + resolvedGlyphs.glyphX[localIndex] + bearingX + dx;
         quadY = baseline - bearingY;
+        pivotX = resolvedGlyphs.originX + resolvedGlyphs.glyphX[localIndex] + dx;
+        pivotY = baseline;
         // From the line's baseline, so every glyph on a line takes the same correction.
         if (snap) {
             pixelSnapDelta(pixelPose, inverseModelView, quadX, baseline, localDelta);
             quadX += localDelta.x;
             quadY += localDelta.y;
+            pivotX += localDelta.x;
+            pivotY += localDelta.y;
         }
     }
 

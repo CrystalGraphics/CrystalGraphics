@@ -43,6 +43,7 @@ package com.crystalgraphics.api.text;
  * @param breakLongWords    whether a word wider than a whole line is split, or left to overflow
  * @param decorationStyle   how decoration lines are drawn, CSS {@code text-decoration-style}
  * @param flow              indent and justification
+ * @param orientation       which way characters face in a line meant for vertical writing
  */
 public record CgParagraphKnobs(
         CgTextDirection direction,
@@ -61,11 +62,13 @@ public record CgParagraphKnobs(
         CgWordBreak wordBreak,
         boolean breakLongWords,
         CgDecorationStyle decorationStyle,
-        CgTextFlow flow
+        CgTextFlow flow,
+        CgTextOrientation orientation
 ) {
     public static final CgParagraphKnobs DEFAULT = new CgParagraphKnobs(CgTextDirection.AUTO, 0f, CgTextAlign.LEFT, 0,
             null, 0f, 0f, true, CgFontPalette.NORMAL, CgFontVariantEmoji.NORMAL, 0f,
-            Float.NaN, 0f, CgWordBreak.NORMAL, true, CgDecorationStyle.SOLID, CgTextFlow.DEFAULT);
+            Float.NaN, 0f, CgWordBreak.NORMAL, true, CgDecorationStyle.SOLID, CgTextFlow.DEFAULT,
+            CgTextOrientation.HORIZONTAL);
 
     public CgParagraphKnobs {
         if (direction == null) direction = CgTextDirection.AUTO;
@@ -75,5 +78,6 @@ public record CgParagraphKnobs(
         if (wordBreak == null) wordBreak = CgWordBreak.NORMAL;
         if (decorationStyle == null) decorationStyle = CgDecorationStyle.SOLID;
         if (flow == null) flow = CgTextFlow.DEFAULT;
+        if (orientation == null) orientation = CgTextOrientation.HORIZONTAL;
     }
 }

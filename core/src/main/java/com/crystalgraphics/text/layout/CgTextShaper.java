@@ -151,17 +151,20 @@ public class CgTextShaper {
     public CgShapedRun shape(String text, int start, int end,
                              CgFontKey fontKey, CgFont resolvedFont, boolean rtl, HBFont hbFont,
                              List<CgFontFeature> features) {
-        return shape(text, start, end, fontKey, resolvedFont, rtl, hbFont, features, null, false);
+        return shape(text, start, end, fontKey, resolvedFont, rtl, hbFont, features, null, false, false);
     }
 
     /**
      * @param language a BCP 47 tag to shape in, or null to guess
      * @param upper    shape lowercase letters as their capitals, for synthetic small capitals. Clusters stay the
      *                 text's own
+     * @param upright  shape top to bottom, as vertical writing's upright characters are: advances run along the line,
+     *                 and offsets centre each glyph on the middle of the em box. {@code rtl} is ignored
      */
     public CgShapedRun shape(String text, int start, int end,
                              CgFontKey fontKey, CgFont resolvedFont, boolean rtl, HBFont hbFont,
-                             List<CgFontFeature> features, String language, boolean upper) {
+                             List<CgFontFeature> features, String language, boolean upper, boolean upright) {
+        if (upright) rtl = false;
         if (text == null) {
             throw new IllegalArgumentException("text must not be null");
         }
@@ -183,7 +186,8 @@ public class CgTextShaper {
                     .glyphIds(new int[0]).clusterIds(new int[0])
                     .advancesX(new float[0]).offsetsX(new float[0]).offsetsY(new float[0])
                     .totalAdvance(0.0f).sourceStart(start).sourceEnd(end)
-                    .fontFeatures(features == null ? List.of() : features).language(language).upper(upper);
+                    .fontFeatures(features == null ? List.of() : features).language(language).upper(upper)
+                    .upright(upright);
         }
 
         Scratch scratch = SCRATCH.get();
@@ -194,7 +198,8 @@ public class CgTextShaper {
 
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "hb.bufferFill")) {
             buf.addUTF8(upper ? capitals(substring) : substring);
-            buf.setDirection(rtl ? HBDirection.HB_DIRECTION_RTL : HBDirection.HB_DIRECTION_LTR);
+            buf.setDirection(upright ? HBDirection.HB_DIRECTION_TTB
+                    : rtl ? HBDirection.HB_DIRECTION_RTL : HBDirection.HB_DIRECTION_LTR);
             if (language != null) buf.setLanguage(language);
             buf.guessSegmentProperties();
         }
@@ -245,6 +250,9 @@ public class CgTextShaper {
         float[] offsetsY = new float[glyphCount];
         boolean[] safeToBreakBefore = new boolean[glyphCount];
         float totalAdvance = 0.0f;
+        // Upright glyphs sit on the central baseline, this far above the alphabetic one
+        float central = upright
+                ? (resolvedFont.getMetrics().getDescender() - resolvedFont.getMetrics().getAscender()) / 2f : 0f;
 
         for (int i = 0; i < glyphCount; i++) {
             int ib = i * HBBuffer.INFO_STRIDE;
@@ -252,10 +260,17 @@ public class CgTextShaper {
             glyphIds[i] = info[ib];
             clusterIds[i] = info[ib + 1];
             safeToBreakBefore[i] = (info[ib + 2] & HBGlyphInfo.HB_GLYPH_FLAG_UNSAFE_TO_BREAK) == 0;
-            advancesX[i] = pos[pb] / 64.0f;
-            offsetsX[i] = pos[pb + 2] / 64.0f;
             // HarfBuzz counts up from the baseline, and a line counts down
-            offsetsY[i] = 0f - pos[pb + 3] / 64.0f;
+            if (upright) {
+                // Its pen runs down the page, which is along the line, and its x is across it
+                advancesX[i] = -pos[pb + 1] / 64.0f;
+                offsetsX[i] = -pos[pb + 3] / 64.0f;
+                offsetsY[i] = central - pos[pb + 2] / 64.0f;
+            } else {
+                advancesX[i] = pos[pb] / 64.0f;
+                offsetsX[i] = pos[pb + 2] / 64.0f;
+                offsetsY[i] = 0f - pos[pb + 3] / 64.0f;
+            }
             totalAdvance += advancesX[i];
         }
 
@@ -265,7 +280,8 @@ public class CgTextShaper {
                 .advancesX(advancesX).offsetsX(offsetsX).offsetsY(offsetsY)
                 .totalAdvance(totalAdvance).sourceStart(start).sourceEnd(end)
                 .safeToBreakBefore(safeToBreakBefore)
-                .fontFeatures(features == null ? List.of() : features).language(language).upper(upper);
+                .fontFeatures(features == null ? List.of() : features).language(language).upper(upper)
+                .upright(upright);
         // No try/finally + destroy any more: the buffer belongs to the thread-local Scratch and is
         // reset on next use. Destroying it per call is what made this a native allocation per run.
     }
