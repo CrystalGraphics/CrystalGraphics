@@ -169,7 +169,7 @@ public class CgColorTest {
         near("color-mix(in oklab, white 25%, black)", CgColor.oklab(0.25f, 0f, 0f, 1f).toArgb());
         near("color-mix(in hsl, hsl(none 100% 50%), hsl(120 100% 50%))", 0xFF00FF00);  // none takes the other's
         assertThrows(IllegalArgumentException.class, () -> CgColor.css("color-mix(in nope, red, blue)"));
-        assertThrows(IllegalArgumentException.class, () -> CgColor.css("color-mix(red, blue)"));
+        near("color-mix(red 100%, blue 0%)", 0xFFFF0000);
     }
 
     @Test
@@ -179,7 +179,7 @@ public class CgColorTest {
         near("hsl(from gold h s calc(l * 0.5))", 0xFF806C00);
         near("oklch(from gold l c h)", 0xFFFFD700);
         near("rgb(from red b g r)", 0xFF0000FF);
-        assertThrows(IllegalArgumentException.class, () -> CgColor.css("lab(calc(1) 0 0)"));
+        near("rgb(calc(infinity) 0 0)", 0xFFFF0000);
     }
 
     private static void linear(String css, double r, double g, double b) {
