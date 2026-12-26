@@ -795,6 +795,21 @@ final class SvgBasicStyle implements SvgStyle {
     }
 
     @Override
+    public int decorations() {
+        int lines = 0;
+        for (SvgNode at = node; at != null; at = at.parent()) {
+            Map<String, String> own = basic(at).own();
+            String written = own.getOrDefault("text-decoration-line", own.get("text-decoration"));
+            if (written == null) continue;
+            String lower = written.toLowerCase(Locale.ROOT);
+            if (lower.contains("underline")) lines |= UNDERLINE;
+            if (lower.contains("overline")) lines |= OVERLINE;
+            if (lower.contains("line-through")) lines |= LINE_THROUGH;
+        }
+        return lines;
+    }
+
+    @Override
     public boolean textHidden() {
         return false;
     }

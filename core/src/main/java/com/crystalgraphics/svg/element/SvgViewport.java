@@ -28,9 +28,17 @@ public final class SvgViewport extends SvgTypedNode<SvgViewport> {
         super(NAME);
     }
 
+    private boolean collapsed;
+
+    /** Whether its {@code viewBox} has a zero side, which draws nothing. */
+    public boolean collapsed() {
+        return collapsed;
+    }
+
     /** {@code viewBox="x y w h"}: the part of the coordinates shown; nothing for a zero size. */
     public SvgViewport viewBox(float x, float y, float width, float height) {
         viewBox = width > 0f && height > 0f ? new float[] {x, y, width, height} : null;
+        collapsed = width == 0f || height == 0f;
         repaint();
         return this;
     }

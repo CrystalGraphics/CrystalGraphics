@@ -252,6 +252,11 @@ public final class SvgFilter extends SvgTypedNode<SvgFilter> {
             String result = p.attribute("result");
             if (result != null && !result.isBlank()) named.put(result.trim(), made);
         }
+        // A filter with no step in it draws nothing, as SVG says
+        if (!any && children().stream().noneMatch(SvgFilterPrimitive.class::isInstance)) {
+            g.flood(0);
+            return CgFilter.graph(g.build());
+        }
         // What a graph of no node, or one that only passes the picture through, adds is nothing
         if (!any || previous < 0) return CgFilter.NONE;
         if (spilt.contains(previous)) g.crop(previous, region[0], region[1], region[2], region[3]);

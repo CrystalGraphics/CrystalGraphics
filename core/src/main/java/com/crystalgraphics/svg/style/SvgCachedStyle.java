@@ -472,6 +472,16 @@ final class SvgCachedStyle implements SvgStyle {
         return v_wordSpacing;
     }
 
+    private int v_decorations;
+    @Override
+    public int decorations() {
+        if ((done & (1L << 53)) == 0) {
+            v_decorations = in.decorations();
+            done |= 1L << 53;
+        }
+        return v_decorations;
+    }
+
     @Override
     @Nullable
     public String alignmentBaseline() {

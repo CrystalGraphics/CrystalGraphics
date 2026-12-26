@@ -147,6 +147,7 @@ public final class SvgDocument extends SvgTypedNode<SvgDocument> {
         written = new SvgDocument();
         written.rewrite(null, read);
         written.viewBox = read.viewBox;
+        written.collapsed = read.collapsed;
         written.preserveAspectRatio = read.preserveAspectRatio;
     }
 
@@ -202,7 +203,10 @@ public final class SvgDocument extends SvgTypedNode<SvgDocument> {
         for (SvgNode old : fromFile) remove(old);
         SvgDocument before = written;
         rewrite(before, read);
-        if (before == null || Arrays.equals(viewBox, before.viewBox)) viewBox = read.viewBox;
+        if (before == null || Arrays.equals(viewBox, before.viewBox) && collapsed == before.collapsed) {
+            viewBox = read.viewBox;
+            collapsed = read.collapsed;
+        }
         if (before == null || preserveAspectRatio.equals(before.preserveAspectRatio)) preserveAspectRatio = read.preserveAspectRatio;
         rootAspect = null;
         took(read, reading);
@@ -229,6 +233,12 @@ public final class SvgDocument extends SvgTypedNode<SvgDocument> {
     public SvgDocument base(@Nullable String path) {
         base = path;
         return this;
+    }
+
+    /** The path relative addresses in this document are read against, or null: what {@link #base(String)} was given. */
+    @Nullable
+    public String base() {
+        return base;
     }
 
     /** The document at {@code path}, beside this one; null where there is none or it may not be reached. */
@@ -296,6 +306,7 @@ public final class SvgDocument extends SvgTypedNode<SvgDocument> {
     /** {@code viewBox="x y w h"}: the part of the coordinates shown in the box. Nothing for a zero size. */
     public SvgDocument viewBox(float x, float y, float width, float height) {
         viewBox = width > 0f && height > 0f ? new float[] {x, y, width, height} : null;
+        collapsed = width == 0f || height == 0f;
         repaint();
         return this;
     }
@@ -305,6 +316,14 @@ public final class SvgDocument extends SvgTypedNode<SvgDocument> {
         preserveAspectRatio = value == null || value.isBlank() ? "xMidYMid meet" : value.trim();
         repaint();
         return this;
+    }
+
+    private boolean collapsed;
+
+    /** Whether its {@code viewBox} has a zero side, which draws nothing. */
+    public boolean collapsed() {
+        // A view shown over it brings a viewBox of its own
+        return collapsed && viewBox == null;
     }
 
     /** The {@code viewBox} as {@code x, y, w, h}, or null for none. */

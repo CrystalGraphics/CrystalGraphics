@@ -21,6 +21,8 @@ public final class SvgSymbol extends SvgTypedNode<SvgSymbol> {
     @Nullable
     private float[] viewBox;
     private String preserveAspectRatio = "xMidYMid meet";
+    private float width = Float.NaN, height = Float.NaN;
+    private boolean collapsed;
 
     /** A {@code <symbol>}: drawn only where a {@code use} names it. */
     public SvgSymbol() {
@@ -30,6 +32,7 @@ public final class SvgSymbol extends SvgTypedNode<SvgSymbol> {
     /** {@code viewBox="x y w h"}: the part of the coordinates shown; nothing for a zero size. */
     public SvgSymbol viewBox(float x, float y, float width, float height) {
         viewBox = width > 0f && height > 0f ? new float[] {x, y, width, height} : null;
+        collapsed = width == 0f || height == 0f;
         repaint();
         return this;
     }
@@ -45,6 +48,33 @@ public final class SvgSymbol extends SvgTypedNode<SvgSymbol> {
     @Nullable
     public float[] viewBox() {
         return viewBox;
+    }
+
+    /**
+     * The {@code width} and {@code height} attributes: its size under a {@code use} that gives none. NaN for none.
+     *
+     * <pre>{@code
+     * symbol.size(16, 16);   // <use href="#star"/> draws it 16 square
+     * }</pre>
+     */
+    public SvgSymbol size(float width, float height) {
+        this.width = width;
+        this.height = height;
+        repaint();
+        return this;
+    }
+
+    public float width() {
+        return width;
+    }
+
+    public float height() {
+        return height;
+    }
+
+    /** Whether its {@code viewBox} has a zero side, which draws nothing. */
+    public boolean collapsed() {
+        return collapsed;
     }
 
     /** The {@code preserveAspectRatio} as written. */

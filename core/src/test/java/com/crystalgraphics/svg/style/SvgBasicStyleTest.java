@@ -163,6 +163,13 @@ public class SvgBasicStyleTest {
     }
 
     @Test
+    public void aTextHasItsOwnLinesAndThoseRoundIt() {
+        SvgDocument svg = load("<g text-decoration='underline'><text id='t' text-decoration='line-through'>a</text><text id='u'>b</text></g>");
+        assertEquals(SvgStyle.UNDERLINE | SvgStyle.LINE_THROUGH, svg.find("t").svgStyle().decorations());
+        assertEquals(SvgStyle.UNDERLINE, svg.find("u").svgStyle().decorations());
+    }
+
+    @Test
     public void aColourTakesAwayAnInheritedGradientAndInheritKeepsIt() {
         SvgDocument svg = load("<g fill='url(#lit)'><rect id='colour' style='fill: red'/><rect id='kept' style='fill: inherit'/>"
                 + "<rect id='attribute' fill='inherit'/></g>");

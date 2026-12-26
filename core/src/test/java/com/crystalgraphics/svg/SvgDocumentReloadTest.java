@@ -49,6 +49,19 @@ public class SvgDocumentReloadTest {
     }
 
     @Test
+    public void aSaveThatGivesAZeroViewBoxASizeDrawsAgain() throws IOException {
+        save("<svg viewBox='0 0 0 10'><circle id='a'/></svg>");
+        SvgDocument drawing = load();
+        assertTrue(drawing.collapsed());
+        save("<svg><circle id='a'/></svg>");
+        assertTrue(drawing.reload());
+        assertFalse(drawing.collapsed());
+        save("<svg viewBox='0 0 10 0'><circle id='a'/></svg>");
+        assertTrue(drawing.reload());
+        assertTrue(drawing.collapsed());
+    }
+
+    @Test
     public void aSaveReplacesTheFilesShapesUnderTheOnesFromJava() throws IOException {
         save("<svg viewBox='0 0 10 10'><circle id='a'/><circle id='b'/></svg>");
         SvgDocument drawing = load();

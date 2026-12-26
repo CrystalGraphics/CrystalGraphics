@@ -46,6 +46,7 @@ public final class SvgHit {
     /** The shape at {@code (x, y)} in the content box {@code w} by {@code h}, or null. */
     @Nullable
     public static SvgNode shapeAt(SvgDocument svg, float x, float y, float w, float h) {
+        if (svg.collapsed()) return null;
         SvgHit hit = new SvgHit(svg);
         float[] box = svg.viewBox();
         hit.vw = box == null ? w : box[2];
@@ -60,6 +61,7 @@ public final class SvgHit {
     /** The shape at {@code (x, y)} of the {@code viewBox}, whatever part of it shows, or null. */
     @Nullable
     public static SvgNode shapeAt(SvgDocument svg, float x, float y) {
+        if (svg.collapsed()) return null;
         SvgHit hit = new SvgHit(svg);
         float[] box = svg.viewBox();
         hit.vw = box == null ? 0f : box[2];
@@ -145,8 +147,9 @@ public final class SvgHit {
         try {
             if (target instanceof SvgSymbol symbol) {
                 float w = use.sizedWidth(style, vw), h = use.sizedHeight(style, vh);
-                if (Float.isNaN(w)) w = vw;
-                if (Float.isNaN(h)) h = vh;
+                if (symbol.collapsed()) return null;
+                if (Float.isNaN(w)) w = Float.isNaN(symbol.width()) ? vw : symbol.width();
+                if (Float.isNaN(h)) h = Float.isNaN(symbol.height()) ? vh : symbol.height();
                 if (!symbol.svgStyle().overflowVisible() && (ox < 0f || oy < 0f || ox > w || oy > h)) return null;
                 float[] box = symbol.viewBox();
                 if (box != null && w > 0f && h > 0f) {
@@ -177,6 +180,7 @@ public final class SvgHit {
         float w = !Float.isNaN(useWidth) ? useWidth : style.width().or(vw, vw);
         float h = !Float.isNaN(useHeight) ? useHeight : style.height().or(vh, vh);
         useWidth = useHeight = Float.NaN;
+        if (viewport.collapsed()) return null;
         float ox = x - style.x(vw), oy = y - style.y(vh);
         if (!style.overflowVisible() && (ox < 0f || oy < 0f || ox > w || oy > h)) return null;
         float outerW = vw, outerH = vh;

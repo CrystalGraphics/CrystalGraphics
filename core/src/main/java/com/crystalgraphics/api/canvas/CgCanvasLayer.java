@@ -91,7 +91,7 @@ public final class CgCanvasLayer implements AutoCloseable {
     /** The outer base's recorded translation in the root: where the region sits there. */
     float ownerX, ownerY;
 
-    boolean opened, live;
+    boolean opened, live, evenIfEmpty;
     /** Its picture's region in the outer base's space, whole pixels. */
     int x0, y0, w, h;
     @Nullable CgGraphTexture texture;
@@ -135,6 +135,7 @@ public final class CgCanvasLayer implements AutoCloseable {
         clips = false;
         boundX0 = boundY0 = boundX1 = boundY1 = Float.NaN;
         opened = false;
+        evenIfEmpty = false;
         live = true;
         texture = null;
         load = CgLoad.CLEAR;
@@ -172,6 +173,20 @@ public final class CgCanvasLayer implements AutoCloseable {
         alone(change == null);
         this.filter = Objects.requireNonNull(filter, "filter");
         canvas.layers.filtered(this, filter);
+        return this;
+    }
+
+    /**
+     * Composites even with nothing drawn in it, for a filter that makes its own picture, as a flood does. Give the
+     * layer {@linkplain CgCanvas#layer(float, float, float, float) bounds}, which is then all it covers.
+     *
+     * <pre>{@code
+     * canvas.layer(0, 0, 64, 64).filter(flood).evenIfEmpty().close();   // the flood alone, 64 square
+     * }</pre>
+     */
+    public CgCanvasLayer evenIfEmpty() {
+        settable();
+        evenIfEmpty = true;
         return this;
     }
 

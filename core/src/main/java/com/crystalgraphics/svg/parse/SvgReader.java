@@ -207,6 +207,7 @@ public final class SvgReader {
                 float[] box = numbers(e.getAttribute("viewBox"));
                 if (box.length == 4) symbol.viewBox(box[0], box[1], box[2], box[3]);
                 if (e.hasAttribute("preserveAspectRatio")) symbol.preserveAspectRatio(e.getAttribute("preserveAspectRatio"));
+                symbol.size(ownSize(e, "width"), ownSize(e, "height"));
                 made = symbol;
             }
             case "view" -> {
@@ -614,6 +615,12 @@ public final class SvgReader {
 
     private static float[] list(Element e, String name) {
         return e.hasAttribute(name) ? numbers(e.getAttribute(name)) : null;
+    }
+
+    /** A symbol's own size: NaN where it gives none, {@code auto} or a share of what it is drawn in. */
+    private static float ownSize(Element e, String name) {
+        String value = e.getAttribute(name).trim();
+        return value.endsWith("%") || numbers(value).length == 0 ? Float.NaN : number(e, name);
     }
 
     private static float number(Element e, String name) {

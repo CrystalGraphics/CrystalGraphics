@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg;
 
+import com.crystalgraphics.svg.element.SvgGroup;
 import com.crystalgraphics.svg.element.SvgImage;
 import com.crystalgraphics.svg.element.SvgPathSegment;
 import com.crystalgraphics.svg.render.SvgPaths;
@@ -123,7 +124,10 @@ public final class SvgGeometry {
         SvgStyle style = use.svgStyle(), its = target.svgStyle();
         Matrix4f m = new Matrix4f(into).translate(style.x(v[0]), style.y(v[1]), 0f);
         if (target instanceof SvgSymbol symbol) {
+            if (symbol.collapsed()) return null;
             float w = use.sizedWidth(style, v[0]), h = use.sizedHeight(style, v[1]);
+            if (Float.isNaN(w)) w = symbol.width();
+            if (Float.isNaN(h)) h = symbol.height();
             if (symbol.viewBox() != null) {
                 float[] box = symbol.viewBox();
                 float[] f = SvgPainter.fit(box[0], box[1], box[2], box[3], symbol.aspect(), 0f, 0f,
@@ -176,6 +180,10 @@ public final class SvgGeometry {
                 Matrix4f own = transform(child, child.svgStyle(), path, v[0], v[1]);
                 if (own != null) m.mul(own);
                 float[] inner = box(child, m, uses, v);
+                if (node instanceof SvgGroup group && group.firstOnly()) {
+                    // A switch draws its first such child alone, whatever that covers
+                    return inner;
+                }
                 if (inner == null) continue;
                 minX = Math.min(minX, inner[0]);
                 minY = Math.min(minY, inner[1]);

@@ -213,6 +213,20 @@ public interface SvgStyle {
     /** Whether its web font is still loading in its block period: the text is not drawn yet, its space kept. */
     boolean textHidden();
 
+    /** The lines of {@link #decorations()}. */
+    int UNDERLINE = 1, OVERLINE = 2, LINE_THROUGH = 4;
+
+    /**
+     * The lines drawn with this node's text, {@code text-decoration}'s own and its ancestors', as bits; 0 for none.
+     *
+     * <pre>{@code
+     * boolean underlined = (style.decorations() & SvgStyle.UNDERLINE) != 0;
+     * }</pre>
+     */
+    default int decorations() {
+        return 0;
+    }
+
     // -- paint servers, filters and masks
 
     int stopColor();

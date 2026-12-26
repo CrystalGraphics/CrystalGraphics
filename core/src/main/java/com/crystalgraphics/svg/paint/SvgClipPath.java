@@ -59,8 +59,11 @@ public final class SvgClipPath extends SvgTypedNode<SvgClipPath> {
         return false;
     }
 
-    /** One shape of a clip: its path, the matrix into the clipped thing's units, and whether it fills even-odd. */
-    public record Part(CgVectorPath path, Matrix4f toClipped, boolean evenOdd) {
+    /**
+     * One shape of a clip: its path, the matrix into the clipped thing's units, whether it fills even-odd, and the id
+     * of the {@code clipPath} that cuts this shape alone, or null.
+     */
+    public record Part(CgVectorPath path, Matrix4f toClipped, boolean evenOdd, @Nullable String clipPath) {
     }
 
     /**
@@ -96,7 +99,9 @@ public final class SvgClipPath extends SvgTypedNode<SvgClipPath> {
                 if (turn != null) m.mul(turn);
                 m.translate(by.x(vw), by.y(vh), 0f);
                 shape = named;
-                ruled = by;
+                // Its clip-rule is its own, or what it inherits from the use
+                SvgStyle copy = by.instance(named);
+                ruled = copy != null ? copy : named.svgStyle().clipEvenOdd() ? named.svgStyle() : by;
             } else {
                 continue;
             }
@@ -106,7 +111,7 @@ public final class SvgClipPath extends SvgTypedNode<SvgClipPath> {
             if (path.isEmpty()) continue;
             Matrix4f own = style.transform(path, vw, vh);
             if (own != null) m.mul(own);
-            parts.add(new Part(path, m, ruled.clipEvenOdd()));
+            parts.add(new Part(path, m, ruled.clipEvenOdd(), child.svgStyle().clipPathId()));
         }
         return parts;
     }

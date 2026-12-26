@@ -2586,6 +2586,7 @@ com/crystalgraphics/api/canvas/CgCanvasLayer
   implements java/lang/AutoCloseable
   method public blend (Lcom/crystalgraphics/api/material/CgBlendMode;)Lcom/crystalgraphics/api/canvas/CgCanvasLayer;
   method public close ()V
+  method public evenIfEmpty ()Lcom/crystalgraphics/api/canvas/CgCanvasLayer;
   method public filter (Lcom/crystalgraphics/api/paint/effect/CgFilter;)Lcom/crystalgraphics/api/canvas/CgCanvasLayer;
   method public mask (Lcom/crystalgraphics/api/paint/CgPaint;)Lcom/crystalgraphics/api/canvas/CgCanvasLayer;
   method public mask (Lcom/crystalgraphics/api/vector/CgVectorPath;)Lcom/crystalgraphics/api/canvas/CgCanvasLayer;
@@ -21318,8 +21319,10 @@ com/crystalgraphics/svg/SvgDocument
   method public animated ()Z
   method public applyAnimations ()I
   method public aspect ()Ljava/lang/String;
+  method public base ()Ljava/lang/String;
   method public base (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgDocument;
   method public checkNames ()V
+  method public collapsed ()Z
   method public currentScale ()F
   method public currentScale (F)Lcom/crystalgraphics/svg/SvgDocument;
   method public currentTime ()F
@@ -21906,10 +21909,14 @@ com/crystalgraphics/svg/element/SvgSymbol
   field public,static,final NAME Ljava/lang/String;
   method public <init> ()V
   method public aspect ()Ljava/lang/String;
+  method public collapsed ()Z
   method public drawn ()Z
+  method public height ()F
   method public preserveAspectRatio (Ljava/lang/String;)Lcom/crystalgraphics/svg/element/SvgSymbol;
+  method public size (FF)Lcom/crystalgraphics/svg/element/SvgSymbol;
   method public viewBox ()[F
   method public viewBox (FFFF)Lcom/crystalgraphics/svg/element/SvgSymbol;
+  method public width ()F
 com/crystalgraphics/svg/element/SvgText
   access public,final
   extends com/crystalgraphics/svg/SvgTypedNode
@@ -21988,6 +21995,7 @@ com/crystalgraphics/svg/element/SvgViewport
   field public,static,final NAME Ljava/lang/String;
   method public <init> ()V
   method public aspect ()Ljava/lang/String;
+  method public collapsed ()Z
   method public height ()F
   method public height (F)Lcom/crystalgraphics/svg/element/SvgViewport;
   method public preserveAspectRatio (Ljava/lang/String;)Lcom/crystalgraphics/svg/element/SvgViewport;
@@ -22011,7 +22019,8 @@ com/crystalgraphics/svg/paint/SvgClipPath
 com/crystalgraphics/svg/paint/SvgClipPath$Part
   access public,final,record
   extends java/lang/Record
-  method public <init> (Lcom/crystalgraphics/api/vector/CgVectorPath;Lorg/joml/Matrix4f;Z)V
+  method public <init> (Lcom/crystalgraphics/api/vector/CgVectorPath;Lorg/joml/Matrix4f;ZLjava/lang/String;)V
+  method public clipPath ()Ljava/lang/String;
   method public evenOdd ()Z
   method public path ()Lcom/crystalgraphics/api/vector/CgVectorPath;
   method public toClipped ()Lorg/joml/Matrix4f;
@@ -22276,6 +22285,10 @@ com/crystalgraphics/svg/style/SvgMaskLayer
 com/crystalgraphics/svg/style/SvgStyle
   access public,abstract,interface
   extends java/lang/Object
+  field public,static,final LINE_THROUGH I
+  field public,static,final OVERLINE I
+  field public,static,final UNDERLINE I
+  method public decorations ()I
   method public instance (Lcom/crystalgraphics/svg/SvgNode;)Lcom/crystalgraphics/svg/style/SvgStyle;
   method public letterSpacing ()F
   method public stable ()Z
@@ -22478,6 +22491,7 @@ com/crystalgraphics/svg/style/SvgUsedStyle
   method public dashOffset (F)F
   method public dashes (F)[F
   method public declares (Lcom/crystalgraphics/svg/style/SvgStyle$Inherited;)Z
+  method public decorations ()I
   method public dominantBaseline ()Lcom/crystalgraphics/svg/style/SvgStyle$Baseline;
   method public evenOdd ()Z
   method public fill ()Lcom/crystalgraphics/svg/style/SvgStyle$Paint;

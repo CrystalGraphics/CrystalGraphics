@@ -155,6 +155,35 @@ public class SvgGeometryTest {
         assertNull("the third is not drawn", SvgHit.shapeAt(doc, 50, 50, 100, 100));
     }
 
+    @Test
+    public void aSwitchCoversOnlyTheChildItDraws() {
+        SvgDocument doc = parse("<switch id='s'><rect width='10' height='10'/><rect width='90' height='90'/></switch>");
+        assertArrayEquals(new float[] {0f, 0f, 10f, 10f}, SvgGeometry.bounds(doc.find("s"), 100, 100), 0.01f);
+    }
+
+    @Test
+    public void aZeroViewBoxDrawsNothing() {
+        SvgDocument doc = SvgDocument.parse("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 0 100'>"
+                + "<rect width='100' height='100'/></svg>", new SvgBasicStyleSource());
+        assertNotNull(doc);
+        assertNull(SvgHit.shapeAt(doc, 5, 5, 100, 100));
+    }
+
+    @Test
+    public void aUseWithoutASizeTakesItsSymbols() {
+        SvgDocument doc = parse("<defs><symbol id='s' width='10' height='10'><rect width='100' height='100'/></symbol>"
+                + "</defs><use id='u' href='#s'/>");
+        assertNotNull(SvgHit.shapeAt(doc, 5, 5, 100, 100));
+        assertNull("clipped to the symbol's own size", SvgHit.shapeAt(doc, 50, 50, 100, 100));
+    }
+
+    @Test
+    public void aSymbolWithAnAutoSizeFillsTheDrawing() {
+        SvgDocument doc = parse("<defs><symbol id='s' width='auto' height='50%'><rect width='100' height='100'/></symbol>"
+                + "</defs><use href='#s'/>");
+        assertNotNull(SvgHit.shapeAt(doc, 50, 50, 100, 100));
+    }
+
     /** A group's box is what its mask, clip and filter are fractions of, so it follows the size the drawing is shown at. */
     @Test
     public void aGroupsBoxFollowsTheViewOfADrawingWithNoViewBox() {
