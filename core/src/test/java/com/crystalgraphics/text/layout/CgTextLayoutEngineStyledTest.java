@@ -103,6 +103,18 @@ public class CgTextLayoutEngineStyledTest {
     }
 
     @Test
+    public void aSpansEdgeInsideAWordIsNoPlaceToBreak() {
+        CgFontFamilyGroup group = CgFontFamilyGroup.ofRegular(familyAt(CgFontStyle.REGULAR, 16));
+        float width = CgTextLayout.of(CgStyledText.plain("aaaa bbbb"), group).build().totalWidth();
+        for (int edge : new int[] { 7, 9 }) {
+            CgStyledText text = new CgStyledText("aaaa bbbbcccc", List.of(CgStyleSpan.builder().start(edge).end(13).build()));
+            CgTextLayout layout = CgTextLayout.of(text, group).maxWidth(width + 1f).build();
+            assertEquals(2, layout.lines().size());
+            assertEquals(5, layout.lines().get(1).get(0).sourceStart());
+        }
+    }
+
+    @Test
     public void linesFlowRoundWhatTheShapeTakes() {
         CgFontFamilyGroup group = CgFontFamilyGroup.ofRegular(familyAt(CgFontStyle.REGULAR, 16));
         CgShapedParagraph paragraph = CgTextLayout.of(CgStyledText.plain("one two three four five six seven eight nine ten"),

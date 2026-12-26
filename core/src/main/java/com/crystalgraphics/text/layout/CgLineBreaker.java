@@ -150,6 +150,8 @@ public class CgLineBreaker {
         // With a shape, lines differ: a run is cut one line at a time and the rest looked at again
         boolean shaped = !shape.cuts().isEmpty();
         Deque<CgShapedRun> pending = new ArrayDeque<CgShapedRun>(runs);
+        // Where the paragraph may wrap: read only when a line has to end between two runs
+        int[] paragraphBreaks = null;
         while (!pending.isEmpty()) {
             CgShapedRun run = pending.poll();
             float remainingWidth = maxWidth > 0 ? limit - currentWidth : Float.MAX_VALUE;
@@ -178,6 +180,23 @@ public class CgLineBreaker {
                         : null;
 
                 if ((fragments == null || fragments.size() <= 1) && !currentLine.isEmpty()) {
+                    // A run starts wherever a style or a font changes, which is not by itself a place to wrap
+                    List<CgShapedRun> carried = Collections.emptyList();
+                    if (context != null && reshaper != null && run.sourceEnd() > run.sourceStart()) {
+                        if (paragraphBreaks == null) paragraphBreaks = wrapsAt(context.sourceText());
+                        int at = lastAtOrBefore(paragraphBreaks, run.sourceStart());
+                        if (at > currentLine.get(0).sourceStart()) {
+                            if (at < run.sourceStart()) carried = cutFrom(context, currentLine, at, reshaper);
+                        } else if (!breakLongWords && at != run.sourceStart()) {
+                            // The word began this line, so it overflows it, up to its first place to wrap
+                            List<CgShapedRun> parts = splitAtLineBreaks(context, run, 0f, fullWidth, reshaper, true);
+                            CgShapedRun kept = parts == null ? run : parts.get(0);
+                            if (parts != null) for (int i = parts.size() - 1; i > 0; i--) pending.addFirst(parts.get(i));
+                            currentLine.add(kept);
+                            currentWidth += kept.totalAdvance();
+                            continue;
+                        }
+                    }
                     // Nothing from this run fits the remaining space — finalize the current
                     // line and retry the split against a fresh, full-width line.
                     lines.add(reorderVisually(currentLine));
@@ -189,6 +208,11 @@ public class CgLineBreaker {
                     currentWidth = laterIndent + shape.left(top + totalHeight, lineHeight);
                     limit = maxWidth - shape.right(top + totalHeight, lineHeight);
                     remainingWidth = fullWidth;
+                    if (!carried.isEmpty()) {
+                        pending.addFirst(run);
+                        for (int i = carried.size() - 1; i >= 0; i--) pending.addFirst(carried.get(i));
+                        continue;
+                    }
                     if (context != null && reshaper != null && run.totalAdvance() > remainingWidth) {
                         fragments = splitAtLineBreaks(context, run, remainingWidth, shaped ? Float.MAX_VALUE : fullWidth, reshaper,
                                 true);
@@ -254,6 +278,38 @@ public class CgLineBreaker {
                                                float maxWidth, float maxHeight,
                                                CgFontMetrics metrics) {
         return breakLines(runs, maxWidth, maxHeight, metrics, null, null);
+    }
+
+    private int[] wrapsAt(String paragraph) {
+        int[] boundaries = breakOpportunities(paragraph, wordBreak, cjk.lineBreak());
+        return breakSpaces ? afterEverySpace(paragraph, boundaries) : boundaries;
+    }
+
+    private static int lastAtOrBefore(int[] ascending, int at) {
+        int found = Arrays.binarySearch(ascending, at);
+        if (found >= 0) return at;
+        int before = -found - 2;
+        return before < 0 ? -1 : ascending[before];
+    }
+
+    /** Takes what {@code line} holds from the source offset {@code at} off it, cutting the run {@code at} is inside. */
+    private List<CgShapedRun> cutFrom(CgReshapeContext context, List<CgShapedRun> line, int at, RunReshaper reshaper) {
+        List<CgShapedRun> taken = new ArrayList<CgShapedRun>();
+        while (!line.isEmpty()) {
+            CgShapedRun last = line.get(line.size() - 1);
+            if (last.sourceEnd() <= at) break;
+            line.remove(line.size() - 1);
+            if (last.sourceStart() >= at) {
+                taken.add(0, last);
+                continue;
+            }
+            List<CgShapedRun> parts = buildFragments(context, last, last.sourceStart(), last.sourceEnd(),
+                    at - last.sourceStart(), Float.MAX_VALUE, reshaper);
+            line.add(parts.get(0));
+            taken.addAll(0, parts.subList(1, parts.size()));
+            break;
+        }
+        return taken;
     }
 
     /**
