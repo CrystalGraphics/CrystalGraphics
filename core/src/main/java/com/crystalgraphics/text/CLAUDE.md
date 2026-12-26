@@ -11,6 +11,9 @@ Use this file as the first stop when you need to orient yourself across the inte
 ## Internal package map
 
 - `text/layout` — CPU-side layout algorithm
+- `text/unicode` — Unicode's own rules, the same on every Java: ordering (`CgBidi`), line breaks (`CgLineBreaks`),
+  clusters (`CgGraphemes`), over tables CrystalGUI's `tools/conformance/unicode_tables.py` generates. Held to
+  Unicode's test files by `:core:unicode` and `:core:unicodeOnJava8`
 - `text/cache` — glyph supply, cache keys, async generation, the registry
 - `text/atlas` — atlas storage and page allocation
 - `text/atlas/packing` — rectangle packing algorithms used by atlas pages

@@ -1,7 +1,10 @@
 package com.crystalgraphics.text.layout;
 
 import com.crystalgraphics.api.text.CgCjkRules;
+import com.crystalgraphics.api.text.CgTextDirection;
 import com.crystalgraphics.api.text.CgWordBreak;
+import com.crystalgraphics.text.unicode.CgBidi;
+import com.crystalgraphics.text.unicode.CgGraphemes;
 import com.google.gson.GsonBuilder;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
@@ -14,8 +17,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.text.Bidi;
-import java.text.BreakIterator;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.HashMap;
@@ -67,9 +68,9 @@ public class UnicodeConformanceTest {
                     text.appendCodePoint(Integer.parseInt(hex, 16));
                 }
                 int direction = Integer.parseInt(field[1]);
-                int flags = direction == 0 ? Bidi.DIRECTION_LEFT_TO_RIGHT : direction == 1 ? Bidi.DIRECTION_RIGHT_TO_LEFT
-                        : Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT;
-                score.check(line, order(text.toString(), at, flags, Integer.parseInt(field[2]),
+                CgTextDirection base = direction == 0 ? CgTextDirection.LTR : direction == 1 ? CgTextDirection.RTL
+                        : CgTextDirection.AUTO;
+                score.check(line, order(text.toString(), at, base, Integer.parseInt(field[2]),
                         field[3].split(" "), field[4]));
             }
         }
@@ -96,32 +97,34 @@ public class UnicodeConformanceTest {
                 }
                 int directions = Integer.parseInt(field[1].trim(), 16);
                 String wrong = null;
-                if ((directions & 1) != 0) wrong = order(text.toString(), at, Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT, -1, levels, order);
-                if (wrong == null && (directions & 2) != 0) wrong = order(text.toString(), at, Bidi.DIRECTION_LEFT_TO_RIGHT, -1, levels, order);
-                if (wrong == null && (directions & 4) != 0) wrong = order(text.toString(), at, Bidi.DIRECTION_RIGHT_TO_LEFT, -1, levels, order);
+                if ((directions & 1) != 0) wrong = order(text.toString(), at, CgTextDirection.AUTO, -1, levels, order);
+                if (wrong == null && (directions & 2) != 0) wrong = order(text.toString(), at, CgTextDirection.LTR, -1, levels, order);
+                if (wrong == null && (directions & 4) != 0) wrong = order(text.toString(), at, CgTextDirection.RTL, -1, levels, order);
                 score.check(line + "  (" + String.join(" ", levels) + ")", wrong);
             }
         }
     }
 
     /**
-     * What layout does: {@code java.text.Bidi} over the paragraph, then {@code reorderVisually} by level. {@code levels}
-     * has an {@code x} for a character that is never drawn, which neither comparison counts. Null when it is right.
+     * What layout does: {@link CgBidi} over the paragraph, then its reorder by level. {@code levels} has an {@code x} for
+     * a character that is never drawn, which neither comparison counts. Null when it is right.
      */
-    private static String order(String text, List<Integer> at, int flags, int paragraph, String[] levels, String expected) {
-        Bidi bidi = new Bidi(text, flags);
-        String wrong = paragraph >= 0 && bidi.getBaseLevel() != paragraph ? "paragraph level " + bidi.getBaseLevel() : null;
+    private static String order(String text, List<Integer> at, CgTextDirection direction, int paragraph, String[] levels,
+                                String expected) {
+        byte[] bidi = CgBidi.levels(text, direction);
+        int base = CgBidi.paragraphLevel(text, direction);
+        String wrong = paragraph >= 0 && base != paragraph ? "paragraph level " + base : null;
         List<Integer> drawn = new ArrayList<>();
         for (int i = 0; i < at.size(); i++) {
             if (levels[i].equals("x")) continue;
-            int level = bidi.getLevelAt(at.get(i));
+            int level = bidi == null ? 0 : bidi[at.get(i)];
             if (wrong == null && level != Integer.parseInt(levels[i])) wrong = "level of " + i + " is " + level;
             drawn.add(i);
         }
         byte[] of = new byte[drawn.size()];
         Object[] indices = drawn.toArray();
-        for (int i = 0; i < of.length; i++) of[i] = (byte) bidi.getLevelAt(at.get(drawn.get(i)));
-        if (of.length > 0) Bidi.reorderVisually(of, 0, indices, 0, of.length);
+        for (int i = 0; i < of.length; i++) of[i] = bidi == null ? 0 : bidi[at.get(drawn.get(i))];
+        CgBidi.reorderVisually(of, indices);
         StringBuilder visual = new StringBuilder();
         for (Object index : indices) visual.append(visual.length() == 0 ? "" : " ").append(index);
         boolean order = visual.toString().equals(expected);
@@ -133,10 +136,11 @@ public class UnicodeConformanceTest {
     private static Map<String, Character> kinds() {
         String[] names = {"L", "R", "AL", "EN", "ES", "ET", "AN", "CS", "NSM", "BN", "B", "S", "WS", "ON",
                 "LRE", "LRO", "RLE", "RLO", "PDF", "LRI", "RLI", "FSI", "PDI"};
-        char[] characters = {'a', 'א', 'ا', '0', '+', '$', '٠', ',', '̀', '­', ' ', '\t',
-                ' ', '!', '‪', '‭', '‫', '‮', '‬', '⁦', '⁧', '⁨', '⁩'};
+        // By number: a separator typed into the source is easily turned into a space
+        int[] characters = {'a', 0x05D0, 0x0627, '0', '+', '$', 0x0660, ',', 0x0300, 0x00AD, 0x2029, 0x0009,
+                ' ', '!', 0x202A, 0x202D, 0x202B, 0x202E, 0x202C, 0x2066, 0x2067, 0x2068, 0x2069};
         Map<String, Character> kinds = new HashMap<>();
-        for (int i = 0; i < names.length; i++) kinds.put(names[i], characters[i]);
+        for (int i = 0; i < names.length; i++) kinds.put(names[i], (char) characters[i]);
         return kinds;
     }
 
@@ -168,7 +172,7 @@ public class UnicodeConformanceTest {
             @Override
             public BitSet of(String text) {
                 BitSet at = new BitSet();
-                for (int b : CgLineBreaker.collectBoundaries(BreakIterator.getCharacterInstance(Locale.ROOT), text)) at.set(b);
+                for (int b : CgGraphemes.boundaries(text)) at.set(b);
                 return at;
             }
         });

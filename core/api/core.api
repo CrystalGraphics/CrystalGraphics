@@ -23616,6 +23616,22 @@ com/crystalgraphics/text/style/CgTextStylePreparer
   implements com/crystalgraphics/asset/load/CgAssetPreparer
   method public <init> ()V
   method public plan (Ljava/lang/Object;Lcom/crystalgraphics/asset/load/CgAssetPreparer$Plan;)V
+com/crystalgraphics/text/unicode/CgBidi
+  access public,final
+  extends java/lang/Object
+  method public,static levels (Ljava/lang/CharSequence;Lcom/crystalgraphics/api/text/CgTextDirection;)[B
+  method public,static paragraphLevel (Ljava/lang/CharSequence;Lcom/crystalgraphics/api/text/CgTextDirection;)I
+  method public,static reorderVisually ([B[Ljava/lang/Object;)V
+com/crystalgraphics/text/unicode/CgGraphemes
+  access public,final
+  extends java/lang/Object
+  method public,static boundaries (Ljava/lang/CharSequence;)[I
+  method public,static next (Ljava/lang/CharSequence;I)I
+  method public,static previous (Ljava/lang/CharSequence;I)I
+com/crystalgraphics/text/unicode/CgLineBreaks
+  access public,final
+  extends java/lang/Object
+  method public,static opportunities (Ljava/lang/CharSequence;)[I
 com/crystalgraphics/util/CgBoxedInts
   access public,final
   extends java/lang/Object

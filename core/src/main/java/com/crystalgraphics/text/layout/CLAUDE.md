@@ -39,7 +39,7 @@ calls `shape`/`shapeStyled` directly.
 Main responsibilities:
 
 - split input into paragraphs
-- run Java `Bidi` over each paragraph
+- order each paragraph with `text.unicode.CgBidi` (UAX #9)
 - iterate directional runs
 - collect shaped runs and build a reshaper by calling `CgFontFamily#resolveRuns`/
   `#requireShapingFont` directly (both `public` specifically for this)
