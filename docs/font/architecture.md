@@ -63,7 +63,7 @@ Which package owns what. For how a string moves through them, read
   fallback runs, HarfBuzz) builds a `CgShapedParagraph`; `wrap` (line breaking, alignment, truncation,
   baking) is what `CgShapedParagraph.layout` re-runs.
 - `CgTextShaper` — HarfBuzz for one directional run; `Utf8ClusterMapper` maps its clusters back to UTF-16.
-- `CgLineBreaker`, `text.unicode.CgLineBreaks` — line breaking at UAX #14 break opportunities, which the
+- `CgLineBreaker`, `CgWebLineBreaks`, over `text.unicode.CgLineBreaks` — line breaking at UAX #14 break opportunities, which the
   harness holds to Unicode's test file (`:core:unicode`).
 - `RunReshaper`, `CgReshapeContext` — re-shaping a run split at a line break, from the paragraph's source
   text, which lives here rather than on every run.

@@ -1,10 +1,9 @@
 package com.crystalgraphics.text.layout;
 
-import com.crystalgraphics.api.text.CgCjkRules;
 import com.crystalgraphics.api.text.CgTextDirection;
-import com.crystalgraphics.api.text.CgWordBreak;
 import com.crystalgraphics.text.unicode.CgBidi;
 import com.crystalgraphics.text.unicode.CgGraphemes;
+import com.crystalgraphics.text.unicode.CgLineBreaks;
 import com.google.gson.GsonBuilder;
 import org.junit.AfterClass;
 import org.junit.Assert;
@@ -149,7 +148,10 @@ public class UnicodeConformanceTest {
 
     // ── Line breaks (UAX #14) and characters (UAX #29) ──────────────────────
 
-    /** Where text may wrap under CSS's defaults: each paragraph's breaks, and one after each line ending. */
+    /**
+     * Unicode's rules: each paragraph's breaks, and one after each line ending. Layout wraps by
+     * {@link CgWebLineBreaks}, which has Chrome's answer between ASCII characters.
+     */
     @Test
     public void lineBreakTest() throws IOException {
         boundaries("text-lines", "LineBreakTest.txt", new Boundaries() {
@@ -159,7 +161,7 @@ public class UnicodeConformanceTest {
                 for (int[] paragraph : CgTextLayoutEngine.paragraphRanges(text)) {
                     at.set(paragraph[0]);
                     String segment = text.substring(paragraph[0], paragraph[1]);
-                    for (int b : CgLineBreaker.breakOpportunities(segment, CgWordBreak.NORMAL, CgCjkRules.LineBreak.AUTO)) {
+                    for (int b : CgLineBreaks.opportunities(segment)) {
                         at.set(paragraph[0] + b);
                     }
                 }

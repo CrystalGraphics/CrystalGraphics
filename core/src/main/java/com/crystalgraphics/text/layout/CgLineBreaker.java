@@ -2,7 +2,6 @@ package com.crystalgraphics.text.layout;
 
 import com.crystalgraphics.text.unicode.CgBidi;
 import com.crystalgraphics.text.unicode.CgGraphemes;
-import com.crystalgraphics.text.unicode.CgLineBreaks;
 import com.crystalgraphics.api.text.CgLineShape;
 import com.crystalgraphics.api.text.CgCjkRules;
 import com.crystalgraphics.api.text.CgHyphens;
@@ -33,7 +32,7 @@ import java.util.List;
  *   <li>Accumulate runs onto the current line until adding a run would exceed
  *       {@code maxWidth} (if positive).</li>
  *   <li>When a run overflows, split it at real Unicode line-break boundaries
- *       ({@link CgLineBreaks}, UAX #14) — the largest fitting
+ *       ({@link CgWebLineBreaks}) — the largest fitting
  *       prefix is found via binary search rather than linear scan, since a full
  *       re-shape is required to measure each candidate. If no word-level boundary
  *       produces a fitting prefix at all (a single token wider than the line on
@@ -48,7 +47,7 @@ import java.util.List;
  * </ol>
  *
  * <h3>Break opportunities</h3>
- * <p>Word-level break opportunities are whatever {@link CgLineBreaks}
+ * <p>Word-level break opportunities are whatever {@link CgWebLineBreaks}
  * reports for the {@linkplain Locale#ROOT root locale} (UAX #14 — spaces, hyphens,
  * CJK ideograph boundaries, punctuation classes, etc., not a hardcoded character
  * list). When none of those fit, grapheme-cluster boundaries from
@@ -249,14 +248,13 @@ public class CgLineBreaker {
     }
 
     /**
-     * Where {@code segment} may wrap: offsets to break after, ascending, excluding 0 and its length. What both wrapping
-     * and the Unicode conformance run go by.
+     * Where {@code segment} may wrap: offsets to break after, ascending, excluding 0 and its length.
      */
     static int[] breakOpportunities(String segment, CgWordBreak wordBreak, CgCjkRules.LineBreak rule) {
         if (rule == CgCjkRules.LineBreak.ANYWHERE) return CgGraphemes.boundaries(segment);
         return switch (wordBreak) {
-            case NORMAL -> CgCjk.apply(segment, CgLineBreaks.opportunities(segment), rule);
-            case KEEP_ALL -> Arrays.stream(CgLineBreaks.opportunities(segment))
+            case NORMAL -> CgCjk.apply(segment, CgWebLineBreaks.opportunities(segment), rule);
+            case KEEP_ALL -> Arrays.stream(CgWebLineBreaks.opportunities(segment))
                     .filter(at -> !(isCjk(segment.codePointBefore(at)) && isCjk(segment.codePointAt(at)))).toArray();
             // Any character, but a space stays at the end of its line
             case BREAK_ALL -> Arrays.stream(CgGraphemes.boundaries(segment))
@@ -265,8 +263,7 @@ public class CgLineBreaker {
     }
 
     /**
-     * Splits a run at Unicode line-break boundaries (UAX #14, via
-     * {@link CgLineBreaks}). Finds the largest boundary whose
+     * Splits a run at line-break boundaries ({@link CgWebLineBreaks}). Finds the largest boundary whose
      * re-shaped prefix still fits {@code availableWidth} via binary search — width
      * is assumed to grow monotonically with included text, the same assumption
      * production line breakers make for this purpose.

@@ -2,7 +2,6 @@ package com.crystalgraphics.text.layout;
 
 import com.crystalgraphics.text.unicode.CgBidi;
 import com.crystalgraphics.text.unicode.CgGraphemes;
-import com.crystalgraphics.text.unicode.CgLineBreaks;
 import com.crystalgraphics.api.text.CgLineShape;
 import com.crystalgraphics.api.text.CgDecorationRules;
 import com.crystalgraphics.api.text.CgCjkRules;
@@ -1404,11 +1403,11 @@ public final class CgTextLayoutEngine {
 
     /**
      * The offsets a paragraph may break at, its end among them, once for the whole paragraph so per-line justifiable
-     * tagging doesn't run {@link CgLineBreaks} per line.
+     * tagging doesn't run {@link CgWebLineBreaks} per line.
      */
     static BitSet collectLineBreakBoundaries(String paragraphText) {
         BitSet boundaries = new BitSet(paragraphText.length() + 1);
-        for (int at : CgLineBreaks.opportunities(paragraphText)) boundaries.set(at);
+        for (int at : CgWebLineBreaks.opportunities(paragraphText)) boundaries.set(at);
         if (!paragraphText.isEmpty()) boundaries.set(paragraphText.length());
         return boundaries;
     }

@@ -33,7 +33,7 @@ import com.crystalgraphics.api.font.CgFontKey;
  * excluding the last such position on its line — a valid justification expansion
  * point. Nothing reads this array yet; it exists so a future justification pass
  * doesn't need to re-run
- * {@link com.crystalgraphics.text.unicode.CgLineBreaks} over already-baked text to reconstruct it.</p>
+ * {@link com.crystalgraphics.text.layout.CgWebLineBreaks} over already-baked text to reconstruct it.</p>
  *
  * <h3>{@code lineHeight} / {@code lineStart} — per-line indexing</h3>
  * <p>{@code lineStart[lineIndex]} is the glyph index where that line's glyphs begin;

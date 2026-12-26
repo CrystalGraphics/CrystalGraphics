@@ -23092,6 +23092,10 @@ com/crystalgraphics/text/layout/CgTextShaper
   method public shape (Ljava/lang/String;IILcom/crystalgraphics/api/font/CgFontKey;Lcom/crystalgraphics/api/font/CgFont;ZLcom/crystalgraphics/harfbuzz/HBFont;)Lcom/crystalgraphics/api/text/CgShapedRun;
   method public shape (Ljava/lang/String;IILcom/crystalgraphics/api/font/CgFontKey;Lcom/crystalgraphics/api/font/CgFont;ZLcom/crystalgraphics/harfbuzz/HBFont;Ljava/util/List;)Lcom/crystalgraphics/api/text/CgShapedRun;
   method public shape (Ljava/lang/String;IILcom/crystalgraphics/api/font/CgFontKey;Lcom/crystalgraphics/api/font/CgFont;ZLcom/crystalgraphics/harfbuzz/HBFont;Ljava/util/List;Ljava/lang/String;Z)Lcom/crystalgraphics/api/text/CgShapedRun;
+com/crystalgraphics/text/layout/CgWebLineBreaks
+  access public,final
+  extends java/lang/Object
+  method public,static opportunities (Ljava/lang/CharSequence;)[I
 com/crystalgraphics/text/layout/RunReshaper
   access public,abstract,interface
   extends java/lang/Object

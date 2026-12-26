@@ -51,6 +51,7 @@ JOML is **not** in this jar. It ships in `crystalgraphics-joml-<version>.jar`, w
 | **Pristine grid** (Brandon Jones's WebGPU port of Ben Golus's technique) | `assets/crystalgraphics/shaders/paint/grid.glsl` (`cg_grid_lines`) | MIT — © 2023 Brandon Jones | Ported source. Licence below |
 | **Mantaflow** wavelet noise, inflow and UV grids | `com/crystalgraphics/noise/CgNoiseVolumes`, `assets/crystalgraphics/shaders/noise/bake.compute`, `assets/crystalgraphics/shaders/lib/vfx/wavelet.glsl`, `com/crystalgraphics/vfx/fluid/` | Apache 2.0 — © 2011 Tobias Pfaff, Nils Thuerey | Ported source, modified. Licence text: `META-INF/LICENSE` |
 | **Unicode** emoji properties | `com/crystalgraphics/text/font/CgEmojiData` | Unicode License v3 — © Unicode, Inc. | Data ranges |
+| **Chromium** ASCII line breaks | `com/crystalgraphics/text/layout/CgWebLineBreaks` | BSD-3-Clause — © The Chromium Authors | Ported source. Licence below, under Chromium |
 | **Unicode** text properties | `com/crystalgraphics/text/unicode/Cg*Data` | Unicode License v3 — © Unicode, Inc. | Generated from the Unicode Character Database. Licence below |
 | **Unicode** bidirectional reference | `com/crystalgraphics/text/unicode/CgBidi` | Unicode License v3 — © IBM, Google, ASMUS, Deepak Jois | Ported source, modified: `BidiReference.java` and `BidiPBAReference.java`. Licence below |
 | **font-rs** coverage rasteriser | `com/crystalgraphics/render/ui/path/CgPathCoverage` | Apache 2.0 — © 2015 Google Inc. | Ported source, modified. Licence text: `META-INF/LICENSE` |
