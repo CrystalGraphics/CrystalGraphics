@@ -62,7 +62,7 @@ Two atlases exist process-wide, one per texture format, and **every font shares 
 | atlas | format | shared across |
 |---|---|---|
 | bitmap | `R8` | all fonts, all raster sizes |
-| distance field | `RGBA8` | all fonts (one atlas scale by construction) |
+| distance field | `RGBA8` | all fonts, at 80 px an em, and at 240 px for text drawn at 160 px or more that is only filled |
 
 There are two rather than one only because a `CgTexture2DArray` carries a single internal
 format across all its layers and the tiers need different ones. Atlases used to be keyed
