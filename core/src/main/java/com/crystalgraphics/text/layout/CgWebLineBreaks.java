@@ -23,6 +23,9 @@ import com.crystalgraphics.text.unicode.CgLineBreaks;
 public final class CgWebLineBreaks {
 
     private static final char FIRST = '!', LAST = 0x7F;
+    /** The longest text whose working array a thread keeps. */
+    private static final int KEPT = 1 << 14;
+    private static final ThreadLocal<int[]> SCRATCH = ThreadLocal.withInitial(() -> new int[256]);
     /** {@code TABLE[before][after]}: whether a line may break between the two. */
     private static final boolean[][] TABLE = new boolean[LAST + 1][LAST + 1];
 
@@ -65,9 +68,9 @@ public final class CgWebLineBreaks {
     /** The offsets the text may break before, ascending, without 0 and its length. */
     public static int[] opportunities(CharSequence text) {
         int[] unicode = CgLineBreaks.opportunities(text);
-        int[] result = new int[text.length()];
+        int[] result = scratch(text.length());
         int count = 0, next = 0;
-        for (int at = 1; at < result.length; at++) {
+        for (int at = 1; at < text.length(); at++) {
             boolean breaks = next < unicode.length && unicode[next] == at;
             if (breaks) next++;
             char before = text.charAt(at - 1), after = text.charAt(at);
@@ -82,6 +85,13 @@ public final class CgWebLineBreaks {
             if (breaks) result[count++] = at;
         }
         return Arrays.copyOf(result, count);
+    }
+
+    private static int[] scratch(int length) {
+        if (length > KEPT) return new int[length];
+        int[] kept = SCRATCH.get();
+        if (kept.length < length) SCRATCH.set(kept = new int[Integer.highestOneBit(length - 1) << 1]);
+        return kept;
     }
 
     private static boolean printable(char c) {
