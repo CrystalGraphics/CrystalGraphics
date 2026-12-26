@@ -426,6 +426,8 @@ public record CgColor(float r, float g, float b, float a) {
     public static int lerpArgbPremultiplied(int from, int to, float t) {
         float aFrom = (from >>> 24) / 255f, aTo = (to >>> 24) / 255f;
         float alpha = aFrom + (aTo - aFrom) * t;
+        // Past the ends the colours carry on; alpha stops at opaque, and is divided out as that
+        alpha = Math.min(1f, alpha);
         if (alpha <= 0f) return 0;
         return Math.round(alpha * 255f) << 24 | premultipliedByte(from >>> 16 & 0xFF, aFrom, to >>> 16 & 0xFF, aTo, t, alpha) << 16
                 | premultipliedByte(from >>> 8 & 0xFF, aFrom, to >>> 8 & 0xFF, aTo, t, alpha) << 8
