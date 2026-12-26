@@ -41,7 +41,7 @@ for it. `general` (shared memory, barriers, subgroups) could not be lowered.
 | The form per tier, and the every-tier check | `compute/CgKernelForm` (`choose`, `check`, `lowestGlsl`) |
 | GLSL 3.30/4.00 polyfills of newer builtins | `compute/emit/CgGlslBuiltins`; `CgKernelDecl.builtins`, the parser's scan |
 | The CPU form (the gates' oracle) | `compute/cpu/*`, `CgKernel.cpu`, `CgCompute.cpuBody`, `CgCapabilities.cpuOracle`, `ComputeTier.CPU`, `compute/ops/CgGpuOpsBodies` |
-| Tests | `CgLoweringTest`, `CgKernelFormTest`, `CgGlslBuiltinsTest`, the lowered half of `ShippedKernelStagePurityTest`; harness `shader-compile-audit`'s `LOWER` rows, `compute-tiers` forced per tier, `-Pharness.downlevel=mac41\|gl33` |
+| Tests | `CgLoweringTest`, `CgKernelFormTest`, `CgGlslBuiltinsTest`, the lowered half of `ShippedKernelStagePurityTest`; harness `compute-tiers` forced per tier, `-Pharness.downlevel=mac41\|gl33` |
 
 ## Where it hooked in
 

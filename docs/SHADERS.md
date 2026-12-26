@@ -435,8 +435,9 @@ Fragment-only, never legal in a vertex shader or a kernel: `fwidth`/`dFdx`/`dFdy
 - **`ShippedShaderStagePurityTest`** (in both CrystalGraphics and CrystalGUI) compiles every shipped `.shader` and
   asserts no such name is *reachable* in the generated vertex source; **`ShippedKernelStagePurityTest`** does the same
   for every shipped kernel. Both resolve the stage conditionals through `CgShaderStages`. GL-free.
-- **`--mode=shader-compile-audit`** puts the real driver over every shipped shader, kernel and keyword variant,
-  collecting failures instead of stopping at the first. Run it on any GPU that disagrees.
+- **`DevicePipelinesTest`** in `runtime/lwjgl/vulkan` builds every shipped shader's pipeline in every keyword variant on
+  a real GL and Vulkan device, and lists every failure. Run it on any GPU that disagrees:
+  `./gradlew :runtime:lwjgl:vulkan:test --tests "*DevicePipelinesTest"`.
 
 #### Loops — every count has a ceiling
 
@@ -1680,8 +1681,8 @@ String glsl = kernel.glsl();                // the source it compiles from on th
 - `CgComputeSelfTest` ships: one kernel per shape, every result worked out in Java.
   `-Dcrystalgraphics.compute.selfTest=true` logs its verdict on any client a frame or two after its first, never
   waiting on the GPU (Minecraft's Vulkan device included), and the harness's
-  `compute-tiers` runs it. `gpu-ops` checks every op against Java; `shader-compile-audit` compiles every shipped
-  kernel on the driver.
+  `compute-tiers` runs it. `gpu-ops` checks every op against Java; `ShippedKernelSpirvTest` compiles every
+  shipped kernel to SPIR-V.
 
 ```bash
 ./gradlew :gl-debug-harness:runHarness --args="--mode=compute-tiers --seconds=5 --rhi=vulkan"

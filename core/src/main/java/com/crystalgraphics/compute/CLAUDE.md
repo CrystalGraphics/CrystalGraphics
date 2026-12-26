@@ -88,7 +88,7 @@ What the kernel declares is bound at emission (`layout(binding = n)`, read back 
 
 `CgComputeParserTest`, `CgKernelEmitterTest` and `ShippedKernelStagePurityTest` in core (GL-free);
 `ShippedKernelSpirvTest` in `runtime/lwjgl/vulkan` compiles every shipped kernel through shaderc; the harness's
-`shader-compile-audit` compiles them on the driver; `compute-seam` dispatches `harness:shaders/compute_seam.compute`
+`compute-seam` dispatches `harness:shaders/compute_seam.compute`
 on every device against CPU-written data, subgroups native and emulated.
 
 **`CgComputeSelfTest` is the gate**, and it ships: one kernel per shape
