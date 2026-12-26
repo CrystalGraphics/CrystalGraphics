@@ -124,6 +124,7 @@ public record CgColor(float r, float g, float b, float a) {
      * @throws IllegalArgumentException when it is not one
      */
     public static CgColor css(String value) {
+        requireCommas(value);
         CgColor function = CgCssColorFunctions.parse(value);
         if (function != null) return function;
         String v = value.trim().toLowerCase(Locale.ROOT);
@@ -151,6 +152,12 @@ public record CgColor(float r, float g, float b, float a) {
         Integer argb = CgCssColors.parse(value);
         if (argb == null) throw new IllegalArgumentException("not a CSS colour: " + value);
         return argb(argb);
+    }
+
+    private static void requireCommas(String value) {
+        if (!CgCssColors.separated(value.trim().toLowerCase(Locale.ROOT))) {
+            throw new IllegalArgumentException("not a CSS colour: " + value);
+        }
     }
 
     /** Hue (degrees), saturation and value (0 to 1) of the sRGB-encoded colour. */
@@ -202,6 +209,7 @@ public record CgColor(float r, float g, float b, float a) {
 
     /** {@link #css(String)} packed, an HDR colour clamped. @throws IllegalArgumentException when it is not one */
     public static int cssArgb(String value) {
+        requireCommas(value);
         CgColor function = CgCssColorFunctions.parse(value);
         if (function != null) return function.toArgb();
         String v = value.trim().toLowerCase(Locale.ROOT);

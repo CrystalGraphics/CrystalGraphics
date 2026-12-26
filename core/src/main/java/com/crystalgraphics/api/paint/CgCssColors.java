@@ -1,5 +1,7 @@
 package com.crystalgraphics.api.paint;
 
+import java.util.List;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -200,7 +202,13 @@ public final class CgCssColors {
             return null;
         }
 
-        value = value.trim().toLowerCase(Locale.ROOT);
+        value = value.trim();
+        // CSS ignores ASCII case alone: lowercasing would read a Kelvin sign as a k
+        for (int i = 0; i < value.length(); i++) {
+            if (value.charAt(i) > 127) return null;
+        }
+        value = value.toLowerCase(Locale.ROOT);
+        if (!separated(value)) return null;
 
         // CSS Color 4: transparent is rgba(0, 0, 0, 0), a colour, not the absence of one
         if (value.equals("transparent")) return 0x00000000;
@@ -218,6 +226,61 @@ public final class CgCssColors {
         }
 
         return NAMED.get(value);
+    }
+
+    /**
+     * Whether a colour function's commas are CSS's: only {@code rgb()} and {@code hsl()} take them, in the old syntax of
+     * three or four plain values, and the newer functions put alpha after a slash.
+     */
+    static boolean separated(String value) {
+        int open = value.indexOf('(');
+        if (open <= 0 || !value.endsWith(")")) return true;
+        String name = value.substring(0, open);
+        if (!SEPARATED.contains(name)) return true;
+        List<String> parts = new ArrayList<>();
+        int depth = 0, start = open + 1, words = 0;
+        boolean gap = true, slash = false;
+        for (int i = open + 1; i < value.length() - 1; i++) {
+            char c = value.charAt(i);
+            if (depth == 0 && Character.isWhitespace(c)) gap = true;
+            else if (depth == 0 && c == '/') {
+                slash = true;
+                gap = true;
+            } else if (depth == 0 && c != ',') {
+                if (gap) words++;
+                gap = false;
+            }
+            if (c == '(') depth++;
+            else if (c == ')') depth--;
+            else if (c == ',' && depth == 0) {
+                parts.add(value.substring(start, i).trim());
+                start = i + 1;
+                gap = true;
+            }
+        }
+        if (parts.isEmpty()) {
+            boolean three = name.equals("hwb") || name.endsWith("lab") || name.endsWith("lch");
+            return !three || slash || words == 3 || value.startsWith("from ", open + 1);
+        }
+        parts.add(value.substring(start, value.length() - 1).trim());
+        boolean rgb = name.startsWith("rgb");
+        if (!rgb && !name.startsWith("hsl") || parts.size() < 3 || parts.size() > 4) {
+            return false;
+        }
+        for (String part : parts) {
+            if (part.isEmpty() || part.equals("none") || part.indexOf('(') < 0 && part.split("[\\s/]+").length != 1) return false;
+        }
+        boolean first = percent(parts.get(0)), second = percent(parts.get(1)), third = percent(parts.get(2));
+        if (parts.get(0).indexOf('(') >= 0 || parts.get(1).indexOf('(') >= 0 || parts.get(2).indexOf('(') >= 0) return true;
+        // rgb() is all numbers or all percentages; hsl() an angle and two percentages
+        return rgb ? first == second && second == third : !first && second && third;
+    }
+
+    private static final Set<String> SEPARATED =
+            Set.of("rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch", "color");
+
+    private static boolean percent(String part) {
+        return part.endsWith("%");
     }
 
     /**

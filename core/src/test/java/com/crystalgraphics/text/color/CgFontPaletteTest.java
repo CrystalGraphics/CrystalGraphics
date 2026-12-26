@@ -58,6 +58,18 @@ public class CgFontPaletteTest {
     }
 
     @Test
+    public void aMixsColoursReachLayers() {
+        CgFontPalette blue = CgFontPalette.NORMAL;
+        for (int i = 0; i < 15; i++) blue = blue.override(i, 0xFF0000FF);
+        CgFontPalette half = CgFontPalette.mix(allGreen(), blue, "srgb", 0.5f, 0.5f);
+        boolean mixed = false;
+        for (int argb : CgTextLayout.of("❤", CgFontFamily.of(layered)).palette(half).build().baked().argbColor()) {
+            mixed |= argb == 0xFF008080;
+        }
+        assertTrue(mixed);
+    }
+
+    @Test
     public void overriddenColoursReachPaintings() {
         int green = greens(painting(CgFontPalette.NORMAL)), after = greens(painting(allGreen()));
         assertTrue(after + " green fills, " + green + " before", after > 0 && green == 0);
