@@ -141,7 +141,7 @@ final class CgResolvedGlyphs {
     private boolean hasDeferredGlyphs;
 
     int resolve(CgTextLayout layout, float x, float y, long frame,
-                boolean world, int effectiveTargetPx, boolean wantMsdf,
+                boolean world, int effectiveTargetPx, boolean wantMsdf, boolean large,
                 CgFontKey fontKey, int rgba, float posedOriginX) {
         basePx = fontKey.getTargetPx();
         hasDeferredGlyphs = false;
@@ -178,7 +178,7 @@ final class CgResolvedGlyphs {
         CgGlyphPlacementCache.Key key = lookup;
         CgGlyphPlacementCache.Entry hit;
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT_DETAIL, "placementCache.lookup")) {
-            key.set(layout, wantMsdf, fontKey, rgba, subPixelApplies ? posePhaseKey(posedOriginX) : 0);
+            key.set(layout, wantMsdf, fontKey, rgba, subPixelApplies ? posePhaseKey(posedOriginX) : large ? LARGE_KEY : 0);
             hit = CgGlyphPlacementCache.get(key, effectiveTargetPx, contentGeneration, evictionGeneration, frame);
         }
         if (hit != null) {
@@ -225,7 +225,7 @@ final class CgResolvedGlyphs {
         boolean distanceField = false;
         if (glyphCount > 0) {
             try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT_DETAIL, "glyph.resolvePlacements")) {
-                distanceField = resolvePlacements(glyphCount, frame, effectiveTargetPx, wantMsdf, reusable);
+                distanceField = resolvePlacements(glyphCount, frame, effectiveTargetPx, wantMsdf, large, reusable);
             }
         }
         // Whether the resulting cache entry (about to be put() below) will require an exact
@@ -356,17 +356,17 @@ final class CgResolvedGlyphs {
      *         See {@link CgGlyphPlacementCache.Entry#distanceField}.
      */
     private boolean resolvePlacements(int glyphCount, long frame, int effectiveTargetPx, boolean wantMsdf,
-                                       CgGlyphPlacement[] reusable) {
-        boolean usedBitmapFallback = ensurePlacements(glyphCount, frame, effectiveTargetPx, wantMsdf, reusable);
-        return wantMsdf && !usedBitmapFallback;
+                                       boolean large, CgGlyphPlacement[] reusable) {
+        boolean usedStandIn = ensurePlacements(glyphCount, frame, effectiveTargetPx, wantMsdf, large, reusable);
+        return wantMsdf && !usedStandIn;
     }
 
     /**
-     * @return true if any glyph in an MSDF-targeted pass fell back to bitmap
+     * @return true if any glyph in an MSDF-targeted pass fell back to bitmap, or in a large one to the ordinary field
      */
     private boolean ensurePlacements(int glyphCount, long frame, int effectiveTargetPx, boolean wantMsdf,
-                                      CgGlyphPlacement[] reusable) {
-        boolean usedBitmapFallback = false;
+                                      boolean large, CgGlyphPlacement[] reusable) {
+        boolean usedStandIn = false;
         int reused = 0;
         for (int i = 0; i < glyphCount; i++) {
             if (scratchEmoji[i] != null) {
@@ -382,7 +382,7 @@ final class CgResolvedGlyphs {
             // O(glyphs still awaiting upgrade) instead of O(entire layout).
             if (reusable != null) {
                 CgGlyphPlacement prior = reusable[i];
-                if (prior != null && prior.isDistanceField()) {
+                if (prior != null && (large ? registry.isLarge(prior) : prior.isDistanceField())) {
                     scratchPlacements[i] = prior;
                     reused++;
                     continue;
@@ -396,8 +396,10 @@ final class CgResolvedGlyphs {
                     ? scratchGlyphKeys[i]
                     : new CgGlyphKey(scratchFontKeys[i], scratchGlyphIds[i], wantMsdf, scratchSubPixel[i],
                             scratchGlyphKeys[i].isSyntheticBold(), scratchSkew[i]);
-            CgGlyphPlacement placement = registry.resolveGlyph(scratchFonts[i], glyphKey,
-                    rasterPx(scratchFontKeys[i].getTargetPx(), effectiveTargetPx), scratchSubPixel[i], frame);
+            int px = rasterPx(scratchFontKeys[i].getTargetPx(), effectiveTargetPx);
+            CgGlyphPlacement placement = large
+                    ? registry.resolveLargeGlyph(scratchFonts[i], glyphKey, px, scratchSubPixel[i], frame)
+                    : registry.resolveGlyph(scratchFonts[i], glyphKey, px, scratchSubPixel[i], frame);
             scratchPlacements[i] = placement;
             // null means the glyph is being generated on a worker and is not drawable yet. Recorded
             // so resolve() can refuse to cache this array — see hasDeferredGlyphs.
@@ -408,12 +410,16 @@ final class CgResolvedGlyphs {
             // a draw visually mix quality tiers. Without this guard a single space would drag
             // the entire layout back down to the bitmap tier and force a full second resolve
             // pass over every glyph.
-            if (wantMsdf && placement != null && placement.hasGeometry() && !placement.isDistanceField()) usedBitmapFallback = true;
-            
+            if (wantMsdf && placement != null && isStandIn(placement, large)) usedStandIn = true;
         }
         CgTrace.add(CgChannels.TEXT, "glyph.resolvePlacements.reusedDistanceField", reused);
         CgTrace.add(CgChannels.TEXT, "glyph.resolvePlacements.queried", glyphCount - reused);
-        return usedBitmapFallback;
+        return usedStandIn;
+    }
+
+    /** Whether {@code placement} is drawn in a distance-field draw until the field it asked for lands. */
+    boolean isStandIn(CgGlyphPlacement placement, boolean large) {
+        return placement.hasGeometry() && !(large ? registry.isLarge(placement) : placement.isDistanceField());
     }
 
     /**
@@ -463,6 +469,9 @@ final class CgResolvedGlyphs {
 
         return (float) baseTargetPx / (float) effectiveTargetPx;
     }
+
+    /** The cache key's phase for a large draw: a field has no phase of its own, and both fields of a layout are kept. */
+    private static final int LARGE_KEY = -1;
 
     /**
      * Cache-key resolution for the pose's sub-pixel phase.

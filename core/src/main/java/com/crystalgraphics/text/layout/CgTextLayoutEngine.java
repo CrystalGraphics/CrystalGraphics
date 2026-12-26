@@ -2,6 +2,7 @@ package com.crystalgraphics.text.layout;
 
 import com.crystalgraphics.text.unicode.CgBidi;
 import com.crystalgraphics.text.unicode.CgGraphemes;
+import com.crystalgraphics.api.text.CgInlineBox;
 import com.crystalgraphics.api.text.CgLineShape;
 import com.crystalgraphics.api.text.CgDecorationRules;
 import com.crystalgraphics.api.text.CgCjkRules;
@@ -242,12 +243,16 @@ public final class CgTextLayoutEngine {
                     float room = (i == 0 ? firstIndent : laterIndent) + shape.left(y, lineHeight);
                     if (cjk.trimStart() || cjk.spaceFirst() && i > 0) room -= trimmedStart(paraLines.get(i), slice.context());
                     List<CgShapedRun> line = indented(paraLines.get(i), room);
-                    CgTextAlign align = i == paraLines.size() - 1 ? lastAlign : knobs.align();
+                    boolean spread = flow.spread() != CgTextFlow.Spread.NONE;
+                    CgTextAlign align = spread ? CgTextAlign.JUSTIFY : i == paraLines.size() - 1 ? lastAlign : knobs.align();
                     if (align == CgTextAlign.JUSTIFY && maxWidth > 0 && flow.justify() != CgJustify.NONE) {
                         float ink = lineWidth(line) - hanging(line, slice.context(), flow)
                                 - hangingEnd(line, slice.context(), cjk, p == slices.size() - 1 && i == paraLines.size() - 1,
                                 maxWidth);
-                        line = justified(line, slice.context(), flow.justify(), maxWidth - taken - ink);
+                        List<CgShapedRun> stretched = justified(line, slice.context(), flow.justify(), maxWidth - taken - ink,
+                                flow.spread() == CgTextFlow.Spread.AROUND);
+                        if (spread && stretched == line) align = CgTextAlign.CENTER;
+                        line = stretched;
                     }
                     allLines.add(line);
                     justifiableByLine.add(computeJustifiable(paragraph, lineBreakBoundaries, line));
@@ -330,9 +335,10 @@ public final class CgTextLayoutEngine {
     /**
      * {@code line} with {@code spare} shared among the places {@code justify} stretches, as extra advance after each.
      * The spaces it ends with hang past the edge and take none.
+     * With {@code ends}, one share more is left over, half at each end.
      */
     private static List<CgShapedRun> justified(List<CgShapedRun> line, CgReshapeContext context, CgJustify justify,
-                                               float spare) {
+                                               float spare, boolean ends) {
         if (spare <= 0f || context == null) return line;
         String text = context.sourceText();
         int end = 0;
@@ -359,7 +365,7 @@ public final class CgTextLayoutEngine {
             }
         }
         if (places.isEmpty()) return line;
-        float each = spare / places.size();
+        float each = spare / (places.size() + (ends ? 1 : 0));
         List<CgShapedRun> out = new ArrayList<>(line);
         for (int i = 0; i < places.size(); ) {
             int r = places.get(i)[0];
@@ -372,7 +378,7 @@ public final class CgTextLayoutEngine {
             }
             out.set(r, withAdvances(run, advances, added));
         }
-        return out;
+        return ends ? indented(out, each / 2f) : out;
     }
 
     /** {@code r} under new advances, {@code added} wider in all. The shared run is never changed. */
@@ -383,7 +389,7 @@ public final class CgTextLayoutEngine {
                 .advancesX(advances).offsetsX(r.offsetsX()).offsetsY(r.offsetsY())
                 .totalAdvance(r.totalAdvance() + added)
                 .sourceStart(r.sourceStart()).sourceEnd(r.sourceEnd())
-                .argbColor(r.argbColor()).decorations(r.decorations()).decorationArgb(r.decorationArgb())
+                .argbColor(r.argbColor()).decorations(r.decorations()).decorationArgb(r.decorationArgb()).palette(r.palette())
                 .shapedAs(r).baselineShift(r.baselineShift())
                 .safeToBreakBefore(r.safeToBreakBefore())
                 .syntheticBold(r.syntheticBold()).syntheticSkew(r.syntheticSkew()).emoji(r.emoji());
@@ -834,7 +840,7 @@ public final class CgTextLayoutEngine {
                 .advancesX(r.advancesX()).offsetsX(r.offsetsX()).offsetsY(r.offsetsY())
                 .totalAdvance(r.totalAdvance())
                 .sourceStart(r.sourceStart() + offset).sourceEnd(r.sourceEnd() + offset)
-                .argbColor(r.argbColor()).decorations(r.decorations()).decorationArgb(r.decorationArgb())
+                .argbColor(r.argbColor()).decorations(r.decorations()).decorationArgb(r.decorationArgb()).palette(r.palette())
                 .shapedAs(r).baselineShift(r.baselineShift())
                 .safeToBreakBefore(r.safeToBreakBefore())
                 .syntheticBold(r.syntheticBold()).syntheticSkew(r.syntheticSkew()).emoji(r.emoji());
@@ -899,7 +905,7 @@ public final class CgTextLayoutEngine {
                 .glyphIds(run.glyphIds()).clusterIds(run.clusterIds()).advancesX(run.advancesX())
                 .offsetsX(run.offsetsX()).offsetsY(run.offsetsY()).totalAdvance(run.totalAdvance())
                 .sourceStart(run.sourceStart()).sourceEnd(run.sourceEnd())
-                .argbColor(span.argbColor()).decorations(span.decorations()).decorationArgb(span.decorationArgb())
+                .argbColor(span.argbColor()).decorations(span.decorations()).decorationArgb(span.decorationArgb()).palette(span.palette())
                 .shapedAs(run).baselineShift(span.baselineShift() + run.baselineShift())
                 .safeToBreakBefore(run.safeToBreakBefore())
                 .syntheticBold(face.syntheticBold()).syntheticSkew(face.syntheticSkew()).emoji(run.emoji());
@@ -938,6 +944,7 @@ public final class CgTextLayoutEngine {
                         .oblique(span.oblique())
                         .decorations(span.decorations())
                         .decorationArgb(span.decorationArgb())
+                        .palette(span.palette())
                         .argbColor(span.argbColor())
                         .fontFeatures(span.fontFeatures())
                         .baselineShift(span.baselineShift())
@@ -1069,6 +1076,7 @@ public final class CgTextLayoutEngine {
                     .argbColor(run.argbColor())
                     .decorations(run.decorations())
                     .decorationArgb(run.decorationArgb())
+                    .palette(run.palette())
                     .baselineShift(run.baselineShift())
                     .syntheticBold(run.syntheticBold())
                     .syntheticSkew(run.syntheticSkew());
@@ -1131,14 +1139,8 @@ public final class CgTextLayoutEngine {
             boolean[] lineJustifiable = justifiableByLine.get(lineIndex);
             lineStart[lineIndex] = index;
 
-            CgFontMetrics lineMetrics = computeLineMetrics(line, fallbackMetrics);
-            float thisLineHeight = lineHeightOverride > 0 ? lineHeightOverride : lineMetrics.getLineHeight();
-            // A box taller than a set line height grows its line, as in CSS
-            for (CgShapedRun run : line) {
-                if (run.inlineBox() != null) {
-                    thisLineHeight = Math.max(thisLineHeight, run.inlineBox().ascent() + run.inlineBox().descent());
-                }
-            }
+            CgFontMetrics lineMetrics = computeLineMetrics(line, fallbackMetrics, lineHeightOverride);
+            float thisLineHeight = lineHeightOverride > 0 && !boxed(line) ? lineHeightOverride : lineMetrics.getLineHeight();
             lineHeights[lineIndex] = thisLineHeight;
 
             float lineBaseline = cumulativeY + lineMetrics.getAscender();
@@ -1166,12 +1168,13 @@ public final class CgTextLayoutEngine {
                 float baselineShift = run.baselineShift();
                 CgGlyphPicture token = run.emoji();
                 CgColorGlyphs colour = font == null || token != null ? CgColorGlyphs.NONE : CgColorGlyphs.of(font);
-                int[] layerColours = colour.isEmpty() ? null : colour.colours(palette);
+                CgFontPalette colours = run.palette() != null ? run.palette() : palette;
+                int[] layerColours = colour.isEmpty() ? null : colour.colours(colours);
                 CgColorFont strikes = font == null || token != null ? null : CgColorFont.of(font);
                 for (int i = 0; i < ids.length; i++) {
                     // A pack token is its picture, and so is a colour font's strike or painting, which wins over
                     // layers as in a browser; otherwise a colour emoji is its layers, bottom first, at one position
-                    CgGlyphPicture picture = token != null || strikes == null ? token : strikes.picture(ids[i], palette);
+                    CgGlyphPicture picture = token != null || strikes == null ? token : strikes.picture(ids[i], colours);
                     int colourGlyph = picture != null || colour.isEmpty() ? -1 : colour.find(ids[i]);
                     int layers = colourGlyph < 0 ? 1 : colour.layerCount(colourGlyph);
                     if (picture == null && font != null && font.isPictureOnly()) picture = CgColorFont.BLANK;
@@ -1353,12 +1356,20 @@ public final class CgTextLayoutEngine {
         return new CgTextDecorationRect(x0, x1, y, thickness, argb, fontKey, kind != CgTextDecoration.STRIKETHROUGH);
     }
 
+    private static boolean boxed(List<CgShapedRun> line) {
+        for (CgShapedRun run : line) {
+            if (run.inlineBox() != null) return true;
+        }
+        return false;
+    }
+
     /**
      * The max-over-metrics ({@link CgFontFamily#combineMetrics}) of every distinct resolved
      * font actually used by {@code line}'s runs, falling back to {@code fallbackMetrics} for
      * any run without a resolved font (and for an empty line).
      */
-    private static CgFontMetrics computeLineMetrics(List<CgShapedRun> line, CgFontMetrics fallbackMetrics) {
+    private static CgFontMetrics computeLineMetrics(List<CgShapedRun> line, CgFontMetrics fallbackMetrics,
+                                                  float lineHeightOverride) {
         if (line.isEmpty()) {
             return fallbackMetrics;
         }
@@ -1372,16 +1383,33 @@ public final class CgTextLayoutEngine {
             collected.add(font != null ? font.getMetrics() : fallbackMetrics);
         }
         CgFontMetrics fonts = CgFontFamily.combineMetrics(collected);
-        float ascent = fonts.getAscender(), descent = fonts.getDescender();
-        boolean boxed = false;
+        if (!boxed(line)) return fonts;
+        // CSS 2.1 §10.8.1: half the leading is above the text and half below, and a box is measured against both.
+        // The ascent and descent kept here leave that half out, as a line of text alone has them
+        float height = lineHeightOverride > 0 ? lineHeightOverride : fonts.getLineHeight();
+        float half = (height - fonts.getAscender() - fonts.getDescender()) / 2f;
+        float ascent = fonts.getAscender(), descent = fonts.getDescender(), top = 0, bottom = 0;
         for (CgShapedRun run : line) {
-            if (run.inlineBox() == null) continue;
-            boxed = true;
-            ascent = Math.max(ascent, run.inlineBox().ascent() - run.baselineShift());
-            descent = Math.max(descent, run.inlineBox().descent() + run.baselineShift());
+            CgInlineBox box = run.inlineBox();
+            if (box == null) continue;
+            if (box.edge() == CgInlineBox.Edge.TOP) top = Math.max(top, box.ascent() + box.descent());
+            else if (box.edge() == CgInlineBox.Edge.BOTTOM) bottom = Math.max(bottom, box.ascent() + box.descent());
+            else {
+                ascent = Math.max(ascent, box.ascent() - run.baselineShift() - half);
+                descent = Math.max(descent, box.descent() + run.baselineShift() - half);
+            }
         }
-        if (!boxed) return fonts;
-        return new CgFontMetrics(ascent, descent, fonts.getLineGap(), Math.max(fonts.getLineHeight(), ascent + descent),
+        float held = Math.max(height, ascent + descent + 2 * half);
+        // A box against an edge grows the line away from that edge
+        if (top > held) {
+            descent += top - held;
+            held = top;
+        }
+        if (bottom > held) {
+            ascent += bottom - held;
+            held = bottom;
+        }
+        return new CgFontMetrics(ascent, descent, fonts.getLineGap(), held,
                 fonts.getXHeight(), fonts.getCapHeight(), fonts.getUnderlineOffset(), fonts.getUnderlineThickness(),
                 fonts.getStrikeoutOffset(), fonts.getStrikeoutThickness());
     }

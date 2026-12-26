@@ -31,12 +31,27 @@ import javax.annotation.Nullable;
  * @param decorations    where underlines and the like are left out
  * @param breakSpaces    CSS {@code white-space: break-spaces}: a space takes room at a line's end instead of hanging
  *                       past it, and a line may break after each one
+ * @param spread         how lines shorter than the width given are spread across it, over what {@code align} says
  */
 @Builder(toBuilder = true)
 public record CgTextFlow(float indent, float indentFraction, boolean indentHanging, boolean indentEachLine,
                          @Nullable CgTextAlign alignLast, @Nullable CgJustify justify, @Nullable CgHyphens hyphens,
                          @Nullable CgCjkRules cjk, @Nullable CgDecorationRules decorations,
-                         boolean breakSpaces) {
+                         boolean breakSpaces, @Nullable Spread spread) {
+
+    /**
+     * How CSS ruby text or its base fills the room its longer partner leaves. Every line is stretched where
+     * {@code justify} allows, and one with nowhere to stretch is centred.
+     *
+     * <pre>{@code CgTextFlow.builder().spread(CgTextFlow.Spread.AROUND).build();}</pre>
+     */
+    public enum Spread {
+        NONE,
+        /** Nothing left at the line's ends. */
+        BETWEEN,
+        /** Half a gap left at each end. */
+        AROUND
+    }
 
     public static final CgTextFlow DEFAULT = builder().build();
 
@@ -45,5 +60,6 @@ public record CgTextFlow(float indent, float indentFraction, boolean indentHangi
         if (hyphens == null) hyphens = CgHyphens.MANUAL;
         if (cjk == null) cjk = CgCjkRules.DEFAULT;
         if (decorations == null) decorations = CgDecorationRules.DEFAULT;
+        if (spread == null) spread = Spread.NONE;
     }
 }
