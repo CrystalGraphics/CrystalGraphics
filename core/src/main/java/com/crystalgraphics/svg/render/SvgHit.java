@@ -113,7 +113,7 @@ public final class SvgHit {
             Matrix4f inverse = new Matrix4f(m).invert();
             inverse.transformPosition(at);
         }
-        if (!clipAllows(style, SvgPainter.area(root, node, style, geometry), at.x, at.y)) return null;
+        if (!clipAllows(style, SvgPainter.area(root, node, style, geometry, vw, vh), at.x, at.y)) return null;
         if (node instanceof SvgShape shape) {
             return over(shape, style, geometry, at.x, at.y) ? shape : null;
         }

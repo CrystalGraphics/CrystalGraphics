@@ -64,14 +64,34 @@ public final class SvgGeometry {
      * rectangle, what a {@code use} copies, or what a group's children cover. Strokes are not counted.
      */
     public static float[] bounds(SvgNode node) {
-        float[] box = box(node, new Matrix4f(), 0);
+        float[] v = viewport(node);
+        return bounds(node, v[0], v[1]);
+    }
+
+    /**
+     * As {@link #bounds(SvgNode)}, with percentages of a view {@code vw} by {@code vh}: for a drawing with no viewBox,
+     * whose view is as big as it is shown.
+     *
+     * <pre>{@code
+     * float[] box = SvgGeometry.bounds(doc.find("group"), 800f, 150f);
+     * }</pre>
+     */
+    public static float[] bounds(SvgNode node, float vw, float vh) {
+        float[] box = box(node, new Matrix4f(), 0, new float[] {vw, vh});
         return box == null ? new float[] {0f, 0f, 0f, 0f} : new float[] {box[0], box[1], box[2] - box[0], box[3] - box[1]};
     }
 
     /** {@link #bounds} as a path, or null for a node that covers nothing. */
     @Nullable
     public static CgVectorPath area(SvgNode node) {
-        float[] box = box(node, new Matrix4f(), 0);
+        float[] v = viewport(node);
+        return area(node, v[0], v[1]);
+    }
+
+    /** As {@link #area(SvgNode)}, with percentages of a view {@code vw} by {@code vh}. */
+    @Nullable
+    public static CgVectorPath area(SvgNode node, float vw, float vh) {
+        float[] box = box(node, new Matrix4f(), 0, new float[] {vw, vh});
         return box == null ? null
                 : CgVectorPath.builder().addRect(box[0], box[1], box[2] - box[0], box[3] - box[1]).build();
     }
@@ -79,7 +99,7 @@ public final class SvgGeometry {
     /** {@code style}'s transform of {@code node}, whose path is {@code geometry} or null where it is no shape. */
     @Nullable
     public static Matrix4f transform(SvgNode node, SvgStyle style, @Nullable CgVectorPath geometry, float vw, float vh) {
-        return style.transform(geometry == null && style.ownBox() ? area(node) : geometry, vw, vh);
+        return style.transform(geometry == null && style.ownBox() ? area(node, vw, vh) : geometry, vw, vh);
     }
 
     private static final int MOST_USES = 8;
@@ -114,11 +134,10 @@ public final class SvgGeometry {
             Matrix4f own = transform(target, its, target instanceof SvgShape shape ? shape.geometry(its, v[0], v[1]) : null, v[0], v[1]);
             if (own != null) m.mul(own);
         }
-        return box(target, m, uses + 1);
+        return box(target, m, uses + 1, v);
     }
 
-    private static float[] box(SvgNode node, Matrix4f into, int uses) {
-        float[] v = viewport(node);
+    private static float[] box(SvgNode node, Matrix4f into, int uses, float[] v) {
         if (node instanceof SvgUse use) return copied(use, into, v, uses);
         if (node instanceof SvgText || node instanceof SvgImage) {
             float[] box = {Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
@@ -156,7 +175,7 @@ public final class SvgGeometry {
                 CgVectorPath path = child instanceof SvgShape shape ? shape.geometry(child.svgStyle(), v[0], v[1]) : null;
                 Matrix4f own = transform(child, child.svgStyle(), path, v[0], v[1]);
                 if (own != null) m.mul(own);
-                float[] inner = box(child, m, uses);
+                float[] inner = box(child, m, uses, v);
                 if (inner == null) continue;
                 minX = Math.min(minX, inner[0]);
                 minY = Math.min(minY, inner[1]);
@@ -194,7 +213,7 @@ public final class SvgGeometry {
 
     /** The box round {@code node} in the root's viewBox units, whatever it and the groups round it are moved by. */
     public static SvgBounds box(SvgNode node) {
-        float[] box = box(node, ctm(node), 0);
+        float[] box = box(node, ctm(node), 0, viewport(node));
         return box == null ? new SvgBounds(0f, 0f, 0f, 0f) : new SvgBounds(box[0], box[1], box[2] - box[0], box[3] - box[1]);
     }
 

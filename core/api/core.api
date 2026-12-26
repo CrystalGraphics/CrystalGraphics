@@ -21370,7 +21370,9 @@ com/crystalgraphics/svg/SvgGeometry
   access public,final
   extends java/lang/Object
   method public,static area (Lcom/crystalgraphics/svg/SvgNode;)Lcom/crystalgraphics/api/vector/CgVectorPath;
+  method public,static area (Lcom/crystalgraphics/svg/SvgNode;FF)Lcom/crystalgraphics/api/vector/CgVectorPath;
   method public,static bounds (Lcom/crystalgraphics/svg/SvgNode;)[F
+  method public,static bounds (Lcom/crystalgraphics/svg/SvgNode;FF)[F
   method public,static box (Lcom/crystalgraphics/svg/SvgNode;)Lcom/crystalgraphics/svg/SvgBounds;
   method public,static charNumAtPosition (Lcom/crystalgraphics/svg/element/SvgText;FF)I
   method public,static checkEnclosure (Lcom/crystalgraphics/svg/SvgNode;FFFF)Z

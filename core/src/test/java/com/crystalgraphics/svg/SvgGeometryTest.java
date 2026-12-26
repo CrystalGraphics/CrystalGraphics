@@ -122,4 +122,18 @@ public class SvgGeometryTest {
         assertNotNull("the left half of the clipped rect", SvgHit.shapeAt(doc, 5, 10, 100, 100));
         assertNull("its right half is clipped away", SvgHit.shapeAt(doc, 15, 10, 100, 100));
     }
+
+    /** A group's box is what its mask, clip and filter are fractions of, so it follows the size the drawing is shown at. */
+    @Test
+    public void aGroupsBoxFollowsTheViewOfADrawingWithNoViewBox() {
+        SvgDocument doc = SvgDocument.parse("<svg xmlns='http://www.w3.org/2000/svg'><defs><clipPath id='c' "
+                + "clipPathUnits='objectBoundingBox'><rect width='1' height='1'/></clipPath></defs>"
+                + "<g id='g' clip-path='url(#c)'><rect id='r' width='100%' height='100%'/></g></svg>",
+                new SvgBasicStyleSource());
+        assertNotNull(doc);
+        float[] box = SvgGeometry.bounds(doc.find("g"), 800, 150);
+        assertEquals(800f, box[2], 0.01f);
+        assertEquals(150f, box[3], 0.01f);
+        assertEquals("the clip reaches the whole view", doc.find("r"), SvgHit.shapeAt(doc, 700, 140, 800, 150));
+    }
 }

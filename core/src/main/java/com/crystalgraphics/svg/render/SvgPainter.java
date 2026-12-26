@@ -345,7 +345,7 @@ public final class SvgPainter {
             CgVectorPath geometry = node instanceof SvgShape shape ? shape.geometry(style, vw, vh) : null;
             Matrix4f own = SvgGeometry.transform(node, style, geometry, vw, vh);
             if (own != null) concat(own);
-            CgVectorPath area = area(root, node, style, geometry);
+            CgVectorPath area = area(root, node, style, geometry, vw, vh);
             // A blended or isolated node is drawn into a group of its own, which then meets what is under it
             var blend = style.blendMode();
             if (blend != null) blendLayer = canvas.layer().blend(blend);
@@ -394,12 +394,12 @@ public final class SvgPainter {
      * of a node that is no shape, measured only where its filter, mask or clip asks.
      */
     @Nullable
-    static CgVectorPath area(SvgDocument root, SvgNode node, SvgStyle style, @Nullable CgVectorPath geometry) {
+    static CgVectorPath area(SvgDocument root, SvgNode node, SvgStyle style, @Nullable CgVectorPath geometry, float vw, float vh) {
         if (geometry != null) return geometry;
         boolean asked = !style.filter().isNone() && !style.filter().references().isEmpty()
                 || style.maskId() != null && root.find(style.maskId()) instanceof SvgMask
                 || style.clipPathId() != null && root.find(style.clipPathId()) instanceof SvgClipPath clip && clip.boundingBox();
-        return asked ? SvgGeometry.area(node) : null;
+        return asked ? SvgGeometry.area(node, vw, vh) : null;
     }
 
     /** {@code m} applied to the canvas and to what is known of its transform. */
@@ -988,7 +988,7 @@ public final class SvgPainter {
             // Asked of the viewport first: a group's bounds are only worth measuring where there is a mask to size
             float[] whole = {0f, 0f, vw, vh};
             if (style.maskLayers(whole, whole).isEmpty()) return List.of();
-            box = SvgGeometry.bounds(node);
+            box = SvgGeometry.bounds(node, vw, vh);
         }
         if (!(box[2] > 0f && box[3] > 0f)) return List.of();
         float half = style.stroke().server() == null && (style.stroke().argb() >>> 24) == 0 ? 0f
