@@ -437,15 +437,14 @@ public final class SvgPainter {
             checkPaint(fillPaintSpec, "a fill");
             checkPaint(linePaintSpec, "a stroke");
         }
-        boolean linear = style.linearColor();
         // A server taken through a context is laid over the context's box, not this shape's
         boolean fillAway = fillServer != null && fillContext != null;
         CgVectorPath fillBox = fillAway ? boxOf(fillContext) : geometry;
         Matrix4f fillFrame = fillAway ? frameOf(fillContext) : null;
         if (fillAway && (fillBox == null || fillFrame == null)) fillServer = null;
         Matrix4f fillSpace = space(fillServer, fillBox, fillFrame);
-        CgPaint fillPaint = server(fillServer, geometry, fillBox, fillSpace, fillOpacity * alphaOf(tint), linear);
-        SvgPattern pattern = pattern(fillServer);
+        CgPaint fillPaint = server(fillServer, geometry, fillBox, fillSpace, fillOpacity * alphaOf(tint));
+        SvgPattern.Tile pattern = tile(fillServer);
         int fill = fillPaint != null ? 0xFFFFFFFF
                 : pattern != null ? 0 : paintArgb(fillPaintSpec, fillOpacity);
         CgStroke stroke = shape.stroke(this, style, geometry, diagonal);
@@ -459,8 +458,8 @@ public final class SvgPainter {
         CgVectorPath outline = lineSpace == null ? null : SvgPaths.outline(geometry, stroke);
         CgPaint linePaint = stroke == null ? null
                 : server(lineServer, outline != null ? outline : geometry, lineAway ? lineBox : null, lineSpace,
-                        strokeOpacity * alphaOf(tint), linear);
-        SvgPattern strokePattern = stroke == null ? null : pattern(lineServer);
+                        strokeOpacity * alphaOf(tint));
+        SvgPattern.Tile strokePattern = stroke == null ? null : tile(lineServer);
         int line = stroke == null ? 0 : linePaint != null ? 0xFFFFFFFF : strokePattern != null ? 0
                 : paintArgb(linePaintSpec, strokeOpacity);
         CgFillRule rule = style.evenOdd() ? CgFillRule.EVEN_ODD : CgFillRule.NON_ZERO;
@@ -639,7 +638,7 @@ public final class SvgPainter {
         String id = flat ? null : spec.server();
         if (!flat) checkPaint(spec, "a text's fill or stroke");
         SvgNode named = id == null ? null : root.find(id);
-        return named instanceof SvgGradient || named instanceof SvgPattern ? named : null;
+        return named instanceof SvgGradient || named instanceof SvgPattern pattern && tilable(pattern.resolve(root)) ? named : null;
     }
 
     private static final CgEffect LETTERS = CgEffect.of(CgEffect.fill("fill").paint(0xFFFFFFFF));
@@ -693,10 +692,11 @@ public final class SvgPainter {
         }
         try (CgCanvasLayer painted = canvas.layer()) {
             if (server instanceof SvgPattern pattern) {
-                tiles(pattern, cover, null, box, opacity, frame);
+                SvgPattern.Tile tile = pattern.resolve(root);
+                if (tilable(tile)) tiles(tile, cover, null, box, opacity, frame);
             } else if (server instanceof SvgGradient gradient) {
                 Matrix4f space = space(gradient, box, frame);
-                CgPaint paint = paint(gradient, cover, box, space, opacity * alphaOf(tint), style.linearColor());
+                CgPaint paint = paint(gradient, cover, box, space, opacity * alphaOf(tint));
                 if (paint != null && space != null) fillIn(space, cover, paint);
                 else if (paint != null) canvas.fill(cover, paint);
             }
@@ -778,8 +778,17 @@ public final class SvgPainter {
     private final Set<String> warned = new HashSet<>();
 
     @Nullable
-    private SvgPattern pattern(@Nullable String id) {
-        return id != null && root.find(id) instanceof SvgPattern pattern ? pattern : null;
+    private SvgPattern.Tile tile(@Nullable String id) {
+        if (id == null || !(root.find(id) instanceof SvgPattern pattern)) return null;
+        SvgPattern.Tile tile = pattern.resolve(root);
+        return tilable(tile) ? tile : null;
+    }
+
+    /** Whether a pattern can paint: one with no size or nothing drawn in it leaves the paint to its fallback colour. */
+    private static boolean tilable(SvgPattern.Tile tile) {
+        if (!(tile.width() > 0f) || !(tile.height() > 0f)) return false;
+        for (SvgNode child : tile.content().children()) if (child.drawn()) return true;
+        return false;
     }
 
     /**
@@ -818,9 +827,8 @@ public final class SvgPainter {
     }
 
     /** The pattern's tile drawn at every place it repeats over the shape's bounds, clipped to the shape. */
-    private void tiles(SvgPattern named, CgVectorPath shape, @Nullable CgStroke pen, CgVectorPath bounds,
+    private void tiles(SvgPattern.Tile pattern, CgVectorPath shape, @Nullable CgStroke pen, CgVectorPath bounds,
                        float opacity, @Nullable Matrix4f frame) {
-        SvgPattern.Tile pattern = named.resolve(root);
         float[] tight = SvgPaths.bounds(bounds);
         float bx = tight[0], by = tight[1], bw = tight[2] - bx, bh = tight[3] - by;
         float reach = pen == null ? 0f : pen.width() / 2f;
@@ -1290,18 +1298,17 @@ public final class SvgPainter {
     /** The paint a {@code url(#id)} names among the {@code svg}'s gradients, or null where it names none. */
     @Nullable
     private CgPaint server(@Nullable String id, CgVectorPath geometry, @Nullable CgVectorPath box, @Nullable Matrix4f space,
-                           float opacity, boolean linear) {
+                           float opacity) {
         return id != null && root.find(id) instanceof SvgGradient gradient
-                ? paint(gradient, geometry, box == null ? geometry : box, space, opacity, linear) : null;
+                ? paint(gradient, geometry, box == null ? geometry : box, space, opacity) : null;
     }
 
     /** {@code gradient} over {@code geometry}, its fractions those of {@code box}. */
     @Nullable
-    private CgPaint paint(SvgGradient gradient, CgVectorPath geometry, CgVectorPath box, @Nullable Matrix4f space, float opacity,
-                          boolean linear) {
+    private CgPaint paint(SvgGradient gradient, CgVectorPath geometry, CgVectorPath box, @Nullable Matrix4f space, float opacity) {
         CgVectorPath in = space == null || space.determinant() == 0f ? geometry : SvgPaths.transformed(geometry, new Matrix4f(space).invert());
         float[] units = gradient.relative() ? SvgPaths.bounds(box) : null;
-        return gradient.paint(root, in.minX(), in.minY(), in.maxX() - in.minX(), in.maxY() - in.minY(), units, vw, vh, opacity, linear);
+        return gradient.paint(root, in.minX(), in.minY(), in.maxX() - in.minX(), in.maxY() - in.minY(), units, vw, vh, opacity, gradient.svgStyle().linearColor());
     }
 
     /** {@code path} filled with a paint that is given in {@code space}. */

@@ -4,6 +4,7 @@ import com.crystalgraphics.svg.SvgDocument;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
@@ -159,5 +160,14 @@ public class SvgBasicStyleTest {
         assertEquals(3f, bare.strokeWidth(10f), 0f);
         SvgStyle own = new SvgUsedStyle(svg.find("own"), svg.find("g"), from);
         assertEquals(svg.find("own").svgStyle().fill(), own.fill());
+    }
+
+    @Test
+    public void aColourTakesAwayAnInheritedGradientAndInheritKeepsIt() {
+        SvgDocument svg = load("<g fill='url(#lit)'><rect id='colour' style='fill: red'/><rect id='kept' style='fill: inherit'/>"
+                + "<rect id='attribute' fill='inherit'/></g>");
+        assertNull(svg.find("colour").svgStyle().fill().server());
+        assertEquals("lit", svg.find("kept").svgStyle().fill().server());
+        assertEquals("lit", svg.find("attribute").svgStyle().fill().server());
     }
 }

@@ -178,8 +178,8 @@ public final class SvgReader {
 
     @Nullable
     private SvgNode readElement(Element e, boolean root) {
-        if (!root && !conditionsPass(e)) return null;
         String tag = e.getLocalName();
+        if (!root && !conditionsPass(e)) return null;
         SvgNode made;
         switch (tag) {
             case "svg" -> {
@@ -449,6 +449,8 @@ public final class SvgReader {
         if (e.hasAttribute("fill")) a.fill(e.getAttribute("fill"));
     }
 
+    private static final Pattern CSS_WIDE = Pattern.compile("inherit|initial|unset|revert", Pattern.CASE_INSENSITIVE);
+
     private static final Pattern PAINT_REFERENCE = Pattern.compile("url\\(|context-(?:fill|stroke)", Pattern.CASE_INSENSITIVE);
 
     private static final Set<String> STEP_STYLE = Set.of("id", "class", "style", "flood-color", "flood-opacity", "lighting-color",
@@ -523,6 +525,10 @@ public final class SvgReader {
                     String css = none ? "transparent" : value;
                     // x, y and the sizes of a shape or a use are style; on a use they move it, on an svg they size it
                     node.presentation(property, lengths(name, css));
+                    // fill and stroke are shorthands: a colour takes away the image the node would otherwise inherit
+                    if (!server && (name.equals("fill") || name.equals("stroke"))) {
+                        node.presentation(name + "-image", CSS_WIDE.matcher(value).matches() ? value : "none");
+                    }
                 }
             }
         }
@@ -580,7 +586,10 @@ public final class SvgReader {
     private static float fraction(String value) {
         float[] n = numbers(value);
         if (n.length == 0) return 0f;
-        return value.trim().endsWith("%") ? n[0] / 100f : n[0];
+        String v = value.trim().toLowerCase(Locale.ROOT);
+        if (v.endsWith("%")) return n[0] / 100f;
+        return n[0] * (v.endsWith("in") ? 96f : v.endsWith("cm") ? 96f / 2.54f : v.endsWith("mm") ? 96f / 25.4f
+                : v.endsWith("pt") ? 4f / 3f : v.endsWith("pc") ? 16f : v.endsWith("q") ? 96f / 101.6f : 1f);
     }
 
     private static float offset(String value) {

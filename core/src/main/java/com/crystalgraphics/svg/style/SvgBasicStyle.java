@@ -127,11 +127,12 @@ final class SvgBasicStyle implements SvgStyle {
                     // With no colour after it, a name nothing has paints nothing
                     into.put(property + "-color", rest.isEmpty() ? "none" : rest);
                 } else {
-                    into.remove(property + "-server");
+                    into.put(property + "-server", value.trim().equalsIgnoreCase("inherit") ? "inherit" : "none");
                     into.put(property + "-color", value);
                 }
             }
             case "fill-color", "stroke-color" -> into.put(property, value);
+            case "fill-image", "stroke-image" -> into.put(property.substring(0, property.indexOf('-')) + "-server", value);
             case "marker" -> {
                 into.put("marker-start", value);
                 into.put("marker-mid", value);
@@ -196,6 +197,12 @@ final class SvgBasicStyle implements SvgStyle {
         SvgNode up = node.parent();
         if (up == null || !(mine != null || inherited(property))) return null;
         return basic(up).value(property);
+    }
+
+    /** The id of a paint server; {@code none} is what a colour leaves, so that no parent's is inherited. */
+    private String server(String property) {
+        String id = value(property);
+        return id == null || id.equalsIgnoreCase("none") ? null : id;
     }
 
     private String keyword(String property, String initial) {
@@ -528,12 +535,12 @@ final class SvgBasicStyle implements SvgStyle {
 
     @Override
     public Paint fill() {
-        return new Paint(color(value("fill-color"), 0xFF000000), value("fill-server"), isCurrent(value("fill-color")));
+        return new Paint(color(value("fill-color"), 0xFF000000), server("fill-server"), isCurrent(value("fill-color")));
     }
 
     @Override
     public Paint stroke() {
-        return new Paint(color(value("stroke-color"), 0), value("stroke-server"), isCurrent(value("stroke-color")));
+        return new Paint(color(value("stroke-color"), 0), server("stroke-server"), isCurrent(value("stroke-color")));
     }
 
     private static boolean isCurrent(@Nullable String text) {
