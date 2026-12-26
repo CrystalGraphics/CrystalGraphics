@@ -5446,9 +5446,13 @@ com/crystalgraphics/api/text/CgInlineBox
   extends java/lang/Record
   method public <init> (FFF)V
   method public <init> (FFFLcom/crystalgraphics/api/text/CgInlineBox$Edge;)V
+  method public <init> (FFFLcom/crystalgraphics/api/text/CgInlineBox$Edge;FF)V
   method public ascent ()F
   method public descent ()F
   method public edge ()Lcom/crystalgraphics/api/text/CgInlineBox$Edge;
+  method public endOverhang ()F
+  method public overhanging (FF)Lcom/crystalgraphics/api/text/CgInlineBox;
+  method public startOverhang ()F
   method public width ()F
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I

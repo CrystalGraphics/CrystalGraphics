@@ -73,6 +73,22 @@ public class CgTextLayoutEngineStyledTest {
     }
 
     @Test
+    public void aBoxReachesOverTheTextBesideItAndNoFurtherThanItsLine() {
+        CgFontFamilyGroup group = CgFontFamilyGroup.ofRegular(familyAt(CgFontStyle.REGULAR, 16));
+        CgInlineBox box = new CgInlineBox(100f, 12f, 4f).overhanging(3f, 3f);
+        assertEquals(boxed(group, "ab \uFFFC cd", 3, new CgInlineBox(100f, 12f, 4f)) - 6f,
+                boxed(group, "ab \uFFFC cd", 3, box), 0.01f);
+        // Nothing before it on its line, so it reaches over what is after it alone
+        assertEquals(boxed(group, "\uFFFC cd", 0, new CgInlineBox(100f, 12f, 4f)) - 3f,
+                boxed(group, "\uFFFC cd", 0, box), 0.01f);
+    }
+
+    private static float boxed(CgFontFamilyGroup group, String text, int at, CgInlineBox box) {
+        return CgTextLayout.of(new CgStyledText(text, List.of(CgStyleSpan.builder().start(at).end(at + 1).box(box).build())),
+                group).build().totalWidth();
+    }
+
+    @Test
     public void aPieceFittingOnlyByItsHangingSpaceStaysOnItsLine() {
         CgFontFamilyGroup group = CgFontFamilyGroup.ofRegular(familyAt(CgFontStyle.REGULAR, 16));
         CgStyledText text = new CgStyledText("one two three four",

@@ -245,7 +245,7 @@ public final class CgTextLayoutEngine {
                     float y = totalHeight + i * lineHeight, taken = shape.right(y, lineHeight);
                     float room = (i == 0 ? firstIndent : laterIndent) + shape.left(y, lineHeight);
                     if (cjk.trimStart() || cjk.spaceFirst() && i > 0) room -= trimmedStart(paraLines.get(i), slice.context());
-                    List<CgShapedRun> line = indented(paraLines.get(i), room);
+                    List<CgShapedRun> line = indented(overhung(paraLines.get(i)), room);
                     boolean spread = flow.spread() != CgTextFlow.Spread.NONE;
                     CgTextAlign align = spread ? CgTextAlign.JUSTIFY : i == paraLines.size() - 1 ? lastAlign : knobs.align();
                     if (align == CgTextAlign.JUSTIFY && maxWidth > 0 && flow.justify() != CgJustify.NONE) {
@@ -322,6 +322,42 @@ public final class CgTextLayoutEngine {
     }
 
     /** {@code line} with {@code indent} of room before it, as a run of no glyphs; the same list for none. */
+    /**
+     * {@code line} with each box drawn over the text beside it as far as it says it may: the pen steps back before or
+     * after it. Left to right only.
+     */
+    private static List<CgShapedRun> overhung(List<CgShapedRun> line) {
+        if (!boxed(line)) return line;
+        List<CgShapedRun> out = null;
+        for (int i = line.size() - 1; i >= 0; i--) {
+            CgShapedRun run = line.get(i);
+            CgInlineBox box = run.inlineBox();
+            if (box == null || run.rtl()) continue;
+            float start = reach(box.startOverhang(), line, i - 1), end = reach(box.endOverhang(), line, i + 1);
+            if (start <= 0f && end <= 0f) continue;
+            if (out == null) out = new ArrayList<>(line);
+            if (end > 0f) out.add(i + 1, stepBack(run, end, run.sourceEnd()));
+            if (start > 0f) out.add(i, stepBack(run, start, run.sourceStart()));
+        }
+        return out == null ? line : out;
+    }
+
+    private static float reach(float overhang, List<CgShapedRun> line, int beside) {
+        if (overhang <= 0f || beside < 0 || beside >= line.size()) return 0f;
+        CgShapedRun text = line.get(beside);
+        if (text.inlineBox() != null || text.rtl() || text.glyphIds().length == 0) return 0f;
+        return Math.min(overhang, text.totalAdvance() / 2f);
+    }
+
+    /** A run of nothing that moves the pen {@code by} back, at {@code at} in the text. */
+    private static CgShapedRun stepBack(CgShapedRun near, float by, int at) {
+        return new CgShapedRun()
+                .fontKey(near.fontKey()).resolvedFont(near.resolvedFont()).rtl(false)
+                .glyphIds(new int[0]).clusterIds(new int[0])
+                .advancesX(new float[0]).offsetsX(new float[0]).offsetsY(new float[0])
+                .totalAdvance(-by).sourceStart(at).sourceEnd(at);
+    }
+
     private static List<CgShapedRun> indented(List<CgShapedRun> line, float indent) {
         if (indent == 0f || line.isEmpty()) return line;
         CgShapedRun first = line.get(0);
