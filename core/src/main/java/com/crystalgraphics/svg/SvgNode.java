@@ -323,12 +323,22 @@ public abstract class SvgNode {
      */
     @Nullable
     public final String contextPaint(String property) {
+        String written = writtenPaint(property);
+        return written != null && (written.equals("context-fill") || written.equals("context-stroke")) ? written : null;
+    }
+
+    /**
+     * {@code property} ({@code fill} or {@code stroke}) as the nearest node at or above this writes it, as an attribute or
+     * in {@code style=""}; null where none does. Rules in a sheet are not read.
+     */
+    @Nullable
+    public final String writtenPaint(String property) {
         for (SvgNode n = this; n != null; n = n.parent) {
             String written = n.inline.get(property);
             // A colour is stored as the colour longhand, a server as the shorthand
             if (written == null) written = n.writtenOwn(property);
             if (written == null) written = n.writtenOwn("fill".equals(property) ? "fill-color" : "stroke-color");
-            if (written != null) return written.equals("context-fill") || written.equals("context-stroke") ? written : null;
+            if (written != null) return written;
         }
         return null;
     }

@@ -21479,6 +21479,7 @@ com/crystalgraphics/svg/SvgNode
   method public,final viewportElement ()Lcom/crystalgraphics/svg/SvgNode;
   method public,final written (Ljava/lang/String;)Ljava/lang/String;
   method public,final writtenOwn (Ljava/lang/String;)Ljava/lang/String;
+  method public,final writtenPaint (Ljava/lang/String;)Ljava/lang/String;
   method public,static px (F)Ljava/lang/String;
 com/crystalgraphics/svg/SvgNode$Presentation
   access public,final,record

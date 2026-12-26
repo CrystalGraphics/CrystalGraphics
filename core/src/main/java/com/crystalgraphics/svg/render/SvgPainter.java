@@ -226,15 +226,15 @@ public final class SvgPainter {
         if (target.document() != null) root = target.document();
         SvgNode outerBy = usedBy, outerRoot = usedRoot;
         SvgStyle outerFrom = usedFrom;
-        SvgStyle.Paint outerFill = contextFill, outerStroke = contextStroke;
-        contextFill = resolved(style.fill(), use);
-        contextStroke = resolved(style.stroke(), use);
+        Context outerFill = contextFill, outerStroke = contextStroke;
         canvas.save();
         pushCtm();
         try {
             float x = style.x(vw), y = style.y(vh);
             canvas.translate(x, y);
             ctm.translate(x, y, 0f);
+            contextFill = context(0, use, "fill", style.fill(), outerFill, null, x, y);
+            contextStroke = context(1, use, "stroke", style.stroke(), outerStroke, null, x, y);
             usedBy = use;
             usedRoot = target;
             usedFrom = style;
@@ -427,8 +427,10 @@ public final class SvgPainter {
         if (geometry.isEmpty() || !style.visible()) return;
         float diagonal = SvgPaths.diagonal(vw, vh);
         ownColor = shape.declaresColor() || usedBy != null && usedBy.declaresColor();
-        SvgStyle.Paint fillPaintSpec = contextual(shape.contextPaint("fill"), style.fill());
-        SvgStyle.Paint linePaintSpec = contextual(shape.contextPaint("stroke"), style.stroke());
+        Context fillContext = contextOf(shape.contextPaint("fill"), style.fill());
+        Context lineContext = contextOf(shape.contextPaint("stroke"), style.stroke());
+        SvgStyle.Paint fillPaintSpec = paintOf(fillContext, style.fill(), shape, style);
+        SvgStyle.Paint linePaintSpec = paintOf(lineContext, style.stroke(), shape, style);
         float fillOpacity = style.fillOpacity() * opacity, strokeOpacity = style.strokeOpacity() * opacity;
         String fillServer = flat ? null : fillPaintSpec.server();
         if (!flat) {
@@ -436,18 +438,28 @@ public final class SvgPainter {
             checkPaint(linePaintSpec, "a stroke");
         }
         boolean linear = style.linearColor();
-        Matrix4f fillSpace = space(fillServer, geometry);
-        CgPaint fillPaint = server(fillServer, geometry, fillSpace, fillOpacity * alphaOf(tint), linear);
+        // A server taken through a context is laid over the context's box, not this shape's
+        boolean fillAway = fillServer != null && fillContext != null;
+        CgVectorPath fillBox = fillAway ? boxOf(fillContext) : geometry;
+        Matrix4f fillFrame = fillAway ? frameOf(fillContext) : null;
+        if (fillAway && (fillBox == null || fillFrame == null)) fillServer = null;
+        Matrix4f fillSpace = space(fillServer, fillBox, fillFrame);
+        CgPaint fillPaint = server(fillServer, geometry, fillBox, fillSpace, fillOpacity * alphaOf(tint), linear);
         SvgPattern pattern = pattern(fillServer);
         int fill = fillPaint != null ? 0xFFFFFFFF
                 : pattern != null ? 0 : paintArgb(fillPaintSpec, fillOpacity);
         CgStroke stroke = shape.stroke(this, style, geometry, diagonal);
         String lineServer = flat ? null : linePaintSpec.server();
-        Matrix4f lineSpace = stroke == null ? null : space(lineServer, geometry);
+        boolean lineAway = lineServer != null && lineContext != null;
+        CgVectorPath lineBox = lineAway ? boxOf(lineContext) : geometry;
+        Matrix4f lineFrame = lineAway ? frameOf(lineContext) : null;
+        if (lineAway && (lineBox == null || lineFrame == null)) lineServer = null;
+        Matrix4f lineSpace = stroke == null ? null : space(lineServer, lineBox, lineFrame);
         // Given in a space of its own, the stroke is filled: the paint maps onto what is filled
         CgVectorPath outline = lineSpace == null ? null : SvgPaths.outline(geometry, stroke);
         CgPaint linePaint = stroke == null ? null
-                : server(lineServer, outline != null ? outline : geometry, lineSpace, strokeOpacity * alphaOf(tint), linear);
+                : server(lineServer, outline != null ? outline : geometry, lineAway ? lineBox : null, lineSpace,
+                        strokeOpacity * alphaOf(tint), linear);
         SvgPattern strokePattern = stroke == null ? null : pattern(lineServer);
         int line = stroke == null ? 0 : linePaint != null ? 0xFFFFFFFF : strokePattern != null ? 0
                 : paintArgb(linePaintSpec, strokeOpacity);
@@ -457,13 +469,13 @@ public final class SvgPainter {
         int[] order = paintOrder(paintOrderSource(shape), style.strokeFirst());
         for (int step : order) {
             if (step == 0) {
-                if (pattern != null) tiles(pattern, geometry.fillRule(rule), null, geometry, fillOpacity);
+                if (pattern != null) tiles(pattern, geometry.fillRule(rule), null, fillBox, fillOpacity, fillFrame);
                 if ((fill >>> 24) != 0) {
                     if (fillPaint != null && fillSpace != null) fillIn(fillSpace, filled, fillPaint);
                     else canvas.fill(filled, fillPaint != null ? fillPaint : CgPaint.color(fill));
                 }
             } else if (step == 1) {
-                if (strokePattern != null) tiles(strokePattern, geometry, stroke, geometry, strokeOpacity);
+                if (strokePattern != null) tiles(strokePattern, geometry, stroke, lineBox, strokeOpacity, lineFrame);
                 if (stroke != null && (line >>> 24) != 0) {
                     if (linePaint != null && lineSpace != null) fillIn(lineSpace, outline, linePaint);
                     else canvas.stroke(geometry, stroke, linePaintOrColour);
@@ -495,7 +507,46 @@ public final class SvgPainter {
     }
 
     /** The element a {@code context-fill} or {@code context-stroke} reads: a {@code use}, or the shape a marker is on. */
-    private SvgStyle.Paint contextFill, contextStroke;
+    @Nullable
+    private Context contextFill, contextStroke;
+    /** Two a level of {@code use} and marker, so drawing allocates none. */
+    private final Context[] contexts = new Context[32];
+
+    /**
+     * What a context paint takes from the element it is read from: the paint, and the box and transform its gradient or
+     * pattern is laid over.
+     */
+    private static final class Context {
+        SvgStyle.Paint paint;
+        /** It wrote {@code currentcolor}: that is the colour of whatever takes the paint. */
+        boolean current;
+        SvgNode owner;
+        /** The shape's own path; null to measure what a {@code use} copies, past its {@code x} and {@code y}. */
+        @Nullable
+        CgVectorPath geometry;
+        float x, y;
+        final Matrix4f ctm = new Matrix4f();
+    }
+
+    /** The context {@code owner} gives what it references: its own paint, or the one it took from outside itself. */
+    private Context context(int side, SvgNode owner, String property, SvgStyle.Paint own, @Nullable Context outer,
+                            @Nullable CgVectorPath geometry, float x, float y) {
+        Context taken = contextOf(owner.contextPaint(property), own);
+        if (taken != null) return taken;
+        // A marker on a shape is one level under the use the shape is in
+        int slot = 2 * Math.min(15, uses + marking.size() + (geometry == null ? 0 : 1)) + side;
+        Context c = contexts[slot];
+        if (c == null || c == outer || c == contextFill || c == contextStroke) c = contexts[slot] = new Context();
+        c.paint = resolved(own, owner);
+        String written = owner.writtenPaint(property);
+        c.current = written != null && written.equalsIgnoreCase("currentcolor");
+        c.owner = owner;
+        c.geometry = geometry;
+        c.x = x;
+        c.y = y;
+        c.ctm.set(ctm);
+        return c;
+    }
     /** Whether the shape being drawn has a {@code color} of its own, so {@code currentcolor} is not the picture's colour. */
     private boolean ownColor;
 
@@ -504,14 +555,45 @@ public final class SvgPainter {
         return paint.current() && node.declaresColor() ? new SvgStyle.Paint(paint.argb(), paint.server(), false) : paint;
     }
 
-    private static final SvgStyle.Paint NO_PAINT = new SvgStyle.Paint(0, null);
+    /** What a context paint is outside any {@code use} or marker. */
+    private static final Context NO_CONTEXT = new Context();
 
-    private SvgStyle.Paint contextual(@Nullable String written, SvgStyle.Paint own) {
+    static {
+        NO_CONTEXT.paint = new SvgStyle.Paint(0, null);
+    }
+
+    /** The context a paint reads, or null for a paint of its own. */
+    @Nullable
+    private Context contextOf(@Nullable String written, SvgStyle.Paint own) {
         // A sheet's rule says it as the paint itself
         if (written == null && own.server() != null && own.server().startsWith("context-")) written = own.server();
-        if (written == null) return own;
-        SvgStyle.Paint from = written.equals("context-fill") ? contextFill : contextStroke;
-        return from == null ? NO_PAINT : from;
+        if (written == null) return null;
+        Context from = written.equals("context-fill") ? contextFill : contextStroke;
+        return from == null ? NO_CONTEXT : from;
+    }
+
+    /** The paint {@code node} draws with: {@code own}, or the context's. */
+    private static SvgStyle.Paint paintOf(@Nullable Context context, SvgStyle.Paint own, SvgNode node, SvgStyle style) {
+        if (context == null) return own;
+        SvgStyle.Paint paint = context.paint;
+        if (!context.current) return paint;
+        return new SvgStyle.Paint(style.currentColor(), paint.server(), paint.current() && node.written("color") == null);
+    }
+
+    /** The box a server taken through {@code context} is laid over, in the context's own units. */
+    @Nullable
+    private CgVectorPath boxOf(Context context) {
+        if (context.geometry != null) return context.geometry;
+        float[] b = SvgGeometry.bounds(context.owner, vw, vh);
+        // A flat one still takes a server in user space
+        return b[2] > 0f || b[3] > 0f
+                ? CgVectorPath.builder().addRect(b[0] - context.x, b[1] - context.y, b[2], b[3]).build() : null;
+    }
+
+    /** From the context's units to those being drawn in, or null where that cannot be told. */
+    @Nullable
+    private Matrix4f frameOf(Context context) {
+        return ctm.determinant() == 0f ? null : new Matrix4f(ctm).invert().mul(context.ctm);
     }
 
     /** Whether the pen depends on how this paint scales it, so a shape must not keep it. */
@@ -542,17 +624,18 @@ public final class SvgPainter {
         for (SvgTextLayout.Glyph run : runs) {
             SvgStyle style = styleOf(run.owner());
             if (!style.visible() || style.textHidden() || run.text().isBlank()) continue;
-            SvgNode fill = textServer(run.owner().contextPaint("fill"), style.fill());
-            SvgNode line = textServer(run.owner().contextPaint("stroke"), style.stroke());
+            Context fillContext = contextOf(run.owner().contextPaint("fill"), style.fill());
+            Context lineContext = contextOf(run.owner().contextPaint("stroke"), style.stroke());
+            SvgNode fill = textServer(paintOf(fillContext, style.fill(), run.owner(), style));
+            SvgNode line = textServer(paintOf(lineContext, style.stroke(), run.owner(), style));
             if (fill == null && line == null) drawString(run, style, null);
-            else drawPainted(run, style, SvgTextLayout.bounds(runs), fill, line);
+            else drawPainted(run, style, SvgTextLayout.bounds(runs), fill, line, fillContext, lineContext);
         }
     }
 
     /** The gradient or pattern a run's paint names, or null: a colour is the CSS text style's. */
     @Nullable
-    private SvgNode textServer(@Nullable String context, SvgStyle.Paint paint) {
-        SvgStyle.Paint spec = contextual(context, paint);
+    private SvgNode textServer(SvgStyle.Paint spec) {
         String id = flat ? null : spec.server();
         if (!flat) checkPaint(spec, "a text's fill or stroke");
         SvgNode named = id == null ? null : root.find(id);
@@ -567,7 +650,8 @@ public final class SvgPainter {
      *
      * @param box the whole text's: what {@code objectBoundingBox} means for every run in it
      */
-    private void drawPainted(SvgTextLayout.Glyph g, SvgStyle style, CgVectorPath box, @Nullable SvgNode fill, @Nullable SvgNode line) {
+    private void drawPainted(SvgTextLayout.Glyph g, SvgStyle style, CgVectorPath box, @Nullable SvgNode fill, @Nullable SvgNode line,
+                             @Nullable Context fillContext, @Nullable Context lineContext) {
         float width = line == null ? 0f : style.strokeWidth(SvgPaths.diagonal(vw, vh));
         CgVectorPath cover = SvgTextLayout.cover(g, g.height() + width);
         List<CgEffect.Step> own = new ArrayList<>();
@@ -579,9 +663,9 @@ public final class SvgPainter {
                 continue;
             }
             own = drawSteps(g, style, own);
-            if (fills && !filled) cut(g, style, cover, box, fill, style.fillOpacity(), LETTERS);
+            if (fills && !filled) cut(g, style, cover, box, fill, fillContext, style.fillOpacity(), LETTERS);
             if (lines && !lined) {
-                cut(g, style, cover, box, line, style.strokeOpacity(), CgEffect.of(CgEffect.stroke("stroke").width(step.width())
+                cut(g, style, cover, box, line, lineContext, style.strokeOpacity(), CgEffect.of(CgEffect.stroke("stroke").width(step.width())
                         .join(step.join()).align(step.align()).paint(0xFFFFFFFF)));
             }
             filled |= fills;
@@ -589,7 +673,7 @@ public final class SvgPainter {
         }
         drawSteps(g, style, own);
         // A style with no stroke of its own for the text
-        if (!lined) cut(g, style, cover, box, line, style.strokeOpacity(), CgEffect.of(CgEffect.stroke("stroke").width(width)
+        if (!lined) cut(g, style, cover, box, line, lineContext, style.strokeOpacity(), CgEffect.of(CgEffect.stroke("stroke").width(width)
                 .align(CgEffect.Align.CENTRE).paint(0xFFFFFFFF)));
     }
 
@@ -599,13 +683,19 @@ public final class SvgPainter {
     }
 
     /** {@code server} painted over {@code cover}, cut to what {@code letters} draws of the run. */
-    private void cut(SvgTextLayout.Glyph g, SvgStyle style, CgVectorPath cover, CgVectorPath box, SvgNode server, float opacity,
-                     CgEffect letters) {
+    private void cut(SvgTextLayout.Glyph g, SvgStyle style, CgVectorPath cover, CgVectorPath box, SvgNode server,
+                     @Nullable Context context, float opacity, CgEffect letters) {
+        Matrix4f frame = null;
+        if (context != null) {
+            box = boxOf(context);
+            frame = frameOf(context);
+            if (box == null || frame == null) return;
+        }
         try (CgCanvasLayer painted = canvas.layer()) {
             if (server instanceof SvgPattern pattern) {
-                tiles(pattern, cover, null, box, opacity);
+                tiles(pattern, cover, null, box, opacity, frame);
             } else if (server instanceof SvgGradient gradient) {
-                Matrix4f space = gradient.space(box);
+                Matrix4f space = space(gradient, box, frame);
                 CgPaint paint = paint(gradient, cover, box, space, opacity * alphaOf(tint), style.linearColor());
                 if (paint != null && space != null) fillIn(space, cover, paint);
                 else if (paint != null) canvas.fill(cover, paint);
@@ -729,7 +819,7 @@ public final class SvgPainter {
 
     /** The pattern's tile drawn at every place it repeats over the shape's bounds, clipped to the shape. */
     private void tiles(SvgPattern named, CgVectorPath shape, @Nullable CgStroke pen, CgVectorPath bounds,
-                       float opacity) {
+                       float opacity, @Nullable Matrix4f frame) {
         SvgPattern.Tile pattern = named.resolve(root);
         float[] tight = SvgPaths.bounds(bounds);
         float bx = tight[0], by = tight[1], bw = tight[2] - bx, bh = tight[3] - by;
@@ -743,6 +833,12 @@ public final class SvgPainter {
         // the pattern's transform
         Matrix4f grid = pattern.matrix();
         float[] box4 = {bx - reach, by - reach, bx + bw + reach, by + bh + reach};
+        if (frame != null) {
+            // The bounds are the context's: the tiles have to reach the shape
+            grid = grid == null ? new Matrix4f(frame) : new Matrix4f(frame).mul(grid);
+            float[] on = SvgPaths.bounds(shape);
+            box4 = new float[] {on[0] - reach, on[1] - reach, on[2] + reach, on[3] + reach};
+        }
         if (grid != null) box4 = through(new Matrix4f(grid).invert(), box4);
         float[] box = pattern.viewBox();
         float[] f = box == null ? null : fit(box[0], box[1], box[2], box[3], pattern.aspect(), 0f, 0f, tw, th);
@@ -850,9 +946,9 @@ public final class SvgPainter {
         SvgMarker end = marker(style.markerEnd());
         if (start == null && mid == null && end == null) return;
         List<SvgPaths.Vertex> vertices = SvgPaths.vertices(geometry);
-        SvgStyle.Paint outerFill = contextFill, outerStroke = contextStroke;
-        contextFill = resolved(style.fill(), shape);
-        contextStroke = resolved(style.stroke(), shape);
+        Context outerFill = contextFill, outerStroke = contextStroke;
+        contextFill = context(0, shape, "fill", style.fill(), outerFill, geometry, 0f, 0f);
+        contextStroke = context(1, shape, "stroke", style.stroke(), outerStroke, geometry, 0f, 0f);
         try {
             for (int i = 0; i < vertices.size(); i++) {
                 SvgPaths.Vertex vertex = vertices.get(i);
@@ -1179,14 +1275,24 @@ public final class SvgPainter {
 
     /** The space the gradient {@code id} names is given in, where it is not the shape's own. */
     @Nullable
-    private Matrix4f space(@Nullable String id, CgVectorPath geometry) {
-        return id != null && root.find(id) instanceof SvgGradient gradient ? gradient.space(geometry) : null;
+    private Matrix4f space(@Nullable String id, CgVectorPath box, @Nullable Matrix4f frame) {
+        return id != null && root.find(id) instanceof SvgGradient gradient ? space(gradient, box, frame) : null;
+    }
+
+    /** {@code gradient}'s own space over {@code box}, then {@code frame} to the units drawn in. */
+    @Nullable
+    private static Matrix4f space(SvgGradient gradient, CgVectorPath box, @Nullable Matrix4f frame) {
+        Matrix4f own = gradient.space(box);
+        if (frame == null) return own;
+        return own == null ? new Matrix4f(frame) : new Matrix4f(frame).mul(own);
     }
 
     /** The paint a {@code url(#id)} names among the {@code svg}'s gradients, or null where it names none. */
     @Nullable
-    private CgPaint server(@Nullable String id, CgVectorPath geometry, @Nullable Matrix4f space, float opacity, boolean linear) {
-        return id != null && root.find(id) instanceof SvgGradient gradient ? paint(gradient, geometry, geometry, space, opacity, linear) : null;
+    private CgPaint server(@Nullable String id, CgVectorPath geometry, @Nullable CgVectorPath box, @Nullable Matrix4f space,
+                           float opacity, boolean linear) {
+        return id != null && root.find(id) instanceof SvgGradient gradient
+                ? paint(gradient, geometry, box == null ? geometry : box, space, opacity, linear) : null;
     }
 
     /** {@code gradient} over {@code geometry}, its fractions those of {@code box}. */
