@@ -264,7 +264,7 @@ public final class CgTextLayoutEngine {
                     inkedWidths.add(taken + lineWidth(line) - hanging(line, slice.context(), flow) - hangingEnd(line, slice.context(),
                             cjk, p == slices.size() - 1 && i == paraLines.size() - 1, maxWidth));
                     contexts.add(slice.context());
-                    aligns.add(align);
+                    aligns.add(knobs.direction() == CgTextDirection.RTL ? fromRight(align) : align);
                 }
             }
             totalHeight += paraLines.size() * lineHeight;
@@ -473,7 +473,9 @@ public final class CgTextLayoutEngine {
     /** The advance of the spaces a line ends with that hang past it. */
     private static float hanging(List<CgShapedRun> line, CgReshapeContext context, CgTextFlow flow) {
         if (line.isEmpty() || context == null || flow.breakSpaces()) return 0f;
-        CgShapedRun last = line.get(line.size() - 1);
+        // The run the line's text ends in: a mark of the other direction can stand after it
+        CgShapedRun last = line.get(0);
+        for (CgShapedRun run : line) if (run.sourceEnd() > last.sourceEnd()) last = run;
         float[] advances = last.advancesX();
         if (last.rtl() || advances == null) return 0f;
         float width = 0f;
@@ -482,6 +484,10 @@ public final class CgTextLayoutEngine {
             width += advances[glyph];
         }
         return width;
+    }
+
+    private static CgTextAlign fromRight(CgTextAlign align) {
+        return align == CgTextAlign.START ? CgTextAlign.RIGHT : align == CgTextAlign.END ? CgTextAlign.LEFT : align;
     }
 
     private static int countGlyphs(List<CgShapedRun> line) {

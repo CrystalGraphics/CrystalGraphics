@@ -4,12 +4,8 @@ package com.crystalgraphics.api.text;
  * Per-line horizontal alignment within a paragraph's box (its {@code maxWidth} if bounded,
  * else the widest line).
  *
- * <p>{@code START}/{@code END} are treated as {@code LEFT}/{@code RIGHT} respectively in
- * this version — direction-aware swapping for RTL paragraphs is not implemented yet.</p>
- *
- * <p>{@code JUSTIFY} is deliberately omitted — text justification is out of scope (see
- * {@code CgBakedGlyphs.justifiable()}'s "Seam A" javadoc); exposing a value that silently
- * does nothing (or throws) would be worse than not offering it.</p>
+ * <p>{@code START} and {@code END} are {@code LEFT} and {@code RIGHT}, the other way round where the request's
+ * direction is {@code RTL}. A direction left to be detected counts as left to right.</p>
  */
 public enum CgTextAlign {
     LEFT,

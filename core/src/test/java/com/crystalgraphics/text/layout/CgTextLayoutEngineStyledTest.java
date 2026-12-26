@@ -9,6 +9,8 @@ import com.crystalgraphics.api.text.CgLineShape;
 import com.crystalgraphics.api.text.CgShapedParagraph;
 import com.crystalgraphics.api.text.CgShapedRun;
 import com.crystalgraphics.api.text.CgStyleSpan;
+import com.crystalgraphics.api.text.CgTextAlign;
+import com.crystalgraphics.api.text.CgTextDirection;
 import com.crystalgraphics.api.text.CgStyledText;
 import com.crystalgraphics.api.text.CgTextLayout;
 import org.junit.After;
@@ -42,6 +44,21 @@ public class CgTextLayoutEngineStyledTest {
             font.dispose();
         }
         createdFonts.clear();
+    }
+
+    @Test
+    public void aRightToLeftParagraphFillsItsLinesAndEndsOnTheRight() {
+        CgFontFamilyGroup group = CgFontFamilyGroup.ofRegular(familyAt(CgFontStyle.REGULAR, 20));
+        float box = CgTextLayout.of(CgStyledText.plain("TES TES TES TES"), group).build().totalWidth() + 30f;
+        // The right-to-left mark stands after the words, as a run of its own
+        CgTextLayout layout = CgTextLayout.of(CgStyledText.plain("\u200FTES TES TES TES TES TES"), group).maxWidth(box)
+                .direction(CgTextDirection.RTL).align(CgTextAlign.JUSTIFY).build();
+        float space = CgTextLayout.of(CgStyledText.plain(" "), group).build().totalWidth();
+        // The line's own trailing space hangs, so its words reach both edges
+        assertEquals(box + space, layout.lines().get(0).get(0).totalAdvance(), 0.5f);
+        float[] pens = layout.baked().penX();
+        float last = layout.lines().get(1).get(0).totalAdvance();
+        assertEquals(box - last, pens[layout.baked().lineStart()[1]], 0.5f);
     }
 
     @Test
