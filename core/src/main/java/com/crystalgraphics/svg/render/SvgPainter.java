@@ -220,7 +220,8 @@ public final class SvgPainter {
     /** {@code use}: what it names drawn here, a symbol fitted into the use's size. */
     private void use(SvgUse use, SvgStyle style) {
         SvgNode target = root.find(use.href());
-        if (target == null || target == use || uses >= 8 || ++drawn > MAX_NODES) return;
+        // A target that draws nothing where it is (a symbol, a shape in defs) is what use is for; a failed g is not
+        if (target == null || target == use || !target.conditionsMet() || uses >= 8 || ++drawn > MAX_NODES) return;
         uses++;
         SvgDocument outerDocument = root;
         if (target.document() != null) root = target.document();

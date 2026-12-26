@@ -4,6 +4,7 @@ import com.crystalgraphics.svg.parse.SvgReader;
 import com.crystalgraphics.svg.element.SvgViewport;
 import org.joml.Matrix4f;
 import com.crystalgraphics.svg.element.SvgText;
+import java.util.Locale;
 import java.util.Map;
 import java.util.HashMap;
 import java.math.BigDecimal;
@@ -268,6 +269,8 @@ public abstract class SvgNode {
         if (Objects.equals(tabIndex, before.tabIndex)) tabIndex = now.tabIndex;
         if (aria.equals(before.aria)) aria = now.aria;
         conditions(now.requiredExtensions, now.systemLanguage);
+        unmet = now.unmet;
+        written = now.written;
     }
 
     /** The presentation attributes in the order they were written. */
@@ -546,7 +549,10 @@ public abstract class SvgNode {
         return requiredExtensions;
     }
 
-    /** The {@code systemLanguage} written, or empty. A node whose condition failed was never read. */
+    /**
+     * The {@code systemLanguage} written, or empty. An element whose condition failed was never read, but for a
+     * {@code <g>}: that one is kept for a {@code use} to reach inside, and is not {@link #drawn()}.
+     */
     public final String systemLanguage() {
         return systemLanguage;
     }
@@ -557,6 +563,42 @@ public abstract class SvgNode {
         systemLanguage = language;
     }
 
+    private boolean unmet;
+
+    /** False for a node kept though its condition failed. */
+    public final boolean conditionsMet() {
+        return !unmet;
+    }
+
+    /** What a reader says of a node kept though its condition failed. */
+    public final void conditionsFailed() {
+        unmet = true;
+    }
+
+    private Map<String, String> written = Map.of();
+
+    /** What a reader keeps of the attribute {@code name} as the file wrote it. */
+    public final void source(String name, String value) {
+        if (written.isEmpty()) written = new HashMap<>(4);
+        written.put(name, value);
+    }
+
+    /**
+     * The attribute {@code name} as the file wrote it, or null: what an attribute selector sees.
+     *
+     * <pre>{@code
+     * // <circle cx="50" data-kind="gem"/>
+     * node.source("data-kind");   // "gem"
+     * node.source("cy");          // null: not written, whatever the circle's centre is
+     * }</pre>
+     *
+     * <p>A node made in Java, and a value set from Java since, answer nothing here.</p>
+     */
+    @Nullable
+    public final String source(String name) {
+        return written.get(name);
+    }
+
     /** {@code style="..."}: declarations that beat the sheets' rules. */
     public SvgNode inlineStyle(String declarations) {
         if (!inlineStyle.isEmpty() && document != null) document.listener().undeclared(this, inlineStyle, true);
@@ -564,7 +606,11 @@ public abstract class SvgNode {
         inline = new HashMap<>(4);
         for (String declaration : inlineStyle.split(";")) {
             int colon = declaration.indexOf(':');
-            if (colon > 0) inline.put(declaration.substring(0, colon).trim(), declaration.substring(colon + 1).trim());
+            if (colon <= 0) continue;
+            String name = declaration.substring(0, colon).trim();
+            // A property's name ignores case; a custom property's does not
+            if (!name.startsWith("--")) name = name.toLowerCase(Locale.ROOT);
+            inline.put(name, declaration.substring(colon + 1).trim());
         }
         if (document != null) {
             document.listener().inlineDeclared(this, inlineStyle);
@@ -591,7 +637,7 @@ public abstract class SvgNode {
 
     /** Whether the {@code svg} draws this where it is: false for what is kept to be used or only describes. */
     public boolean drawn() {
-        return true;
+        return !unmet;
     }
 
     /** Draws the document this is in again. */

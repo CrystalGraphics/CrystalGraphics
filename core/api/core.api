@@ -21456,6 +21456,8 @@ com/crystalgraphics/svg/SvgNode
   method public,final children ()Ljava/util/List;
   method public,final classes ()Ljava/util/Set;
   method public,final conditions (Ljava/lang/String;Ljava/lang/String;)V
+  method public,final conditionsFailed ()V
+  method public,final conditionsMet ()Z
   method public,final contentLanguage ()Ljava/lang/String;
   method public,final contextPaint (Ljava/lang/String;)Ljava/lang/String;
   method public,final declaresColor ()Z
@@ -21472,6 +21474,8 @@ com/crystalgraphics/svg/SvgNode
   method public,final requiredExtensions ()Ljava/lang/String;
   method public,final shadow (Ljava/lang/String;Ljava/lang/Object;)V
   method public,final shadowed (Ljava/lang/String;)Ljava/lang/Object;
+  method public,final source (Ljava/lang/String;)Ljava/lang/String;
+  method public,final source (Ljava/lang/String;Ljava/lang/String;)V
   method public,final svgStyle ()Lcom/crystalgraphics/svg/style/SvgStyle;
   method public,final systemLanguage ()Ljava/lang/String;
   method public,final tabIndex ()Ljava/lang/Integer;

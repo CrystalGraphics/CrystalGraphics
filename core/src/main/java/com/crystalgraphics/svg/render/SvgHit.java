@@ -80,8 +80,11 @@ public final class SvgHit {
     @Nullable
     private SvgNode children(SvgNode parent, float x, float y) {
         List<SvgNode> kids = parent.children();
-        boolean first = parent instanceof SvgGroup group && group.firstOnly();
-        for (int i = first ? 0 : kids.size() - 1; first ? i < Math.min(1, kids.size()) : i >= 0; i += first ? 1 : -1) {
+        if (parent instanceof SvgGroup group && group.firstOnly()) {
+            for (SvgNode kid : kids) if (kid.drawn()) return node(kid, x, y);
+            return null;
+        }
+        for (int i = kids.size() - 1; i >= 0; i--) {
             SvgNode node = kids.get(i);
             if (!node.drawn()) continue;
             SvgNode found = node(node, x, y);

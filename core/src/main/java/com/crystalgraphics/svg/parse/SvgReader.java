@@ -179,7 +179,9 @@ public final class SvgReader {
     @Nullable
     private SvgNode readElement(Element e, boolean root) {
         String tag = e.getLocalName();
-        if (!root && !conditionsPass(e)) return null;
+        boolean unmet = !root && !conditionsPass(e);
+        // A use still reaches what is inside a failed g
+        if (unmet && !tag.equals("g")) return null;
         SvgNode made;
         switch (tag) {
             case "svg" -> {
@@ -389,6 +391,7 @@ public final class SvgReader {
         }
         attributes(made, e, tag);
         made.conditions(e.getAttribute("requiredExtensions"), e.getAttribute("systemLanguage"));
+        if (unmet) made.conditionsFailed();
         // Text of its own, or markup the UI cannot read
         if (made instanceof SvgInfo || made instanceof SvgStyleNode || made instanceof SvgForeignObject) return made;
         boolean afterElement = false;
@@ -461,6 +464,7 @@ public final class SvgReader {
         for (int i = 0; i < all.getLength(); i++) {
             String name = all.item(i).getLocalName() == null ? all.item(i).getNodeName() : all.item(i).getLocalName();
             String value = css(all.item(i).getNodeValue().trim());
+            node.source(name, all.item(i).getNodeValue());
             // A primitive keeps its own attributes (stdDeviation, in, type...); only these are style
             if (node instanceof SvgAnimation && !Set.of("id", "class").contains(name)) continue;
             if (node instanceof SvgFilterPrimitive && !STEP_STYLE.contains(name)) {

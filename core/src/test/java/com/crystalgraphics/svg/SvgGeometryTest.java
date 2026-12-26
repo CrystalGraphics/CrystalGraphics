@@ -147,6 +147,14 @@ public class SvgGeometryTest {
         for (SvgTextLayout.Glyph run : runs) assertEquals(run.text(), each.get(run.index()).x(), run.x(), 0.5f);
     }
 
+    @Test
+    public void aSwitchIsHitWhereItsFirstChildThatAppliesIsDrawn() {
+        SvgDocument doc = parse("<switch><g systemLanguage='xx'><rect width='10' height='10'/></g>"
+                + "<rect id='shown' width='10' height='10'/><rect width='90' height='90'/></switch>");
+        assertEquals(doc.find("shown"), SvgHit.shapeAt(doc, 5, 5, 100, 100));
+        assertNull("the third is not drawn", SvgHit.shapeAt(doc, 50, 50, 100, 100));
+    }
+
     /** A group's box is what its mask, clip and filter are fractions of, so it follows the size the drawing is shown at. */
     @Test
     public void aGroupsBoxFollowsTheViewOfADrawingWithNoViewBox() {
