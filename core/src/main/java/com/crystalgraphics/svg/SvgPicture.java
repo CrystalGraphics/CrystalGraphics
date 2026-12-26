@@ -77,6 +77,8 @@ public final class SvgPicture {
 
     /** Path to picture. Threads: any; a racing double load parses twice and keeps one. */
     private static final Map<String, SvgPicture> CACHE = new ConcurrentHashMap<>();
+    /** The paths that could not be read, at the {@link CgIO#mountRevision} they were tried: a paint asks every frame. */
+    private static final Map<String, Integer> MISSING = new ConcurrentHashMap<>();
     /** Moves whenever a cached picture is dropped. */
     private static volatile int generation;
 
@@ -135,7 +137,7 @@ public final class SvgPicture {
     /**
      * The shared picture at {@code path} ({@code "namespace:path/file.svg"}, an {@code http(s)} or {@code data:} URL, or
      * {@code "...svg#id"} for a symbol), loaded once; null when it cannot be read, and while a URL is on its way
-     * ({@link #loading}).
+     * ({@link #loading}). One that cannot be read is tried again after a reload, a save of it, or a {@link CgIO#mount}.
      *
      * @throws IllegalArgumentException naming the file and id, for a symbol the file does not have
      */
@@ -144,6 +146,9 @@ public final class SvgPicture {
         if (SvgRemote.is(path)) return SvgRemote.of(path);
         SvgPicture cached = CACHE.get(path);
         if (cached != null) return cached;
+        int mounts = CgIO.mountRevision(), drops = generation;
+        Integer missing = MISSING.get(path);
+        if (missing != null && missing == mounts) return null;
         int hash = path.indexOf('#');
         SvgPicture loaded;
         if (hash >= 0) {
@@ -152,7 +157,13 @@ public final class SvgPicture {
         } else {
             loaded = load(path);
         }
-        if (loaded != null) CACHE.put(path, loaded);
+        if (loaded != null) {
+            CACHE.put(path, loaded);
+            MISSING.remove(path);
+        } else if (drops == generation) {
+            // Not where a reload passed meanwhile: what was read may be the file before it
+            MISSING.put(path, mounts);
+        }
         return loaded;
     }
 
@@ -416,6 +427,7 @@ public final class SvgPicture {
     public static void invalidateCache() {
         CACHE.values().forEach(SvgPicture::close);
         CACHE.clear();
+        MISSING.clear();
         generation++;
     }
 
@@ -450,7 +462,9 @@ public final class SvgPicture {
                 dropped++;
             }
         }
-        if (dropped > 0) generation++;
+        // A holder of a missing one asks again too
+        if (dropped > 0 || !MISSING.isEmpty()) generation++;
+        MISSING.clear();
         return dropped;
     }
 
@@ -467,8 +481,9 @@ public final class SvgPicture {
             entry.getValue().close();
             return true;
         });
-        // Even with none dropped: one whose last save could not be read is in no cache, and is asked for again
+        // Even with none dropped: one whose last save could not be read is asked for again
         generation++;
+        MISSING.clear();
     }
 
     /**

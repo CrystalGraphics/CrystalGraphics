@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.style;
 
+import com.crystalgraphics.svg.SvgUnits;
 import com.crystalgraphics.svg.parse.SvgReader;
 import com.crystalgraphics.svg.element.SvgUse;
 import java.util.IdentityHashMap;
@@ -222,13 +223,7 @@ final class SvgBasicStyle implements SvgStyle {
         return switch (unit) {
             case "%" -> n / 100f * reference;
             case "em", "rem" -> n * fontSize();
-            case "pt" -> n * 4f / 3f;
-            case "pc" -> n * 16f;
-            case "mm" -> n * 96f / 25.4f;
-            case "cm" -> n * 96f / 2.54f;
-            case "in" -> n * 96f;
-            case "q" -> n * 96f / 101.6f;
-            default -> n;
+            default -> n * SvgUnits.pixels(unit);
         };
     }
 
@@ -278,14 +273,10 @@ final class SvgBasicStyle implements SvgStyle {
         float n = Float.parseFloat(m.group(1));
         String unit = m.group(2) == null ? "px" : m.group(2);
         return switch (unit) {
-            case "%", "em" -> unit.equals("%") ? n / 100f * parent : n * parent;
+            case "%" -> n / 100f * parent;
+            case "em" -> n * parent;
             case "rem" -> n * 16f;
-            case "pt" -> n * 4f / 3f;
-            case "pc" -> n * 16f;
-            case "mm" -> n * 96f / 25.4f;
-            case "cm" -> n * 96f / 2.54f;
-            case "in" -> n * 96f;
-            default -> n;
+            default -> n * SvgUnits.pixels(unit);
         };
     }
 

@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.render;
 
+import com.crystalgraphics.storage.web.CgDataUrl;
 import com.crystalgraphics.svg.style.SvgMaskLayer;
 import com.crystalgraphics.svg.SvgGeometry;
 import com.crystalgraphics.api.texture.CgSampler;
@@ -778,29 +779,43 @@ public final class SvgPainter {
         }
     }
 
+    /** What a picture that can't be loaded is drawn as: Chromium's icon. */
+    private static final String BROKEN_IMAGE = "crystalgraphics:textures/svg/broken_image.png";
+
     private void drawImage(SvgImage node, SvgStyle style) {
         if (node.href().isEmpty()) return;
+        CgBrush brush = null;
+        float iw = 0f, ih = 0f;
         // A picture inside the text is drawn; a file does not get to reach the network
-        if (node.href().contains("://")) {
-            if (warned.add("image")) SvgLog.warn("svg: an image of a web address is not drawn");
-            return;
-        }
-        CgBrush brush;
-        float iw, ih;
-        if (SvgPicture.named(node.href())) {
+        // A data: address holds namespace addresses of its own
+        boolean broken = !CgDataUrl.is(node.href()) && node.href().contains("://");
+        if (broken) {
+            if (warned.add("image")) SvgLog.warn("svg: an image of a web address is not loaded");
+        } else if (SvgPicture.named(node.href())) {
             SvgPicture picture = SvgPicture.of(node.href());
             if (picture == null) {
-                if (SvgPicture.loading(node.href())) canvas.loading();
-                return;
+                if (SvgPicture.loading(node.href())) {
+                    canvas.loading();
+                    return;
+                }
+                broken = true;
+            } else {
+                iw = picture.width();
+                ih = picture.height();
+                brush = CgBrush.svg(picture).fit(CgFit.FILL);
             }
-            iw = picture.width();
-            ih = picture.height();
-            brush = CgBrush.svg(picture).fit(CgFit.FILL);
-        } else {
-            CgImage image = CgImages.of(node.href());
+        }
+        if (brush == null) {
+            CgImage image = CgImages.of(broken ? BROKEN_IMAGE : node.href());
+            if (!broken && image.error() != null) {
+                broken = true;
+                image = CgImages.of(BROKEN_IMAGE);
+            }
+            // As Chrome: a picture that failed is left out where it would be stretched
+            if (broken && node.aspect().equals("none")) return;
             if (!image.ready()) {
-                // Decoding: drawn at a later frame
-                canvas.loading();
+                // Decoding: drawn at a later frame. The icon itself failing draws nothing
+                if (image.error() == null) canvas.loading();
                 return;
             }
             iw = image.width();
@@ -809,7 +824,9 @@ public final class SvgPainter {
             if (style.pixelated()) brush = brush.sampler(CgSampler.NEAREST_CLAMP);
         }
         if (!(iw > 0f) || !(ih > 0f)) return;
-        float w = node.width() > 0f ? node.width() : iw, h = node.height() > 0f ? node.height() : ih;
+        float w = node.width(style, vw), h = node.height(style, vh);
+        if (!(w > 0f)) w = iw;
+        if (!(h > 0f)) h = ih;
         // The picture's own size fitted into the rectangle: a viewBox the size of the picture
         float[] f = fit(0f, 0f, iw, ih, node.aspect(), node.x(), node.y(), w, h);
         float dw = iw * f[2], dh = ih * f[3];

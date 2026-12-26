@@ -281,8 +281,6 @@ public final class SvgTextLayout {
     }
 
     private static boolean upright(SvgText text, int cp) {
-        String turned = text.written("glyph-orientation-vertical");
-        if (turned != null && !turned.equals("auto")) return turned.startsWith("0");
         String orientation = text.written("text-orientation");
         if (orientation != null && !orientation.equals("mixed")) return orientation.equals("upright");
         // Unicode's vertical orientation, near enough: CJK and the full-width forms stand
@@ -328,33 +326,60 @@ public final class SvgTextLayout {
         if (text.rightSide()) contours = backwards(contours);
         float total = SvgPaths.length(contours);
         if (!(total > 0f)) return;
-        var face = style.font();
-        String content = text.plainText();
-        float[] widths = new float[content.codePointCount(0, content.length())];
+        List<Char> chars = new ArrayList<>();
+        chars(text, style, chars);
+        float[] widths = new float[chars.size()];
         float run = 0f;
-        for (int at = 0, k = 0; at < content.length(); k++) {
-            int cp = content.codePointAt(at);
-            at += Character.charCount(cp);
-            widths[k] = CgTextLayout.of(new String(Character.toChars(cp)), face).build().totalWidth();
-            run += widths[k] + spacing(style, cp);
+        for (int k = 0; k < chars.size(); k++) {
+            Char c = chars.get(k);
+            widths[k] = CgTextLayout.of(c.text(), c.style().font()).build().totalWidth();
+            run += widths[k] + spacing(c.style(), c.cp()) + c.dx();
         }
         float distance = text.startPercent() ? text.startOffset() * total : text.startOffset();
         distance -= anchorShare(style) * run;
-        for (int at = 0, k = 0; at < content.length(); k++) {
-            int cp = content.codePointAt(at);
-            String glyph = new String(Character.toChars(cp));
-            at += Character.charCount(cp);
-            int i = index++;
+        float off = 0f;
+        for (int k = 0; k < chars.size(); k++) {
+            Char c = chars.get(k);
+            distance += c.dx();
+            off += c.dy();
             float w = widths[k], mid = distance + w / 2f;
-            distance += w + spacing(style, cp);
+            distance += w + spacing(c.style(), c.cp());
             if (mid < 0f || mid > total) continue;
-            CgTextLayout measured = CgTextLayout.of(glyph, face).build();
+            CgTextLayout measured = CgTextLayout.of(c.text(), c.style().font()).build();
             float[] p = SvgPaths.along(contours, mid / total);
-            float x = p[0] - (float) Math.cos(p[2]) * w / 2f, y = p[1] - (float) Math.sin(p[2]) * w / 2f;
-            glyphs.add(new Glyph(text, glyph, i, x, y, p[2], w, 1f, 0f, baselineTop(style, text, measured), w,
-                    measured.totalHeight()));
+            float cos = (float) Math.cos(p[2]), sin = (float) Math.sin(p[2]);
+            float x = p[0] - cos * w / 2f - sin * off, y = p[1] - sin * w / 2f + cos * off;
+            glyphs.add(new Glyph(c.owner(), c.text(), c.index(), x, y, p[2], w, 1f, 0f, baselineTop(c.style(), c.owner(), measured),
+                    w, measured.totalHeight()));
             penX = p[0];
             penY = p[1];
+        }
+    }
+
+    /** A character set along a path: whose it is, and how far its own {@code dx} and {@code dy} move it along and off. */
+    private record Char(SvgText owner, SvgStyle style, int cp, int index, float dx, float dy) {
+        String text() {
+            return new String(Character.toChars(cp));
+        }
+    }
+
+    private void chars(SvgText text, SvgStyle style, List<Char> into) {
+        String content = text.content();
+        for (int at = 0; at < content.length(); ) {
+            int cp = content.codePointAt(at);
+            at += Character.charCount(cp);
+            int i = index++;
+            float dx = listed(i, SvgText::dxs, false), dy = listed(i, SvgText::dys, false);
+            into.add(new Char(text, style, cp, i, Float.isNaN(dx) ? 0f : dx, Float.isNaN(dy) ? 0f : dy));
+        }
+        for (SvgText child : text.runs()) {
+            SvgStyle its = styles.apply(child);
+            if (its.hidden()) continue;
+            open.add(child);
+            bases.add(index);
+            chars(child, its, into);
+            open.remove(open.size() - 1);
+            bases.remove(bases.size() - 1);
         }
     }
 

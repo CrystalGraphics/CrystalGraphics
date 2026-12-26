@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.render;
 
+import com.crystalgraphics.storage.web.CgDataUrl;
 import com.crystalgraphics.svg.element.SvgText;
 import com.crystalgraphics.svg.element.SvgImage;
 import com.crystalgraphics.image.CgImages;
@@ -238,8 +239,8 @@ public final class SvgHit {
     private boolean over(SvgImage image, SvgStyle style, float x, float y) {
         SvgStyle.SvgPointerEvents events = style.pointerEvents();
         if (events == SvgStyle.SvgPointerEvents.NONE || !answers(events, style.visible(), true, false)) return false;
-        float w = image.width(), h = image.height();
-        if ((w <= 0f || h <= 0f) && !image.href().isEmpty() && !image.href().contains("://")) {
+        float w = image.width(style, vw), h = image.height(style, vh);
+        if ((w <= 0f || h <= 0f) && !image.href().isEmpty() && (CgDataUrl.is(image.href()) || !image.href().contains("://"))) {
             if (SvgPicture.named(image.href())) {
                 SvgPicture picture = SvgPicture.of(image.href());
                 if (picture != null) {

@@ -197,4 +197,21 @@ public class SvgGeometryTest {
         assertEquals(150f, box[3], 0.01f);
         assertEquals("the clip reaches the whole view", doc.find("r"), SvgHit.shapeAt(doc, 700, 140, 800, 150));
     }
+
+    @Test
+    public void anotherNamespacesElementIsNoPartOfTheDrawing() {
+        SvgDocument doc = parse("<g xmlns='urn:other'><rect id='a' width='10' height='10'/></g><rect id='b' width='1' height='1'/>");
+        assertNull(doc.find("a"));
+        assertNotNull(doc.find("b"));
+    }
+
+    @Test
+    public void spaceCollapsesAcrossRunsAndATextPathsRunsAreNotItsOwnWords() {
+        SvgDocument doc = parse("<text id='t'>a <tspan> b </tspan> c</text>"
+                + "<text><textPath id='p' href='#l'><tspan>d</tspan></textPath></text>");
+        assertEquals("a b c", ((SvgText) doc.find("t")).plainText());
+        assertEquals("d", ((SvgText) doc.find("p")).plainText());
+        SvgDocument kept = parse("<text id='k'>a <tspan xml:space='preserve'> b</tspan></text>");
+        assertEquals("a  b", ((SvgText) kept.find("k")).plainText());
+    }
 }

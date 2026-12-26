@@ -33,6 +33,7 @@ JOML is **not** in this jar. It ships in `crystalgraphics-joml-<version>.jar`, w
 | **Skia Graphite** rect and rounded-rect blur | `assets/crystalgraphics/shaders/ui/primitives/rect_blur.glsl` | BSD-3-Clause — © 2023–2025 Google LLC | Ported source, modified. Licence below |
 | **Chromium (Blink)** shadow spread radii | `com/crystalgraphics/api/canvas/CgCanvasBoxes` | BSD-3-Clause — © The Chromium Authors | Ported source. Licence below |
 | **Chromium (Blink)** repeating timer | `com/crystalgraphics/job/CgJob` (`CgJob.Timer`) | BSD-3-Clause — © 2012 The Chromium Authors | Ported source. Licence below |
+| **Chromium** broken image icon | `assets/crystalgraphics/textures/svg/broken_image.png` | BSD-3-Clause — © The Chromium Authors | Copied unchanged. Licence below |
 | **Chromium** cubic Bézier slope, scroll retarget | `com/crystalgraphics/easing/CgCubicBezier`, `CgEasings` | BSD-3-Clause — © 2013 The Chromium Authors | Ported source. Licence below |
 | **Flutter** spring solutions, velocity tracker | `com/crystalgraphics/easing/CgSmoothing`, `CgVelocityTracker` | BSD-3-Clause — © 2014 The Flutter Authors | Ported source. Licence below |
 | **Motion** bounce to damping ratio | `com/crystalgraphics/easing/CgEasings` | MIT — © 2024 Motion B.V. | Ported source. Licence below |
@@ -489,7 +490,7 @@ THE POSSIBILITY OF SUCH DAMAGE.
 ## Chromium, Skia and NVIDIA Flow (BSD-3-Clause)
 
 The same terms cover each ported source above, with its own copyright line:
-Copyright (c) 2006-2012 Google Inc. (Chromium font fallback); Copyright (c) The Chromium Authors (shadow spread radii); Copyright (c) 2012 The Chromium Authors (repeating timer); Copyright (c) 2013 The Chromium Authors (cubic Bézier slope, scroll retarget); Copyright (c) 2017 Google LLC (Skia mask
+Copyright (c) 2006-2012 Google Inc. (Chromium font fallback); Copyright (c) The Chromium Authors (shadow spread radii, broken image icon); Copyright (c) 2012 The Chromium Authors (repeating timer); Copyright (c) 2013 The Chromium Authors (cubic Bézier slope, scroll retarget); Copyright (c) 2017 Google LLC (Skia mask
 blur); Copyright (c) 2023-2025 Google LLC (Skia Graphite rect blur); Copyright (c) 2014-2025 NVIDIA
 CORPORATION & AFFILIATES. All rights reserved. (NVIDIA Flow).
 

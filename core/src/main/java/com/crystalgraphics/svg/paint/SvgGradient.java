@@ -246,8 +246,17 @@ public final class SvgGradient extends SvgTypedNode<SvgGradient> {
             g = focal ? CgGradient.focal(cx, cy, rx, ry, px, py, inner) : CgGradient.radial(cx, cy, rx, ry);
         } else {
             float[] p = {raw(0, vw), raw(1, vh), raw(2, vw), raw(3, vh)};
-            g = absolute ? CgGradient.between((ux + p[0] * uw - x) / w, (uy + p[1] * uh - y) / h, (ux + p[2] * uw - x) / w,
-                    (uy + p[3] * uh - y) / h)
+            float x1 = ux + p[0] * uw, y1 = uy + p[1] * uh, x2 = ux + p[2] * uw, y2 = uy + p[3] * uh;
+            float dx = p[2] - p[0], dy = p[3] - p[1];
+            if (relative && dx != 0f && dy != 0f && uw > 0f && uh > 0f) {
+                // The bands are square to the vector in the box's fractions, and stretch with the box: the end that
+                // says so in units
+                float nx = dx / uw / (dx * dx + dy * dy), ny = dy / uh / (dx * dx + dy * dy);
+                float length = nx * nx + ny * ny;
+                x2 = x1 + nx / length;
+                y2 = y1 + ny / length;
+            }
+            g = absolute ? CgGradient.between((x1 - x) / w, (y1 - y) / h, (x2 - x) / w, (y2 - y) / h)
                     : CgGradient.between(p[0], p[1], p[2], p[3]);
         }
         return g.stops(positions, colours).spread(spread);

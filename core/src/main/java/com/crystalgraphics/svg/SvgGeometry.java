@@ -145,7 +145,7 @@ public final class SvgGeometry {
         if (node instanceof SvgUse use) return copied(use, into, v, uses);
         if (node instanceof SvgText || node instanceof SvgImage) {
             float[] box = {Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
-            if (node instanceof SvgImage image) cover(box, image.x(), image.y(), image.width(), image.height(), into);
+            if (node instanceof SvgImage image) cover(box, image.x(), image.y(), image.width(image.svgStyle(), v[0]), image.height(image.svgStyle(), v[1]), into);
             else for (SvgTextLayout.Glyph g : glyphs((SvgText) node)) {
                 float[] at = g.extent();
                 cover(box, at[0], at[1], at[2], at[3], into);

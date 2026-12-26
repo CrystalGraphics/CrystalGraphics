@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg;
 
+import com.crystalgraphics.util.io.CgIO;
 import org.junit.After;
 import org.junit.Test;
 
@@ -71,5 +72,30 @@ public class SvgPictureRevalidateTest {
         SvgPicture.changed(path);
         assertNotEquals("told, though nothing was cached", seen, SvgPicture.generation());
         assertNotNull("the mended file", SvgPicture.of(path));
+    }
+
+    /** A missing picture is remembered as missing, and asked for again once it could be there. */
+    @Test
+    public void aMissingPictureIsFoundAfterAReloadOrAMount() throws IOException {
+        Path folder = Files.createTempDirectory("svgmount");
+        file = folder.resolve("late.svg");
+        String path = file.toAbsolutePath().toString();
+        assertNull(SvgPicture.of(path));
+        Files.write(file, SQUARE.getBytes(StandardCharsets.UTF_8));
+        assertNull("remembered: nothing says the file is there", SvgPicture.of(path));
+        int seen = SvgPicture.generation();
+        SvgPicture.revalidate();
+        assertNotEquals("a holder is told", seen, SvgPicture.generation());
+        assertNotNull("after a reload", SvgPicture.of(path));
+
+        assertNull(SvgPicture.of("svgmounttest:late.svg"));
+        CgIO.mount("svgmounttest", folder);
+        try {
+            assertNotNull("after a mount", SvgPicture.of("svgmounttest:late.svg"));
+        } finally {
+            CgIO.unmount("svgmounttest");
+            Files.delete(file);
+            Files.delete(folder);
+        }
     }
 }

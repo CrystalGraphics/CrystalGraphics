@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.element;
 
+import com.crystalgraphics.svg.style.SvgStyle;
 import com.crystalgraphics.svg.SvgTypedNode;
 import com.crystalgraphics.image.CgImages;
 import com.crystalgraphics.svg.SvgPicture;
@@ -72,6 +73,18 @@ public final class SvgImage extends SvgTypedNode<SvgImage> {
     /** The top edge. */
     public float y() {
         return y;
+    }
+
+    /** The width in a view {@code vw} wide: a percentage is of it, else {@link #width()}. */
+    public float width(SvgStyle style, float vw) {
+        SvgStyle.Size s = style.width();
+        return s.kind() == SvgStyle.Size.Kind.PERCENT ? s.value() * vw : width;
+    }
+
+    /** The height in a view {@code vh} high, as {@link #width(SvgStyle, float)}. */
+    public float height(SvgStyle style, float vh) {
+        SvgStyle.Size s = style.height();
+        return s.kind() == SvgStyle.Size.Kind.PERCENT ? s.value() * vh : height;
     }
 
     /** The width, or 0 for the picture's. */

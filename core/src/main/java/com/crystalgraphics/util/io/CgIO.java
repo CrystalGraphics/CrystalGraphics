@@ -139,6 +139,7 @@ public class CgIO {
 
     /** Folders mounted for a namespace, {@link #mount}: copied on write, read on every open. */
     private static volatile Map<String, Path> MOUNTS = Collections.emptyMap();
+    private static volatile int mountRevision;
 
     /**
      * Makes {@code folder} answer for {@code namespace}'s files ({@code <namespace>:<path>} is {@code folder/<path>}),
@@ -160,6 +161,7 @@ public class CgIO {
         Map<String, Path> next = new HashMap<>(MOUNTS);
         next.put(namespace, folder.toAbsolutePath());
         MOUNTS = Collections.unmodifiableMap(next);
+        mountRevision++;
     }
 
     /** Takes back what {@link #mount} gave {@code namespace}: its files fall through to the other roots again. */
@@ -168,6 +170,18 @@ public class CgIO {
         Map<String, Path> next = new HashMap<>(MOUNTS);
         next.remove(namespace);
         MOUNTS = Collections.unmodifiableMap(next);
+        mountRevision++;
+    }
+
+    /**
+     * Moves whenever a folder is mounted or taken back: a cache that remembers a file as missing asks again once it has.
+     *
+     * <pre>{@code
+     * if (missingAt == CgIO.mountRevision()) return null;   // still not there
+     * }</pre>
+     */
+    public static int mountRevision() {
+        return mountRevision;
     }
 
     /** For instant hotswap from filesystem in harness*/

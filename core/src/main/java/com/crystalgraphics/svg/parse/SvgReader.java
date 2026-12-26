@@ -1,7 +1,10 @@
 package com.crystalgraphics.svg.parse;
 
+import java.util.IdentityHashMap;
+import java.util.Collections;
 import java.util.Arrays;
 import javax.xml.XMLConstants;
+import com.crystalgraphics.svg.SvgUnits;
 import com.crystalgraphics.svg.SvgDocument;
 import com.crystalgraphics.svg.SvgInfo;
 import com.crystalgraphics.svg.SvgLog;
@@ -136,6 +139,8 @@ public final class SvgReader {
     private int maxElements = Integer.MAX_VALUE, maxDepth = Integer.MAX_VALUE, elements, depth;
     /** Whether the file is from outside the game, whose CSS names no resource. */
     private boolean outside;
+    /** The runs that keep their spaces, under {@code xml:space="preserve"}. */
+    private final Set<SvgText> preserving = Collections.newSetFromMap(new IdentityHashMap<>());
 
     private String css(String written) {
         return outside ? SvgOutsideCss.clean(written) : written;
@@ -178,6 +183,9 @@ public final class SvgReader {
 
     @Nullable
     private SvgNode readElement(Element e, boolean root) {
+        // Another namespace's element is no part of the drawing, whatever it is named, and neither is what it holds
+        String space = e.getNamespaceURI();
+        if (!root && space != null && !space.equals("http://www.w3.org/2000/svg")) return null;
         String tag = e.getLocalName();
         boolean unmet = !root && !conditionsPass(e);
         // A use still reaches what is inside a failed g
@@ -361,7 +369,15 @@ public final class SvgReader {
             }
             case "textPath" -> {
                 String href = e.hasAttribute("href") ? e.getAttribute("href") : e.getAttribute("xlink:href");
-                SvgText run = SvgText.onPath(e.getTextContent().replaceAll("\\s+", " ").strip(), href);
+                // Its own words are those before its first element; the elements and what follows them are its runs
+                StringBuilder own = new StringBuilder();
+                boolean elements = false;
+                for (Node c = e.getFirstChild(); c != null && !elements; c = c.getNextSibling()) {
+                    if (c instanceof Element) elements = true;
+                    else if (c.getNodeType() == Node.TEXT_NODE) own.append(c.getNodeValue());
+                }
+                String words = own.toString().replaceAll("\\s+", " ");
+                SvgText run = SvgText.onPath(elements ? words.stripLeading() : words.strip(), href);
                 String offset = e.getAttribute("startOffset");
                 if (!offset.isBlank() && numbers(offset).length > 0) {
                     run.startOffset(offset.trim().endsWith("%") ? numbers(offset)[0] / 100f : numbers(offset)[0], offset.trim().endsWith("%"));
@@ -406,10 +422,26 @@ public final class SvgReader {
                 String words = child.getNodeValue().replaceAll("\\s+", " ");
                 // The text's own end is trimmed, as its start is
                 if (child.getNextSibling() == null && tag.equals("text") && !preservesSpace(e)) words = words.stripTrailing();
-                if (!words.isEmpty()) made.append(SvgText.span(words));
+                if (words.isEmpty()) continue;
+                SvgText after = SvgText.span(words);
+                if (preservesSpace(e)) preserving.add(after);
+                made.append(after);
             }
         }
+        if (made instanceof SvgText text) {
+            if (preservesSpace(e)) preserving.add(text);
+            if (tag.equals("text")) collapse(text, false);
+        }
         return made;
+    }
+
+    /** Collapses space across the runs of a text: one that follows a space is no character at all. */
+    private boolean collapse(SvgText run, boolean spaced) {
+        String content = run.content();
+        if (spaced && content.startsWith(" ") && !preserving.contains(run)) run.content(content = content.substring(1));
+        if (!content.isEmpty()) spaced = content.endsWith(" ");
+        for (SvgText child : run.runs()) spaced = collapse(child, spaced);
+        return spaced;
     }
 
     private static SvgAnimation animation(Element e, String tag) {
@@ -593,8 +625,9 @@ public final class SvgReader {
         if (n.length == 0) return 0f;
         String v = value.trim().toLowerCase(Locale.ROOT);
         if (v.endsWith("%")) return n[0] / 100f;
-        return n[0] * (v.endsWith("in") ? 96f : v.endsWith("cm") ? 96f / 2.54f : v.endsWith("mm") ? 96f / 25.4f
-                : v.endsWith("pt") ? 4f / 3f : v.endsWith("pc") ? 16f : v.endsWith("q") ? 96f / 101.6f : 1f);
+        int unit = v.length();
+        while (unit > 0 && Character.isLetter(v.charAt(unit - 1))) unit--;
+        return n[0] * SvgUnits.pixels(v.substring(unit));
     }
 
     private static float offset(String value) {

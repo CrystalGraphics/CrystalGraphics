@@ -21567,6 +21567,10 @@ com/crystalgraphics/svg/SvgTypedNode
   method public tabIndex (Ljava/lang/Integer;)Lcom/crystalgraphics/svg/SvgTypedNode;
   method public transform (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgTypedNode;
   method public turn (F)Lcom/crystalgraphics/svg/SvgTypedNode;
+com/crystalgraphics/svg/SvgUnits
+  access public,final
+  extends java/lang/Object
+  method public,static pixels (Ljava/lang/String;)F
 com/crystalgraphics/svg/anim/SmilContainer
   access public,final
   extends java/lang/Object
@@ -21800,10 +21804,12 @@ com/crystalgraphics/svg/element/SvgImage
   method public at (FFFF)Lcom/crystalgraphics/svg/element/SvgImage;
   method public decode ()Lcom/crystalgraphics/svg/element/SvgImage;
   method public height ()F
+  method public height (Lcom/crystalgraphics/svg/style/SvgStyle;F)F
   method public href ()Ljava/lang/String;
   method public href (Ljava/lang/String;)Lcom/crystalgraphics/svg/element/SvgImage;
   method public preserveAspectRatio (Ljava/lang/String;)Lcom/crystalgraphics/svg/element/SvgImage;
   method public width ()F
+  method public width (Lcom/crystalgraphics/svg/style/SvgStyle;F)F
   method public x ()F
   method public y ()F
 com/crystalgraphics/svg/element/SvgPathBuilder
@@ -23716,6 +23722,7 @@ com/crystalgraphics/util/io/CgIO
   method public,static list (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/util/List;
   method public,static loadSource (Ljava/lang/String;)Ljava/lang/String;
   method public,static mount (Ljava/lang/String;Ljava/nio/file/Path;)V
+  method public,static mountRevision ()I
   method public,static normalizePath (Ljava/lang/String;)Ljava/lang/String;
   method public,static noteRead (Ljava/lang/String;)V
   method public,static openStream (Ljava/lang/String;)Ljava/io/InputStream;

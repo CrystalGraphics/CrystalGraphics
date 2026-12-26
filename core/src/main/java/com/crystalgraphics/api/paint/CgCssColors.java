@@ -7,7 +7,7 @@ import java.util.Set;
 
 /**
  * CSS's {@code <color>} as straight ARGB: hex in all four lengths, every colour function {@code CgColor.css} reads
- * (an HDR or wide-gamut result clamped to sRGB), the 148 named colours of CSS Color 4 and {@code transparent}. What an SVG file's paint and a style sheet's colour are read with; {@code CgColor.css} reads
+ * (an HDR or wide-gamut result clamped to sRGB), the 148 named colours of CSS Color 4, its system colours and {@code transparent}. What an SVG file's paint and a style sheet's colour are read with; {@code CgColor.css} reads
  * the same at full precision.
  *
  * <pre>{@code
@@ -26,6 +26,17 @@ public final class CgCssColors {
     private static final Map<String, Integer> NAMED = new HashMap<>(256);
 
     static {
+        // CSS Color 4's system colours and the deprecated ones: what Chrome answers on Windows in its light scheme
+        system(0xFFFFFFFF, "canvas", "window", "background", "appworkspace", "activecaption", "inactivecaption", "infobackground", "menu", "scrollbar", "field", "highlighttext", "selecteditemtext");
+        system(0xFF000000, "canvastext", "captiontext", "infotext", "menutext", "windowtext", "fieldtext", "buttontext", "marktext", "buttonborder", "activeborder");
+        system(0xFF000000, "inactiveborder", "threeddarkshadow", "threedhighlight", "threedlightshadow", "threedshadow", "windowframe");
+        system(0xFFF0F0F0, "buttonface", "buttonhighlight", "buttonshadow", "threedface");
+        system(0xFF6D6D6D, "graytext");
+        system(0xFF808080, "inactivecaptiontext");
+        system(0xFF0066CC, "linktext", "visitedtext", "activetext");
+        system(0xFFFFFF00, "mark");
+        system(0xFF0078D7, "highlight");
+        system(0xFF1967D2, "selecteditem");
         NAMED.put("aliceblue", 0xFFF0F8FF);
         NAMED.put("antiquewhite", 0xFFFAEBD7);
         NAMED.put("aqua", 0xFF00FFFF);
@@ -174,6 +185,10 @@ public final class CgCssColors {
         NAMED.put("whitesmoke", 0xFFF5F5F5);
         NAMED.put("yellow", 0xFFFFFF00);
         NAMED.put("yellowgreen", 0xFF9ACD32);
+    }
+
+    private static void system(int argb, String... names) {
+        for (String name : names) NAMED.put(name, argb);
     }
 
     private CgCssColors() {
