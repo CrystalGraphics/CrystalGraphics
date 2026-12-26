@@ -110,11 +110,18 @@ public final class SvgPicture {
     @Nullable
     private SvgPictureEngine.Live live;
     private boolean opened;
+    /** Whether its root states a width and a height in lengths. */
+    private final boolean sized;
 
     private SvgPicture(SvgDocument document, String text, @Nullable String source) {
         this.document = document;
         this.text = text;
         this.source = source;
+        SvgStyle style = document.svgStyle();
+        SvgStyle.Size width = style.width(), height = style.height();
+        boolean wide = width.kind() == SvgStyle.Size.Kind.LENGTH && width.value() > 0f;
+        boolean high = height.kind() == SvgStyle.Size.Kind.LENGTH && height.value() > 0f;
+        this.sized = wide && high;
         float[] box = document.viewBox();
         if (box != null) {
             x = box[0];
@@ -122,12 +129,10 @@ public final class SvgPicture {
             w = box[2];
             h = box[3];
         } else {
-            SvgStyle style = document.svgStyle();
-            SvgStyle.Size width = style.width(), height = style.height();
             x = 0f;
             y = 0f;
-            w = width.kind() == SvgStyle.Size.Kind.LENGTH && width.value() > 0f ? width.value() : DEFAULT_WIDTH;
-            h = height.kind() == SvgStyle.Size.Kind.LENGTH && height.value() > 0f ? height.value() : DEFAULT_HEIGHT;
+            w = wide ? width.value() : DEFAULT_WIDTH;
+            h = high ? height.value() : DEFAULT_HEIGHT;
         }
         this.usesCurrentColor = anyCurrentColor(document);
         this.missing = SOURCE.missing(document);
@@ -525,6 +530,27 @@ public final class SvgPicture {
     /** The picture's height in its own units. */
     public float height() {
         return h;
+    }
+
+    /**
+     * Whether its root states both a {@code width} and a {@code height} in lengths. With neither this nor a
+     * {@code viewBox} it is never scaled: one of its units is one of the canvas's, as in a browser.
+     */
+    public boolean sized() {
+        return sized;
+    }
+
+    /**
+     * Whether it has a shape of its own, which {@code contain} and {@code cover} keep. Without a width and height, false
+     * for a {@code viewBox} with {@code preserveAspectRatio="none"} and for no {@code viewBox} at all: such a picture
+     * fills whatever it is given.
+     *
+     * <pre>{@code
+     * float ratio = picture.hasRatio() ? picture.width() / picture.height() : boxWidth / boxHeight;
+     * }</pre>
+     */
+    public boolean hasRatio() {
+        return sized || document.viewBox() != null && !document.aspect().startsWith("none");
     }
 
     /** The left edge of its {@code viewBox}. */

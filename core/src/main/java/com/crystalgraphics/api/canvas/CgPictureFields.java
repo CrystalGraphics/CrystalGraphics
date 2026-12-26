@@ -556,7 +556,9 @@ public final class CgPictureFields {
                 CgTextureDesc.of(w, h, CgFormat.RGBA8_UNORM));
         if (svgCanvas == null) svgCanvas = new CgCanvas();
         svgCanvas.begin(rec, target, CgLoad.CLEAR, CgCamera.screen(w, h), 1f);
-        svgCanvas.svg(svg, 0f, 0f, w, h);
+        // Scaled here, as canvas.svg never scales an unsized file
+        svgCanvas.scale(w / svg.width(), h / svg.height());
+        svgCanvas.svg(svg, 0f, 0f, svg.width(), svg.height());
         svgCanvas.end();
         // A canvas leaves its top row last, as GL does (CgKeptLayer's pictures)
         return CgPictureFieldKernels.Source.of(target, 0, h - 1, 1, -1, w, h);

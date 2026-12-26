@@ -39,11 +39,23 @@ final class CgCanvasSvg {
         SvgPainter painter = painters[depth];
         if (painter == null) painter = painters[depth] = new SvgPainter(cv);
         float sx = w / dw, sy = h / dh, ox = x, oy = y;
-        if (brush.fit() == CgFit.CONTAIN) {
-            sx = sy = Math.min(sx, sy);
-            ox = x + (w - dw * sx) * 0.5f;
-            oy = y + (h - dh * sy) * 0.5f;
+        // CONTAIN is the file's own preserveAspectRatio, as a browser draws an SVG picture; FILL stretches
+        boolean contain = brush.fit() == CgFit.CONTAIN;
+        boolean unscaled = contain && doc.document().viewBox() == null && !doc.sized();
+        if (unscaled) {
+            sx = sy = 1f;
+            dw = w;
+            dh = h;
+        } else if (contain && doc.document().viewBox() != null) {
+            String aspect = doc.document().aspect();
+            if (!aspect.startsWith("none")) {
+                sx = sy = aspect.endsWith("slice") ? Math.max(sx, sy) : Math.min(sx, sy);
+                ox = x + (w - dw * sx) * (aspect.contains("xMin") ? 0f : aspect.contains("xMax") ? 1f : 0.5f);
+                oy = y + (h - dh * sy) * (aspect.contains("YMin") ? 0f : aspect.contains("YMax") ? 1f : 0.5f);
+            }
         }
+        // A slice, or a file that is never scaled, may reach past the rect
+        boolean cut = unscaled || dw * sx > w * 1.0001f || dh * sy > h * 1.0001f;
         float a = cv.a, b = cv.b, c = cv.c, d = cv.d;
         float da = a * sx, dd = d * sy;
         float devicePx = Math.max(dw * (float) Math.hypot(a * sx, b * sx), dh * (float) Math.hypot(c * sy, d * sy));
@@ -60,9 +72,10 @@ final class CgCanvasSvg {
         cv.subpixelPaths = true;
         depth++;
         try {
+            if (cut) cv.clip(x, y, w, h);
             cv.translate(ox - doc.minX() * sx, oy - doc.minY() * sy);
             cv.scale(sx, sy);
-            if (doc.outgrows()) cv.clip(doc.minX(), doc.minY(), dw, dh);
+            if (!unscaled && doc.outgrows()) cv.clip(doc.minX(), doc.minY(), dw, dh);
             SvgPictureEngine.Live live = doc.live();
             SvgDocument shown = doc.document();
             if (live != null) {

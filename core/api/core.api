@@ -21507,6 +21507,7 @@ com/crystalgraphics/svg/SvgPicture
   method public animates ()Z
   method public asksSize ()Z
   method public document ()Lcom/crystalgraphics/svg/SvgDocument;
+  method public hasRatio ()Z
   method public height ()F
   method public isEmpty ()Z
   method public live ()Lcom/crystalgraphics/svg/SvgPictureEngine$Live;
@@ -21515,6 +21516,7 @@ com/crystalgraphics/svg/SvgPicture
   method public minX ()F
   method public minY ()F
   method public outgrows ()Z
+  method public sized ()Z
   method public source ()Ljava/lang/String;
   method public styled (Lcom/crystalgraphics/svg/style/SvgStyleSource;)Lcom/crystalgraphics/svg/SvgDocument;
   method public symbol (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgPicture;
