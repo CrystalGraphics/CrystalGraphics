@@ -240,7 +240,8 @@ public final class CgFontFamilyGroup {
      *
      * @param weight  CSS's {@code font-weight}, 1 to 1000
      * @param italic  {@code font-style: italic}
-     * @param oblique {@code font-style: oblique}'s angle in degrees, positive leaning right; ignored when italic
+     * @param oblique {@code font-style: oblique}'s angle in degrees, positive leaning right; ignored when italic. A face with no slant of its own is skewed from
+     *                14 degrees only; a smaller angle draws it upright
      */
     public Resolved resolve(float weight, boolean italic, float oblique) {
         float slope = italic ? CgFontCapabilities.ITALIC_SLOPE : oblique;
@@ -263,7 +264,8 @@ public final class CgFontFamilyGroup {
             boolean upright = ital != null || !caps.includesSlope(oblique) && caps.includesSlope(0f);
             if (axisLeans) {
                 axes.put("slnt", -oblique);
-            } else if (upright) {
+            } else if (upright && Math.abs(oblique) >= CgFontCapabilities.ITALIC_SLOPE) {
+                // Blink fakes no slant under 14 degrees
                 skew = (float) Math.tan(Math.toRadians(Math.max(-90f, Math.min(90f, oblique))));
             }
         }
