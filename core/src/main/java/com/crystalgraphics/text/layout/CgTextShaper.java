@@ -254,7 +254,8 @@ public class CgTextShaper {
             safeToBreakBefore[i] = (info[ib + 2] & HBGlyphInfo.HB_GLYPH_FLAG_UNSAFE_TO_BREAK) == 0;
             advancesX[i] = pos[pb] / 64.0f;
             offsetsX[i] = pos[pb + 2] / 64.0f;
-            offsetsY[i] = pos[pb + 3] / 64.0f;
+            // HarfBuzz counts up from the baseline, and a line counts down
+            offsetsY[i] = 0f - pos[pb + 3] / 64.0f;
             totalAdvance += advancesX[i];
         }
 
