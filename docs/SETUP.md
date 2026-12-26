@@ -128,7 +128,7 @@ yourself — CrystalGraphics' own are the pattern ([`singlejar-logic/README.md`]
 
 ```bash
 ./gradlew checkSingle            # the jar, checked; no Minecraft toolchain needed
-./gradlew checkAllTargets        # every node compiled -- before every commit
+./gradlew checkAllTargets        # every node compiled -- after changing a Minecraft host
 ./gradlew :runtime:mc:modern:fabric:1.20.1:runClient   # a dev client; that node builds real
 ```
 

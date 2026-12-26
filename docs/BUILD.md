@@ -106,7 +106,7 @@ build is unaffected.
 ## Commands
 
 ```bash
-./gradlew checkAllTargets                        # every node, every source set -- before every commit
+./gradlew checkAllTargets                        # every node, every source set -- once Minecraft host work is done, never otherwise
 ./gradlew singleJar checkSingleJar               # the shipped jar
 ./gradlew :core:test --tests "<Class>"           # NEVER unscoped: the full suite hangs
 ./gradlew :runtime:mc:modern:common:1.20.1:test  # the Blaze3D mirror override check (F5)

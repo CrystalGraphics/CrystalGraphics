@@ -13,7 +13,7 @@ package com.crystalgraphics.api.text;
  * (or at least may need to be re-evaluated against) the width/height being wrapped to.</p>
  *
  * @param direction         overall paragraph direction; {@link CgTextDirection#AUTO} preserves
- *                          today's {@link java.text.Bidi}-based auto-detection
+ *                          today's {@link com.crystalgraphics.text.unicode.CgBidi}-based auto-detection
  * @param tabStopWidth      {@code \t} expansion width in logical pixels; {@code <= 0} disables
  *                          expansion (tabs shape as whatever glyph the font has for U+0009).
  *                          <strong>v1 limitation:</strong> only implemented for the plain-text

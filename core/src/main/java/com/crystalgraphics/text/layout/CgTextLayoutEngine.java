@@ -1,5 +1,7 @@
 package com.crystalgraphics.text.layout;
 
+import com.crystalgraphics.text.unicode.CgBidi;
+import com.crystalgraphics.text.unicode.CgGraphemes;
 import com.crystalgraphics.api.text.CgLineShape;
 import com.crystalgraphics.api.text.CgDecorationRules;
 import com.crystalgraphics.api.text.CgCjkRules;
@@ -35,9 +37,7 @@ import com.crystalgraphics.api.text.CgTextDecoration;
 import com.crystalgraphics.api.text.CgTextDirection;
 import com.crystalgraphics.api.text.CgTextLayout;
 
-import java.text.Bidi;
 import com.crystalgraphics.api.text.CgWordBreak;
-import java.text.BreakIterator;
 import java.util.ArrayList;
 import java.util.BitSet;
 import com.crystalgraphics.api.text.CgFontFeature;
@@ -468,14 +468,12 @@ public final class CgTextLayoutEngine {
         }
 
         List<CgShapedRun> trimmed = new ArrayList<>(lastLine);
-        BreakIterator characters = BreakIterator.getCharacterInstance();
-        characters.setText(context.sourceText());
         while (!trimmed.isEmpty()) {
             CgShapedRun last = trimmed.get(trimmed.size() - 1);
             float before = lineWidth(trimmed) - last.totalAdvance();
             int start = last.sourceStart(), end = last.sourceEnd();
             while (end > start && context.sourceText().charAt(end - 1) == ' ') end--;
-            for (; end > start; end = characters.preceding(end)) {
+            for (; end > start; end = CgGraphemes.previous(context.sourceText(), end)) {
                 CgShapedRun cut = end == last.sourceEnd() ? last : reshaper.reshape(context, last, start, end);
                 if (maxWidth <= 0 || before + cut.totalAdvance() + ellipsisWidth <= maxWidth) {
                     trimmed.set(trimmed.size() - 1, cut);
@@ -517,7 +515,7 @@ public final class CgTextLayoutEngine {
         };
     }
 
-    /** Splits {@code text} into paragraphs on {@code \r\n}/{@code \r}/{@code \n}. */
+    /** Splits {@code text} into paragraphs at its forced breaks, as {@link #paragraphRanges} has them. */
     static List<String> splitParagraphs(String text) {
         List<String> paragraphs = new ArrayList<>();
         for (int[] range : paragraphRanges(text)) {
@@ -526,8 +524,11 @@ public final class CgTextLayoutEngine {
         return paragraphs;
     }
 
-    /** {@code [start, end)} char ranges for each paragraph, split on {@code \r\n}/{@code \r}/{@code \n}. */
-    private static List<int[]> paragraphRanges(String text) {
+    /**
+     * {@code [start, end)} char ranges for each paragraph, split where CSS forces a line: {@code \r\n}, {@code \r},
+     * {@code \n}, and UAX #14's other hard breaks (vertical tab, form feed, NEL, {@code U+2028}, {@code U+2029}).
+     */
+    static List<int[]> paragraphRanges(String text) {
         List<int[]> ranges = new ArrayList<>();
         int len = text.length();
         int start = 0;
@@ -540,7 +541,7 @@ public final class CgTextLayoutEngine {
                     i++;
                 }
                 start = i + 1;
-            } else if (c == '\n') {
+            } else if (c == '\n' || c == 0x0B || c == 0x0C || c == 0x85 || c == 0x2028 || c == 0x2029) {
                 ranges.add(new int[]{start, i});
                 start = i + 1;
             }
@@ -550,34 +551,34 @@ public final class CgTextLayoutEngine {
         return ranges;
     }
 
-    private static int bidiFlagFor(CgTextDirection direction) {
-        return switch (direction) {
-            case LTR -> Bidi.DIRECTION_LEFT_TO_RIGHT;
-            case RTL -> Bidi.DIRECTION_RIGHT_TO_LEFT;
-            case AUTO -> Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT;
-        };
+    /** Where the run of one level starting at {@code from} ends. A null {@code levels} is all level 0. */
+    private static int runEnd(byte[] levels, int from, int length) {
+        if (levels == null) return length;
+        int end = from + 1;
+        while (end < length && levels[end] == levels[from]) end++;
+        return end;
     }
 
     private static List<CgShapedRun> splitAndShapeRuns(String text, CgFontFamily family, CgTextDirection direction,
                                                        boolean emoji, CgFontVariantEmoji variant) {
         List<CgEmojiTokens.Token> tokens = emoji ? CgEmojiTokens.find(text) : List.of();
-        Bidi bidi;
+        byte[] levels;
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "shape.bidi")) {
-            bidi = new Bidi(neutral(text, tokens), bidiFlagFor(direction));
+            levels = CgBidi.levels(neutral(text, tokens), direction);
         }
-        int runCount = bidi.getRunCount();
-        List<CgShapedRun> runs = new ArrayList<CgShapedRun>(runCount);
+        List<CgShapedRun> runs = new ArrayList<CgShapedRun>();
 
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "shape.collectRuns")) {
-            for (int i = 0; i < runCount; i++) {
-                int start = bidi.getRunStart(i);
-                int end = bidi.getRunLimit(i);
-                int level = bidi.getRunLevel(i);
+            int length = text.length(), start = 0;
+            do {
+                int end = runEnd(levels, start, length);
+                int level = levels == null || start == length ? 0 : levels[start];
                 boolean rtl = (level % 2) != 0;
                 int before = runs.size();
                 collectWithPictures(text, start, end, rtl, family, runs, null, tokens, variant);
                 for (int k = before; k < runs.size(); k++) runs.get(k).bidiLevel(level);
-            }
+                start = end;
+            } while (start < length);
         }
 
         return runs;
@@ -604,14 +605,13 @@ public final class CgTextLayoutEngine {
                                                        CgTextDirection direction, boolean emoji,
                                                        CgFontVariantEmoji variant) {
         List<CgEmojiTokens.Token> tokens = emoji ? CgEmojiTokens.find(text) : List.of();
-        Bidi bidi = new Bidi(neutral(text, tokens), bidiFlagFor(direction));
-        int runCount = bidi.getRunCount();
-        List<CgShapedRun> runs = new ArrayList<>(runCount);
+        byte[] levels = CgBidi.levels(neutral(text, tokens), direction);
+        List<CgShapedRun> runs = new ArrayList<>();
 
-        for (int i = 0; i < runCount; i++) {
-            int bidiStart = bidi.getRunStart(i);
-            int bidiEnd = bidi.getRunLimit(i);
-            int level = bidi.getRunLevel(i);
+        int length = text.length();
+        for (int bidiStart = 0, bidiEnd = -1; bidiEnd < 0 || bidiStart < length; bidiStart = bidiEnd) {
+            bidiEnd = runEnd(levels, bidiStart, length);
+            int level = levels == null || bidiStart == length ? 0 : levels[bidiStart];
             boolean rtl = (level % 2) != 0;
 
             for (int[] shapeRange : shapingSegments(bidiStart, bidiEnd, spans)) {
@@ -1402,22 +1402,13 @@ public final class CgTextLayoutEngine {
     }
 
     /**
-     * Collects UAX#14 line-break boundary char offsets for the whole paragraph, once,
-     * so per-line justifiable tagging doesn't re-run {@link BreakIterator} per line.
-     * Excludes the trivial boundary at {@code 0} (breaking before any text is useless —
-     * same exclusion {@link CgLineBreaker#collectBoundaries} applies).
+     * The offsets a paragraph may break at, its end among them, once for the whole paragraph so per-line justifiable
+     * tagging doesn't run {@link CgWebLineBreaks} per line.
      */
     static BitSet collectLineBreakBoundaries(String paragraphText) {
-        BreakIterator iterator = BreakIterator.getLineInstance(Locale.ROOT);
-        iterator.setText(paragraphText);
         BitSet boundaries = new BitSet(paragraphText.length() + 1);
-        int boundary = iterator.first();
-        while (boundary != BreakIterator.DONE) {
-            if (boundary > 0) {
-                boundaries.set(boundary);
-            }
-            boundary = iterator.next();
-        }
+        for (int at : CgWebLineBreaks.opportunities(paragraphText)) boundaries.set(at);
+        if (!paragraphText.isEmpty()) boundaries.set(paragraphText.length());
         return boundaries;
     }
 

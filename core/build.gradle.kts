@@ -3,6 +3,7 @@ import cgbuildlogic.consumerApi
 import cgbuildlogic.consumerApiPreferring
 import cgbuildlogic.publishedModule
 import cgbuildlogic.registerDownloadTasks
+import java.net.URI
 import java.security.MessageDigest
 import java.io.File as JFile
 
@@ -283,6 +284,67 @@ onJava8Copy("allocationProofsOnJava8Copy", "The *AllocationTest proofs against t
         "*AllocationTest")
 // A codec from a class's fields reflects on what the downgrade made of it: ./gradlew :core:fieldsOfOnJava8Copy
 onJava8Copy("fieldsOfOnJava8Copy", "CgFieldsOfTest against the Java 8 copies of core and platform.", "*CgFieldsOfTest")
+
+// ── unicodeTest: text against Unicode's own test files ──
+// Compiled for Java 8 against the Java 8 copies, because what Java's own classes answer depends on the JVM that runs
+// them. By hand: ./gradlew :core:unicode :core:unicodeOnJava8. CrystalGUI's `conformance` runs the first.
+val unicodeFiles by tasks.registering {
+    description = "Downloads Unicode's test files, once for every checkout on the computer."
+    val version = "18.0.0"
+    val to = File(System.getProperty("user.home"), ".cache/crystalgui/unicode/$version")
+    val files = listOf("BidiTest.txt", "BidiCharacterTest.txt", "auxiliary/LineBreakTest.txt", "auxiliary/GraphemeBreakTest.txt",
+            "auxiliary/WordBreakTest.txt")
+    onlyIf { files.any { !File(to, it.substringAfter('/')).isFile } }
+    doLast {
+        to.mkdirs()
+        for (file in files) {
+            val into = File(to, file.substringAfter('/'))
+            if (into.isFile) continue
+            logger.lifecycle("Downloading Unicode's $file")
+            // Moved into place, so half a download is seen as none
+            val part = File(to, into.name + ".part")
+            URI.create("https://www.unicode.org/Public/$version/ucd/$file").toURL().openStream().use { from -> part.outputStream().use { from.copyTo(it) } }
+            if (!part.renameTo(into)) throw GradleException("could not write $into")
+        }
+    }
+}
+val unicodeTest: SourceSet by sourceSets.creating
+dependencies { "unicodeTestImplementation"("junit:junit:$junitVer") }
+run {
+    val platform = project(":platform").layout.buildDirectory
+    val platformBuild = platform.get().asFile.toPath()
+    val coreMain = sourceSets["main"].output
+    val java8Copies = sourceSets["downgraded"].output +
+            files(platform.dir("downgraded/classes"), platform.dir("resources/main")) +
+            configurations["testRuntimeClasspath"].filter { f -> f !in coreMain.files && !f.toPath().startsWith(platformBuild) }
+    unicodeTest.compileClasspath = java8Copies + configurations["unicodeTestCompileClasspath"]
+    tasks.named<JavaCompile>(unicodeTest.compileJavaTaskName) {
+        dependsOn(":platform:downgradedJar", "downgradedJar")
+        javaCompiler.set(tasks.compileJava.get().javaCompiler)
+        options.release.set(8)
+        options.compilerArgs.addAll(listOf("-Xlint:-options", "-proc:none"))
+    }
+    for ((task, java) in listOf("unicode" to 25, "unicodeOnJava8" to 8)) {
+        tasks.register<Test>(task) {
+            description = "Text against Unicode's test files, on Java $java."
+            group = "verification"
+            useJUnit()
+            testClassesDirs = unicodeTest.output.classesDirs
+            classpath = unicodeTest.output + java8Copies
+            javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(java)) })
+            systemProperty("crystalgraphics.unicode",
+                    System.getProperty("user.home") + "/.cache/crystalgui/unicode/18.0.0")
+            systemProperty("crystalgraphics.unicode.results",
+                    providers.gradleProperty("conformanceDir")
+                    .getOrElse(layout.buildDirectory.dir("conformance").get().asFile.absolutePath))
+            testLogging { showStandardStreams = true }
+            outputs.upToDateWhen { false }
+            dependsOn(unicodeFiles)
+            // CrystalGUI's command prints what failed, and still plays its other suites
+            ignoreFailures = gradle.parent?.startParameter?.taskNames.orEmpty().any { it.substringAfterLast(':') == "conformance" }
+        }
+    }
+}
 
 // T9: JMH for the innermost loops (GPL-2.0 with the classpath exception: a development tool, never shipped). By hand
 // when a loop changes, B/op from -prof gc reading 0: ./gradlew :core:jmh [-Pjmh.include=CgCurveBench]
