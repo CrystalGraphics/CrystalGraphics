@@ -670,6 +670,7 @@ public class CgLineBreaker {
                 .safeToBreakBefore(safeToBreakBefore)
                 .argbColor(run.argbColor())
                 .decorations(run.decorations())
+                .decorationArgb(run.decorationArgb())
                 .shapedAs(run)
                 .baselineShift(run.baselineShift())
                 .syntheticBold(run.syntheticBold())
