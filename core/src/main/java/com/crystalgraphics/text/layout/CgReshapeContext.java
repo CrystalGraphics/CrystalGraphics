@@ -1,10 +1,7 @@
 package com.crystalgraphics.text.layout;
 
 import com.crystalgraphics.api.text.CgShapedRun;
-
-import java.text.BreakIterator;
-import java.util.Arrays;
-import java.util.Locale;
+import com.crystalgraphics.text.unicode.CgGraphemes;
 
 /**
  * Carries the source text a paragraph's {@link CgShapedRun}s were shaped from,
@@ -63,18 +60,7 @@ public final class CgReshapeContext {
         int[] cached = graphemeBoundaries;
         if (cached != null) return cached;
 
-        BreakIterator iterator = BreakIterator.getCharacterInstance(Locale.ROOT);
-        iterator.setText(sourceText);
-        int length = sourceText.length();
-        int[] result = new int[Math.max(16, Math.min(length, 1024))];
-        int count = 0;
-        iterator.first();
-        for (int b = iterator.next(); b != BreakIterator.DONE; b = iterator.next()) {
-            if (b <= 0 || b >= length) continue;
-            if (count == result.length) result = Arrays.copyOf(result, count * 2);
-            result[count++] = b;
-        }
-        cached = count == result.length ? result : Arrays.copyOf(result, count);
+        cached = CgGraphemes.boundaries(sourceText);
         graphemeBoundaries = cached; // benign race: any thread computes an equal array
         return cached;
     }

@@ -10,16 +10,14 @@ import com.crystalgraphics.api.font.CgFontKey;
  * of these, not one.
  *
  * <h3>Formulas</h3>
- * <p>Thickness and vertical offset follow Blink's fallback formulas
- * ({@code text_decoration_offset.cc}/{@code font_metrics.h}) — the same ones browsers fall
- * back to when a font's own {@code post} table underline metrics aren't consulted:</p>
+ * <p>Blink's ({@code text_decoration_info.cc}), with {@code y} the middle of the line:</p>
  * <ul>
- *   <li>{@code thickness = fontSizePx / 10}</li>
- *   <li>underline {@code y = baseline + max(1, ceil(thickness / 2))} (below baseline)</li>
- *   <li>strikethrough {@code y = baseline - xHeight / 2} (centered on the visual middle of
- *       lowercase letters, not a fraction of the full ascent — that overshoots into cap-height/
- *       ascender territory for fonts with generous ascent headroom)</li>
- *   <li>overline {@code y = baseline - ascent + thickness / 2} (at the top of the em box)</li>
+ *   <li>{@code thickness}: as asked, else {@code fontSizePx / 10}; floored to whole pixels, at least 1, and the
+ *       top of the line snapped to a pixel</li>
+ *   <li>underline {@code y = baseline + max(1, ceil(thickness / 2)) + thickness / 2}, or
+ *       {@code baseline + offset + thickness / 2} with an offset</li>
+ *   <li>strikethrough {@code y = baseline - ascent / 3}</li>
+ *   <li>overline {@code y = baseline - ascent - thickness / 2}: it grows up from the text's top</li>
  * </ul>
  *
  * @param x0        left edge, layout-origin-relative

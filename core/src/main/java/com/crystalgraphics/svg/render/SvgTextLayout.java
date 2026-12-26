@@ -279,7 +279,7 @@ public final class SvgTextLayout {
 
     /** {@code text} as {@code direction} and {@code unicode-bidi} order it: the marks Unicode's algorithm reads. */
     public static String ordered(SvgStyle style, String text) {
-        // LRO and RLO override, RLE embeds a right-to-left run (java.text.Bidi has no isolates); PDF closes each
+        // LRO and RLO override, RLE embeds a right-to-left run; PDF closes each
         if (style.bidiOverride()) return (style.rtl() ? '\u202E' : '\u202D') + text + '\u202C';
         return style.rtl() ? '\u202B' + text + '\u202C' : text;
     }

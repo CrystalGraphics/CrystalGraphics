@@ -21508,6 +21508,7 @@ com/crystalgraphics/svg/SvgPicture
   method public animates ()Z
   method public asksSize ()Z
   method public document ()Lcom/crystalgraphics/svg/SvgDocument;
+  method public hasRatio ()Z
   method public height ()F
   method public isEmpty ()Z
   method public live ()Lcom/crystalgraphics/svg/SvgPictureEngine$Live;
@@ -21515,7 +21516,10 @@ com/crystalgraphics/svg/SvgPicture
   method public maxY ()F
   method public minX ()F
   method public minY ()F
+  method public naturalHeight ()F
+  method public naturalWidth ()F
   method public outgrows ()Z
+  method public sized ()Z
   method public source ()Ljava/lang/String;
   method public styled (Lcom/crystalgraphics/svg/style/SvgStyleSource;)Lcom/crystalgraphics/svg/SvgDocument;
   method public symbol (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgPicture;
@@ -23089,6 +23093,10 @@ com/crystalgraphics/text/layout/CgTextShaper
   method public shape (Ljava/lang/String;IILcom/crystalgraphics/api/font/CgFontKey;Lcom/crystalgraphics/api/font/CgFont;ZLcom/crystalgraphics/harfbuzz/HBFont;)Lcom/crystalgraphics/api/text/CgShapedRun;
   method public shape (Ljava/lang/String;IILcom/crystalgraphics/api/font/CgFontKey;Lcom/crystalgraphics/api/font/CgFont;ZLcom/crystalgraphics/harfbuzz/HBFont;Ljava/util/List;)Lcom/crystalgraphics/api/text/CgShapedRun;
   method public shape (Ljava/lang/String;IILcom/crystalgraphics/api/font/CgFontKey;Lcom/crystalgraphics/api/font/CgFont;ZLcom/crystalgraphics/harfbuzz/HBFont;Ljava/util/List;Ljava/lang/String;Z)Lcom/crystalgraphics/api/text/CgShapedRun;
+com/crystalgraphics/text/layout/CgWebLineBreaks
+  access public,final
+  extends java/lang/Object
+  method public,static opportunities (Ljava/lang/CharSequence;)[I
 com/crystalgraphics/text/layout/RunReshaper
   access public,abstract,interface
   extends java/lang/Object
@@ -23615,6 +23623,26 @@ com/crystalgraphics/text/style/CgTextStylePreparer
   implements com/crystalgraphics/asset/load/CgAssetPreparer
   method public <init> ()V
   method public plan (Ljava/lang/Object;Lcom/crystalgraphics/asset/load/CgAssetPreparer$Plan;)V
+com/crystalgraphics/text/unicode/CgBidi
+  access public,final
+  extends java/lang/Object
+  method public,static levels (Ljava/lang/CharSequence;Lcom/crystalgraphics/api/text/CgTextDirection;)[B
+  method public,static paragraphLevel (Ljava/lang/CharSequence;Lcom/crystalgraphics/api/text/CgTextDirection;)I
+  method public,static reorderVisually ([B[Ljava/lang/Object;)V
+com/crystalgraphics/text/unicode/CgGraphemes
+  access public,final
+  extends java/lang/Object
+  method public,static boundaries (Ljava/lang/CharSequence;)[I
+  method public,static next (Ljava/lang/CharSequence;I)I
+  method public,static previous (Ljava/lang/CharSequence;I)I
+com/crystalgraphics/text/unicode/CgLineBreaks
+  access public,final
+  extends java/lang/Object
+  method public,static opportunities (Ljava/lang/CharSequence;)[I
+com/crystalgraphics/text/unicode/CgWords
+  access public,final
+  extends java/lang/Object
+  method public,static boundaries (Ljava/lang/CharSequence;)[I
 com/crystalgraphics/util/CgBoxedInts
   access public,final
   extends java/lang/Object

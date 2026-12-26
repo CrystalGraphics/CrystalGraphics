@@ -1,5 +1,7 @@
 package com.crystalgraphics.text.layout;
 
+import com.crystalgraphics.text.unicode.CgBidi;
+import com.crystalgraphics.text.unicode.CgGraphemes;
 import com.crystalgraphics.api.text.CgLineShape;
 import com.crystalgraphics.api.text.CgCjkRules;
 import com.crystalgraphics.api.text.CgHyphens;
@@ -10,16 +12,13 @@ import com.crystalgraphics.api.text.CgTextLayout;
 import com.crystalgraphics.trace.CgTrace;
 import com.crystalgraphics.util.trace.CgChannels;
 
-import java.text.Bidi;
 import com.crystalgraphics.api.text.CgWordBreak;
-import java.text.BreakIterator;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * Stateless line breaker that splits shaped runs into visual lines.
@@ -33,26 +32,26 @@ import java.util.Locale;
  *   <li>Accumulate runs onto the current line until adding a run would exceed
  *       {@code maxWidth} (if positive).</li>
  *   <li>When a run overflows, split it at real Unicode line-break boundaries
- *       ({@link BreakIterator#getLineInstance}, UAX #14) — the largest fitting
+ *       ({@link CgWebLineBreaks}) — the largest fitting
  *       prefix is found via binary search rather than linear scan, since a full
  *       re-shape is required to measure each candidate. If no word-level boundary
  *       produces a fitting prefix at all (a single token wider than the line on
  *       its own), fall back to forced grapheme-cluster-level breaking
- *       ({@link BreakIterator#getCharacterInstance}) so the token still gets
+ *       ({@link CgGraphemes}) so the token still gets
  *       sliced to fit — never severing a combining-character sequence or
  *       surrogate pair. Word-level wrapping resumes immediately for whatever
  *       text follows the forced break.</li>
  *   <li>After gathering all logical runs for a line, apply per-line BiDi visual
- *       reordering using {@link Bidi#reorderVisually}.</li>
+ *       reordering using {@link CgBidi#reorderVisually}.</li>
  *   <li>Stop adding lines when total height exceeds {@code maxHeight} (if positive).</li>
  * </ol>
  *
  * <h3>Break opportunities</h3>
- * <p>Word-level break opportunities are whatever {@link BreakIterator#getLineInstance}
+ * <p>Word-level break opportunities are whatever {@link CgWebLineBreaks}
  * reports for the {@linkplain Locale#ROOT root locale} (UAX #14 — spaces, hyphens,
  * CJK ideograph boundaries, punctuation classes, etc., not a hardcoded character
  * list). When none of those fit, grapheme-cluster boundaries from
- * {@link BreakIterator#getCharacterInstance} are used instead, guaranteeing
+ * {@link CgGraphemes} are used instead, guaranteeing
  * {@code maxWidth} is respected even for a single unbreakable token.</p>
  *
  * @see CgShapedRun
@@ -249,8 +248,22 @@ public class CgLineBreaker {
     }
 
     /**
-     * Splits a run at Unicode line-break boundaries (UAX #14, via
-     * {@link BreakIterator#getLineInstance}). Finds the largest boundary whose
+     * Where {@code segment} may wrap: offsets to break after, ascending, excluding 0 and its length.
+     */
+    static int[] breakOpportunities(String segment, CgWordBreak wordBreak, CgCjkRules.LineBreak rule) {
+        if (rule == CgCjkRules.LineBreak.ANYWHERE) return CgGraphemes.boundaries(segment);
+        return switch (wordBreak) {
+            case NORMAL -> CgCjk.apply(segment, CgWebLineBreaks.opportunities(segment), rule);
+            case KEEP_ALL -> Arrays.stream(CgWebLineBreaks.opportunities(segment))
+                    .filter(at -> !(isCjk(segment.codePointBefore(at)) && isCjk(segment.codePointAt(at)))).toArray();
+            // Any character, but a space stays at the end of its line
+            case BREAK_ALL -> Arrays.stream(CgGraphemes.boundaries(segment))
+                    .filter(at -> segment.charAt(at) != ' ').toArray();
+        };
+    }
+
+    /**
+     * Splits a run at line-break boundaries ({@link CgWebLineBreaks}). Finds the largest boundary whose
      * re-shaped prefix still fits {@code availableWidth} via binary search — width
      * is assumed to grow monotonically with included text, the same assumption
      * production line breakers make for this purpose.
@@ -295,23 +308,7 @@ public class CgLineBreaker {
 
         int[] boundaries;
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "lineBreak.collectBoundaries")) {
-            // CORRECTED, because the JDK's line iterator is a legacy ruleset rather than the
-            // annex it is named after -- it breaks `a.b` and `a:b` and never breaks `a/b`.
-            // @see CgBreakOpportunities
-            boundaries = switch (wordBreak) {
-                case NORMAL -> CgBreakOpportunities.correct(segment, collectBoundaries(LINE_ITERATOR.get(), segment));
-                case KEEP_ALL -> Arrays.stream(CgBreakOpportunities.correct(segment,
-                                collectBoundaries(LINE_ITERATOR.get(), segment)))
-                        .filter(at -> !(isCjk(segment.codePointBefore(at)) && isCjk(segment.codePointAt(at)))).toArray();
-                // Any character, but a space stays at the end of its line
-                case BREAK_ALL -> Arrays.stream(collectBoundaries(BreakIterator.getCharacterInstance(), segment))
-                        .filter(at -> segment.charAt(at) != ' ').toArray();
-            };
-        }
-        if (cjk.lineBreak() == CgCjkRules.LineBreak.ANYWHERE) {
-            boundaries = collectBoundaries(BreakIterator.getCharacterInstance(), segment);
-        } else if (wordBreak == CgWordBreak.NORMAL) {
-            boundaries = CgCjk.apply(segment, boundaries, cjk.lineBreak());
+            boundaries = breakOpportunities(segment, wordBreak, cjk.lineBreak());
         }
         // A break after a soft hyphen shows a hyphen, so it is searched for apart, with the hyphen's width
         int[] divisions = wordBreak == CgWordBreak.BREAK_ALL ? NO_BREAKS : divisions(sourceText, runStart, runEnd);
@@ -375,7 +372,7 @@ public class CgLineBreaker {
     }
 
     /**
-     * Forces a break at a grapheme-cluster boundary ({@link BreakIterator#getCharacterInstance})
+     * Forces a break at a grapheme-cluster boundary ({@link CgGraphemes})
      * when no word-level break fits — guarantees {@code maxWidth} is respected even for a
      * single unbreakable token, at the cost of splitting mid-word. Never severs a
      * combining-character sequence or surrogate pair, since grapheme-cluster boundaries
@@ -673,6 +670,7 @@ public class CgLineBreaker {
                 .safeToBreakBefore(safeToBreakBefore)
                 .argbColor(run.argbColor())
                 .decorations(run.decorations())
+                .decorationArgb(run.decorationArgb())
                 .shapedAs(run)
                 .baselineShift(run.baselineShift())
                 .syntheticBold(run.syntheticBold())
@@ -921,55 +919,8 @@ public class CgLineBreaker {
     }
 
     /**
-     * Collects break boundaries from a {@link BreakIterator} over {@code segment}, excluding
-     * the boundary at {@code segment.length()} (there's no point splitting at the very end —
-     * nothing follows) and the implicit boundary at 0 (breaking before any text is useless).
-     * Each returned offset is a position where {@code segment} may be split, matching the
-     * "break *after* this position" convention {@link #buildFragments} expects.
-     */
-    private static int[] collectBoundaries(BreakIterator iterator, String segment) {
-        iterator.setText(segment);
-        int length = segment.length();
-
-        // Grown int[] rather than an ArrayList<Integer>. The character-instance caller emits one
-        // boundary per grapheme, so the boxed version allocated an Integer for very nearly every
-        // character of every segment it scanned -- measured at 49,190 boxes across 105 grapheme
-        // fallbacks on one cold frame, which is most of what made that path 10.6 ms.
-        int[] result = new int[16];
-        int count = 0;
-
-        iterator.first();
-        for (int boundary = iterator.next(); boundary != BreakIterator.DONE; boundary = iterator.next()) {
-            // The boundary at length() is excluded deliberately -- see this method's javadoc.
-            if (boundary >= length) continue;
-            if (count == result.length) result = Arrays.copyOf(result, count * 2);
-            result[count++] = boundary;
-        }
-        return count == result.length ? result : Arrays.copyOf(result, count);
-    }
-
-    /**
-     * Per-thread {@link BreakIterator}s, because constructing one is not cheap (rule-based, with
-     * table setup) and {@link #splitAtGraphemeBreaks} was constructing a fresh character instance
-     * on every call — 105 of them on a single cold frame of {@code text-3d}.
-     *
-     * <p>Thread-local rather than plain fields: {@code CgTextLayoutEngine} holds one
-     * {@code CgLineBreaker} in a {@code static final}, so the breaker is shared process-wide, and
-     * {@code BreakIterator} is explicitly not thread-safe — it carries the text and a cursor. A
-     * shared instance would corrupt concurrent layout in a way that shows up as wrong wrap points
-     * under load and nowhere else.</p>
-     *
-     * <p>Both are stateless between uses from the caller's point of view: {@link #collectBoundaries}
-     * calls {@code setText} before reading anything, which resets the cursor.</p>
-     */
-    private static final ThreadLocal<BreakIterator> LINE_ITERATOR =
-            ThreadLocal.withInitial(() -> BreakIterator.getLineInstance(Locale.ROOT));
-    private static final ThreadLocal<BreakIterator> CHARACTER_ITERATOR =
-            ThreadLocal.withInitial(() -> BreakIterator.getCharacterInstance(Locale.ROOT));
-
-    /**
      * Reorder runs within a single line from logical to visual order using
-     * {@link Bidi#reorderVisually}.
+     * {@link CgBidi#reorderVisually}.
      *
      * <p>If all runs are LTR, no reordering is needed and the input order is
      * preserved. For mixed-direction lines, each run's BiDi level is used to
@@ -1002,9 +953,8 @@ public class CgLineBreaker {
             levels[i] = (byte) (run.bidiLevel() != 0 ? run.bidiLevel() : run.rtl() ? 1 : 0);
         }
 
-        // Bidi.reorderVisually reorders the objects array in-place
         Object[] objects = logicalRuns.toArray();
-        Bidi.reorderVisually(levels, 0, objects, 0, objects.length);
+        CgBidi.reorderVisually(levels, objects);
 
         List<CgShapedRun> visualRuns = new ArrayList<CgShapedRun>(objects.length);
         for (Object obj : objects) {

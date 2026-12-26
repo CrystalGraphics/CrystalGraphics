@@ -13,7 +13,7 @@ package com.crystalgraphics.api.text;
  * (or at least may need to be re-evaluated against) the width/height being wrapped to.</p>
  *
  * @param direction         overall paragraph direction; {@link CgTextDirection#AUTO} preserves
- *                          today's {@link java.text.Bidi}-based auto-detection
+ *                          today's {@link com.crystalgraphics.text.unicode.CgBidi}-based auto-detection
  * @param tabStopWidth      {@code \t} expansion width in logical pixels; {@code <= 0} disables
  *                          expansion (tabs shape as whatever glyph the font has for U+0009).
  *                          <strong>v1 limitation:</strong> only implemented for the plain-text
@@ -35,7 +35,8 @@ package com.crystalgraphics.api.text;
  *                          false leaves it as written, as a code editor does
  * @param palette           which palette colour fonts draw in, CSS {@code font-palette}
  * @param variantEmoji      which presentation a character with both takes, CSS {@code font-variant-emoji}
- * @param underlineThickness logical pixels an underline and an overline are thick; 0 takes the font's
+ * @param underlineThickness logical pixels a decoration line is thick; 0 is a tenth of the font size, a negative
+ *                           number the font's own thickness
  * @param underlineOffset   logical pixels from the baseline down to an underline's top; {@code NaN} takes the
  *                          font's place
  * @param wordBreak         where a line may break, CSS {@code word-break}

@@ -1,5 +1,7 @@
 package com.crystalgraphics.text.layout;
 
+import com.crystalgraphics.text.unicode.CgBidi;
+import com.crystalgraphics.text.unicode.CgGraphemes;
 import com.crystalgraphics.api.text.CgLineShape;
 import com.crystalgraphics.api.text.CgDecorationRules;
 import com.crystalgraphics.api.text.CgCjkRules;
@@ -35,9 +37,7 @@ import com.crystalgraphics.api.text.CgTextDecoration;
 import com.crystalgraphics.api.text.CgTextDirection;
 import com.crystalgraphics.api.text.CgTextLayout;
 
-import java.text.Bidi;
 import com.crystalgraphics.api.text.CgWordBreak;
-import java.text.BreakIterator;
 import java.util.ArrayList;
 import java.util.BitSet;
 import com.crystalgraphics.api.text.CgFontFeature;
@@ -468,14 +468,12 @@ public final class CgTextLayoutEngine {
         }
 
         List<CgShapedRun> trimmed = new ArrayList<>(lastLine);
-        BreakIterator characters = BreakIterator.getCharacterInstance();
-        characters.setText(context.sourceText());
         while (!trimmed.isEmpty()) {
             CgShapedRun last = trimmed.get(trimmed.size() - 1);
             float before = lineWidth(trimmed) - last.totalAdvance();
             int start = last.sourceStart(), end = last.sourceEnd();
             while (end > start && context.sourceText().charAt(end - 1) == ' ') end--;
-            for (; end > start; end = characters.preceding(end)) {
+            for (; end > start; end = CgGraphemes.previous(context.sourceText(), end)) {
                 CgShapedRun cut = end == last.sourceEnd() ? last : reshaper.reshape(context, last, start, end);
                 if (maxWidth <= 0 || before + cut.totalAdvance() + ellipsisWidth <= maxWidth) {
                     trimmed.set(trimmed.size() - 1, cut);
@@ -517,7 +515,7 @@ public final class CgTextLayoutEngine {
         };
     }
 
-    /** Splits {@code text} into paragraphs on {@code \r\n}/{@code \r}/{@code \n}. */
+    /** Splits {@code text} into paragraphs at its forced breaks, as {@link #paragraphRanges} has them. */
     static List<String> splitParagraphs(String text) {
         List<String> paragraphs = new ArrayList<>();
         for (int[] range : paragraphRanges(text)) {
@@ -526,8 +524,11 @@ public final class CgTextLayoutEngine {
         return paragraphs;
     }
 
-    /** {@code [start, end)} char ranges for each paragraph, split on {@code \r\n}/{@code \r}/{@code \n}. */
-    private static List<int[]> paragraphRanges(String text) {
+    /**
+     * {@code [start, end)} char ranges for each paragraph, split where CSS forces a line: {@code \r\n}, {@code \r},
+     * {@code \n}, and UAX #14's other hard breaks (vertical tab, form feed, NEL, {@code U+2028}, {@code U+2029}).
+     */
+    static List<int[]> paragraphRanges(String text) {
         List<int[]> ranges = new ArrayList<>();
         int len = text.length();
         int start = 0;
@@ -540,7 +541,7 @@ public final class CgTextLayoutEngine {
                     i++;
                 }
                 start = i + 1;
-            } else if (c == '\n') {
+            } else if (c == '\n' || c == 0x0B || c == 0x0C || c == 0x85 || c == 0x2028 || c == 0x2029) {
                 ranges.add(new int[]{start, i});
                 start = i + 1;
             }
@@ -550,34 +551,34 @@ public final class CgTextLayoutEngine {
         return ranges;
     }
 
-    private static int bidiFlagFor(CgTextDirection direction) {
-        return switch (direction) {
-            case LTR -> Bidi.DIRECTION_LEFT_TO_RIGHT;
-            case RTL -> Bidi.DIRECTION_RIGHT_TO_LEFT;
-            case AUTO -> Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT;
-        };
+    /** Where the run of one level starting at {@code from} ends. A null {@code levels} is all level 0. */
+    private static int runEnd(byte[] levels, int from, int length) {
+        if (levels == null) return length;
+        int end = from + 1;
+        while (end < length && levels[end] == levels[from]) end++;
+        return end;
     }
 
     private static List<CgShapedRun> splitAndShapeRuns(String text, CgFontFamily family, CgTextDirection direction,
                                                        boolean emoji, CgFontVariantEmoji variant) {
         List<CgEmojiTokens.Token> tokens = emoji ? CgEmojiTokens.find(text) : List.of();
-        Bidi bidi;
+        byte[] levels;
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "shape.bidi")) {
-            bidi = new Bidi(neutral(text, tokens), bidiFlagFor(direction));
+            levels = CgBidi.levels(neutral(text, tokens), direction);
         }
-        int runCount = bidi.getRunCount();
-        List<CgShapedRun> runs = new ArrayList<CgShapedRun>(runCount);
+        List<CgShapedRun> runs = new ArrayList<CgShapedRun>();
 
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "shape.collectRuns")) {
-            for (int i = 0; i < runCount; i++) {
-                int start = bidi.getRunStart(i);
-                int end = bidi.getRunLimit(i);
-                int level = bidi.getRunLevel(i);
+            int length = text.length(), start = 0;
+            do {
+                int end = runEnd(levels, start, length);
+                int level = levels == null || start == length ? 0 : levels[start];
                 boolean rtl = (level % 2) != 0;
                 int before = runs.size();
                 collectWithPictures(text, start, end, rtl, family, runs, null, tokens, variant);
                 for (int k = before; k < runs.size(); k++) runs.get(k).bidiLevel(level);
-            }
+                start = end;
+            } while (start < length);
         }
 
         return runs;
@@ -604,14 +605,13 @@ public final class CgTextLayoutEngine {
                                                        CgTextDirection direction, boolean emoji,
                                                        CgFontVariantEmoji variant) {
         List<CgEmojiTokens.Token> tokens = emoji ? CgEmojiTokens.find(text) : List.of();
-        Bidi bidi = new Bidi(neutral(text, tokens), bidiFlagFor(direction));
-        int runCount = bidi.getRunCount();
-        List<CgShapedRun> runs = new ArrayList<>(runCount);
+        byte[] levels = CgBidi.levels(neutral(text, tokens), direction);
+        List<CgShapedRun> runs = new ArrayList<>();
 
-        for (int i = 0; i < runCount; i++) {
-            int bidiStart = bidi.getRunStart(i);
-            int bidiEnd = bidi.getRunLimit(i);
-            int level = bidi.getRunLevel(i);
+        int length = text.length();
+        for (int bidiStart = 0, bidiEnd = -1; bidiEnd < 0 || bidiStart < length; bidiStart = bidiEnd) {
+            bidiEnd = runEnd(levels, bidiStart, length);
+            int level = levels == null || bidiStart == length ? 0 : levels[bidiStart];
             boolean rtl = (level % 2) != 0;
 
             for (int[] shapeRange : shapingSegments(bidiStart, bidiEnd, spans)) {
@@ -1287,11 +1287,9 @@ public final class CgTextLayoutEngine {
         switch (style) {
             case SOLID -> out.add(line);
             case DOUBLE -> {
-                // Below an underline, above an overline, either side of a line-through's middle
-                float first = kind == CgTextDecoration.STRIKETHROUGH ? y - t : y;
-                float second = first + (kind == CgTextDecoration.OVERLINE ? -2f * t : 2f * t);
-                out.add(piece(line, x0, x1, first));
-                out.add(piece(line, x0, x1, second));
+                // The second line a pixel clear of the first: above an overline, below the others
+                out.add(line);
+                out.add(piece(line, x0, x1, y + (kind == CgTextDecoration.OVERLINE ? -t - 1f : t + 1f)));
             }
             case DOTTED, DASHED -> {
                 float on = style == CgDecorationStyle.DOTTED ? t : 3f * t, off = style == CgDecorationStyle.DOTTED ? t : 2f * t;
@@ -1329,38 +1327,25 @@ public final class CgTextLayoutEngine {
                                                                float asked, float underlineAt) {
         CgFontMetrics metrics = font != null ? font.getMetrics() : fallbackMetrics;
         float fontSizePx = fontKey != null ? fontKey.getTargetPx() : (metrics.getAscender() + metrics.getDescender());
-        // THE FONT'S OWN LINES FIRST, as a browser takes them from `post` and `OS/2`; Blink's fallbacks only for a
-        // face that states none. An overline has no metric of its own anywhere, so it takes the underline's weight.
-        float fallback = Math.max(1f, fontSizePx / 10f);
-        float underlineThickness = asked > 0f ? asked
-                : metrics.hasUnderline() ? Math.max(1f, metrics.getUnderlineThickness()) : fallback;
-        float thickness;
-        float y;
-        switch (kind) {
-            case STRIKETHROUGH -> {
-                thickness = asked > 0f ? asked
-                        : metrics.hasStrikeout() ? Math.max(1f, metrics.getStrikeoutThickness()) : fallback;
-                // Centered on half of x-height — the visual middle of lowercase letters, not a
-                // fraction of the full ascent (which overshoots into cap-height/ascender territory
-                // for fonts with generous ascent headroom, confirmed visually too high in the demo).
-                y = metrics.hasStrikeout() ? baseline + metrics.getStrikeoutOffset() : baseline - metrics.getXHeight() / 2f;
-            }
-            case OVERLINE -> {
-                thickness = underlineThickness;
-                y = baseline - metrics.getAscender() + thickness / 2f;
-            }
-            default -> {
-                thickness = underlineThickness;
-                if (!Float.isNaN(underlineAt)) {
-                    y = baseline + underlineAt + thickness / 2f;
-                } else if (metrics.hasUnderline()) {
-                    y = baseline + metrics.getUnderlineOffset();
-                } else {
-                    float gap = Math.max(1f, (float) Math.ceil(thickness / 2f));
-                    y = baseline + gap;
-                }
-            }
+        // Blink's TextDecorationInfo and DecorationLinePainter: auto is a tenth of the font size, a negative knob is
+        // from-font, and a line is drawn whole pixels thick, at least one, its top on a pixel
+        boolean fromFont = asked < 0f;
+        float thickness = asked > 0f ? Math.round(asked) : fontSizePx / 10f;
+        if (fromFont && kind == CgTextDecoration.STRIKETHROUGH && metrics.hasStrikeout()) {
+            thickness = metrics.getStrikeoutThickness();
+        } else if (fromFont && kind != CgTextDecoration.STRIKETHROUGH && metrics.hasUnderline()) {
+            thickness = metrics.getUnderlineThickness();
         }
+        thickness = Math.max(1f, (float) Math.floor(thickness));
+        // y is the line's middle. A line-through's is two thirds of the way down the ascent, an overline grows up from
+        // the text's top, and an underline with no offset keeps a gap below the baseline
+        float y = switch (kind) {
+            case STRIKETHROUGH -> baseline - metrics.getAscender() / 3f;
+            case OVERLINE -> baseline - metrics.getAscender() - thickness / 2f;
+            default -> baseline + thickness / 2f
+                    + (Float.isNaN(underlineAt) ? Math.max(1f, (float) Math.ceil(thickness / 2f)) : underlineAt);
+        };
+        y = (float) Math.floor(y - thickness / 2f + 0.5f) + thickness / 2f;
         // THE DECORATION'S OWN COLOUR WHERE IT HAS ONE, and the glyphs' otherwise -- CSS's
         // `text-decoration-color: currentColor` default, in the one line that can express it. The rect
         // has carried its own colour since it was written; nothing upstream could ever say what it was.
@@ -1402,22 +1387,13 @@ public final class CgTextLayoutEngine {
     }
 
     /**
-     * Collects UAX#14 line-break boundary char offsets for the whole paragraph, once,
-     * so per-line justifiable tagging doesn't re-run {@link BreakIterator} per line.
-     * Excludes the trivial boundary at {@code 0} (breaking before any text is useless —
-     * same exclusion {@link CgLineBreaker#collectBoundaries} applies).
+     * The offsets a paragraph may break at, its end among them, once for the whole paragraph so per-line justifiable
+     * tagging doesn't run {@link CgWebLineBreaks} per line.
      */
     static BitSet collectLineBreakBoundaries(String paragraphText) {
-        BreakIterator iterator = BreakIterator.getLineInstance(Locale.ROOT);
-        iterator.setText(paragraphText);
         BitSet boundaries = new BitSet(paragraphText.length() + 1);
-        int boundary = iterator.first();
-        while (boundary != BreakIterator.DONE) {
-            if (boundary > 0) {
-                boundaries.set(boundary);
-            }
-            boundary = iterator.next();
-        }
+        for (int at : CgWebLineBreaks.opportunities(paragraphText)) boundaries.set(at);
+        if (!paragraphText.isEmpty()) boundaries.set(paragraphText.length());
         return boundaries;
     }
 

@@ -110,24 +110,36 @@ public final class SvgPicture {
     @Nullable
     private SvgPictureEngine.Live live;
     private boolean opened;
+    /** The size its root states, in lengths; -1 where it states none and its shape doesn't give it. */
+    private final float statedWidth, statedHeight;
 
     private SvgPicture(SvgDocument document, String text, @Nullable String source) {
+        this(document, text, source, true);
+    }
+
+    /** @param whole false for a symbol shown alone: its size is its viewBox's, not the one its file states */
+    private SvgPicture(SvgDocument document, String text, @Nullable String source, boolean whole) {
         this.document = document;
         this.text = text;
         this.source = source;
+        SvgStyle style = document.svgStyle();
+        SvgStyle.Size width = style.width(), height = style.height();
+        boolean wide = width.kind() == SvgStyle.Size.Kind.LENGTH && width.value() > 0f;
+        boolean high = height.kind() == SvgStyle.Size.Kind.LENGTH && height.value() > 0f;
         float[] box = document.viewBox();
+        boolean shaped = box != null && box[2] > 0f && box[3] > 0f && !document.aspect().startsWith("none");
+        this.statedWidth = !whole ? -1f : wide ? width.value() : high && shaped ? height.value() * box[2] / box[3] : -1f;
+        this.statedHeight = !whole ? -1f : high ? height.value() : wide && shaped ? width.value() * box[3] / box[2] : -1f;
         if (box != null) {
             x = box[0];
             y = box[1];
             w = box[2];
             h = box[3];
         } else {
-            SvgStyle style = document.svgStyle();
-            SvgStyle.Size width = style.width(), height = style.height();
             x = 0f;
             y = 0f;
-            w = width.kind() == SvgStyle.Size.Kind.LENGTH && width.value() > 0f ? width.value() : DEFAULT_WIDTH;
-            h = height.kind() == SvgStyle.Size.Kind.LENGTH && height.value() > 0f ? height.value() : DEFAULT_HEIGHT;
+            w = wide ? width.value() : DEFAULT_WIDTH;
+            h = high ? height.value() : DEFAULT_HEIGHT;
         }
         this.usesCurrentColor = anyCurrentColor(document);
         this.missing = SOURCE.missing(document);
@@ -334,7 +346,8 @@ public final class SvgPicture {
         if (fresh == null) throw new IllegalArgumentException("SVG " + base.name() + " has no element id=\"" + id + "\"");
         fresh.base(base.source);
         base.show(fresh, id);
-        SvgPicture picture = new SvgPicture(fresh, base.text, base.source == null ? null : base.source + "#" + id);
+        SvgPicture picture = new SvgPicture(fresh, base.text, base.source == null ? null : base.source + "#" + id,
+                !(fresh.find(id) instanceof SvgSymbol));
         picture.symbolOf = base;
         picture.part = id;
         picture.outside = base.outside;
@@ -525,6 +538,46 @@ public final class SvgPicture {
     /** The picture's height in its own units. */
     public float height() {
         return h;
+    }
+
+    /**
+     * Whether its root states a size in lengths: a {@code width} and a {@code height}, or one of them and a
+     * {@code viewBox} whose shape gives the other. With neither this nor a {@code viewBox} it is never scaled: one of
+     * its units is one of the canvas's, as in a browser.
+     */
+    public boolean sized() {
+        return statedWidth > 0f && statedHeight > 0f;
+    }
+
+    /**
+     * How wide it is drawn where nothing else says: the {@code width} its root states, else {@link #width}.
+     *
+     * <pre>{@code
+     * SvgPicture heart = SvgPicture.of("mymod:heart.svg");   // <svg width="800" height="800" viewBox="0 0 24 24">
+     * heart.naturalWidth();                                  // 800, as in a browser
+     * heart.width();                                         // 24, the grid its shapes are on
+     * }</pre>
+     */
+    public float naturalWidth() {
+        return sized() ? statedWidth : w;
+    }
+
+    /** How tall it is drawn where nothing else says. @see #naturalWidth */
+    public float naturalHeight() {
+        return sized() ? statedHeight : h;
+    }
+
+    /**
+     * Whether it has a shape of its own, which {@code contain} and {@code cover} keep. Without a width and height, false
+     * for a {@code viewBox} with {@code preserveAspectRatio="none"} and for no {@code viewBox} at all: such a picture
+     * fills whatever it is given.
+     *
+     * <pre>{@code
+     * float ratio = picture.hasRatio() ? picture.width() / picture.height() : boxWidth / boxHeight;
+     * }</pre>
+     */
+    public boolean hasRatio() {
+        return sized() || document.viewBox() != null && !document.aspect().startsWith("none");
     }
 
     /** The left edge of its {@code viewBox}. */
