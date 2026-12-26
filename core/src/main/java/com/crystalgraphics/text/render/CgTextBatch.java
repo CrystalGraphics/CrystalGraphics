@@ -1297,6 +1297,12 @@ public final class CgTextBatch {
                                 bakeUp.y, paintMap);
                     } else {
                         spanBox(painted.space(), layout, localIndex, draw.originX(), draw.originY());
+                        if (painted.space() == CgEffectPaint.Space.BOX && draw.paintW > 0f) {
+                            spanX = draw.paintX;
+                            spanY = draw.paintY;
+                            spanW = draw.paintW;
+                            spanH = draw.paintH;
+                        }
                         CgEffectPaintQuads.map(painted, spanX, spanY, spanW, spanH, quadX, quadY, quadW, quadH,
                                 paintMap);
                     }

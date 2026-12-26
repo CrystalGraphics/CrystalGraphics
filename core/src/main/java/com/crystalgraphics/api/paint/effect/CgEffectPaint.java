@@ -65,6 +65,8 @@ public final class CgEffectPaint {
         LINE,
         /** The whole text, as Slate's font-material UVs span the run. */
         RUN,
+        /** The box the draw names ({@code CgTextDraw.paintBox}), else the whole text: one paint across several texts. */
+        BOX,
         /** The distance from the shape's edge, Photoshop's Shape Burst. Gradients only. */
         DISTANCE
     }
