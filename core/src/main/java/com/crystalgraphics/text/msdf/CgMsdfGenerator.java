@@ -283,18 +283,17 @@ public class CgMsdfGenerator {
                                 config.minDeviationRatio(), config.minImproveRatio());
                     }
                 }
+                float[] pixelData;
+                int channels = config.mtsdf() ? 4 : 3;
                 try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "msdfgen.signCorrection")) {
+                    float[] unsigned = bitmap.getPixelData();
                     MSDFGenerator.distanceSignCorrection(bitmap, shape, transform, FILL_NONZERO);
                     MSDFGenerator.errorCorrection(bitmap, shape, transform, config.errorCorrectionMode(),
                             MSDFConstants.DISTANCE_CHECK_NONE, config.minDeviationRatio(), config.minImproveRatio());
-                }
-
-                float[] pixelData;
-                try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "msdfgen.readPixels")) {
                     pixelData = bitmap.getPixelData();
+                    flattenFlipped(unsigned, pixelData, channels);
                 }
                 CgTrace.counter(CgChannels.TEXT, "msdfgen.pixelFloats", pixelData.length);
-                int channels = config.mtsdf() ? 4 : 3;
                 try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "msdfgen.flipRows")) {
                     flipRows(pixelData, boxWidth, boxHeight, channels);
                 }
@@ -573,6 +572,23 @@ public class CgMsdfGenerator {
         } finally {
             shape.free();
         }
+    }
+
+    /**
+     * Gives each texel the sign pass flipped one distance in all three colour channels. A flipped texel's channels are
+     * right on its own but disagree with its neighbours', so sampled between them the median crossed the edge: specks
+     * of background inside letters whose contours overlap.
+     */
+    private static void flattenFlipped(float[] unsigned, float[] signed, int channels) {
+        for (int i = 0; i < signed.length; i += channels) {
+            float median = median(signed, i);
+            if (median(unsigned, i) > 0.5f != median > 0.5f) signed[i] = signed[i + 1] = signed[i + 2] = median;
+        }
+    }
+
+    private static float median(float[] texels, int at) {
+        float r = texels[at], g = texels[at + 1], b = texels[at + 2];
+        return Math.max(Math.min(r, g), Math.min(Math.max(r, g), b));
     }
 
     /** Texels the median may claim nearer than {@link #limitFalseEdges}'s limit, for what a texel's sampling blurs. */

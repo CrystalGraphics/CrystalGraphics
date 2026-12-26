@@ -47,6 +47,8 @@ Main responsibilities:
   correction with no distance check: msdfgen's own order without Skia's geometry pass. Variable fonts keep
   contours that cross themselves (JetBrains Mono's "e"), and the field draws their loops as notches without it.
   Overlap support alone handles only separate contours that overlap (`CgSelfCrossingContourTest`)
+- **A texel the sign pass flips gets one distance in all three channels** (`flattenFlipped`): its own channels
+  disagree with its neighbours' and drew specks inside letters between texels
 
 This class is the operational center of the package.
 
