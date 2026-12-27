@@ -127,4 +127,4 @@ picture's colour unless a `color` is written at or above the node.
 Under `svg/`: `style/SvgBasicStyleTest`, `SvgGeometryTest`, `SvgPictureLoadTest`, `SvgPictureParseTest`, `SvgPictureRevalidateTest`,
 `SvgExternalTest`, `SvgPictureRemoteTest` (headless), `parse/SvgPathDataTest`, `render/SvgPathsTest`, `anim/SvgAnimationTimingTest`, `anim/SvgAttributeAnimationTest`. CrystalGUI's
 `widget/svg` tests cover the cascade. The static pictures of the W3C/WPT `svg/` directory are compared with Chromium's through the
-harness scene `cgui-wpt-svg`.
+harness scene `cgui-conformance`.

@@ -848,7 +848,14 @@ final class CgCssColorFunctions {
             List<Double> args = new ArrayList<>(3);
             boolean angle = false;
             do {
-                args.add(sum());
+                skip();
+                // `clamp()`'s bounds may each be `none`
+                if (word.equals("clamp") && args.size() != 1 && text.startsWith("none", at)) {
+                    at += 4;
+                    args.add(args.isEmpty() ? Double.NEGATIVE_INFINITY : Double.POSITIVE_INFINITY);
+                } else {
+                    args.add(sum());
+                }
                 angle |= type == Type.ANGLE;
                 skip();
             } while (take(','));
