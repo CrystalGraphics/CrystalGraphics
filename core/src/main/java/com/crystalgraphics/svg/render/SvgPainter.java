@@ -1068,7 +1068,7 @@ public final class SvgPainter {
             for (int i = 0; i < vertices.size(); i++) {
                 SvgPaths.Vertex vertex = vertices.get(i);
                 SvgMarker marker = i == 0 ? start : i == vertices.size() - 1 ? end : mid;
-                if (marker == null || marking.contains(marker)) continue;
+                if (marker == null || marker.collapsed() || marking.contains(marker)) continue;
                 // Halfway between arriving and leaving; an open end has only one of them. Chrome's rule, which also
                 // says which side a turn straight back faces
                 float in = vertex.in(), d = in - vertex.out();

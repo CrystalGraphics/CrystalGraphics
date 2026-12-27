@@ -510,6 +510,9 @@ public final class SvgReader {
             if (node instanceof SvgStyleNode && (name.equals("type") || name.equals("media") || name.equals("title"))) continue;
             switch (name) {
                 case "lang" -> node.lang(value);
+                case "marker" -> {
+                    // CSS's shorthand only: as an attribute it means nothing
+                }
                 case "target", "rel", "download" -> {
                     if (node instanceof SvgGroup link) link.link(name, value);
                 }

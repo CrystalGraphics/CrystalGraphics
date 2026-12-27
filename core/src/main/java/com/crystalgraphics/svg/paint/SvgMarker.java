@@ -39,9 +39,17 @@ public final class SvgMarker extends SvgTypedNode<SvgMarker> {
         super(NAME);
     }
 
-    /** {@code viewBox="x y w h"}: the part of the coordinates shown; nothing for a zero size. */
+    private boolean collapsed;
+
+    /** Whether its {@code viewBox} has a zero side, which draws no marker at all. */
+    public boolean collapsed() {
+        return collapsed;
+    }
+
+    /** {@code viewBox="x y w h"}: the part of the coordinates shown; a zero side draws nothing. */
     public SvgMarker viewBox(float x, float y, float w, float h) {
         viewBox = w > 0f && h > 0f ? new float[] {x, y, w, h} : null;
+        collapsed = w == 0f || h == 0f;
         repaint();
         return this;
     }
