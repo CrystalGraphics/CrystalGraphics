@@ -164,6 +164,12 @@ void fragment(in v2f i, out vec4 fragColor) {
         vec2 innerShift = vec2(w.x - w.z, w.y - w.w) * 0.5;
         vec4 innerRx = cg_element_inset(rx, vec4(w.x, w.z, w.z, w.x));
         vec4 innerRy = cg_element_inset(ry, vec4(w.y, w.y, w.w, w.w));
+        // A square side with no width: its inner edge goes out past the ramp, or it fades along the outer one and leaves a
+        // line of the border's colour on a turned box
+        vec4 r = abs(innerRx) + abs(innerRy);
+        vec4 none = vec4(lessThanEqual(w, vec4(0.0))) * vec4(lessThanEqual(r.xxyw + r.wyzz, vec4(0.0))) * 4.0 * ramp;
+        innerHalf += (none.xy + none.zw) * 0.5;
+        innerShift += (none.zw - none.xy) * 0.5;
         float inner = sdf_coverage(sdf_rounded_box(p - innerShift, innerHalf, innerRx, innerRy), ramp);
         float sideWidth;
         vec4 edge = cg_element_side(CG_ELEMENT(n).borderColor, w, p, halfSize, rx, ry, sideWidth);
