@@ -400,11 +400,20 @@ final class CgCssColorFunctions {
         } else {
             double[] own = fromLinear(space, colour);
             out = new double[]{own[0], own[1], own[2], colour.a()};
-            if (written != null) carry(written, space, out);
+            if (written != null) carry(unhued(written), space, out);
         }
         // alpha() has no channels of its own to carry
         if (NO_ALPHA.matcher(css).find()) out[3] = Double.NaN;
         return out;
+    }
+
+    /** {@code written} with the hue of a colourless one missing, which it is once converted (CSS Color 4 §4.4.1). */
+    private static Written unhued(Written written) {
+        double colourless = written.space == Space.LCH ? 0.0015 : written.space == Space.OKLCH ? 0.000004 : -1;
+        if (!(written.c[1] <= colourless)) return written;
+        double[] c = written.c.clone();
+        c[2] = Double.NaN;
+        return new Written(written.space, c);
     }
 
     /** Null for a hex, a name, or a function that only answers with a colour, as {@code color-mix()} does. */
