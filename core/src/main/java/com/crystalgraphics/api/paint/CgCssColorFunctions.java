@@ -444,7 +444,7 @@ final class CgCssColorFunctions {
         if ((missing & (GREEN_RED | BLUE_YELLOW)) == (GREEN_RED | BLUE_YELLOW)) missing |= COLOURFULNESS | HUE;
         if ((missing & (COLOURFULNESS | HUE)) == (COLOURFULNESS | HUE)) missing |= GREEN_RED | BLUE_YELLOW;
         if ((missing & (WHITENESS | BLACKNESS)) == (WHITENESS | BLACKNESS)) missing |= COLOURFULNESS | LIGHTNESS;
-        if (from.space == Space.HSL && (missing & (COLOURFULNESS | LIGHTNESS)) == (COLOURFULNESS | LIGHTNESS)) {
+        if ((missing & (COLOURFULNESS | LIGHTNESS)) == (COLOURFULNESS | LIGHTNESS)) {
             missing |= WHITENESS | BLACKNESS;
         }
         if (Double.isNaN(from.c[0]) && Double.isNaN(from.c[1]) && Double.isNaN(from.c[2])) missing = ~0;
