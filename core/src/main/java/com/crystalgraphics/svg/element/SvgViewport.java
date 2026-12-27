@@ -1,8 +1,13 @@
 package com.crystalgraphics.svg.element;
 
-import com.crystalgraphics.svg.SvgTypedNode;
 import com.crystalgraphics.svg.SvgGeometry;
 import com.crystalgraphics.svg.SvgNode;
+import com.crystalgraphics.svg.SvgTypedNode;
+import com.crystalgraphics.svg.SvgUnits;
+import com.crystalgraphics.svg.style.SvgStyle;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import javax.annotation.Nullable;
 
 /**
@@ -11,13 +16,15 @@ import javax.annotation.Nullable;
  *
  * <pre>{@code
  * SvgViewport inner = new SvgViewport().viewBox(0, 0, 10, 10);
- * inner.inlineStyle("x: 20px; y: 20px; width: 40px; height: 40px");
+ * inner.x(20).y(20).width(40).height(40);   // attributes: CSS width does not size it
  * inner.append(SvgShape.circle(5, 5, 5));
  * }</pre>
  */
 public final class SvgViewport extends SvgTypedNode<SvgViewport> {
 
     public static final String NAME = "svg";
+
+    private static final Pattern LENGTH = Pattern.compile("([+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?)\\s*([a-zA-Z]*|%)");
 
     @Nullable
     private float[] viewBox;
@@ -88,7 +95,35 @@ public final class SvgViewport extends SvgTypedNode<SvgViewport> {
     /** {@code width} as it is now, an animation included, in the {@code svg}'s units. */
     public float width() {
         float[] v = SvgGeometry.viewport(this);
-        return svgStyle().width().or(v[0], 0f);
+        return size("width", svgStyle(), v[0]);
+    }
+
+    /**
+     * The {@code width} or {@code height} this viewport is drawn at, out of the {@code whole} view around it: its
+     * attribute, or all of it where unwritten. CSS {@code width} and {@code height} do not size a nested
+     * {@code svg}, as in a browser.
+     *
+     * <pre>{@code
+     * // <svg style="width: 50px"/> inside a 100 wide view
+     * inner.size("width", inner.svgStyle(), 100);   // 100
+     * }</pre>
+     */
+    public float size(String property, SvgStyle style, float whole) {
+        for (Presentation each : presentations()) {
+            if (!each.property().equals(property)) continue;
+            Matcher m = LENGTH.matcher(each.css().trim());
+            // calc() and var() are the cascade's to work out
+            if (!m.matches()) return (property.equals("width") ? style.width() : style.height()).or(whole, whole);
+            float n = Float.parseFloat(m.group(1));
+            String unit = m.group(2).toLowerCase(Locale.ROOT);
+            return switch (unit) {
+                case "%" -> n / 100f * whole;
+                case "", "px" -> n;
+                case "em", "rem" -> n * style.font().getTargetPx();
+                default -> n * SvgUnits.pixels(unit);
+            };
+        }
+        return whole;
     }
 
     /** Sets the {@code width} attribute, in units. */
@@ -100,7 +135,7 @@ public final class SvgViewport extends SvgTypedNode<SvgViewport> {
     /** {@code height} as it is now, an animation included, in the {@code svg}'s units. */
     public float height() {
         float[] v = SvgGeometry.viewport(this);
-        return svgStyle().height().or(v[1], 0f);
+        return size("height", svgStyle(), v[1]);
     }
 
     /** Sets the {@code height} attribute, in units. */

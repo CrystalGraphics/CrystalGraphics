@@ -268,7 +268,7 @@ public final class SvgGeometry {
 
     /** Moves {@code m} into a nested {@code svg}'s own units, and answers how big its view is in them. */
     private static float[] enter(Matrix4f m, SvgViewport viewport, SvgStyle style, float vw, float vh) {
-        float w = style.width().or(vw, vw), h = style.height().or(vh, vh);
+        float w = viewport.size("width", style, vw), h = viewport.size("height", style, vh);
         m.translate(style.x(vw), style.y(vh), 0f);
         float[] box = viewport.viewBox();
         if (box == null) return new float[] {w, h};

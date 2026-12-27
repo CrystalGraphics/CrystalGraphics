@@ -300,8 +300,8 @@ public final class SvgPainter {
         float ow = useWidth, oh = useHeight;
         useWidth = useHeight = Float.NaN;
         float x = style.x(vw), y = style.y(vh);
-        float w = !Float.isNaN(ow) ? ow : style.width().or(vw, vw);
-        float h = !Float.isNaN(oh) ? oh : style.height().or(vh, vh);
+        float w = !Float.isNaN(ow) ? ow : viewport.size("width", style, vw);
+        float h = !Float.isNaN(oh) ? oh : viewport.size("height", style, vh);
         if (!(w > 0f) || !(h > 0f) || viewport.collapsed()) return;
         float outerW = vw, outerH = vh;
         canvas.save();

@@ -178,8 +178,8 @@ public final class SvgHit {
 
     @Nullable
     private SvgNode viewport(SvgViewport viewport, SvgStyle style, float x, float y) {
-        float w = !Float.isNaN(useWidth) ? useWidth : style.width().or(vw, vw);
-        float h = !Float.isNaN(useHeight) ? useHeight : style.height().or(vh, vh);
+        float w = !Float.isNaN(useWidth) ? useWidth : viewport.size("width", style, vw);
+        float h = !Float.isNaN(useHeight) ? useHeight : viewport.size("height", style, vh);
         useWidth = useHeight = Float.NaN;
         if (viewport.collapsed()) return null;
         float ox = x - style.x(vw), oy = y - style.y(vh);

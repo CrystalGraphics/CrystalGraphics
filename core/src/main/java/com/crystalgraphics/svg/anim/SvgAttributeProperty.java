@@ -307,6 +307,7 @@ final class SvgAttributeProperty implements SvgAnimatedProperty {
         if (target instanceof SvgShape shape) return ofShape(name, shape);
         if (target instanceof SvgDocument || target instanceof SvgViewport || target instanceof SvgSymbol
                 || target instanceof SvgView) {
+            if (target instanceof SvgViewport && (name.equals("width") || name.equals("height"))) return ofSize(name);
             return ofViewBox(name);
         }
         return null;
@@ -703,6 +704,16 @@ final class SvgAttributeProperty implements SvgAnimatedProperty {
             case "target" -> word(name, "", n -> ((SvgGroup) n).target(), (n, v) -> ((SvgGroup) n).link("target", v));
             default -> null;
         };
+    }
+
+    /** A nested svg's size is its attribute, which CSS does not reach. */
+    private static SvgAnimatedProperty ofSize(String name) {
+        boolean wide = name.equals("width");
+        return number(name, 0f, n -> one(wide ? ((SvgViewport) n).width() : ((SvgViewport) n).height()), (n, v) -> {
+            SvgViewport inner = (SvgViewport) n;
+            if (wide) inner.width(first(v, 0f));
+            else inner.height(first(v, 0f));
+        });
     }
 
     @Nullable
