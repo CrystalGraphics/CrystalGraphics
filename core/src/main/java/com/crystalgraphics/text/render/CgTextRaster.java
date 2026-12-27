@@ -66,6 +66,19 @@ public final class CgTextRaster {
         return px;
     }
 
+    /**
+     * Local pixels per pixel of a bitmap rastered at {@code px} for text of {@code basePx} under {@code pose}. The size
+     * is a whole number and the text's often isn't, so a still bitmap is drawn pixel for pixel, up to a pixel off its
+     * size: stretching it by the 2% between them blurs its edges and thins its last row. Stretched where that is the
+     * point: {@code moving} text on its ladder, a size past {@link #MAX_PX}, and a pose of two scales.
+     */
+    static float bitmapScale(int basePx, int px, Matrix4fc pose, boolean moving) {
+        float sx = (float) Math.sqrt(pose.m00() * pose.m00() + pose.m01() * pose.m01() + pose.m02() * pose.m02());
+        float sy = (float) Math.sqrt(pose.m10() * pose.m10() + pose.m11() * pose.m11() + pose.m12() * pose.m12());
+        boolean stretched = moving || !(sx > 0f) || Math.abs(sx - sy) > AXIS_EPSILON * sx || Math.abs(basePx * sx - px) >= 1f;
+        return stretched ? basePx / (float) px : 1f / sx;
+    }
+
     /** World text's raster size: what its bitmap placeholder draws at until the distance field lands. */
     public static int worldPx(int basePx) {
         return Math.max(MIN_PX, Math.min(MAX_PX, basePx * WORLD_SCALE));
