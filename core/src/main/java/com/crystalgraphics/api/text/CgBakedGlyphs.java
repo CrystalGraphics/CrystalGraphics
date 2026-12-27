@@ -56,6 +56,11 @@ import com.crystalgraphics.api.font.CgFontKey;
  * {@code CgGlyphKey}, so synthesized and plain glyphs never collide in the atlas, and by the batch, which shears a
  * distance-field glyph's quad by the skew.</p>
  *
+ * <h3>{@code upright} — turned back in a vertical line</h3>
+ * <p>True for a glyph shaped top to bottom ({@link CgTextOrientation}): the batch turns its quad a quarter turn
+ * anticlockwise about its pen point ({@code penX}, {@code penY}), so it stands upright once its line is turned
+ * clockwise. The array is null where the layout holds none.</p>
+ *
  * <h3>{@code emoji} — a picture in place of a glyph</h3>
  * <p>The picture of each glyph that is one, else null; the array itself is null where the layout holds none. Such a
  * glyph's {@code fontKey} and {@code font} are the family's primary (its size and metrics), its {@code colourLayer}
@@ -84,7 +89,8 @@ public record CgBakedGlyphs(
         boolean[] syntheticBold,
         float[] syntheticSkew,
         byte[] colourLayer,
-        CgGlyphPicture[] emoji
+        CgGlyphPicture[] emoji,
+        boolean[] upright
 ) {
 
     /** Shared empty instance for zero-glyph layouts (e.g. an empty-string layout). */
@@ -92,7 +98,7 @@ public record CgBakedGlyphs(
             0, new CgFontKey[0], new CgFont[0], new int[0],
             new float[0], new float[0], new float[0], new int[0], new boolean[0],
             new float[0], new int[]{0}, CgTextDecorationRect.NONE, new boolean[0], new float[0], new byte[0],
-            null);
+            null, null);
 
     /** {@link #colourLayer}: a layer of a colour glyph, which an outline skips. */
     public static final byte LAYER = 1;

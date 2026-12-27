@@ -9,6 +9,8 @@ import com.crystalgraphics.api.text.CgLineShape;
 import com.crystalgraphics.api.text.CgShapedParagraph;
 import com.crystalgraphics.api.text.CgShapedRun;
 import com.crystalgraphics.api.text.CgStyleSpan;
+import com.crystalgraphics.api.text.CgTextAlign;
+import com.crystalgraphics.api.text.CgTextDirection;
 import com.crystalgraphics.api.text.CgStyledText;
 import com.crystalgraphics.api.text.CgTextLayout;
 import org.junit.After;
@@ -45,6 +47,21 @@ public class CgTextLayoutEngineStyledTest {
     }
 
     @Test
+    public void aRightToLeftParagraphFillsItsLinesAndEndsOnTheRight() {
+        CgFontFamilyGroup group = CgFontFamilyGroup.ofRegular(familyAt(CgFontStyle.REGULAR, 20));
+        float box = CgTextLayout.of(CgStyledText.plain("TES TES TES TES"), group).build().totalWidth() + 30f;
+        // The right-to-left mark stands after the words, as a run of its own
+        CgTextLayout layout = CgTextLayout.of(CgStyledText.plain("\u200FTES TES TES TES TES TES"), group).maxWidth(box)
+                .direction(CgTextDirection.RTL).align(CgTextAlign.JUSTIFY).build();
+        float space = CgTextLayout.of(CgStyledText.plain(" "), group).build().totalWidth();
+        // The line's own trailing space hangs, so its words reach both edges
+        assertEquals(box + space, layout.lines().get(0).get(0).totalAdvance(), 0.5f);
+        float[] pens = layout.baked().penX();
+        float last = layout.lines().get(1).get(0).totalAdvance();
+        assertEquals(box - last, pens[layout.baked().lineStart()[1]], 0.5f);
+    }
+
+    @Test
     public void aSpanOfItsOwnFamilyRaisesItsLine() {
         CgFontFamily regular = familyAt(CgFontStyle.REGULAR, 16), big = familyAt(CgFontStyle.REGULAR, 32);
         CgFontFamilyGroup group = CgFontFamilyGroup.ofRegular(regular);
@@ -73,6 +90,22 @@ public class CgTextLayoutEngineStyledTest {
     }
 
     @Test
+    public void aBoxReachesOverTheTextBesideItAndNoFurtherThanItsLine() {
+        CgFontFamilyGroup group = CgFontFamilyGroup.ofRegular(familyAt(CgFontStyle.REGULAR, 16));
+        CgInlineBox box = new CgInlineBox(100f, 12f, 4f).overhanging(3f, 3f);
+        assertEquals(boxed(group, "ab \uFFFC cd", 3, new CgInlineBox(100f, 12f, 4f)) - 6f,
+                boxed(group, "ab \uFFFC cd", 3, box), 0.01f);
+        // Nothing before it on its line, so it reaches over what is after it alone
+        assertEquals(boxed(group, "\uFFFC cd", 0, new CgInlineBox(100f, 12f, 4f)) - 3f,
+                boxed(group, "\uFFFC cd", 0, box), 0.01f);
+    }
+
+    private static float boxed(CgFontFamilyGroup group, String text, int at, CgInlineBox box) {
+        return CgTextLayout.of(new CgStyledText(text, List.of(CgStyleSpan.builder().start(at).end(at + 1).box(box).build())),
+                group).build().totalWidth();
+    }
+
+    @Test
     public void aPieceFittingOnlyByItsHangingSpaceStaysOnItsLine() {
         CgFontFamilyGroup group = CgFontFamilyGroup.ofRegular(familyAt(CgFontStyle.REGULAR, 16));
         CgStyledText text = new CgStyledText("one two three four",
@@ -84,6 +117,18 @@ public class CgTextLayoutEngineStyledTest {
         int reached = 0;
         for (CgShapedRun run : layout.lines().get(0)) reached = Math.max(reached, run.sourceEnd());
         assertEquals("one two three ".length(), reached);
+    }
+
+    @Test
+    public void aSpansEdgeInsideAWordIsNoPlaceToBreak() {
+        CgFontFamilyGroup group = CgFontFamilyGroup.ofRegular(familyAt(CgFontStyle.REGULAR, 16));
+        float width = CgTextLayout.of(CgStyledText.plain("aaaa bbbb"), group).build().totalWidth();
+        for (int edge : new int[] { 7, 9 }) {
+            CgStyledText text = new CgStyledText("aaaa bbbbcccc", List.of(CgStyleSpan.builder().start(edge).end(13).build()));
+            CgTextLayout layout = CgTextLayout.of(text, group).maxWidth(width + 1f).build();
+            assertEquals(2, layout.lines().size());
+            assertEquals(5, layout.lines().get(1).get(0).sourceStart());
+        }
     }
 
     @Test
