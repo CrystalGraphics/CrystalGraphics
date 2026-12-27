@@ -71,6 +71,20 @@ final class CgCssColorFunctions {
         }
     }
 
+    /** Set while a colour is read to be packed, its parts too: there is no lightness past white to keep. */
+    private static final ThreadLocal<Boolean> PACKING = ThreadLocal.withInitial(() -> Boolean.FALSE);
+
+    /** {@link #parse} for a packed colour. */
+    static CgColor packing(String value) {
+        boolean was = PACKING.get();
+        PACKING.set(Boolean.TRUE);
+        try {
+            return parse(value);
+        } finally {
+            PACKING.set(was);
+        }
+    }
+
     /** The colour, linear and unclamped, or null when {@code value} is none of these functions. */
     static CgColor parse(String value) {
         String v = value.trim().toLowerCase(Locale.ROOT);
@@ -222,11 +236,12 @@ final class CgCssColorFunctions {
             value = token.endsWith("%") ? number(token.substring(0, token.length() - 1)) / 100 * space.percent[index]
                     : number(token);
         }
-        // Lightness and chroma are held to their range as they are read, save that OKLab may pass white: it is how an
-        // HDR colour is written
+        // Lightness and chroma are held to their range as they are read, save that OKLab may pass white unless it is
+        // to be packed: it is how an HDR colour is written
         boolean labLike = space == Space.LAB || space == Space.OKLAB, lchLike = space == Space.LCH || space == Space.OKLCH;
         if (index == 0 && (labLike || lchLike)) {
-            return Math.max(0, space == Space.LAB || space == Space.LCH ? Math.min(100, value) : value);
+            double white = space == Space.LAB || space == Space.LCH ? 100 : PACKING.get() ? 1 : Double.MAX_VALUE;
+            return Math.max(0, Math.min(white, value));
         }
         return index == 1 && lchLike ? Math.max(0, value) : value;
     }

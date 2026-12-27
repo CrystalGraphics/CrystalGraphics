@@ -207,10 +207,15 @@ public record CgColor(float r, float g, float b, float a) {
         return argb;
     }
 
-    /** {@link #css(String)} packed, an HDR colour clamped. @throws IllegalArgumentException when it is not one */
+    /**
+     * {@link #css(String)} packed, an HDR colour clamped. OKLab and OKLCH lightness is held to 0 to 1 as CSS reads it,
+     * where {@code css()} keeps what passes it: {@code oklab(4 0 0.1)} packs as {@code oklab(1 0 0.1)} does.
+     *
+     * @throws IllegalArgumentException when it is not one
+     */
     public static int cssArgb(String value) {
         requireCommas(value);
-        CgColor function = CgCssColorFunctions.parse(value);
+        CgColor function = CgCssColorFunctions.packing(value);
         if (function != null) return function.toArgb();
         String v = value.trim().toLowerCase(Locale.ROOT);
         int open = v.indexOf('(');
@@ -221,8 +226,8 @@ public record CgColor(float r, float g, float b, float a) {
                 if (t.length < 3 || t.length > 4) throw new IllegalArgumentException("not a CSS colour: " + value);
                 float alpha = t.length > 3 ? alpha(t[3]) : 1f;
                 return switch (name) {
-                    case "oklab" -> oklabArgb(lightness(t[0]), chroma(t[1]), chroma(t[2]), alpha);
-                    case "oklch" -> oklchArgb(lightness(t[0]), chroma(t[1]), angle(t[2]), alpha);
+                    case "oklab" -> oklabArgb(clamp01(lightness(t[0])), chroma(t[1]), chroma(t[2]), alpha);
+                    case "oklch" -> oklchArgb(clamp01(lightness(t[0])), chroma(t[1]), angle(t[2]), alpha);
                     default -> hslArgb(angle(t[0]), percent(t[1]), percent(t[2]), alpha);
                 };
             }
