@@ -461,6 +461,28 @@ public final class CgImage {
         if (kept != null) kept.changed();
     }
 
+    /**
+     * Lets go of every size of this picture but {@code shown} and the file's own, which is drawn while another loads:
+     * for a picture one place draws at many sizes in turn, as a zoom does, where each it passed would stay.
+     *
+     * <pre>{@code
+     * CgImage drawn = image.sized(w * zoom, h * zoom);
+     * if (settled && drawn.loaded()) image.keepOnly(drawn);
+     * }</pre>
+     *
+     * <p>For a handle no one else draws, such as one from {@code CgImages.of(name, bytes)}. A size let go loads again
+     * when it is next drawn.</p>
+     */
+    public void keepOnly(CgImage shown) {
+        source.keepOnly(shown);
+    }
+
+    /** As new: nothing decoded, and nothing asked for. */
+    void unload() {
+        drop();
+        requested = false;
+    }
+
     synchronized void drop() {
         generation++;
         close(content);

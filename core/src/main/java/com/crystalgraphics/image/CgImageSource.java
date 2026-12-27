@@ -256,6 +256,17 @@ final class CgImageSource implements CgReloadable {
         if (loaded.isEmpty()) askHeader();
     }
 
+    void keepOnly(CgImage shown) {
+        // A handle's lock is taken before this one's, never inside it
+        CgImage[] made;
+        synchronized (this) {
+            made = buckets.clone();
+        }
+        for (CgImage image : made) {
+            if (image != null && image != shown && image.requested()) image.unload();
+        }
+    }
+
     void dispose() {
         disposed = true;
         CgAssetReloader.untrack(this);
