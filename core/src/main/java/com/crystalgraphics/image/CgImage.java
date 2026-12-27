@@ -155,7 +155,7 @@ public final class CgImage {
         try {
             byte[] file = source.read();
             CgImageInfo info = CgImageCodecs.info(file, source.request());
-            source.header(info);
+            source.header(info, file);
             if (info.frames() > 1 || (long) info.width() * info.height() > maxPixels) {
                 load();
             } else {
@@ -269,9 +269,26 @@ public final class CgImage {
         return animatingAt(CgFrameClock.seconds());
     }
 
-    /** When each frame shows, or null while loading and for a streamed picture. */
+    /**
+     * When each frame shows, whatever size it is drawn at, or null for a still and until its header is read.
+     *
+     * <pre>{@code
+     * CgImageTimeline times = image.timeline();
+     * int frame = times.frameAt(image.playback().positionMs());
+     * image.playback().pause();
+     * image.playback().seek(times.startMs(frame + 1));                 // one frame on
+     * }</pre>
+     */
     @Nullable
     public synchronized CgImageTimeline timeline() {
+        CgImageTimeline whole = source.timeline;
+        if (whole != null) return whole;
+        return framesTimeline();
+    }
+
+    /** The timeline of the frames held, which a file broken part-way has fewer of. */
+    @Nullable
+    private CgImageTimeline framesTimeline() {
         Content c = content;
         if (c == null || c.frames == null) return null;
         if (timedFor != c) {
@@ -286,7 +303,7 @@ public final class CgImage {
         if (c == null || !CgGraphicsSettings.ANIMATE_PICTURES.get()) return 0;
         if (c.frames != null) {
             if (c.frames.count() == 1) return 0;
-            return timeline().frameAt(source.playback.elapsedMs(now));
+            return framesTimeline().frameAt(source.playback.elapsedMs(now));
         }
         return step(c, source.playback.elapsedMs(now));
     }
@@ -295,7 +312,7 @@ public final class CgImage {
         Content c = content;
         if (c == null || !CgGraphicsSettings.ANIMATE_PICTURES.get() || source.playback.paused()) return false;
         if (c.frames != null) {
-            return c.frames.count() > 1 && !timeline().endedAt(source.playback.elapsedMs(now));
+            return c.frames.count() > 1 && !framesTimeline().endedAt(source.playback.elapsedMs(now));
         }
         int plays = loopCount();
         return c.stream.count() > 1 && !(plays > 0 && streamPlays >= plays);
@@ -305,15 +322,32 @@ public final class CgImage {
     private int step(Content c, long ms) {
         CgImageStream stream = c.stream;
         int revision = source.playback.revision();
-        if (timedFor != c || streamRevision != revision) {
-            // A fresh stream plays from now; after a seek it plays from the start and catches up to where it was put
-            seeking = streamRevision != revision && timedFor == c;
+        boolean moved = timedFor == c && streamRevision != revision;
+        if (timedFor != c) {
+            // A fresh stream plays from now
             timedFor = c;
-            streamRevision = revision;
             streamFrame = 0;
             streamPlays = 0;
+            seeking = false;
             stream.frame(0);
-            streamNextMs = (seeking ? 0 : ms) + stream.durationMs();
+            streamNextMs = ms + stream.durationMs();
+        }
+        streamRevision = revision;
+        CgImageTimeline times = source.timeline;
+        if (moved && times != null) {
+            seeking = true;
+            stream.seek(times.frameAt(ms));
+        }
+        if (seeking) {
+            boolean there = !stream.seeking();
+            stream.frame(times.frameAt(ms));
+            // On the way, the newest frame decoded: a drag along a timeline shows where it has got to
+            if (stream.shown() >= 0) streamFrame = stream.shown();
+            if (!there) return streamFrame;
+            seeking = false;
+            long total = Math.max(1, times.totalMs());
+            streamPlays = (int) (ms / total);
+            streamNextMs = ms / total * total + times.startMs(Math.min(streamFrame, times.count() - 1)) + stream.durationMs();
         }
         int plays = loopCount();
         while (ms >= streamNextMs) {
@@ -330,9 +364,8 @@ public final class CgImage {
             streamFrame = next;
             streamNextMs += stream.durationMs();
             // Not drawn for a while: carry on from here rather than race to catch up
-            if (!seeking && ms - streamNextMs > 1000) streamNextMs = ms + stream.durationMs();
+            if (ms - streamNextMs > 1000) streamNextMs = ms + stream.durationMs();
         }
-        if (ms < streamNextMs) seeking = false;
         return streamFrame;
     }
 
@@ -448,7 +481,7 @@ public final class CgImage {
     private Content decode(byte[] file) throws IOException {
         CgDecodeRequest request = source.request();
         CgImageInfo info = CgImageCodecs.info(file, request);
-        source.header(info);
+        source.header(info, file);
         int width = info.width(), height = info.height();
         int longer = Math.max(width, height);
         int limit = bucket == FULL ? longer : side(bucket);

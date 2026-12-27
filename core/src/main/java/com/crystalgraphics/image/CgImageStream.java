@@ -67,6 +67,11 @@ public final class CgImageStream {
     private boolean broken;
     private int shown = -1;
     private int shownMs;
+    /** A frame asked for by {@link #seek} that the job has not started on; -1 for none. */
+    private int jump = -1;
+    private boolean jumping;
+    /** The slot of the frame shown before a jump, left alone until another is: the caller may still be reading it. */
+    private boolean keptBack;
 
     // The decoding job's own, one at a time
     @Nullable
@@ -122,6 +127,7 @@ public final class CgImageStream {
                 }
             }
             head = at;
+            keptBack = false;
             int slot = slot(at);
             shown = indices[slot];
             shownMs = durations[slot];
@@ -134,6 +140,26 @@ public final class CgImageStream {
         if (wake) CgImages.workers.execute(filler);
         view.clear();
         return view;
+    }
+
+    /**
+     * Goes on from frame {@code index}: the next one decoded, from the nearest frame that needs none before it. Asked
+     * again on the way, as by a drag, the one under way is finished and shown first.
+     */
+    void seek(int index) {
+        synchronized (this) {
+            if (closed) return;
+            jump = Math.max(0, Math.min(index, count - 1));
+            broken = false;
+            if (filling) return;
+            filling = true;
+        }
+        CgImages.workers.execute(filler);
+    }
+
+    /** Whether a {@link #seek} has not arrived. */
+    synchronized boolean seeking() {
+        return !closed && (jump >= 0 || jumping);
     }
 
     /** Which frame the last {@link #frame} answered; -1 before one. */
@@ -157,9 +183,17 @@ public final class CgImageStream {
 
     private void fill() {
         while (true) {
-            int slot;
+            int slot, to;
             synchronized (this) {
-                if (closed || broken || tail - head >= slots.length) {
+                to = jump;
+                jump = -1;
+                jumping = to >= 0;
+                if (jumping && tail > head) {
+                    // Past the one shown, whose slot is the caller's until it asks again
+                    head = tail = head + 1;
+                    keptBack = true;
+                }
+                if (closed || !jumping && (broken || tail - head >= slots.length - (keptBack ? 1 : 0))) {
                     filling = false;
                     break;
                 }
@@ -167,6 +201,7 @@ public final class CgImageStream {
             }
             boolean decoded;
             try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.IMAGE, "image.decode")) {
+                if (to >= 0) moveTo(to);
                 decoded = decodeInto(slot);
             } catch (CancellationException cancelled) {
                 decoded = false;
@@ -174,10 +209,31 @@ public final class CgImageStream {
             synchronized (this) {
                 if (decoded) tail++;
                 else broken = true;
+                jumping = false;
             }
         }
         // close() leaves the reader to a job still running
         if (closed) closeReader();
+    }
+
+    /** Leaves the reader so that the next frame it gives is {@code frame}, or the first where the file breaks before it. */
+    private void moveTo(int frame) {
+        try {
+            int at = reader == null ? -1 : reader.seek(frame);
+            if (at < 0 && reader != null && next <= frame) at = next;
+            if (at < 0) {
+                closeReader();
+                reader = CgImageCodecs.open(file, request);
+                at = Math.max(0, reader.seek(frame));
+            }
+            for (next = at; next < frame; next++) {
+                if (!reader.next()) break;
+            }
+            if (next == frame) return;
+        } catch (CgImageException | OutOfMemoryError e) {
+            LOG.debug("{}: no way to frame {}: {}", source.name, frame, e.getMessage());
+        }
+        closeReader();
     }
 
     /** The next frame in play order into {@code slot}, from the first again past the end; false where none decodes. */

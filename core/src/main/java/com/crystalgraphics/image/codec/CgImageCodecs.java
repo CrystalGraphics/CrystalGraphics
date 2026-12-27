@@ -44,6 +44,18 @@ public final class CgImageCodecs {
         return info(codec(file, request), file, request);
     }
 
+    /**
+     * How long each frame shows, without decoding one.
+     *
+     * <pre>{@code
+     * CgImageTimeline times = CgImageTimeline.of(CgImageCodecs.durations(file, request), info.loopCount());
+     * }</pre>
+     */
+    public static int[] durations(byte[] file, CgDecodeRequest request) throws CgImageException {
+        CgImageCodec codec = codec(file, request);
+        return codec.durations(file, info(codec, file, request), request);
+    }
+
     /** The file's frames, one at a time. */
     public static CgFrameReader open(byte[] file, CgDecodeRequest request) throws CgImageException {
         CgImageCodec codec = codec(file, request);

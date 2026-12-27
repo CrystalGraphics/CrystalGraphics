@@ -19,7 +19,8 @@ import com.crystalgraphics.settings.CgGraphicsSettings;
  *   <li>The clock is the file's: pausing a shared picture pauses every drawing of it. For one of your own, make it from
  *       its bytes under its own name ({@code CgImages.of(name, bytes)}).</li>
  *   <li>A material's {@code CG_IMAGE_FRAME_AT} has its own time and ignores this.</li>
- *   <li>A seek in a streamed animation decodes forward from the start, so it arrives over a few frames.</li>
+ *   <li>A seek in a streamed animation decodes from the nearest frame that needs none before it: a few in a WebP, from the
+ *       start in a GIF or an APNG. What was showing stays until it arrives.</li>
  *   <li>Safe from any thread.</li>
  * </ul>
  */
