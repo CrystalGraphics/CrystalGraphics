@@ -46,13 +46,14 @@ import java.util.Set;
  * @param decorations        underline/strikethrough/overline, any combination; empty = none
  * @param argbColor          override color, {@code 0} = inherit the draw's default color
  * @param fontFeatures       OpenType feature tags applied at shaping time, e.g. {@code kern=0} or {@code smcp=1}; empty = none
- * @param baselineShift      vertical baseline offset in logical pixels, negative = up the screen; {@code 0} = none (super/subscript). Does not grow the line box.
+ * @param baselineShift      vertical baseline offset in logical pixels, negative = up the screen; {@code 0} = none (super/subscript)..
  * @param family             the family this range is shaped in, loaded at its own size: a {@code <span>} of another
  *                           {@code font-family} or {@code font-size}. Null takes the text's
  * @param box                room this range holds instead of text; the range is one {@code U+FFFC}
  * @param startSpace         room before the range's first character, such as an inline element's padding and border
  * @param endSpace           the same after its last
  * @param palette            the palette a colour font draws this range in; null takes the text's
+ * @param extent             how much of the line this range takes; null takes the text's fonts and line height
  */
 @Builder
 public record CgStyleSpan(
@@ -70,7 +71,8 @@ public record CgStyleSpan(
         @Nullable CgInlineBox box,
         float startSpace,
         float endSpace,
-        @Nullable CgFontPalette palette
+        @Nullable CgFontPalette palette,
+        @Nullable CgInlineExtent extent
 ) {
 
     /** CSS's {@code normal} weight. */
@@ -94,6 +96,15 @@ public record CgStyleSpan(
                        @Nullable CgInlineBox box, float startSpace, float endSpace) {
         this(start, end, weight, italic, oblique, decorations, argbColor, fontFeatures, baselineShift, decorationArgb,
                 family, box, startSpace, endSpace, null);
+    }
+
+    /** A span as tall as the text's own lines have it. */
+    public CgStyleSpan(int start, int end, float weight, boolean italic, float oblique,
+                       Set<CgTextDecoration> decorations, int argbColor, List<CgFontFeature> fontFeatures,
+                       float baselineShift, int decorationArgb, @Nullable CgFontFamilyGroup family,
+                       @Nullable CgInlineBox box, float startSpace, float endSpace, @Nullable CgFontPalette palette) {
+        this(start, end, weight, italic, oblique, decorations, argbColor, fontFeatures, baselineShift, decorationArgb,
+                family, box, startSpace, endSpace, palette, null);
     }
 
     public CgStyleSpan {

@@ -1,5 +1,8 @@
 package com.crystalgraphics.api.text;
 
+import com.crystalgraphics.api.font.CgFontMetrics;
+import javax.annotation.Nullable;
+
 /**
  * Paragraph-level layout knobs — the fixed configuration a {@link CgTextLayout.Request}
  * captures at {@code shape()} time and a {@link CgShapedParagraph} retains for every
@@ -46,6 +49,7 @@ package com.crystalgraphics.api.text;
  * @param orientation       which way characters face in a line meant for vertical writing
  * @param pixelsPerUnit     above 0, every line's metrics are whole device pixels, this many to a layout unit
  *                          ({@link com.crystalgraphics.api.font.CgFontMetrics#wholePixels}); 0 keeps the font's own
+ * @param strut           the font every line holds open, glyph or not; null takes the text's own family
  */
 public record CgParagraphKnobs(
         CgTextDirection direction,
@@ -66,12 +70,13 @@ public record CgParagraphKnobs(
         CgDecorationStyle decorationStyle,
         CgTextFlow flow,
         CgTextOrientation orientation,
-        float pixelsPerUnit
+        float pixelsPerUnit,
+        @Nullable CgFontMetrics strut
 ) {
     public static final CgParagraphKnobs DEFAULT = new CgParagraphKnobs(CgTextDirection.AUTO, 0f, CgTextAlign.LEFT, 0,
             null, 0f, 0f, true, CgFontPalette.NORMAL, CgFontVariantEmoji.NORMAL, 0f,
             Float.NaN, 0f, CgWordBreak.NORMAL, true, CgDecorationStyle.SOLID, CgTextFlow.DEFAULT,
-            CgTextOrientation.HORIZONTAL, 0f);
+            CgTextOrientation.HORIZONTAL, 0f, null);
 
     public CgParagraphKnobs {
         if (direction == null) direction = CgTextDirection.AUTO;

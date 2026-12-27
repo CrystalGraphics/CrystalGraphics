@@ -4277,6 +4277,7 @@ com/crystalgraphics/api/paint/CgColor
 com/crystalgraphics/api/paint/CgCssColors
   access public,final
   extends java/lang/Object
+  method public,static dark (Ljava/lang/String;)Ljava/lang/Integer;
   method public,static isFunction (Ljava/lang/String;)Z
   method public,static parse (Ljava/lang/String;)Ljava/lang/Integer;
 com/crystalgraphics/api/paint/CgPaint
@@ -5247,7 +5248,7 @@ com/crystalgraphics/api/text/CgBakedGlyphs
   field public,static,final EMPTY Lcom/crystalgraphics/api/text/CgBakedGlyphs;
   field public,static,final LAYER B
   field public,static,final OWN_COLOUR B
-  method public <init> (I[Lcom/crystalgraphics/api/font/CgFontKey;[Lcom/crystalgraphics/api/font/CgFont;[I[F[F[F[I[Z[F[I[Lcom/crystalgraphics/api/text/CgTextDecorationRect;[Z[F[B[Lcom/crystalgraphics/api/text/CgGlyphPicture;[Z)V
+  method public <init> (I[Lcom/crystalgraphics/api/font/CgFontKey;[Lcom/crystalgraphics/api/font/CgFont;[I[F[F[F[I[Z[F[F[I[Lcom/crystalgraphics/api/text/CgTextDecorationRect;[Z[F[B[Lcom/crystalgraphics/api/text/CgGlyphPicture;[Z)V
   method public argbColor ()[I
   method public colourLayer ()[B
   method public decorations ()[Lcom/crystalgraphics/api/text/CgTextDecorationRect;
@@ -5257,6 +5258,7 @@ com/crystalgraphics/api/text/CgBakedGlyphs
   method public glyphCount ()I
   method public glyphIds ()[I
   method public justifiable ()[Z
+  method public lineAscent ()[F
   method public lineHeight ()[F
   method public lineStart ()[I
   method public offsetX ()[F
@@ -5466,6 +5468,18 @@ com/crystalgraphics/api/text/CgInlineBox$Edge
   field public,static,final TOP Lcom/crystalgraphics/api/text/CgInlineBox$Edge;
   method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/api/text/CgInlineBox$Edge;
   method public,static values ()[Lcom/crystalgraphics/api/text/CgInlineBox$Edge;
+com/crystalgraphics/api/text/CgInlineExtent
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (FFZ)V
+  method public above ()F
+  method public below ()F
+  method public usedFonts ()Z
+  method public with (Lcom/crystalgraphics/api/text/CgInlineExtent;F)Lcom/crystalgraphics/api/text/CgInlineExtent;
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+  method public,static of (Lcom/crystalgraphics/api/font/CgFontMetrics;FF)Lcom/crystalgraphics/api/text/CgInlineExtent;
 com/crystalgraphics/api/text/CgJustify
   access public,final,enum
   extends java/lang/Enum
@@ -5501,7 +5515,7 @@ com/crystalgraphics/api/text/CgParagraphKnobs
   access public,final,record
   extends java/lang/Record
   field public,static,final DEFAULT Lcom/crystalgraphics/api/text/CgParagraphKnobs;
-  method public <init> (Lcom/crystalgraphics/api/text/CgTextDirection;FLcom/crystalgraphics/api/text/CgTextAlign;ILjava/lang/String;FFZLcom/crystalgraphics/api/text/CgFontPalette;Lcom/crystalgraphics/api/text/CgFontVariantEmoji;FFFLcom/crystalgraphics/api/text/CgWordBreak;ZLcom/crystalgraphics/api/text/CgDecorationStyle;Lcom/crystalgraphics/api/text/CgTextFlow;Lcom/crystalgraphics/api/text/CgTextOrientation;F)V
+  method public <init> (Lcom/crystalgraphics/api/text/CgTextDirection;FLcom/crystalgraphics/api/text/CgTextAlign;ILjava/lang/String;FFZLcom/crystalgraphics/api/text/CgFontPalette;Lcom/crystalgraphics/api/text/CgFontVariantEmoji;FFFLcom/crystalgraphics/api/text/CgWordBreak;ZLcom/crystalgraphics/api/text/CgDecorationStyle;Lcom/crystalgraphics/api/text/CgTextFlow;Lcom/crystalgraphics/api/text/CgTextOrientation;FLcom/crystalgraphics/api/font/CgFontMetrics;)V
   method public align ()Lcom/crystalgraphics/api/text/CgTextAlign;
   method public breakLongWords ()Z
   method public decorationStyle ()Lcom/crystalgraphics/api/text/CgDecorationStyle;
@@ -5515,6 +5529,7 @@ com/crystalgraphics/api/text/CgParagraphKnobs
   method public orientation ()Lcom/crystalgraphics/api/text/CgTextOrientation;
   method public palette ()Lcom/crystalgraphics/api/text/CgFontPalette;
   method public pixelsPerUnit ()F
+  method public strut ()Lcom/crystalgraphics/api/font/CgFontMetrics;
   method public tabStopWidth ()F
   method public underlineOffset ()F
   method public underlineThickness ()F
@@ -5562,6 +5577,8 @@ com/crystalgraphics/api/text/CgShapedRun
   method public emoji ()Lcom/crystalgraphics/api/emoji/CgEmoji;
   method public emoji (Lcom/crystalgraphics/api/emoji/CgEmoji;)Lcom/crystalgraphics/api/text/CgShapedRun;
   method public equals (Ljava/lang/Object;)Z
+  method public extent ()Lcom/crystalgraphics/api/text/CgInlineExtent;
+  method public extent (Lcom/crystalgraphics/api/text/CgInlineExtent;)Lcom/crystalgraphics/api/text/CgShapedRun;
   method public fontFeatures ()Ljava/util/List;
   method public fontFeatures (Ljava/util/List;)Lcom/crystalgraphics/api/text/CgShapedRun;
   method public fontKey ()Lcom/crystalgraphics/api/font/CgFontKey;
@@ -5609,6 +5626,7 @@ com/crystalgraphics/api/text/CgStyleSpan
   method public <init> (IIFZFLjava/util/Set;ILjava/util/List;FI)V
   method public <init> (IIFZFLjava/util/Set;ILjava/util/List;FILcom/crystalgraphics/api/font/CgFontFamilyGroup;Lcom/crystalgraphics/api/text/CgInlineBox;FF)V
   method public <init> (IIFZFLjava/util/Set;ILjava/util/List;FILcom/crystalgraphics/api/font/CgFontFamilyGroup;Lcom/crystalgraphics/api/text/CgInlineBox;FFLcom/crystalgraphics/api/text/CgFontPalette;)V
+  method public <init> (IIFZFLjava/util/Set;ILjava/util/List;FILcom/crystalgraphics/api/font/CgFontFamilyGroup;Lcom/crystalgraphics/api/text/CgInlineBox;FFLcom/crystalgraphics/api/text/CgFontPalette;Lcom/crystalgraphics/api/text/CgInlineExtent;)V
   method public argbColor ()I
   method public baselineShift ()F
   method public bold ()Z
@@ -5617,6 +5635,7 @@ com/crystalgraphics/api/text/CgStyleSpan
   method public decorations ()Ljava/util/Set;
   method public end ()I
   method public endSpace ()F
+  method public extent ()Lcom/crystalgraphics/api/text/CgInlineExtent;
   method public family ()Lcom/crystalgraphics/api/font/CgFontFamilyGroup;
   method public fontFeatures ()Ljava/util/List;
   method public italic ()Z
@@ -5640,6 +5659,7 @@ com/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder
   method public decorations (Ljava/util/Set;)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public end (I)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public endSpace (F)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
+  method public extent (Lcom/crystalgraphics/api/text/CgInlineExtent;)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public family (Lcom/crystalgraphics/api/font/CgFontFamilyGroup;)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public fontFeatures (Ljava/util/List;)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public italic (Z)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
@@ -5815,6 +5835,7 @@ com/crystalgraphics/api/text/CgTextLayout$Request
   method public orientation (Lcom/crystalgraphics/api/text/CgTextOrientation;)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
   method public palette (Lcom/crystalgraphics/api/text/CgFontPalette;)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
   method public shape ()Lcom/crystalgraphics/api/text/CgShapedParagraph;
+  method public strut (Lcom/crystalgraphics/api/font/CgFontMetrics;)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
   method public tabStopWidth (F)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
   method public underlineOffset (F)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
   method public underlineThickness (F)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
@@ -6006,6 +6027,7 @@ com/crystalgraphics/api/vector/CgVectorPath
   access public,final
   extends java/lang/Object
   field public,static,final EMPTY Lcom/crystalgraphics/api/vector/CgVectorPath;
+  method public endsSegment (I)Z
   method public equals (Ljava/lang/Object;)Z
   method public fillRule ()Lcom/crystalgraphics/api/vector/CgFillRule;
   method public fillRule (Lcom/crystalgraphics/api/vector/CgFillRule;)Lcom/crystalgraphics/api/vector/CgVectorPath;
@@ -6734,6 +6756,7 @@ com/crystalgraphics/asset/registry/CgAssetRegistry
   method public entries (Lcom/crystalgraphics/object/CgType;)Ljava/util/List;
   method public entries (Ljava/lang/String;)Ljava/util/List;
   method public entry (Lcom/crystalgraphics/object/CgType;Ljava/lang/String;)Lcom/crystalgraphics/asset/registry/CgAssetEntry;
+  method public forget (Ljava/lang/String;Ljava/nio/file/Path;)V
   method public hash (Ljava/lang/String;)Ljava/lang/String;
   method public namespaces ()Ljava/util/List;
   method public onEvent (Ljava/util/function/Consumer;)Ljava/lang/Runnable;
@@ -10512,9 +10535,12 @@ com/crystalgraphics/image/CgImage
   method public fetching ()Z
   method public frames ()Lcom/crystalgraphics/image/CgImageFrames;
   method public height ()I
+  method public keepOnly (Lcom/crystalgraphics/image/CgImage;)V
   method public loadNow (J)Lcom/crystalgraphics/image/CgImage;
   method public loaded ()Z
+  method public loop (Z)V
   method public loopCount ()I
+  method public loops ()Z
   method public name ()Ljava/lang/String;
   method public playback ()Lcom/crystalgraphics/image/CgImagePlayback;
   method public ready ()Z
@@ -10552,6 +10578,8 @@ com/crystalgraphics/image/CgImagePlayback
   method public positionMs ()J
   method public restart ()V
   method public seek (J)V
+  method public speed ()D
+  method public speed (D)V
   method public,static epoch ()I
 com/crystalgraphics/image/CgImageStream
   access public,final
@@ -10646,6 +10674,7 @@ com/crystalgraphics/image/codec/CgFrameReader
   access public,abstract,interface
   extends java/lang/Object
   implements java/lang/AutoCloseable
+  method public seek (I)I
   method public,abstract close ()V
   method public,abstract durationMs ()I
   method public,abstract info ()Lcom/crystalgraphics/image/codec/CgImageInfo;
@@ -10678,6 +10707,7 @@ com/crystalgraphics/image/codec/CgImageCaps
 com/crystalgraphics/image/codec/CgImageCodec
   access public,abstract,interface
   extends java/lang/Object
+  method public durations ([BLcom/crystalgraphics/image/codec/CgImageInfo;Lcom/crystalgraphics/image/codec/CgDecodeRequest;)[I
   method public sniff (Ljava/nio/ByteBuffer;)Z
   method public,abstract format ()Lcom/crystalgraphics/image/codec/CgImageFormat;
   method public,abstract info ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgImageInfo;
@@ -10686,6 +10716,7 @@ com/crystalgraphics/image/codec/CgImageCodecs
   access public,final
   extends java/lang/Object
   method public,static decode ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgDecodedImage;
+  method public,static durations ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)[I
   method public,static info ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgImageInfo;
   method public,static open ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgFrameReader;
 com/crystalgraphics/image/codec/CgImageException
@@ -10722,6 +10753,7 @@ com/crystalgraphics/image/codec/gif/CgGifCodec
   extends java/lang/Object
   implements com/crystalgraphics/image/codec/CgImageCodec
   method public <init> ()V
+  method public durations ([BLcom/crystalgraphics/image/codec/CgImageInfo;Lcom/crystalgraphics/image/codec/CgDecodeRequest;)[I
   method public format ()Lcom/crystalgraphics/image/codec/CgImageFormat;
   method public info ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgImageInfo;
   method public open ([BLcom/crystalgraphics/image/codec/CgImageInfo;Lcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgFrameReader;
@@ -10738,6 +10770,7 @@ com/crystalgraphics/image/codec/png/CgPngCodec
   extends java/lang/Object
   implements com/crystalgraphics/image/codec/CgImageCodec
   method public <init> ()V
+  method public durations ([BLcom/crystalgraphics/image/codec/CgImageInfo;Lcom/crystalgraphics/image/codec/CgDecodeRequest;)[I
   method public format ()Lcom/crystalgraphics/image/codec/CgImageFormat;
   method public info ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgImageInfo;
   method public open ([BLcom/crystalgraphics/image/codec/CgImageInfo;Lcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgFrameReader;
@@ -10746,6 +10779,7 @@ com/crystalgraphics/image/codec/webp/CgWebpCodec
   extends java/lang/Object
   implements com/crystalgraphics/image/codec/CgImageCodec
   method public <init> ()V
+  method public durations ([BLcom/crystalgraphics/image/codec/CgImageInfo;Lcom/crystalgraphics/image/codec/CgDecodeRequest;)[I
   method public format ()Lcom/crystalgraphics/image/codec/CgImageFormat;
   method public info ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgImageInfo;
   method public open ([BLcom/crystalgraphics/image/codec/CgImageInfo;Lcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgFrameReader;
@@ -12740,6 +12774,7 @@ com/crystalgraphics/net/protocol/CgConnections
   method public route (Ljava/lang/Object;[B)V
   method public size ()I
   method public tick ()V
+  method public widen (Ljava/lang/Object;I)V
 com/crystalgraphics/net/protocol/CgConnections$Outbound
   access public,abstract,interface
   extends java/lang/Object
@@ -12915,6 +12950,7 @@ com/crystalgraphics/net/wire/CgFrameMultiplexer
   method public send ([B)V
   method public sendCredit ()J
   method public setMessageHandler (Ljava/util/function/Consumer;)V
+  method public widen (I)V
 com/crystalgraphics/net/wire/CgFrameMultiplexer$FrameSink
   access public,abstract,interface
   extends java/lang/Object
@@ -21481,7 +21517,13 @@ com/crystalgraphics/svg/SvgListener
 com/crystalgraphics/svg/SvgLog
   access public,final
   extends java/lang/Object
+  method public,static quiet ()Lcom/crystalgraphics/svg/SvgLog$Quiet;
   method public,static warn (Ljava/lang/String;[Ljava/lang/Object;)V
+com/crystalgraphics/svg/SvgLog$Quiet
+  access public,abstract,interface
+  extends java/lang/Object
+  implements java/lang/AutoCloseable
+  method public,abstract close ()V
 com/crystalgraphics/svg/SvgNode
   access public,abstract
   extends java/lang/Object
@@ -21567,6 +21609,7 @@ com/crystalgraphics/svg/SvgPicture
   method public naturalHeight ()F
   method public naturalWidth ()F
   method public outgrows ()Z
+  method public release ()V
   method public sized ()Z
   method public source ()Ljava/lang/String;
   method public styled (Lcom/crystalgraphics/svg/style/SvgStyleSource;)Lcom/crystalgraphics/svg/SvgDocument;
@@ -21575,6 +21618,7 @@ com/crystalgraphics/svg/SvgPicture
   method public usesCurrentColor ()Z
   method public width ()F
   method public,static changed (Ljava/lang/String;)V
+  method public,static draft (Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgPicture;
   method public,static generation ()I
   method public,static invalidateCache ()V
   method public,static load (Ljava/lang/String;)Lcom/crystalgraphics/svg/SvgPicture;
@@ -22063,6 +22107,7 @@ com/crystalgraphics/svg/element/SvgViewport
   method public height ()F
   method public height (F)Lcom/crystalgraphics/svg/element/SvgViewport;
   method public preserveAspectRatio (Ljava/lang/String;)Lcom/crystalgraphics/svg/element/SvgViewport;
+  method public size (Ljava/lang/String;Lcom/crystalgraphics/svg/style/SvgStyle;F)F
   method public viewBox ()[F
   method public viewBox (FFFF)Lcom/crystalgraphics/svg/element/SvgViewport;
   method public width ()F
@@ -22148,6 +22193,7 @@ com/crystalgraphics/svg/paint/SvgMarker
   field public,static,final NAME Ljava/lang/String;
   method public <init> ()V
   method public aspect ()Ljava/lang/String;
+  method public collapsed ()Z
   method public drawn ()Z
   method public height ()F
   method public orient ()Ljava/lang/String;
@@ -23802,6 +23848,7 @@ com/crystalgraphics/util/io/CgDirectoryWatcher
   method public watchedDirectories ()I
   method public,static isEditorScratch (Ljava/lang/String;)Z
   method public,static open (Ljava/nio/file/Path;J)Lcom/crystalgraphics/util/io/CgDirectoryWatcher;
+  method public,static open (Ljava/nio/file/Path;JZ)Lcom/crystalgraphics/util/io/CgDirectoryWatcher;
 com/crystalgraphics/util/io/CgDirectoryWatcher$Listener
   access public,abstract,interface
   extends java/lang/Object
@@ -23812,14 +23859,17 @@ com/crystalgraphics/util/io/CgIO
   extends java/lang/Object
   field public,static,final OVERRIDE_DIRS Lcom/crystalgraphics/variable/CgVar$Text;
   method public <init> ()V
+  method public,static isProject (Ljava/lang/String;)Z
   method public,static list (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/util/List;
   method public,static loadSource (Ljava/lang/String;)Ljava/lang/String;
   method public,static mount (Ljava/lang/String;Ljava/nio/file/Path;)V
   method public,static mountRevision ()I
+  method public,static mounts ()Ljava/util/Map;
   method public,static normalizePath (Ljava/lang/String;)Ljava/lang/String;
   method public,static noteRead (Ljava/lang/String;)V
   method public,static openStream (Ljava/lang/String;)Ljava/io/InputStream;
   method public,static overrideRoots ()Ljava/util/List;
+  method public,static projectNamespace (Ljava/lang/String;)Ljava/lang/String;
   method public,static recordReads ()Lcom/crystalgraphics/util/io/CgIO$Reads;
   method public,static unmount (Ljava/lang/String;)V
 com/crystalgraphics/util/io/CgIO$Reads

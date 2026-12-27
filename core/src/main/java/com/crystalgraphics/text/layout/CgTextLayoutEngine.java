@@ -3,6 +3,7 @@ package com.crystalgraphics.text.layout;
 import com.crystalgraphics.text.unicode.CgBidi;
 import com.crystalgraphics.text.unicode.CgGraphemes;
 import com.crystalgraphics.api.text.CgInlineBox;
+import com.crystalgraphics.api.text.CgInlineExtent;
 import com.crystalgraphics.api.text.CgLineShape;
 import com.crystalgraphics.api.text.CgDecorationRules;
 import com.crystalgraphics.api.text.CgCjkRules;
@@ -119,7 +120,7 @@ public final class CgTextLayoutEngine {
                     knobs.variantEmoji(), knobs.orientation());
         }
 
-        return new CgShapedParagraph(slices, family.getLayoutMetrics(), reshaper, ellipsisRuns, knobs);
+        return new CgShapedParagraph(slices, strut(family, knobs), reshaper, ellipsisRuns, knobs);
     }
 
     /**
@@ -164,7 +165,7 @@ public final class CgTextLayoutEngine {
         List<CgShapedRun> ellipsisRuns = shapeEllipsis(knobs.ellipsisMarker(), regular, knobs.direction(), knobs.emoji(),
                 knobs.variantEmoji(), knobs.orientation());
 
-        return new CgShapedParagraph(slices, regular.getLayoutMetrics(), reshaper, ellipsisRuns, knobs);
+        return new CgShapedParagraph(slices, strut(regular, knobs), reshaper, ellipsisRuns, knobs);
     }
 
     /**
@@ -955,7 +956,7 @@ public final class CgTextLayoutEngine {
                 .offsetsX(run.offsetsX()).offsetsY(run.offsetsY()).totalAdvance(run.totalAdvance())
                 .sourceStart(run.sourceStart()).sourceEnd(run.sourceEnd())
                 .argbColor(span.argbColor()).decorations(span.decorations()).decorationArgb(span.decorationArgb()).palette(span.palette())
-                .shapedAs(run).baselineShift(span.baselineShift() + run.baselineShift())
+                .shapedAs(run).extent(span.extent()).baselineShift(span.baselineShift() + run.baselineShift())
                 .safeToBreakBefore(run.safeToBreakBefore())
                 .syntheticBold(face.syntheticBold()).syntheticSkew(face.syntheticSkew()).emoji(run.emoji());
     }
@@ -999,6 +1000,7 @@ public final class CgTextLayoutEngine {
                         .baselineShift(span.baselineShift())
                         .family(span.family())
                         .box(span.box())
+                        .extent(span.extent())
                         // Room at an end belongs to the paragraph that end is in
                         .startSpace(span.start() >= rangeStart ? span.startSpace() : 0f)
                         .endSpace(span.end() <= rangeEnd ? span.endSpace() : 0f)
@@ -1134,6 +1136,7 @@ public final class CgTextLayoutEngine {
                     .decorations(run.decorations())
                     .decorationArgb(run.decorationArgb())
                     .palette(run.palette())
+                    .extent(run.extent())
                     .baselineShift(run.baselineShift())
                     .syntheticBold(run.syntheticBold())
                     .syntheticSkew(run.syntheticSkew());
@@ -1186,7 +1189,7 @@ public final class CgTextLayoutEngine {
         byte[] colourLayer = new byte[glyphCount];
         CgGlyphPicture[] emoji = null;
         boolean[] upright = null;
-        float[] lineHeights = new float[lines.size()];
+        float[] lineHeights = new float[lines.size()], lineAscents = new float[lines.size()];
         int[] lineStart = new int[lines.size() + 1];
         List<CgTextDecorationRect> decorationRects = new ArrayList<>();
 
@@ -1200,6 +1203,7 @@ public final class CgTextLayoutEngine {
             CgFontMetrics lineMetrics = computeLineMetrics(line, fallbackMetrics, lineHeightOverride, pixelsPerUnit);
             float thisLineHeight = lineHeightOverride > 0 && !boxed(line) ? lineHeightOverride : lineMetrics.getLineHeight();
             lineHeights[lineIndex] = thisLineHeight;
+            lineAscents[lineIndex] = lineMetrics.getAscender();
 
             float lineBaseline = cumulativeY + lineMetrics.getAscender();
             float penXCursor = 0;
@@ -1288,7 +1292,7 @@ public final class CgTextLayoutEngine {
         lineStart[lines.size()] = glyphCount;
 
         return new CgBakedGlyphs(glyphCount, fontKeys, fonts, glyphIds, penX, penY, offsetX, argbColor, justifiable,
-                lineHeights, lineStart, decorationRects.toArray(CgTextDecorationRect.NONE), syntheticBold, syntheticSkew,
+                lineHeights, lineAscents, lineStart, decorationRects.toArray(CgTextDecorationRect.NONE), syntheticBold, syntheticSkew,
                 colourLayer, emoji, upright);
     }
 
@@ -1418,11 +1422,16 @@ public final class CgTextLayoutEngine {
         return new CgTextDecorationRect(x0, x1, y, thickness, argb, fontKey, kind != CgTextDecoration.STRIKETHROUGH);
     }
 
+    /** Whether something in {@code line} can be taller than its fonts are: a box, or text with an extent of its own. */
     private static boolean boxed(List<CgShapedRun> line) {
         for (CgShapedRun run : line) {
-            if (run.inlineBox() != null) return true;
+            if (run.inlineBox() != null || run.extent() != null) return true;
         }
         return false;
+    }
+
+    private static CgFontMetrics strut(CgFontFamily family, CgParagraphKnobs knobs) {
+        return knobs.strut() != null ? knobs.strut() : family.getLayoutMetrics();
     }
 
     private static CgFontMetrics wholePixels(CgFontMetrics metrics, float pixelsPerUnit) {
@@ -1445,6 +1454,8 @@ public final class CgTextLayoutEngine {
         // until a letter of the family's own came back onto it.
         collected.add(fallbackMetrics);
         for (CgShapedRun run : line) {
+            // One with an extent of its own is measured as that, below
+            if (run.extent() != null) continue;
             CgFont font = run.resolvedFont();
             collected.add(font != null ? font.getMetrics() : fallbackMetrics);
         }
@@ -1453,19 +1464,30 @@ public final class CgTextLayoutEngine {
         // CSS 2.1 §10.8.1: half the leading is above the text and half below, and a box is measured against both.
         // The ascent and descent kept here leave that half out, as a line of text alone has them
         float height = lineHeightOverride > 0 ? lineHeightOverride : fonts.getLineHeight();
-        float half = (height - fonts.getAscender() - fonts.getDescender()) / 2f;
+        float half = fonts.halfLeading(height, pixelsPerUnit);
+        // Below, where rounding the half above left the odd pixel
+        float under = height - fonts.getAscender() - fonts.getDescender() - half;
         float ascent = fonts.getAscender(), descent = fonts.getDescender(), top = 0, bottom = 0;
         for (CgShapedRun run : line) {
             CgInlineBox box = run.inlineBox();
+            if (box == null && run.extent() != null) {
+                CgInlineExtent extent = run.extent();
+                if (extent.usedFonts() && run.resolvedFont() != null) {
+                    extent = extent.with(CgInlineExtent.of(run.resolvedFont().getMetrics(), 0f, pixelsPerUnit), 0f);
+                }
+                ascent = Math.max(ascent, extent.above() - run.baselineShift() - half);
+                descent = Math.max(descent, extent.below() + run.baselineShift() - under);
+                continue;
+            }
             if (box == null) continue;
             if (box.edge() == CgInlineBox.Edge.TOP) top = Math.max(top, box.ascent() + box.descent());
             else if (box.edge() == CgInlineBox.Edge.BOTTOM) bottom = Math.max(bottom, box.ascent() + box.descent());
             else {
                 ascent = Math.max(ascent, box.ascent() - run.baselineShift() - half);
-                descent = Math.max(descent, box.descent() + run.baselineShift() - half);
+                descent = Math.max(descent, box.descent() + run.baselineShift() - under);
             }
         }
-        float held = Math.max(height, ascent + descent + 2 * half);
+        float held = Math.max(height, ascent + descent + half + under);
         // A box against an edge grows the line away from that edge
         if (top > held) {
             descent += top - held;

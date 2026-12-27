@@ -175,6 +175,10 @@ public final class CgShapedRun {
     /** The room a run of no glyphs holds, whose line grows to fit it; null for text. */
     private CgInlineBox inlineBox;
 
+    /** See {@link CgStyleSpan#extent()}; null takes the paragraph's fonts and line height. */
+    @Nullable
+    private CgInlineExtent extent;
+
     /** Takes what shaping this run's text again needs from {@code from}: a run cut or copied from it calls this. */
     public CgShapedRun shapedAs(CgShapedRun from) {
         this.fontFeatures = from.fontFeatures;
@@ -183,6 +187,7 @@ public final class CgShapedRun {
         this.upper = from.upper;
         this.upright = from.upright;
         this.inlineBox = from.inlineBox;
+        this.extent = from.extent;
         return this;
     }
 
