@@ -1069,16 +1069,11 @@ public final class SvgPainter {
                 SvgPaths.Vertex vertex = vertices.get(i);
                 SvgMarker marker = i == 0 ? start : i == vertices.size() - 1 ? end : mid;
                 if (marker == null || marking.contains(marker)) continue;
-                float turn = vertex.out();
-                if (i == vertices.size() - 1) {
-                    turn = vertex.in();
-                } else if (i > 0) {
-                    // Halfway between arriving and leaving, round the shorter way
-                    float d = vertex.out() - vertex.in();
-                    while (d > Math.PI) d -= 2 * Math.PI;
-                    while (d < -Math.PI) d += 2 * Math.PI;
-                    turn = vertex.in() + d / 2f;
-                }
+                // Halfway between arriving and leaving; an open end has only one of them. Chrome's rule, which also
+                // says which side a turn straight back faces
+                float in = vertex.in(), d = in - vertex.out();
+                if (d > (float) Math.PI || d <= -(float) Math.PI) in += (float) (2 * Math.PI);
+                float turn = (in + vertex.out()) / 2f;
                 marking.add(marker);
                 try {
                     drawMarker(marker, vertex.x(), vertex.y(), turn, strokeWidth, i == 0);

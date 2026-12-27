@@ -93,11 +93,13 @@ public final class SvgPaths {
 
     /**
      * The vertices of {@code path} in order with their directions, as markers are placed: one at the start of each
-     * subpath and one at each segment's end. A curve leaves and arrives along its control points.
+     * subpath and one at each segment's end. A curve leaves and arrives along its control points. As in Chrome, the two
+     * vertices where a closed subpath starts and ends both bend from the closing segment into the first one.
      */
     static List<Vertex> vertices(CgVectorPath path) {
         List<float[]> v = new ArrayList<>();   // x, y, in, out (NaN until known)
         float[] cur = new float[2], start = new float[2];
+        int[] first = new int[1];   // the subpath's first vertex
         path.forEach(new CgVectorPath.Visitor() {
             private void segment(float sx, float sy, float ex, float ey, float x, float y) {
                 if (!v.isEmpty()) v.get(v.size() - 1)[3] = (float) Math.atan2(sy, sx);
@@ -108,6 +110,7 @@ public final class SvgPaths {
 
             @Override
             public void moveTo(float x, float y) {
+                first[0] = v.size();
                 v.add(new float[] {x, y, Float.NaN, Float.NaN});
                 cur[0] = start[0] = x;
                 cur[1] = start[1] = y;
@@ -120,17 +123,36 @@ public final class SvgPaths {
 
             @Override
             public void quadTo(float cx, float cy, float x, float y) {
-                segment(cx - cur[0], cy - cur[1], x - cx, y - cy, x, y);
+                float sx = cx - cur[0], sy = cy - cur[1], ex = x - cx, ey = y - cy;
+                if (sx == 0f && sy == 0f) segment(ex, ey, ex, ey, x, y);
+                else if (ex == 0f && ey == 0f) segment(sx, sy, sx, sy, x, y);
+                else segment(sx, sy, ex, ey, x, y);
             }
 
             @Override
             public void cubicTo(float c1x, float c1y, float c2x, float c2y, float x, float y) {
-                segment(c1x - cur[0], c1y - cur[1], x - c2x, y - c2y, x, y);
+                float sx = c1x - cur[0], sy = c1y - cur[1], ex = x - c2x, ey = y - c2y;
+                // A control point on its end leaves the direction to the other one
+                if (sx == 0f && sy == 0f) quadTo(c2x, c2y, x, y);
+                else if (ex == 0f && ey == 0f) {
+                    boolean straight = c2x == c1x && c2y == c1y;
+                    segment(sx, sy, straight ? sx : c2x - c1x, straight ? sy : c2y - c1y, x, y);
+                } else segment(sx, sy, ex, ey, x, y);
             }
 
             @Override
             public void close() {
-                lineTo(start[0], start[1]);
+                float dx = start[0] - cur[0], dy = start[1] - cur[1];
+                float[] from = v.get(first[0]);
+                // Already back at the start: arrive as the subpath left it
+                if (dx == 0f && dy == 0f && v.size() > first[0] + 1) {
+                    dx = (float) Math.cos(from[3]);
+                    dy = (float) Math.sin(from[3]);
+                }
+                segment(dx, dy, dx, dy, start[0], start[1]);
+                float[] to = v.get(v.size() - 1);
+                from[2] = to[2];
+                to[3] = from[3];
             }
         });
         List<Vertex> out = new ArrayList<>(v.size());
