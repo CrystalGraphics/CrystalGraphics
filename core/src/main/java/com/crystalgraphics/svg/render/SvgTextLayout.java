@@ -406,7 +406,9 @@ public final class SvgTextLayout {
     /** A {@code startOffset} that is no percentage is in the path's {@code pathLength} units, where it declares any. */
     private float alongDeclared(SvgText text, float total) {
         float offset = text.startOffset();
-        if (offset == 0f || text.document() == null || !(text.document().find(text.pathId()) instanceof SvgShape shape)) {
+        // Its own path attribute wins over the one it names
+        if (offset == 0f || text.pathData() != null || text.document() == null
+                || !(text.document().find(text.pathId()) instanceof SvgShape shape)) {
             return offset;
         }
         float declared = shape.svgStyle().pathLength();
