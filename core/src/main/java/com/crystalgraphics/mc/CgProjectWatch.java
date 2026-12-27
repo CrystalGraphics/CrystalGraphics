@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 /**
@@ -35,7 +36,7 @@ final class CgProjectWatch {
 
     private static final long LOOK_NANOS = 1_000_000_000L;
 
-    private static final class Project implements CgDirectoryWatcher.Listener {
+    private final class Project implements CgDirectoryWatcher.Listener {
         final String namespace;
         final Path folder;
         final Consumer<String> saved;
@@ -55,7 +56,10 @@ final class CgProjectWatch {
 
         @Override
         public void changed(Path file) {
-            saved.accept(namespace + ":" + watcher.root().relativize(file).toString().replace(File.separatorChar, '/'));
+            String id = namespace + ":" + watcher.root().relativize(file).toString().replace(File.separatorChar, '/');
+            Long known = told.remove(id);
+            // Not again, unless something else wrote it since
+            if (known == null || known != file.toFile().lastModified()) saved.accept(id);
         }
 
         @Override
@@ -70,6 +74,8 @@ final class CgProjectWatch {
     private final List<Project> projects = new ArrayList<>();
     /** The folder each name last had, kept once it is unmounted. */
     private final Map<String, Path> last = new HashMap<>();
+    /** What {@link #saved} was given, and the time on the file then: the watcher hears of the same save later. */
+    private final Map<String, Long> told = new ConcurrentHashMap<>();
     private int revision = -1;
     private long nextLook;
 
@@ -101,6 +107,14 @@ final class CgProjectWatch {
             if (look && !project.opening) open(project);
         }
         if (look) nextLook = nanos + LOOK_NANOS;
+    }
+
+    /** {@code id} was saved, whole, by who says so: reported now, and not again when its watcher has waited. Any thread. */
+    void saved(String id) {
+        Path folder = CgIO.mounts().get(id.substring(0, Math.max(0, id.indexOf(':'))));
+        if (folder == null) return;
+        told.put(id, folder.resolve(id.substring(id.indexOf(':') + 1)).toFile().lastModified());
+        saved.accept(id);
     }
 
     private void open(Project project) {

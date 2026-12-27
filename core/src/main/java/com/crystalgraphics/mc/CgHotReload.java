@@ -100,6 +100,24 @@ public final class CgHotReload {
                 }
             }).then(watcher -> then.accept(watcher.orElse(null))), CgAssetReloader::changed, () -> overflowed = true);
 
+    /**
+     * A file of a mounted editor project was just saved, so what uses it is refreshed at the next frame instead of
+     * once the watch has waited {@link #QUIET_MILLIS}. For whoever wrote it. Any thread.
+     *
+     * <pre>{@code
+     * Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE);
+     * CgHotReload.saved("@orrery:ui/styles/orrery.css");
+     * }</pre>
+     *
+     * <ul>
+     *   <li>Only once the file is whole: it is read as it is then.</li>
+     *   <li>The watch does not report the same save again. Without this call it finds it by itself.</li>
+     * </ul>
+     */
+    public static void saved(String id) {
+        if (ENABLED && CgIO.isProject(id)) PROJECTS.saved(id);
+    }
+
     /** Opens the watchers on a worker: walking the roots' trees to register them holds a frame 100 ms and more. */
     private static void start() {
         started = true;

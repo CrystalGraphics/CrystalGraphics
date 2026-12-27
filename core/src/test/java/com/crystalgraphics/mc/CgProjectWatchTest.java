@@ -71,6 +71,26 @@ public class CgProjectWatchTest {
         assertEquals("no longer mounted", Set.of(), saved);
     }
 
+    /** One the editor announces is heard at once, and the watcher adds nothing until something else saves it. */
+    @Test
+    public void anAnnouncedSaveIsReportedOnce() throws Exception {
+        Path folder = temp.newFolder("announced").toPath(), file = folder.resolve("a.css");
+        write(file, "a");
+        CgIO.mount(PROJECT, folder);
+        poll();
+        write(file, "b");
+        watch.saved("@watched:a.css");
+        assertEquals(Set.of("@watched:a.css"), saved);
+        saved.clear();
+        for (int i = 0; i < 10; i++) {
+            poll();
+            Thread.sleep(20);
+        }
+        assertEquals("the same save", Set.of(), saved);
+        write(file, "c");
+        assertTrue(pollFor("@watched:a.css"));
+    }
+
     @Test
     public void aFolderMadeLaterIsFound() throws Exception {
         Path folder = temp.getRoot().toPath().resolve("later/src/main/resources");
