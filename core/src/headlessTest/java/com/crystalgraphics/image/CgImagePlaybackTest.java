@@ -133,7 +133,7 @@ public class CgImagePlaybackTest {
         CgImages.workers = later::add;
         for (int frame : new int[] {30, 12, 11, 10}) {
             playback.seek(frame * 100L);
-            image.currentFrame();
+            assertEquals("what was showing stays, not one decoded ahead of it", 0, image.currentFrame());
             assertTrue("still to be shown", image.animating());
         }
         while (!later.isEmpty()) later.poll().run();
@@ -143,6 +143,13 @@ public class CgImagePlaybackTest {
         playback.seek(1100);
         assertEquals("the next is decoded already", 11, image.currentFrame());
         assertFalse(image.animating());
+        for (int back = 10; back > 5; back--) {
+            while (!later.isEmpty()) later.poll().run();
+            playback.seek(back * 100L);
+            assertEquals("a step back never goes on first", back + 1, image.currentFrame());
+            while (!later.isEmpty()) later.poll().run();
+            assertEquals(back, image.currentFrame());
+        }
         CgImages.workers = Runnable::run;
         image.release();
     }

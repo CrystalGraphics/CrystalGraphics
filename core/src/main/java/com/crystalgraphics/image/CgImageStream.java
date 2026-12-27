@@ -112,14 +112,18 @@ public final class CgImageStream {
         return count;
     }
 
-    /** The pixels of frame {@code index}, or of the newest decoded before it; RGBA8, rows top first. Null once closed. */
+    /**
+     * The pixels of frame {@code index}, or of the newest decoded before it, or on the way to a {@link #seek} the last
+     * shown; RGBA8, rows top first. Null once closed.
+     */
     @Nullable
     public ByteBuffer frame(int index) {
         ByteBuffer view;
         boolean wake = false;
         synchronized (this) {
             if (closed || tail == head) return null;
-            long at = tail - 1;
+            // On the way to a seek's, the one showing or the last to arrive: the newest were decoded ahead of it
+            long at = jump >= 0 || jumping ? head : tail - 1;
             for (long q = head; q < tail; q++) {
                 if (indices[slot(q)] == index) {
                     at = q;
