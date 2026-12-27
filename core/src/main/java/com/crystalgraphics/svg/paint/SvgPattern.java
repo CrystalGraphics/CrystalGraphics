@@ -67,9 +67,9 @@ public final class SvgPattern extends SvgTypedNode<SvgPattern> {
         return this;
     }
 
-    /** {@code viewBox="x y w h"}: the content's coordinates fitted into a tile; nothing for a zero size. */
+    /** {@code viewBox="x y w h"}: the content's coordinates fitted into a tile; a zero size draws nothing. */
     public SvgPattern viewBox(float x, float y, float w, float h) {
-        viewBox = w > 0f && h > 0f ? new float[] {x, y, w, h} : null;
+        viewBox = w >= 0f && h >= 0f ? new float[] {x, y, w, h} : null;
         repaint();
         return this;
     }

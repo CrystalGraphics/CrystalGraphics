@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg;
 
+import com.crystalgraphics.svg.paint.SvgGradient;
 import com.crystalgraphics.svg.parse.SvgReader;
 import com.crystalgraphics.svg.style.SvgBasicStyleSource;
 
@@ -29,6 +30,21 @@ public class SvgPictureParseTest {
         SvgPicture picture = SvgPicture.parse("<svg viewBox=\"0 0 16 16\"><style>.a{fill:red}</style>"
                 + "<rect id=\"r\" class=\"a\" width=\"8\" height=\"8\"/></svg>");
         assertEquals(0xFFFF0000, picture.document().find("r").svgStyle().fill().argb());
+    }
+
+    @Test
+    public void aGradientTakesWhatItDoesNotWriteFromTheOneItRefersTo() {
+        SvgPicture picture = SvgPicture.parse("<svg><linearGradient id=\"a\" x1=\"25%\" spreadMethod=\"reflect\" "
+                + "gradientTransform=\"rotate(45)\"/><linearGradient id=\"b\" href=\"#a\" gradientTransform=\"\"/>"
+                + "<radialGradient id=\"c\" href=\"#a\"/></svg>");
+        SvgGradient b = (SvgGradient) picture.document().find("b");
+        assertEquals("rotate(45)", b.gradientTransform());
+        assertEquals("reflect", b.spreadMethod());
+        assertEquals(0.25f, b.coordinate("x1")[1], 0f);
+        // A radial takes what both kinds have, and no linear coordinate
+        SvgGradient c = (SvgGradient) picture.document().find("c");
+        assertEquals("reflect", c.spreadMethod());
+        assertEquals(0.5f, c.coordinate("cx")[1], 0f);
     }
 
     @Test

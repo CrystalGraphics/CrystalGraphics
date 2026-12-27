@@ -32,12 +32,14 @@ import com.crystalgraphics.api.paint.gradient.CgSpread;
  * <ul>
  *   <li>Coordinates are fractions of the shape's bounds ({@code objectBoundingBox}); {@link #userSpace} makes them the
  *       {@code svg}'s own units.</li>
- *   <li>A gradient with no stops of its own takes those of the one {@link #href} names.</li>
+ *   <li>An attribute it does not write, and its stops where it has none, come from the gradient {@link #href} names, as
+ *       on the web. The getters answer what it draws with.</li>
  *   <li>{@link #gradientTransform} moves, turns, scales or skews the ramp.</li>
  *   <li>A radial's {@code fx}, {@code fy} and {@code fr} are a focal circle the first colour starts from.</li>
  *   <li>Its tags are {@code lineargradient} and {@code radialgradient}: a name here is lowercase, so a selector writes
  *       them so.</li>
- *   <li>One stop paints that colour; none paints nothing.</li>
+ *   <li>One stop paints that colour; none paints nothing. A transform with no inverse ({@code scale(0)}) paints nothing
+ *       either, so the shape takes the paint's fallback colour.</li>
  * </ul>
  */
 public final class SvgGradient extends SvgTypedNode<SvgGradient> {
@@ -53,8 +55,12 @@ public final class SvgGradient extends SvgTypedNode<SvgGradient> {
         }
     }
 
+    /** Bits of {@link #written}: a coordinate's is its index in {@link #at}, the rest follow. */
+    private static final int UNITS = 1 << 6, SPREAD = 1 << 7, TRANSFORM = 1 << 8;
+
     private final boolean radial;
     private final Coord[] at;
+    private int written;
     private boolean userSpace;
     private CgSpread spread = CgSpread.PAD;
     private String href = "";
@@ -62,7 +68,14 @@ public final class SvgGradient extends SvgTypedNode<SvgGradient> {
     private SvgGradient(String name, boolean radial) {
         super(name);
         this.radial = radial;
-        this.at = radial ? new Coord[] {half(), half(), half(), zero(), null, null} : new Coord[] {zero(), zero(), new Coord(1f, true), zero()};
+        this.at = new Coord[radial ? 6 : 4];
+        for (int i = 0; i < at.length; i++) at[i] = initial(i);
+    }
+
+    @Nullable
+    private Coord initial(int i) {
+        if (!radial) return i == 2 ? new Coord(1f, true) : zero();
+        return i < 3 ? half() : i == 3 ? zero() : null;
     }
 
     private static Coord zero() {
@@ -85,7 +98,7 @@ public final class SvgGradient extends SvgTypedNode<SvgGradient> {
 
     /**
      * Sets one of {@code x1 y1 x2 y2} (linear) or {@code cx cy r fx fy fr} (radial); a fraction, or a percentage of the
-     * span. An unset {@code fx} or {@code fy} is the centre's, and NaN unsets one.
+     * span. An unset {@code fx} or {@code fy} is the centre's; NaN takes back what was set.
      */
     public SvgGradient set(String name, float value, boolean percent) {
         int i = switch (name) {
@@ -99,11 +112,14 @@ public final class SvgGradient extends SvgTypedNode<SvgGradient> {
             default -> -1;
         };
         if (i >= 0 && i < at.length) {
-            if (Float.isNaN(value)) at[i] = null;
-            else if (at[i] == null) at[i] = new Coord(value, percent);
-            else {
+            if (Float.isNaN(value)) {
+                at[i] = initial(i);
+                written &= ~(1 << i);
+            } else {
+                if (at[i] == null) at[i] = new Coord(value, percent);
                 at[i].value = value;
                 at[i].percent = percent;
+                written |= 1 << i;
             }
         }
         repaint();
@@ -146,6 +162,7 @@ public final class SvgGradient extends SvgTypedNode<SvgGradient> {
     /** Whether the coordinates are the {@code svg}'s own units rather than fractions of the shape. */
     public SvgGradient userSpace(boolean on) {
         userSpace = on;
+        written |= UNITS;
         repaint();
         return this;
     }
@@ -153,18 +170,19 @@ public final class SvgGradient extends SvgTypedNode<SvgGradient> {
     /** {@code pad}, {@code reflect} or {@code repeat}. */
     public SvgGradient spread(String method) {
         spread = "reflect".equals(method) ? CgSpread.REFLECT : "repeat".equals(method) ? CgSpread.REPEAT : CgSpread.PAD;
+        written |= SPREAD;
         repaint();
         return this;
     }
 
-    /** The id of a gradient whose stops this one uses where it has none, without the {@code #}. */
+    /** The id of a gradient giving this one what it does not write, and its stops where it has none. */
     public SvgGradient href(String id) {
         href = id == null ? "" : id.startsWith("#") ? id.substring(1) : id;
         repaint();
         return this;
     }
 
-    /** The id of the gradient whose stops this one uses where it has none, or empty. */
+    /** The id of the gradient this one takes what it does not write from, or empty. */
     public String href() {
         return href;
     }
@@ -178,14 +196,14 @@ public final class SvgGradient extends SvgTypedNode<SvgGradient> {
     public Matrix4f space(CgVectorPath shape) {
         Matrix4f m = matrix();
         if (m == null) return null;
-        if (userSpace) return m;
+        if (userSpace()) return m;
         float[] box = SvgPaths.bounds(shape);
         return new Matrix4f().translate(box[0], box[1], 0f).scale(box[2] - box[0], box[3] - box[1], 1f).mul(m);
     }
 
     /** Whether its coordinates are fractions of the shape's box, rather than units or a space of their own. */
     public boolean relative() {
-        return !userSpace && transformText.isEmpty();
+        return !userSpace() && gradientTransform().isEmpty();
     }
 
     /**
@@ -199,6 +217,9 @@ public final class SvgGradient extends SvgTypedNode<SvgGradient> {
         List<Float> offsets = new ArrayList<>();
         collect(root, 0, offsets, stops);
         if (stops.isEmpty()) return null;
+        Matrix4f transform = matrix();
+        if (transform != null && transform.determinant() == 0f) return null;
+        boolean userSpace = userSpace();
         if (!(w > 0f) || !(h > 0f)) {
             // A level or upright line has no box to be a fraction of; the drawing's own units still mean something on
             // it, over the least size a canvas lays a gradient over
@@ -231,15 +252,16 @@ public final class SvgGradient extends SvgTypedNode<SvgGradient> {
         float ux = relative ? units[0] : 0f, uy = relative ? units[1] : 0f;
         float uw = relative ? units[2] - units[0] : 1f, uh = relative ? units[3] - units[1] : 1f;
         // Mapped, the coordinates are in the gradient's space and the bounds with them
-        boolean absolute = userSpace || matrix() != null || relative;
+        boolean absolute = userSpace || transform != null || relative;
         CgGradient g;
         if (radial) {
             float diagonal = (float) (Math.sqrt(vw * vw + vh * vh) / Math.sqrt(2.0));
             float[] c = {raw(0, vw), raw(1, vh)};
-            float[] focus = {at[4] == null ? c[0] : raw(4, vw), at[5] == null ? c[1] : raw(5, vh)};
-            boolean focal = at[3].value > 0f || focus[0] != c[0] || focus[1] != c[1];
-            float inner = at[2].value > 0f ? at[3].value / at[2].value : 0f;
-            float radius = userSpace ? (at[2].percent ? at[2].value * diagonal : at[2].value) : at[2].value;
+            Coord r = coord(2), fr = coord(3);
+            float[] focus = {coord(4) == null ? c[0] : raw(4, vw), coord(5) == null ? c[1] : raw(5, vh)};
+            boolean focal = fr.value > 0f || focus[0] != c[0] || focus[1] != c[1];
+            float inner = r.value > 0f ? fr.value / r.value : 0f;
+            float radius = userSpace && r.percent ? r.value * diagonal : r.value;
             float cx = absolute ? (ux + c[0] * uw - x) / w : c[0], cy = absolute ? (uy + c[1] * uh - y) / h : c[1];
             float rx = absolute ? radius * uw / w : radius, ry = absolute ? radius * uh / h : radius;
             float px = absolute ? (ux + focus[0] * uw - x) / w : focus[0], py = absolute ? (uy + focus[1] * uh - y) / h : focus[1];
@@ -259,7 +281,7 @@ public final class SvgGradient extends SvgTypedNode<SvgGradient> {
             g = absolute ? CgGradient.between((x1 - x) / w, (y1 - y) / h, (x2 - x) / w, (y2 - y) / h)
                     : CgGradient.between(p[0], p[1], p[2], p[3]);
         }
-        return g.stops(positions, colours).spread(spread);
+        return g.stops(positions, colours).spread(writing(SPREAD).spread);
     }
 
     private static int mixLinear(int a, int b, float t) {
@@ -286,23 +308,26 @@ public final class SvgGradient extends SvgTypedNode<SvgGradient> {
             case "fy" -> radial ? 5 : -1;
             default -> -1;
         };
-        if (i < 0 || i >= at.length || at[i] == null) return new float[0];
-        return at[i].percent ? new float[] {0f, at[i].value} : new float[] {at[i].value, 0f};
+        if (i < 0 || i >= at.length) return new float[0];
+        Coord c = coord(i);
+        if (c == null) return new float[0];
+        return c.percent ? new float[] {0f, c.value} : new float[] {c.value, 0f};
     }
 
     /** Whether coordinates are the {@code svg}'s units: {@code gradientUnits="userSpaceOnUse"}. */
     public boolean userSpace() {
-        return userSpace;
+        return writing(UNITS).userSpace;
     }
 
     /** {@code pad}, {@code reflect} or {@code repeat}. */
     public String spreadMethod() {
-        return spread == CgSpread.REFLECT ? "reflect" : spread == CgSpread.REPEAT ? "repeat" : "pad";
+        CgSpread used = writing(SPREAD).spread;
+        return used == CgSpread.REFLECT ? "reflect" : used == CgSpread.REPEAT ? "repeat" : "pad";
     }
 
-    /** The {@code gradientTransform} as written, or empty. */
+    /** The {@code gradientTransform} it draws with, as written, or empty. */
     public String gradientTransform() {
-        return transformText;
+        return writing(TRANSFORM).transformText;
     }
 
     /** Whether this is a {@code radialGradient}. */
@@ -311,8 +336,28 @@ public final class SvgGradient extends SvgTypedNode<SvgGradient> {
     }
 
     private float raw(int i, float view) {
-        Coord c = at[i];
-        return userSpace && c.percent ? c.value * view : c.value;
+        Coord c = coord(i);
+        return userSpace() && c.percent ? c.value * view : c.value;
+    }
+
+    @Nullable
+    private Coord coord(int i) {
+        return writing(1 << i).at[i];
+    }
+
+    /**
+     * The first along the {@code href}s that writes the attribute {@code bit}, or this one. A coordinate comes only from
+     * the same kind of gradient.
+     */
+    private SvgGradient writing(int bit) {
+        SvgGradient from = this;
+        for (int depth = 0; depth < 8; depth++) {
+            if ((from.written & bit) != 0 && (bit >= UNITS || from.radial == radial)) return from;
+            if (from.href.isEmpty() || document() == null || !(document().find(from.href) instanceof SvgGradient next)
+                    || next == from) break;
+            from = next;
+        }
+        return this;
     }
 
     private String transformText = "";
@@ -320,6 +365,8 @@ public final class SvgGradient extends SvgTypedNode<SvgGradient> {
     /** {@code gradientTransform}, as the attribute writes it: {@code rotate(45 0.5 0.5)}. */
     public SvgGradient gradientTransform(String list) {
         transformText = list == null ? "" : list.trim();
+        // An empty attribute does not stop one being taken from href
+        written = transformText.isEmpty() ? written & ~TRANSFORM : written | TRANSFORM;
         repaint();
         return this;
     }
@@ -327,7 +374,8 @@ public final class SvgGradient extends SvgTypedNode<SvgGradient> {
     /** The transform of the gradient's space, or null for none. */
     @Nullable
     private Matrix4f matrix() {
-        return transformText.isEmpty() ? null : SvgTransforms.parse(transformText);
+        String text = gradientTransform();
+        return text.isEmpty() ? null : SvgTransforms.parse(text);
     }
 
     private void collect(SvgDocument root, int depth, List<Float> offsets, List<int[]> stops) {

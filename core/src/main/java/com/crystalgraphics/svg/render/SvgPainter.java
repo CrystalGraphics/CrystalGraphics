@@ -243,7 +243,8 @@ public final class SvgPainter {
             usedBy = use;
             usedRoot = target;
             usedFrom = style;
-            if (target instanceof SvgSymbol symbol && !symbol.collapsed()) {
+            if (target instanceof SvgSymbol symbol) {
+                if (symbol.collapsed()) return;
                 float w = use.sizedWidth(style, vw), h = use.sizedHeight(style, vh);
                 if (Float.isNaN(w)) w = Float.isNaN(symbol.width()) ? vw : symbol.width();
                 if (Float.isNaN(h)) h = Float.isNaN(symbol.height()) ? vh : symbol.height();
@@ -891,9 +892,15 @@ public final class SvgPainter {
         return tilable(tile) ? tile : null;
     }
 
-    /** Whether a pattern can paint: one with no size or nothing drawn in it leaves the paint to its fallback colour. */
+    /**
+     * Whether a pattern can paint: one with no size, a zero {@code viewBox}, a transform with no inverse or nothing drawn
+     * in it leaves the paint to its fallback colour.
+     */
     private static boolean tilable(SvgPattern.Tile tile) {
         if (!(tile.width() > 0f) || !(tile.height() > 0f)) return false;
+        float[] view = tile.viewBox();
+        if (view != null && (view[2] == 0f || view[3] == 0f)) return false;
+        if (tile.matrix() != null && tile.matrix().determinant() == 0f) return false;
         for (SvgNode child : tile.content().children()) if (child.drawn()) return true;
         return false;
     }
