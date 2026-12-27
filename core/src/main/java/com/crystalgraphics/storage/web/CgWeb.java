@@ -1,5 +1,6 @@
 package com.crystalgraphics.storage.web;
 
+import com.crystalgraphics.util.io.CgIO;
 import com.crystalgraphics.job.CgJob;
 import com.crystalgraphics.job.CgJobLane;
 import com.crystalgraphics.job.reply.CgPendingReply;
@@ -133,12 +134,15 @@ public final class CgWeb {
      *
      * <ul>
      *   <li>A {@code data:} URL is marked too, so it is held to a server's limits rather than this app's.</li>
+     *   <li>A file of an editor project ({@link CgIO#isProject}) is empty: it is this computer's, and no server's to
+     *       name.</li>
      *   <li>Anything else is returned as it is.</li>
      *   <li>The server fetches only what it allowed the player ({@link CgWebRoute#allow}), by the unmarked URL.</li>
      * </ul>
      */
     public static String ofServer(String url) {
         String trimmed = url.trim();
+        if (CgIO.isProject(trimmed)) return "";
         return !isOfServer(trimmed) && (CgWebUrl.is(trimmed) || CgDataUrl.is(trimmed)) ? SERVER + trimmed : url;
     }
 

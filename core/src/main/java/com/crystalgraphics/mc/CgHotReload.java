@@ -13,12 +13,13 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
- * Hot reload: watches each resource override root's {@code assets/} and hands every file edited there to
- * {@link CgAssetReloader#changed}, so the next frame draws with it. On in every dev run with nothing to set up: the
- * override roots default to the run's own source resource folders ({@link CgIO#overrideRoots}), and a production
- * client has none.
+ * Hot reload: watches each resource override root's {@code assets/}, and every mounted editor project
+ * ({@link CgIO#isProject}), and hands every file edited there to {@link CgAssetReloader#changed}, so the next frame draws
+ * with it. On in every dev run with nothing to set up: the override roots default to the run's own source resource folders
+ * ({@link CgIO#overrideRoots}). A production client has none, but a project's files are watched there too.
  *
  * <pre>{@code
  * ./gradlew runClient      # any consumer's dev run, unchanged
@@ -78,6 +79,7 @@ public final class CgHotReload {
     public static void tick() {
         if (!started) start();   // once per process: the watchers live until it exits
         for (int i = 0; i < ROOTS.size(); i++) ROOTS.get(i).watcher.poll(ROOTS.get(i));
+        if (ENABLED) PROJECTS.poll(System.nanoTime());
         if (overflowed) {
             overflowed = false;
             LOGGER.warn("[hot reload] the watcher dropped events: reloading every asset");
@@ -85,6 +87,18 @@ public final class CgHotReload {
         }
         CgAssetReloader.applyChanges();
     }
+
+    private static final CgProjectWatch PROJECTS = new CgProjectWatch((folder, report, then) ->
+            CgJob.lane(CgJobLane.BACKGROUND).named("project watch").run(() -> {
+                try {
+                    CgDirectoryWatcher watcher = CgDirectoryWatcher.open(folder, QUIET_MILLIS, report);
+                    LOGGER.info("[hot reload] watching {} ({} directories)", folder, watcher.watchedDirectories());
+                    return Optional.of(watcher);
+                } catch (IOException | RuntimeException e) {
+                    LOGGER.warn("[hot reload] cannot watch {}: {}", folder, e.toString());
+                    return Optional.<CgDirectoryWatcher>empty();
+                }
+            }).then(watcher -> then.accept(watcher.orElse(null))), CgAssetReloader::changed, () -> overflowed = true);
 
     /** Opens the watchers on a worker: walking the roots' trees to register them holds a frame 100 ms and more. */
     private static void start() {

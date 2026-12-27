@@ -148,12 +148,18 @@ public class CgIO {
      * <pre>{@code
      * CgIO.mount("mykit", Paths.get("D:/kits/mykit"));
      * CgIO.openStream("mykit:textures/hero_body.png");   // D:/kits/mykit/textures/hero_body.png
+     *
+     * // an editor project's resources, read again as they are saved (CgHotReload)
+     * CgIO.mount(CgIO.projectNamespace("orrery"), project.resolve("src/main/resources"));
+     * CgIO.loadSource("@orrery:ui/styles/orrery.css");
      * }</pre>
      *
      * <ul>
      *   <li>A namespace mounts one folder: mounting it again replaces the folder.</li>
      *   <li>The folder may be inside a jar (a zip file system's path), as a mounted namespace's is.</li>
-     *   <li>A file the folder lacks falls through to the other roots, as before.</li>
+     *   <li>A file the folder lacks falls through to the other roots, as before, unless it is a project's
+     *       ({@link #isProject}): that is its folder's or nobody's.</li>
+     *   <li>The folder need not be there yet.</li>
      *   <li>Mounting loads nothing and registers no asset: the folder's files are read when asked for.</li>
      * </ul>
      */
@@ -162,6 +168,26 @@ public class CgIO {
         next.put(namespace, folder.toAbsolutePath());
         MOUNTS = Collections.unmodifiableMap(next);
         mountRevision++;
+    }
+
+    /**
+     * The namespace of the editor project {@code id}: {@code @orrery}. Minecraft allows no {@code @} in a namespace, so no
+     * mod can have it, and one installed later cannot take a project's files' names.
+     */
+    public static String projectNamespace(String id) {
+        return PROJECT + id;
+    }
+
+    /** Whether {@code namespace} is an editor project's: only its {@link #mount} answers for it. */
+    public static boolean isProject(String namespace) {
+        return !namespace.isEmpty() && namespace.charAt(0) == PROJECT;
+    }
+
+    private static final char PROJECT = '@';
+
+    /** Every folder mounted now, by namespace. Unmodifiable, and never changed: {@link #mountRevision} says when to ask again. */
+    public static Map<String, Path> mounts() {
+        return MOUNTS;
     }
 
     /** Takes back what {@link #mount} gave {@code namespace}: its files fall through to the other roots again. */
@@ -291,6 +317,8 @@ public class CgIO {
                 } catch (Throwable ignored) {}
             }
         }
+        // Nothing a mod, a pack or a server holds answers for a project
+        if (isProject(normalized.substring(ASSETS_PREFIX.length()))) return null;
 
         // 1. Filesystem override — every configured source root, in order.
         if (!RESOURCE_OVERRIDE_DIRS.isEmpty()) {
@@ -349,8 +377,8 @@ public class CgIO {
 
     /**
      * Every resource under {@code assets/<namespace>/<directory>/} and its subdirectories whose name ends in
-     * {@code extension}, as paths {@link #loadSource} takes, sorted. From the classpath, directories and jars alike;
-     * a resource pack's are not listed.
+     * {@code extension}, as paths {@link #loadSource} takes, sorted. From the folder mounted for the namespace, and from
+     * the classpath, directories and jars alike, unless it is a project's; a resource pack's are not listed.
      *
      * <pre>{@code
      * for (String path : CgIO.list("crystalgraphics", "shaders", ".compute")) CgCompute.load(path);
@@ -360,15 +388,17 @@ public class CgIO {
         String prefix = "assets/" + namespace + "/" + directory + "/";
         TreeSet<String> out = new TreeSet<>();
         try {
+            Path mounted = MOUNTS.get(namespace);
+            Path held = mounted == null ? null : mounted.resolve(directory).normalize();
+            if (held != null && held.startsWith(mounted.normalize()) && Files.isDirectory(held)) {
+                listInto(out, namespace, directory, held, extension);
+            }
+            if (isProject(namespace)) return new ArrayList<>(out);
             ClassLoader loader = CgIO.class.getClassLoader();
             for (Enumeration<URL> roots = loader.getResources(prefix); roots.hasMoreElements(); ) {
                 URL root = roots.nextElement();
                 if ("file".equals(root.getProtocol())) {
-                    Path dir = Paths.get(root.toURI());
-                    try (Stream<Path> walk = Files.walk(dir)) {
-                        walk.filter(f -> f.toString().endsWith(extension)).forEach(f -> out.add(namespace + ":" + directory
-                                + "/" + dir.relativize(f).toString().replace(File.separatorChar, '/')));
-                    }
+                    listInto(out, namespace, directory, Paths.get(root.toURI()), extension);
                 } else if ("jar".equals(root.getProtocol())) {
                     String spec = root.getPath();
                     try (JarFile jar = new JarFile(new File(new URL(spec.substring(0, spec.indexOf('!'))).toURI()))) {
@@ -385,6 +415,14 @@ public class CgIO {
             throw new IllegalStateException("Listing " + prefix + " failed", e);
         }
         return new ArrayList<>(out);
+    }
+
+    private static void listInto(Set<String> out, String namespace, String directory, Path folder, String extension)
+            throws IOException {
+        try (Stream<Path> walk = Files.walk(folder)) {
+            walk.filter(f -> f.toString().endsWith(extension)).forEach(f -> out.add(namespace + ":" + directory
+                    + "/" + folder.relativize(f).toString().replace(File.separatorChar, '/')));
+        }
     }
 
     public static String loadSource(String path) {

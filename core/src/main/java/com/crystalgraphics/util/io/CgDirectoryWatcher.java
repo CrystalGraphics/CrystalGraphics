@@ -70,9 +70,14 @@ public final class CgDirectoryWatcher implements AutoCloseable {
 
     /** Watches {@code root} and everything under it. @throws IOException if the platform refuses */
     public static CgDirectoryWatcher open(Path root, long quietMillis) throws IOException {
+        return open(root, quietMillis, false);
+    }
+
+    /** As {@link #open(Path, long)}; {@code report} also reports every file already there, as if each were just saved. */
+    public static CgDirectoryWatcher open(Path root, long quietMillis, boolean report) throws IOException {
         Path absolute = root.toAbsolutePath().normalize();
         CgDirectoryWatcher watcher = new CgDirectoryWatcher(absolute, quietMillis, absolute.getFileSystem().newWatchService());
-        watcher.registerTree(absolute, false);
+        watcher.registerTree(absolute, report);
         return watcher;
     }
 

@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import org.junit.After;
 import org.junit.Before;
@@ -13,6 +14,7 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 
 /** A namespaced path stays inside its namespace: a mounted folder gives only what it holds. */
@@ -36,6 +38,27 @@ public class CgIOContainmentTest {
     @After
     public void unmount() {
         CgIO.unmount("cgiotest");
+        CgIO.unmount("@cgiotest");
+        CgIO.unmount("@crystalgraphics");
+    }
+
+    /** A project's name is its folder's alone: a file the engine has under the same name is not the project's. */
+    @Test
+    public void nothingButItsFolderAnswersForAProject() throws IOException {
+        String engine = "shaders/lib/math.glsl";
+        assertNotNull(CgIO.loadSource("crystalgraphics:" + engine));
+        assertNull("not mounted", CgIO.loadSource("@crystalgraphics:" + engine));
+        assertEquals(List.of(), CgIO.list("@crystalgraphics", "shaders", ".glsl"));
+
+        Path project = temp.newFolder("project").toPath();
+        Files.createDirectories(project.resolve("ui/styles"));
+        Files.write(project.resolve("ui/styles/a.css"), "a".getBytes(StandardCharsets.UTF_8));
+        CgIO.mount("@crystalgraphics", project);
+        assertNull("mounted, and without it", CgIO.loadSource("@crystalgraphics:" + engine));
+        assertEquals("a", CgIO.loadSource("@crystalgraphics:ui/styles/a.css"));
+        assertEquals(List.of("@crystalgraphics:ui/styles/a.css"), CgIO.list("@crystalgraphics", "ui", ".css"));
+        assertNull("the mod's own is untouched", CgIO.loadSource("crystalgraphics:ui/styles/a.css"));
+        assertNull(CgIO.loadSource("@crystalgraphics:../secret.txt"));
     }
 
     @Test
