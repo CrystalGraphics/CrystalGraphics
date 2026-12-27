@@ -244,7 +244,7 @@ public final class SvgPainter {
             usedRoot = target;
             usedFrom = style;
             if (target instanceof SvgSymbol symbol) {
-                if (symbol.collapsed()) return;
+                if (symbol.collapsed() || styleOf(symbol).hidden()) return;
                 float w = use.sizedWidth(style, vw), h = use.sizedHeight(style, vh);
                 if (Float.isNaN(w)) w = Float.isNaN(symbol.width()) ? vw : symbol.width();
                 if (Float.isNaN(h)) h = Float.isNaN(symbol.height()) ? vh : symbol.height();
@@ -256,7 +256,16 @@ public final class SvgPainter {
                     canvas.scale(f[2], f[3]);
                     ctm.translate(f[0], f[1], 0f).scale(f[2], f[3], 1f);
                 }
-                children(symbol);
+                // A percentage inside it is of the viewport it makes
+                float outerW = vw, outerH = vh;
+                vw = box != null ? box[2] : w;
+                vh = box != null ? box[3] : h;
+                try {
+                    children(symbol);
+                } finally {
+                    vw = outerW;
+                    vh = outerH;
+                }
             } else {
                 if (target instanceof SvgViewport) {
                     useWidth = use.sizedWidth(style, vw);
