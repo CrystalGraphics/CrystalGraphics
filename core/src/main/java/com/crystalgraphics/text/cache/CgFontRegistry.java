@@ -407,22 +407,17 @@ public class CgFontRegistry {
     }
 
     /**
-     * Sum of every live atlas's {@link CgGlyphAtlas#getEvictionGeneration()} — bumped
-     * only when a page is actually evicted, which invalidates <em>every</em> placement that
-     * referenced it (the freed layer index is immediately reused by a different page).
+     * {@link CgGlyphAtlas#evictions()}: moves when any atlas evicts a page or is deleted, so a placement held from
+     * before may name one that is gone. Unlike {@link #getAtlasContentGeneration()}, new glyphs leave it still.
      *
-     * <p>Separate from {@link #getAtlasContentGeneration()} because the two invalidate
-     * different populations: new content only concerns a consumer still holding bitmap
-     * placements it would like upgraded, whereas an eviction concerns everyone, including a
-     * consumer whose placements are already uniformly distance-field. On the default unbounded
-     * atlases nothing is ever evicted, so this stays {@code 0} for the process lifetime and
-     * fully-converged cache entries need no revalidation at all.</p>
+     * <pre>{@code
+     * long built = registry.getAtlasEvictionGeneration();   // with the placements
+     * if (registry.getAtlasEvictionGeneration() != built) resolveAgain();
+     * }</pre>
      */
     public synchronized long getAtlasEvictionGeneration() {
-        CgGlyphAtlas emoji = emojiGlyphs.atlas();
-        return (BITMAP_ATLAS == null ? 0 : BITMAP_ATLAS.getEvictionGeneration())
-                + (MSDF_ATLAS == null ? 0 : MSDF_ATLAS.getEvictionGeneration())
-                + (emoji == null ? 0 : emoji.getEvictionGeneration());
+        // Not a sum over the live atlases: releaseAll's new ones count from zero again
+        return CgGlyphAtlas.evictions();
     }
 
     // ────────────────────────────────────────────────────────────────────

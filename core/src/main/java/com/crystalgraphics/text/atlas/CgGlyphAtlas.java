@@ -285,7 +285,7 @@ public class CgGlyphAtlas {
     @Getter
     private long evictionGeneration;
 
-    /** Pages evicted by every atlas in the process. @see #evictions() */
+    /** Pages evicted by every atlas in the process, a deletion counting once. @see #evictions() */
     private static final AtomicLong EVICTIONS = new AtomicLong();
 
     /**
@@ -661,11 +661,13 @@ public class CgGlyphAtlas {
     // ── Deletion ──────────────────────────────────────────────────────
 
     /**
-     * Deletes every page's bookkeeping and the shared array texture (if any).
+     * Deletes every page's bookkeeping and the shared array texture (if any). Counts as evicting its pages
+     * ({@link #evictions()}), so a holder of placements lets them go.
      */
     public void delete() {
         if (deleted) return;
 
+        if (!pages.isEmpty()) EVICTIONS.incrementAndGet();
         for (CgGlyphAtlasPage page : pages)
             if (!page.isDeleted()) page.delete();
 

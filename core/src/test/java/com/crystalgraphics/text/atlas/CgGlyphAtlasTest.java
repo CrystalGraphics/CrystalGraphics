@@ -50,6 +50,18 @@ public class CgGlyphAtlasTest {
         assertEquals(0, p.atlasPageIndex());
     }
 
+    /** A placement cache compares this count: a deleted atlas's must not pass in the one made after. */
+    @Test
+    public void deletingAnAtlasCountsAsAnEviction() {
+        CgGlyphAtlas atlas = CgGlyphAtlas.createForTest(256, 256, CgGlyphAtlas.Type.BITMAP);
+        atlas.allocateBitmap(bitmapKey(1), dummyBitmap(16, 16), 16, 16, 2.0f, 14.0f, 16.0f, 16.0f, 1);
+        long before = CgGlyphAtlas.evictions();
+
+        atlas.delete();
+
+        assertTrue(CgGlyphAtlas.evictions() > before);
+    }
+
     @Test
     public void testOverflow_createsNewPage() {
         // Use a tiny 32x32 page so it fills quickly
