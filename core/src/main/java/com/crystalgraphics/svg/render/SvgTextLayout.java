@@ -344,7 +344,7 @@ public final class SvgTextLayout {
             }
             run += kerns[k] + widths[k] + spacing(c.style(), c.cp()) + c.dx();
         }
-        float distance = text.startPercent() ? text.startOffset() * total : text.startOffset();
+        float distance = text.startPercent() ? text.startOffset() * total : alongDeclared(text, total);
         distance -= anchorShare(style) * run;
         float off = 0f;
         for (int k = 0; k < chars.size(); k++) {
@@ -401,6 +401,16 @@ public final class SvgTextLayout {
         if (text.pathData() != null) return SvgPathData.parse(text.pathData());
         if (text.document() == null || !(text.document().find(text.pathId()) instanceof SvgShape shape)) return null;
         return shape.geometry(shape.svgStyle(), vw, vh);
+    }
+
+    /** A {@code startOffset} that is no percentage is in the path's {@code pathLength} units, where it declares any. */
+    private float alongDeclared(SvgText text, float total) {
+        float offset = text.startOffset();
+        if (offset == 0f || text.document() == null || !(text.document().find(text.pathId()) instanceof SvgShape shape)) {
+            return offset;
+        }
+        float declared = shape.svgStyle().pathLength();
+        return declared >= 0f ? offset * (total / declared) : offset;
     }
 
     /** The other side of a path is the same path walked backwards. */
