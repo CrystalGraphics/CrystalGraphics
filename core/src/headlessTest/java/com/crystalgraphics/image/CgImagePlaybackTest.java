@@ -9,6 +9,8 @@ import org.junit.Before;
 import org.junit.Test;
 
 import java.io.IOException;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.concurrent.Executor;
 
 import static org.junit.Assert.assertEquals;
@@ -114,6 +116,34 @@ public class CgImagePlaybackTest {
         playback.play(110.0);
         assertEquals(200, playback.elapsedMs(110.0));
         assertEquals(300, playback.elapsedMs(110.05));
+        image.release();
+    }
+
+    /** Its frame arrives later, and only being drawn again shows it. */
+    @Test
+    public void aPausedSeekIsDrawnUntilItsFrameArrives() throws IOException {
+        CgImages.RESIDENT_BYTES.set(CgVar.Source.CODE, 0);
+        Deque<Runnable> later = new ArrayDeque<>();
+        CgImage image = CgImages.of("film.webp", animation(64, 40, 0));
+        assertTrue(image.ready());
+        CgImagePlayback playback = image.playback();
+        playback.pause();
+        image.currentFrame();
+        assertFalse(image.animating());
+        CgImages.workers = later::add;
+        for (int frame : new int[] {30, 12, 11, 10}) {
+            playback.seek(frame * 100L);
+            image.currentFrame();
+            assertTrue("still to be shown", image.animating());
+        }
+        while (!later.isEmpty()) later.poll().run();
+        assertEquals(10, image.currentFrame());
+        assertFalse("and then it rests", image.animating());
+
+        playback.seek(1100);
+        assertEquals("the next is decoded already", 11, image.currentFrame());
+        assertFalse(image.animating());
+        CgImages.workers = Runnable::run;
         image.release();
     }
 

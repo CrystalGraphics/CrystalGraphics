@@ -149,7 +149,10 @@ public final class CgImageStream {
     void seek(int index) {
         synchronized (this) {
             if (closed) return;
-            jump = Math.max(0, Math.min(index, count - 1));
+            int to = Math.max(0, Math.min(index, count - 1));
+            // Decoded already, as the next few are
+            if (jump < 0 && !jumping) for (long q = head; q < tail; q++) if (indices[slot(q)] == to) return;
+            jump = to;
             broken = false;
             if (filling) return;
             filling = true;

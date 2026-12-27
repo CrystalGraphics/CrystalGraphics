@@ -263,7 +263,7 @@ public final class CgImage {
 
     /**
      * Whether it will show another frame on its own: false for a still, once a finite animation has played, while
-     * paused, and while the player has animation turned off.
+     * paused, and while the player has animation turned off. True while a seek's frame is being decoded, paused too.
      */
     public boolean animating() {
         return animatingAt(CgFrameClock.seconds());
@@ -352,7 +352,10 @@ public final class CgImage {
 
     synchronized boolean animatingAt(double now) {
         Content c = content;
-        if (c == null || !CgGraphicsSettings.ANIMATE_PICTURES.get() || source.playback.paused()) return false;
+        if (c == null || !CgGraphicsSettings.ANIMATE_PICTURES.get()) return false;
+        // Held or not, the frame a seek asked for is still to be shown
+        if (c.stream != null && seeking) return true;
+        if (source.playback.paused()) return false;
         if (c.frames != null) {
             return c.frames.count() > 1 && !framesTimeline().endedAt(source.playback.elapsedMs(now));
         }
