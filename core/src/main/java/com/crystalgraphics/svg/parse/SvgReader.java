@@ -412,12 +412,14 @@ public final class SvgReader {
         // Text of its own, or markup the UI cannot read
         if (made instanceof SvgInfo || made instanceof SvgStyleNode || made instanceof SvgForeignObject) return made;
         boolean afterElement = false;
+        // A link among a text's words: all of its own are runs of it
+        boolean linkInText = tag.equals("a") && inText(e);
         for (Node child = e.getFirstChild(); child != null; child = child.getNextSibling()) {
             if (child instanceof Element inner) {
                 afterElement = true;
                 SvgNode read = read(inner, false);
                 if (read != null) made.append(read);
-            } else if (afterElement && made instanceof SvgText && child.getNodeType() == Node.TEXT_NODE) {
+            } else if ((linkInText || afterElement && made instanceof SvgText) && child.getNodeType() == Node.TEXT_NODE) {
                 // Words after a run are a run of their own, in the style of the text round them
                 String words = child.getNodeValue().replaceAll("\\s+", " ");
                 // The text's own end is trimmed, as its start is
@@ -433,6 +435,14 @@ public final class SvgReader {
             if (tag.equals("text")) collapse(text, false);
         }
         return made;
+    }
+
+    private static boolean inText(Element e) {
+        for (Node up = e.getParentNode(); up instanceof Element parent; up = parent.getParentNode()) {
+            String tag = parent.getLocalName() == null ? parent.getNodeName() : parent.getLocalName();
+            if (tag.equals("text") || tag.equals("tspan") || tag.equals("textPath")) return true;
+        }
+        return false;
     }
 
     /** Collapses space across the runs of a text: one that follows a space is no character at all. */

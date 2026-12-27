@@ -146,7 +146,7 @@ public final class SvgTextLayout {
 
     private static boolean fitted(SvgText text) {
         if (!Float.isNaN(text.textLength()) || !Float.isNaN(text.widest())) return true;
-        for (SvgNode child : text.children()) if (child instanceof SvgText run && fitted(run)) return true;
+        for (SvgText run : text.runs()) if (fitted(run)) return true;
         return false;
     }
 
