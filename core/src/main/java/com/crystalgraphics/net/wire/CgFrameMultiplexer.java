@@ -319,6 +319,16 @@ public final class CgFrameMultiplexer {
 
     // ── Receiving ───────────────────────────────────────────────────────────
 
+    /**
+     * Lets the peer have {@code bytes} more in flight than {@link #DEFAULT_WINDOW_BYTES}, from now on: for a peer in this
+     * process, which a window only makes wait a tick for each 256 KB. A {@code WINDOW_UPDATE}, so it needs nothing of the
+     * peer. Game thread.
+     */
+    public void widen(int bytes) {
+        if (bytes <= 0) throw new IllegalArgumentException("a window grows: " + bytes);
+        sink.send(CgFrameCodec.windowUpdate(CgFrameCodec.CONNECTION_STREAM, bytes));
+    }
+
     /** <b>Network thread.</b> Enqueues and returns; never parses, never delivers. */
     public void onFrameReceived(byte[] frame) {
         arrived.add(frame);

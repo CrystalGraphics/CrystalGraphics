@@ -31,6 +31,7 @@ import com.crystalgraphics.storage.web.CgWebRoute;
 import com.crystalgraphics.storage.web.CgWebRouteProbe;
 import com.crystalgraphics.platform.CgPlatform;
 import com.crystalgraphics.platform.service.CgNetworkChannel;
+import com.crystalgraphics.platform.service.CgServers;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -70,6 +71,9 @@ import org.apache.logging.log4j.Logger;
 public final class CgNetwork {
 
     private static final Logger LOGGER = LogManager.getLogger("CrystalGraphics");
+
+    /** How much more a client lets a server in its own process send before it answers. */
+    private static final int SAME_PROCESS_WINDOW = 32 * 1024 * 1024;
 
     /** The client's single key: it has one server and needs no identity. */
     private static final Object CLIENT = "client";
@@ -310,6 +314,8 @@ public final class CgNetwork {
         CgNetworkChannel wire = channel;
         if (table == null || wire == null) return;
         table.open(CLIENT, null, wire::sendToServer);
+        // Its own server, in single player: nothing between them to fill up
+        if (CgServers.running() || server != null && server.size() > 0) table.widen(CLIENT, SAME_PROCESS_WINDOW);
         LOGGER.info("[cg-net] client connection opened");
     }
 

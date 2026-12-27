@@ -272,6 +272,19 @@ public class CgFrameMultiplexerTest {
         assertArrayEquals("the large one last, intact", large, pair.bReceived.get(1));
     }
 
+    /** A receiver that grants more has it all at once: a window's worth a tick is for a peer across a network. */
+    @Test
+    public void aWidenedWindowTakesALargeMessageInOnePump() {
+        Pair pair = new Pair(4096);
+        byte[] large = bytes(CgFrameMultiplexer.DEFAULT_WINDOW_BYTES * 8, 1);
+        pair.b.widen(CgFrameMultiplexer.DEFAULT_WINDOW_BYTES * 8);
+        pair.a.send(large);
+        pair.a.pump();
+        pair.b.pump();
+        assertEquals(1, pair.bReceived.size());
+        assertArrayEquals(large, pair.bReceived.get(0));
+    }
+
     @Test
     public void manyMessagesAllArriveIntactAndInterleaved() {
         Pair pair = new Pair(1024);
