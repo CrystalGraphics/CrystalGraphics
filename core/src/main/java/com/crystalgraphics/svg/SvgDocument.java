@@ -3,6 +3,8 @@ package com.crystalgraphics.svg;
 import com.crystalgraphics.image.codec.CgImageCaps;
 import com.crystalgraphics.storage.web.CgDataUrl;
 import com.crystalgraphics.storage.web.CgWeb;
+import java.io.UnsupportedEncodingException;
+import java.net.URLDecoder;
 import java.util.IdentityHashMap;
 import java.util.Objects;
 import com.crystalgraphics.svg.paint.SvgPattern;
@@ -261,7 +263,10 @@ public final class SvgDocument extends SvgTypedNode<SvgDocument> {
      * from outside is marked as one ({@link CgWeb#ofServer}).
      */
     public String pictureHref(String href) {
-        if (!CgDataUrl.is(href)) return href;
+        if (!CgDataUrl.is(href)) {
+            String beside = base == null || href.isEmpty() ? null : resolve(href);
+            return beside == null ? href : beside;
+        }
         String known = pictureHrefs.get(href);
         if (known != null) return known;
         boolean theirs = outside || base != null && CgImageCaps.fromOutside(base);
@@ -272,26 +277,32 @@ public final class SvgDocument extends SvgTypedNode<SvgDocument> {
         return known;
     }
 
+    /** {@code path} read against {@link #base}; itself where it names a namespace, null for a URL or one climbing out. */
+    @Nullable
+    private String resolve(String path) {
+        if (path.contains("://")) return null;
+        if (path.indexOf(':') >= 0) return path;
+        int colon = base.indexOf(':');
+        List<String> parts = new ArrayList<>(Arrays.asList(base.substring(colon + 1).split("/")));
+        if (!parts.isEmpty()) parts.remove(parts.size() - 1);
+        // From the namespace's root, as from a site's
+        if (path.startsWith("/")) parts.clear();
+        for (String part : path.split("/")) {
+            if (part.equals("..")) {
+                if (parts.isEmpty()) return null;
+                parts.remove(parts.size() - 1);
+            } else if (!part.equals(".") && !part.isEmpty()) {
+                parts.add(part);
+            }
+        }
+        return base.substring(0, colon + 1) + String.join("/", parts);
+    }
+
     /** The document at {@code path}, beside this one; null where there is none or it may not be reached. */
     @Nullable
     private SvgDocument external(String path) {
-        if (base == null || path.isEmpty() || CgDataUrl.is(path) || path.contains("://")) return null;
-        String resolved = path;
-        if (path.indexOf(':') < 0) {
-            int colon = base.indexOf(':');
-            String space = base.substring(0, colon + 1);
-            List<String> parts = new ArrayList<>(Arrays.asList(base.substring(colon + 1).split("/")));
-            if (!parts.isEmpty()) parts.remove(parts.size() - 1);
-            for (String part : path.split("/")) {
-                if (part.equals("..")) {
-                    if (parts.isEmpty()) return null;
-                    parts.remove(parts.size() - 1);
-                } else if (!part.equals(".") && !part.isEmpty()) {
-                    parts.add(part);
-                }
-            }
-            resolved = space + String.join("/", parts);
-        }
+        String resolved = base == null || path.isEmpty() || CgDataUrl.is(path) ? null : resolve(path);
+        if (resolved == null) return null;
         SvgPicture picture = SvgPicture.of(resolved);
         return picture == null ? null : picture.document();
     }
@@ -688,11 +699,21 @@ public final class SvgDocument extends SvgTypedNode<SvgDocument> {
                 ids = new HashMap<>();
                 index(this);
             }
-            return ids.get(id);
+            SvgNode found = ids.get(id);
+            // As a browser matches a fragment: as written, then percent-decoded
+            return found != null || id.indexOf('%') < 0 ? found : ids.get(decoded(id));
         }
         if (hash == 0) return find(id.substring(1));
         SvgDocument other = external(id.substring(0, hash));
         return other == null ? null : other.find(id.substring(hash + 1));
+    }
+
+    private static String decoded(String id) {
+        try {
+            return URLDecoder.decode(id.replace("+", "%2B"), "UTF-8");
+        } catch (IllegalArgumentException | UnsupportedEncodingException malformed) {
+            return id;
+        }
     }
 
     private void index(SvgNode from) {
