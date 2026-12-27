@@ -163,6 +163,12 @@ public final class CgShapedRun {
     /** Vertical baseline offset in logical pixels; {@code 0} = none. See {@link CgStyleSpan#baselineShift()}. */
     private float baselineShift;
 
+    /** See {@link CgStyleSpan#decorationShift()}. */
+    private float decorationShift;
+
+    /** See {@link CgStyleSpan#decorationScale()}. */
+    private float decorationScale = 1f;
+
     /** The language the run was shaped in; null where it was guessed. */
     private String language;
 

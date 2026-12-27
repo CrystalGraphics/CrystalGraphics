@@ -5573,6 +5573,10 @@ com/crystalgraphics/api/text/CgShapedRun
   method public clusterIds ([I)Lcom/crystalgraphics/api/text/CgShapedRun;
   method public decorationArgb ()I
   method public decorationArgb (I)Lcom/crystalgraphics/api/text/CgShapedRun;
+  method public decorationScale ()F
+  method public decorationScale (F)Lcom/crystalgraphics/api/text/CgShapedRun;
+  method public decorationShift ()F
+  method public decorationShift (F)Lcom/crystalgraphics/api/text/CgShapedRun;
   method public decorations ()Ljava/util/Set;
   method public decorations (Ljava/util/Set;)Lcom/crystalgraphics/api/text/CgShapedRun;
   method public emoji ()Lcom/crystalgraphics/api/emoji/CgEmoji;
@@ -5628,11 +5632,14 @@ com/crystalgraphics/api/text/CgStyleSpan
   method public <init> (IIFZFLjava/util/Set;ILjava/util/List;FILcom/crystalgraphics/api/font/CgFontFamilyGroup;Lcom/crystalgraphics/api/text/CgInlineBox;FF)V
   method public <init> (IIFZFLjava/util/Set;ILjava/util/List;FILcom/crystalgraphics/api/font/CgFontFamilyGroup;Lcom/crystalgraphics/api/text/CgInlineBox;FFLcom/crystalgraphics/api/text/CgFontPalette;)V
   method public <init> (IIFZFLjava/util/Set;ILjava/util/List;FILcom/crystalgraphics/api/font/CgFontFamilyGroup;Lcom/crystalgraphics/api/text/CgInlineBox;FFLcom/crystalgraphics/api/text/CgFontPalette;Lcom/crystalgraphics/api/text/CgInlineExtent;)V
+  method public <init> (IIFZFLjava/util/Set;ILjava/util/List;FILcom/crystalgraphics/api/font/CgFontFamilyGroup;Lcom/crystalgraphics/api/text/CgInlineBox;FFLcom/crystalgraphics/api/text/CgFontPalette;Lcom/crystalgraphics/api/text/CgInlineExtent;FF)V
   method public argbColor ()I
   method public baselineShift ()F
   method public bold ()Z
   method public box ()Lcom/crystalgraphics/api/text/CgInlineBox;
   method public decorationArgb ()I
+  method public decorationScale ()F
+  method public decorationShift ()F
   method public decorations ()Ljava/util/Set;
   method public end ()I
   method public endSpace ()F
@@ -5657,6 +5664,8 @@ com/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder
   method public box (Lcom/crystalgraphics/api/text/CgInlineBox;)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public build ()Lcom/crystalgraphics/api/text/CgStyleSpan;
   method public decorationArgb (I)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
+  method public decorationScale (F)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
+  method public decorationShift (F)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public decorations (Ljava/util/Set;)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public end (I)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public endSpace (F)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;

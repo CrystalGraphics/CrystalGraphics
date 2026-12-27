@@ -54,6 +54,10 @@ import java.util.Set;
  * @param endSpace           the same after its last
  * @param palette            the palette a colour font draws this range in; null takes the text's
  * @param extent             how much of the line this range takes; null takes the text's fonts and line height
+ * @param decorationShift    how far {@code decorations} are from the line's baseline, in logical pixels, negative = up: a raised
+ *                           link's underline rises with it, and one round a raised word stays where it is
+ * @param decorationScale    how big the text {@code decorations} were asked for is, against this range's own: one line under words of
+ *                           several sizes is as thick all along. 0 is 1
  */
 @Builder
 public record CgStyleSpan(
@@ -72,7 +76,9 @@ public record CgStyleSpan(
         float startSpace,
         float endSpace,
         @Nullable CgFontPalette palette,
-        @Nullable CgInlineExtent extent
+        @Nullable CgInlineExtent extent,
+        float decorationShift,
+        float decorationScale
 ) {
 
     /** CSS's {@code normal} weight. */
@@ -107,11 +113,22 @@ public record CgStyleSpan(
                 family, box, startSpace, endSpace, palette, null);
     }
 
+    /** A span whose decorations are at the line's own baseline. */
+    public CgStyleSpan(int start, int end, float weight, boolean italic, float oblique,
+                       Set<CgTextDecoration> decorations, int argbColor, List<CgFontFeature> fontFeatures,
+                       float baselineShift, int decorationArgb, @Nullable CgFontFamilyGroup family,
+                       @Nullable CgInlineBox box, float startSpace, float endSpace, @Nullable CgFontPalette palette,
+                       @Nullable CgInlineExtent extent) {
+        this(start, end, weight, italic, oblique, decorations, argbColor, fontFeatures, baselineShift, decorationArgb,
+                family, box, startSpace, endSpace, palette, extent, 0f, 1f);
+    }
+
     public CgStyleSpan {
         if (start < 0 || end <= start) {
             throw new IllegalArgumentException("Invalid span range: start=" + start + ", end=" + end);
         }
         if (weight <= 0f) weight = NORMAL_WEIGHT;
+        if (decorationScale <= 0f) decorationScale = 1f;
         decorations = decorations == null || decorations.isEmpty() ? Set.of() : Set.copyOf(decorations);
         fontFeatures = fontFeatures == null ? List.of() : List.copyOf(fontFeatures);
     }

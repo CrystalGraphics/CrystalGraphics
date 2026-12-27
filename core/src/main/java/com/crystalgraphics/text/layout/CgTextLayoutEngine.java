@@ -432,7 +432,7 @@ public final class CgTextLayoutEngine {
                 .totalAdvance(r.totalAdvance() + added)
                 .sourceStart(r.sourceStart()).sourceEnd(r.sourceEnd())
                 .argbColor(r.argbColor()).decorations(r.decorations()).decorationArgb(r.decorationArgb()).palette(r.palette())
-                .shapedAs(r).baselineShift(r.baselineShift())
+                .shapedAs(r).baselineShift(r.baselineShift()).decorationShift(r.decorationShift()).decorationScale(r.decorationScale())
                 .safeToBreakBefore(r.safeToBreakBefore())
                 .syntheticBold(r.syntheticBold()).syntheticSkew(r.syntheticSkew()).emoji(r.emoji());
     }
@@ -891,7 +891,7 @@ public final class CgTextLayoutEngine {
                 .totalAdvance(r.totalAdvance())
                 .sourceStart(r.sourceStart() + offset).sourceEnd(r.sourceEnd() + offset)
                 .argbColor(r.argbColor()).decorations(r.decorations()).decorationArgb(r.decorationArgb()).palette(r.palette())
-                .shapedAs(r).baselineShift(r.baselineShift())
+                .shapedAs(r).baselineShift(r.baselineShift()).decorationShift(r.decorationShift()).decorationScale(r.decorationScale())
                 .safeToBreakBefore(r.safeToBreakBefore())
                 .syntheticBold(r.syntheticBold()).syntheticSkew(r.syntheticSkew()).emoji(r.emoji());
     }
@@ -957,6 +957,7 @@ public final class CgTextLayoutEngine {
                 .sourceStart(run.sourceStart()).sourceEnd(run.sourceEnd())
                 .argbColor(span.argbColor()).decorations(span.decorations()).decorationArgb(span.decorationArgb()).palette(span.palette())
                 .shapedAs(run).extent(span.extent()).baselineShift(span.baselineShift() + run.baselineShift())
+                .decorationShift(span.decorationShift()).decorationScale(span.decorationScale())
                 .safeToBreakBefore(run.safeToBreakBefore())
                 .syntheticBold(face.syntheticBold()).syntheticSkew(face.syntheticSkew()).emoji(run.emoji());
     }
@@ -998,6 +999,7 @@ public final class CgTextLayoutEngine {
                         .argbColor(span.argbColor())
                         .fontFeatures(span.fontFeatures())
                         .baselineShift(span.baselineShift())
+                        .decorationShift(span.decorationShift()).decorationScale(span.decorationScale())
                         .family(span.family())
                         .box(span.box())
                         .extent(span.extent())
@@ -1138,6 +1140,7 @@ public final class CgTextLayoutEngine {
                     .palette(run.palette())
                     .extent(run.extent())
                     .baselineShift(run.baselineShift())
+                    .decorationShift(run.decorationShift()).decorationScale(run.decorationScale())
                     .syntheticBold(run.syntheticBold())
                     .syntheticSkew(run.syntheticSkew());
         };
@@ -1281,7 +1284,7 @@ public final class CgTextLayoutEngine {
                 if (!run.decorations().isEmpty() && penXCursor > runStartX) {
                     for (CgTextDecoration kind : run.decorations()) {
                         CgTextDecorationRect whole = buildDecorationSegment(run, kind, fontKey, font, fallbackMetrics,
-                                runStartX, penXCursor, lineBaseline, lineThickness, underlineAt);
+                                runStartX, penXCursor, lineBaseline + run.decorationShift(), lineThickness, underlineAt);
                         decorate(decorationRects, whole, kind, decorationStyle, rules, line, r,
                                 sources == null ? null : sources.get(lineIndex), lineBaseline + run.baselineShift());
                     }
@@ -1396,6 +1399,7 @@ public final class CgTextLayoutEngine {
                                                                float asked, float underlineAt) {
         CgFontMetrics metrics = font != null ? font.getMetrics() : fallbackMetrics;
         float fontSizePx = fontKey != null ? fontKey.getTargetPx() : (metrics.getAscender() + metrics.getDescender());
+        fontSizePx *= run.decorationScale();
         // Blink's TextDecorationInfo and DecorationLinePainter: auto is a tenth of the font size, a negative knob is
         // from-font, and a line is drawn whole pixels thick, at least one, its top on a pixel
         boolean fromFont = asked < 0f;
@@ -1409,8 +1413,8 @@ public final class CgTextLayoutEngine {
         // y is the line's middle. A line-through's is two thirds of the way down the ascent, an overline grows up from
         // the text's top, and an underline with no offset keeps a gap below the baseline
         float y = switch (kind) {
-            case STRIKETHROUGH -> baseline - metrics.getAscender() / 3f;
-            case OVERLINE -> baseline - metrics.getAscender() - thickness / 2f;
+            case STRIKETHROUGH -> baseline - metrics.getAscender() * run.decorationScale() / 3f;
+            case OVERLINE -> baseline - metrics.getAscender() * run.decorationScale() - thickness / 2f;
             default -> baseline + thickness / 2f
                     + (Float.isNaN(underlineAt) ? Math.max(1f, (float) Math.ceil(thickness / 2f)) : underlineAt);
         };
