@@ -269,6 +269,7 @@ public class CgWebRouteTest {
         assertTrue(marked, CgWeb.isOfServer(marked) && CgWebUrl.is(marked));
         assertEquals(marked, CgWeb.ofServer(marked));
         assertEquals("mymod:a.png", CgWeb.ofServer("mymod:a.png"));
+        assertEquals("this computer's, and no server's to name", "", CgWeb.ofServer(" @orrery:a.png"));
         CgWebResource fetched = await(players.get(0).scheduler.fetch(marked, CgWeb.Kind.IMAGE, CgWeb.Priority.VISIBLE));
         assertArrayEquals(picture, fetched.bytes());
     }

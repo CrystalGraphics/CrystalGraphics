@@ -480,7 +480,7 @@ No fields of its own.
 | Key | Type | Default | Required |
 |---|---|---|---|
 | `local_player` | `bool` | `false` |  |
-| `entities` | `list<string<^[a-z0-9_]+:\S.*$>>` |  |  |
+| `entities` | `list<string<^([a-z0-9_]+\|@[^:\s]+):\S.*$>>` |  |  |
 
 ### `crystalgraphics:actor.reaction`
 

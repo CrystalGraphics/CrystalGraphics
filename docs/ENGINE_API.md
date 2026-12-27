@@ -1104,6 +1104,19 @@ Do not rely on older font/text notes outside the `docs/font/` set — that is th
 A namespaced path stays inside its namespace: one whose `..` climbs out answers `null`, and a mounted folder gives
 only the files it holds.
 
+**A CrystalGUI editor project's files are read by its name with an `@`**, `@orrery:ui/styles/orrery.css`, wherever
+the project is served: single player, a server, the harness. The folder is its `src/main/resources`, mounted under
+`CgIO.projectNamespace(id)`. No mod can have such a name, and nothing else answers for one: no resource pack, no
+classpath. Everything that takes a path takes it, its materials and emoji packs included.
+
+```java
+CgIO.loadSource("@orrery:data/planets.json");          // as the file was last saved, or null
+CgIO.mount(CgIO.projectNamespace("orrery"), folder);   // what serving a project does: a tool with a folder can too
+CgIO.unmount("@orrery");                               // its assets are dropped, and its files unwatched
+```
+
+A web address or a file that came from a server can't name one, so a server never reads a player's own project.
+
 **Accepted path formats** — all normalized to `/assets/{domain}/{rest}` internally:
 
 ```
@@ -1131,6 +1144,10 @@ reloads them. A production client
 loads mods from jars, so it has none. `CgHotReload` watches each root's `assets/` and hands each saved file to `CgAssetReloader.changed`.
 Every loaded asset tracks the files it read (`CgAssetReloader.track`), and a change refreshes the assets that read
 that file and no others.
+
+**A mounted project reloads the same way in a player's game**, where there are no source folders: `CgHotReload` follows
+`CgIO.mounts()` (`CgProjectWatch`), a folder made later and one put in its place too. Code that reads a file itself hears
+of it from `CgReloadListener.onChanged("@orrery:data/planets.json")`.
 
 ```bash
 ./gradlew runClient                                         # any consumer's dev run, unchanged

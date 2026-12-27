@@ -34,6 +34,7 @@ import com.crystalgraphics.asset.codec.CgAssetYaml;
 import com.crystalgraphics.asset.kind.CgLookKinds;
 import com.crystalgraphics.asset.registry.CgAssetEntry;
 import com.crystalgraphics.asset.registry.CgAssetRegistry;
+import com.crystalgraphics.asset.registry.CgAssetSource;
 import com.crystalgraphics.asset.tree.CgAssetChildren;
 import com.crystalgraphics.asset.tree.CgAssetData;
 import com.crystalgraphics.asset.tree.CgAssetException;
@@ -49,6 +50,7 @@ import com.crystalgraphics.object.CgValueType;
 import com.crystalgraphics.object.validate.CgValidation;
 import com.crystalgraphics.render.stage.CgRenderStage;
 import com.crystalgraphics.trace.CgTrace;
+import com.crystalgraphics.util.io.CgIO;
 import com.crystalgraphics.util.trace.CgChannels;
 
 /**
@@ -108,6 +110,7 @@ public final class CgVfxAssets {
     private final CgJobLoop loop;
     /** Files saved since the last drain, as {@code ns:path}. */
     private final Queue<String> saved = new ConcurrentLinkedQueue<>();
+    private final CgProjectAssets projects;
     /** Refs asked ahead from any thread, loaded at the next drain. */
     private final Queue<CgAssetRef<?>> prefetched = new ConcurrentLinkedQueue<>();
     private int compiling;
@@ -121,6 +124,7 @@ public final class CgVfxAssets {
     /** Assets over {@code registry}, the pipeline reporting to {@code loop}: for tests. */
     public CgVfxAssets(CgAssetRegistry registry, CgJobLoop loop) {
         this.registry = registry;
+        this.projects = new CgProjectAssets(registry);
         this.loop = loop;
         CgBuiltInCompilers.register();
         this.pipeline = new CgAssetPipeline(registry, loop);
@@ -377,8 +381,14 @@ public final class CgVfxAssets {
             for (CgAssetRef<?> r; (r = prefetched.poll()) != null; ) refs.add(r);
             load(refs, CgLoadPriority.PREFETCH);
         }
+        projects.follow(this::retryFailed);
         if (!saved.isEmpty()) {
-            for (String id; (id = saved.poll()) != null; ) reread(id);
+            List<String> wait = new ArrayList<>();
+            for (String id; (id = saved.poll()) != null; ) {
+                if (projects.isScanning(id)) wait.add(id);
+                else reread(id);
+            }
+            saved.addAll(wait);
         }
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.MISC, PIPELINE)) {
             pipeline.drain();
@@ -500,13 +510,12 @@ public final class CgVfxAssets {
             }
             return;
         }
-        String tail = "/assets/" + saved.replace(':', '/');
         List<CgAssetRef<?>> hit = new ArrayList<>();
         synchronized (this) {
             for (CgAssetRef<?> r : refs.values()) {
                 if (r.load == null || r.load.asset() == null || !r.load.state().atLeast(CgAssetState.COMPILED)) continue;
                 CgAssetEntry e = registry.entry(r.kind(), r.id());
-                if (e != null && e.file() != null && e.file().toString().replace('\\', '/').endsWith(tail)) hit.add(r);
+                if (e != null && e.file() != null && isFile(e.file(), saved)) hit.add(r);
             }
         }
         if (hit.isEmpty()) {
@@ -528,6 +537,21 @@ public final class CgVfxAssets {
         }
     }
 
+    /** Whether {@code file} is what {@code saved} ({@code ns:path}) names: a project's by its folder, else by its path's end. */
+    private static boolean isFile(Path file, String saved) {
+        Path project = projectFile(saved);
+        return project != null ? project.equals(file.normalize())
+                : file.toString().replace('\\', '/').endsWith("/assets/" + saved.replace(':', '/'));
+    }
+
+    @Nullable
+    private static Path projectFile(String saved) {
+        int colon = saved.indexOf(':');
+        if (colon <= 0 || !CgIO.isProject(saved)) return null;
+        Path root = CgIO.mounts().get(saved.substring(0, colon));
+        return root == null ? null : root.resolve(saved.substring(colon + 1)).normalize();
+    }
+
     /**
      * A save no loaded asset reads ({@code <ns>:<folder>/<path>.yaml}): a new file registered under the folder its
      * namespace was scanned from, a known one read again for its references; then every failed load starts again, as
@@ -537,27 +561,37 @@ public final class CgVfxAssets {
         int colon = saved.indexOf(':');
         if (colon <= 0 || !saved.endsWith(".yaml")) return;
         String namespace = saved.substring(0, colon), rest = saved.substring(colon + 1);
+        Path project = projectFile(saved);
+        if (project != null) {
+            // Its first asset has no other to find the folder by
+            registered(saved, CgIO.mounts().get(namespace), project, CgAssetSource.DEV);
+            return;
+        }
         for (CgAssetEntry e : registry.entries(namespace)) {
             if (e.file() == null || e.kind() == null || e.inlineIn() != null) continue;
             String own = e.kind().folder() + "/" + e.id().substring(colon + 1) + ".yaml";
             if (!e.file().toString().replace('\\', '/').endsWith("/" + own)) continue;
             Path root = e.file();
             for (int i = own.split("/").length; i > 0; i--) root = root.getParent();
-            Path file = root.resolve(rest);
-            if (!Files.isRegularFile(file)) return;
-            try {
-                if (!registry.added(namespace, root, file, e.source())) {
-                    CgAssetEntry known = registry.entries(namespace).stream().filter(k -> file.equals(k.file())).findFirst().orElse(null);
-                    if (known != null) registry.changed(known.kind(), known.id());
-                }
-            } catch (CgAssetException x) {
-                LOGGER.error("[hot reload] {}: not registered: {}", saved, x.getMessage());
-                return;
-            }
-            int retried = retryFailed();
-            if (retried > 0) LOGGER.info("[hot reload] {}: {} failed load(s) started again", saved, retried);
+            registered(saved, root, root.resolve(rest), e.source());
             return;
         }
+    }
+
+    private void registered(String saved, Path root, Path file, CgAssetSource source) {
+        if (!Files.isRegularFile(file)) return;
+        String namespace = saved.substring(0, saved.indexOf(':'));
+        try {
+            if (!registry.added(namespace, root, file, source)) {
+                CgAssetEntry known = registry.entries(namespace).stream().filter(k -> file.equals(k.file())).findFirst().orElse(null);
+                if (known != null) registry.changed(known.kind(), known.id());
+            }
+        } catch (CgAssetException x) {
+            LOGGER.error("[hot reload] {}: not registered: {}", saved, x.getMessage());
+            return;
+        }
+        int retried = retryFailed();
+        if (retried > 0) LOGGER.info("[hot reload] {}: {} failed load(s) started again", saved, retried);
     }
 
     /** Starts every failed load again, at the priority it was asked at; answers how many. Its loop's thread. */

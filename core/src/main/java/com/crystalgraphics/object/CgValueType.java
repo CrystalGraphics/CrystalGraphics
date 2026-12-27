@@ -51,8 +51,8 @@ public final class CgValueType {
     public static final CgValueType BOOL = new CgValueType(Kind.BOOL);
     /** Text: a name, an id, an event. */
     public static final CgValueType STRING = new CgValueType(Kind.STRING);
-    /** What {@link #NAMESPACED_ID} matches: {@code namespace:path}. */
-    public static final String NAMESPACED_PATTERN = "^[a-z0-9_]+:\\S.*$";
+    /** What {@link #NAMESPACED_ID} matches: {@code namespace:path}, the namespace a mod's or an editor project's {@code @id}. */
+    public static final String NAMESPACED_PATTERN = "^([a-z0-9_]+|@[^:\\s]+):\\S.*$";
     /** What {@link #LOCAL_ID} matches: an element id. */
     public static final String LOCAL_ID_PATTERN = "^[a-z0-9_]{1,32}$";
     /** An id written {@code namespace:path} but never loaded as an asset: a tag, a shader, a behaviour, a slot. */

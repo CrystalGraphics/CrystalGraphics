@@ -520,6 +520,15 @@ public final class CgAssetRegistry {
         fire(new CgAssetRegistryEvent(CgAssetRegistryEvent.Type.REMOVED, e.namespace(), e, null));
     }
 
+    /** Drops everything of {@code namespace}, scanned from {@code root}, which a scan reads again from then on. */
+    public synchronized void forget(String namespace, Path root) {
+        for (CgAssetEntry e : entries(namespace)) remove(e.kind(), e.id());
+        contentIndex.remove(namespace);
+        units.remove(namespace);
+        strays.removeIf(file -> file.startsWith(root));
+        scannedRoots.remove(realRoot(root));
+    }
+
     /**
      * Reads {@code id}'s file again, for its redirect and references, and announces the new entry; nothing if it is
      * not registered. A builder's asset or a binary is announced as it is.
