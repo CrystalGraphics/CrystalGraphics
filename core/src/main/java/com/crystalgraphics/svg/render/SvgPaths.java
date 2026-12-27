@@ -93,7 +93,8 @@ public final class SvgPaths {
 
     /**
      * The vertices of {@code path} in order with their directions, as markers are placed: one at the start of each
-     * subpath and one at each segment's end. A curve leaves and arrives along its control points. As in Chrome, the two
+     * subpath and one at each segment's end, an arc being one segment ({@link CgVectorPath#endsSegment}). A curve leaves
+     * and arrives along its control points. As in Chrome, the two
      * vertices where a closed subpath starts and ends both bend from the closing segment into the first one.
      */
     static List<Vertex> vertices(CgVectorPath path) {
@@ -101,7 +102,26 @@ public final class SvgPaths {
         float[] cur = new float[2], start = new float[2];
         int[] first = new int[1];   // the subpath's first vertex
         path.forEach(new CgVectorPath.Visitor() {
+            private int step;                  // every verb ends in one moveTo or segment
+            private boolean carrying;          // inside an arc, which leaves in the direction of its first cubic
+            private float carryX, carryY;
+
             private void segment(float sx, float sy, float ex, float ey, float x, float y) {
+                if (!path.endsSegment(step++)) {
+                    if (!carrying) {
+                        carrying = true;
+                        carryX = sx;
+                        carryY = sy;
+                    }
+                    cur[0] = x;
+                    cur[1] = y;
+                    return;
+                }
+                if (carrying) {
+                    carrying = false;
+                    sx = carryX;
+                    sy = carryY;
+                }
                 if (!v.isEmpty()) v.get(v.size() - 1)[3] = (float) Math.atan2(sy, sx);
                 v.add(new float[] {x, y, (float) Math.atan2(ey, ex), Float.NaN});
                 cur[0] = x;
@@ -110,6 +130,7 @@ public final class SvgPaths {
 
             @Override
             public void moveTo(float x, float y) {
+                step++;
                 first[0] = v.size();
                 v.add(new float[] {x, y, Float.NaN, Float.NaN});
                 cur[0] = start[0] = x;

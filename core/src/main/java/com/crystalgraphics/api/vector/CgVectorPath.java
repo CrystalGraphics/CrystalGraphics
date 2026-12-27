@@ -1,6 +1,7 @@
 package com.crystalgraphics.api.vector;
 
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Objects;
 
 /**
@@ -74,9 +75,12 @@ public final class CgVectorPath {
     private final byte[] verbs;
     private final float[] points;
     private final CgFillRule fillRule;
+    /** The verbs an arc carries on from, or null without an arc. Never written once built. */
+    private final BitSet inside;
     private final float minX, minY, maxX, maxY;
 
-    private CgVectorPath(byte[] verbs, float[] points, CgFillRule fillRule) {
+    private CgVectorPath(byte[] verbs, float[] points, CgFillRule fillRule, BitSet inside) {
+        this.inside = inside;
         this.verbs = verbs;
         this.points = points;
         this.fillRule = fillRule;
@@ -178,7 +182,7 @@ public final class CgVectorPath {
 
     /** This shape under {@code rule}. */
     public CgVectorPath fillRule(CgFillRule rule) {
-        return rule == fillRule ? this : new CgVectorPath(verbs, points, Objects.requireNonNull(rule, "rule"));
+        return rule == fillRule ? this : new CgVectorPath(verbs, points, Objects.requireNonNull(rule, "rule"), inside);
     }
 
     /** How many steps it has. */
@@ -188,6 +192,24 @@ public final class CgVectorPath {
 
     public Verb verb(int i) {
         return VERBS[verbs[i]];
+    }
+
+    /**
+     * Whether a segment of the path as it was written ends with step {@code i}. An arc is one segment in as many
+     * cubics as it needs, so this is false for each of them but the last: what a vertex marker goes by.
+     *
+     * <pre>{@code
+     * CgVectorPath half = CgVectorPath.builder().moveTo(0, 0).arcTo(5, 5, 0, false, true, 10, 0).build();
+     * half.verbCount();       // 3: the move and two cubics
+     * half.endsSegment(1);    // false, inside the arc
+     * half.endsSegment(2);    // true
+     * }</pre>
+     *
+     * <p>{@code equals} ignores it: two paths that draw alike are equal, however they were written.</p>
+     */
+    public boolean endsSegment(int i) {
+        Objects.checkIndex(i, verbs.length);
+        return inside == null || !inside.get(i);
     }
 
     public boolean isEmpty() {
@@ -218,7 +240,7 @@ public final class CgVectorPath {
             p[i] = points[i] * sx + dx;
             p[i + 1] = points[i + 1] * sy + dy;
         }
-        return new CgVectorPath(verbs, p, fillRule);
+        return new CgVectorPath(verbs, p, fillRule, inside);
     }
 
     @Override
@@ -252,6 +274,7 @@ public final class CgVectorPath {
         private CgFillRule fillRule = CgFillRule.NON_ZERO;
         private boolean open;
         private float startX, startY, lastX, lastY;
+        private BitSet inside;
 
         private Builder() {
         }
@@ -335,6 +358,7 @@ public final class CgVectorPath {
                 cubicTo(ex(cx, rxs, rys, cos, sin, p1x, p1y), ey(cy, rxs, rys, cos, sin, p1x, p1y),
                         ex(cx, rxs, rys, cos, sin, p2x, p2y), ey(cy, rxs, rys, cos, sin, p2x, p2y),
                         last ? x : ex(cx, rxs, rys, cos, sin, c2, s2), last ? y : ey(cy, rxs, rys, cos, sin, c2, s2));
+                if (!last) inside(verbCount - 1);
                 t = t2;
             }
             return this;
@@ -397,6 +421,8 @@ public final class CgVectorPath {
 
         /** Every contour of {@code path}, appended. */
         public Builder add(CgVectorPath path) {
+            // Step for step: a built path already holds every move a replay would need
+            int base = verbCount;
             path.forEach(new Visitor() {
                 @Override
                 public void moveTo(float x, float y) {
@@ -423,6 +449,8 @@ public final class CgVectorPath {
                     Builder.this.close();
                 }
             });
+            BitSet added = path.inside;
+            if (added != null) for (int i = added.nextSetBit(0); i >= 0; i = added.nextSetBit(i + 1)) inside(base + i);
             return this;
         }
 
@@ -432,7 +460,8 @@ public final class CgVectorPath {
         }
 
         public CgVectorPath build() {
-            return new CgVectorPath(Arrays.copyOf(verbs, verbCount), Arrays.copyOf(points, pointCount), fillRule);
+            return new CgVectorPath(Arrays.copyOf(verbs, verbCount), Arrays.copyOf(points, pointCount), fillRule,
+                    inside == null ? null : (BitSet) inside.clone());
         }
 
         /** A quarter ellipse from the current point to ({@code x}, {@code y}) bulging toward ({@code kx}, {@code ky}). */
@@ -444,6 +473,11 @@ public final class CgVectorPath {
             // A quarter of an ellipse as one cubic: control points 0.5523 of the way to the corner.
             float k = 0.5522848f;
             cubicTo(x0 + (kx - x0) * k, y0 + (ky - y0) * k, x + (kx - x) * k, y + (ky - y) * k, x, y);
+        }
+
+        private void inside(int verb) {
+            if (inside == null) inside = new BitSet();
+            inside.set(verb);
         }
 
         private void ensureOpen() {
