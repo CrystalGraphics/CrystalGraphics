@@ -267,6 +267,35 @@ public final class SvgPicture {
     }
 
     /**
+     * As {@link #parse(String)} for text that is still being written: what is wrong with it is thrown instead of logged,
+     * and nothing it holds is warned about. Any thread; the caller {@link #release}s what it no longer shows.
+     *
+     * <pre>{@code
+     * try {
+     *     shown = SvgPicture.draft(editor.getText(), "mymod:ui/icons/save.svg");
+     * } catch (Exception unfinished) {
+     *     status.show(unfinished.getMessage());               // the last one that parsed stays on screen
+     * }
+     * }</pre>
+     *
+     * @param path what relative addresses in it are read against, or null for none
+     * @throws org.xml.sax.SAXParseException with the line, where it is not well formed
+     */
+    public static SvgPicture draft(String svg, @Nullable String path) throws Exception {
+        try (SvgLog.Quiet ignored = SvgLog.quiet()) {
+            SvgDocument document = SvgReader.parseStrict(path == null ? svg : withStylesheets(svg, path), SOURCE,
+                    Integer.MAX_VALUE, Integer.MAX_VALUE);
+            document.base(path);
+            return new SvgPicture(document, svg, path);
+        }
+    }
+
+    /** Stops what draws it, for a picture made by {@link #draft} or {@link #parse(String)}; a cached one is let go by the cache. */
+    public void release() {
+        close();
+    }
+
+    /**
      * A file from outside the game, or its element {@code id}: held to the budgets above, so nothing throws while it
      * draws.
      *
