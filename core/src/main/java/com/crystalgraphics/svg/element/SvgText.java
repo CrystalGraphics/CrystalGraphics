@@ -320,14 +320,21 @@ public final class SvgText extends SvgTypedNode<SvgText> {
     /** Its content, then each run's, as one string: what a reader of the document would see. */
     public String plainText() {
         StringBuilder out = new StringBuilder(content);
-        for (SvgNode child : children()) if (child instanceof SvgText run) out.append(run.plainText());
+        for (SvgText run : runs()) out.append(run.plainText());
         return out.toString();
     }
 
-    /** The runs directly inside it. */
+    /** The runs directly inside it, those of an {@code <a>} among them included. */
     public List<SvgText> runs() {
         List<SvgText> out = new ArrayList<>();
-        for (SvgNode child : children()) if (child instanceof SvgText run) out.add(run);
+        addRuns(this, out);
         return out;
+    }
+
+    private static void addRuns(SvgNode from, List<SvgText> out) {
+        for (SvgNode child : from.children()) {
+            if (child instanceof SvgText run) out.add(run);
+            else if (child.tag().equals("a")) addRuns(child, out);
+        }
     }
 }
