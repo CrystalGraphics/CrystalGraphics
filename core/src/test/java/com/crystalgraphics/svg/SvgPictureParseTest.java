@@ -4,6 +4,7 @@ import com.crystalgraphics.svg.paint.SvgGradient;
 import com.crystalgraphics.svg.parse.SvgReader;
 import com.crystalgraphics.svg.style.SvgBasicStyleSource;
 
+import com.crystalgraphics.svg.render.SvgHit;
 import org.junit.Test;
 
 import java.util.ArrayList;
@@ -12,6 +13,7 @@ import java.util.logging.Handler;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
@@ -109,5 +111,17 @@ public class SvgPictureParseTest {
         assertTrue("a view shows a part of it", whole.symbol("near").outgrows());
         assertTrue("its line reaches past", SvgPicture.parse(String.format(land, " stroke=\"red\" stroke-width=\"6\"")).outgrows());
         assertFalse(SvgPicture.parse(SHEET).symbol("dot").outgrows());
+    }
+
+    @Test
+    public void aCopiedSymbolIsHitAndMeasuredAsItIsDrawn() {
+        SvgDocument svg = SvgPicture.parse("<svg viewBox=\"0 0 100 100\"><symbol id=\"half\" viewBox=\"0 0 40 40\">"
+                + "<rect width=\"50%\" height=\"50%\"/></symbol><symbol id=\"gone\" style=\"display:none\">"
+                + "<rect width=\"10\" height=\"10\"/></symbol><use id=\"a\" href=\"#half\" width=\"80\" height=\"80\"/>"
+                + "<use id=\"b\" href=\"#gone\" x=\"90\" y=\"90\"/></svg>").document();
+        assertArrayEquals(new float[] {0f, 0f, 40f, 40f}, SvgGeometry.bounds(svg.find("a"), 100f, 100f), 0.01f);
+        assertEquals("a", SvgHit.shapeAt(svg, 39f, 39f).id());
+        assertNull(SvgHit.shapeAt(svg, 41f, 41f));
+        assertNull(SvgHit.shapeAt(svg, 95f, 95f));
     }
 }

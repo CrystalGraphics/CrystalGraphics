@@ -131,7 +131,9 @@ public final class SvgPattern extends SvgTypedNode<SvgPattern> {
             if (fit == null) fit = from.aspect;
             if (turn.isEmpty()) turn = from.transformText;
             if (content == null && hasContent(from)) content = from;
-            from = !from.href.isEmpty() && svg.find(from.href) instanceof SvgPattern next && next != from ? next : null;
+            // Each href is looked up in the document of the pattern writing it
+            SvgDocument in = from.document() != null ? from.document() : svg;
+            from = !from.href.isEmpty() && in.find(from.href) instanceof SvgPattern next && next != from ? next : null;
         }
         return new Tile(Float.isNaN(x) ? 0f : x, Float.isNaN(y) ? 0f : y, Float.isNaN(width) ? 0f : width,
                 Float.isNaN(height) ? 0f : height, user != null && user, box != null && box, view,

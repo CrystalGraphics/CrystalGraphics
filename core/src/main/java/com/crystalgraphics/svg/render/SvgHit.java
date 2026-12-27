@@ -148,7 +148,7 @@ public final class SvgHit {
         try {
             if (target instanceof SvgSymbol symbol) {
                 float w = use.sizedWidth(style, vw), h = use.sizedHeight(style, vh);
-                if (symbol.collapsed()) return null;
+                if (symbol.collapsed() || styleOf(symbol).hidden()) return null;
                 if (Float.isNaN(w)) w = Float.isNaN(symbol.width()) ? vw : symbol.width();
                 if (Float.isNaN(h)) h = Float.isNaN(symbol.height()) ? vh : symbol.height();
                 if (!symbol.svgStyle().overflowVisible() && (ox < 0f || oy < 0f || ox > w || oy > h)) return null;
@@ -158,7 +158,16 @@ public final class SvgHit {
                     ox = (ox - f[0]) / f[2];
                     oy = (oy - f[1]) / f[3];
                 }
-                return children(symbol, ox, oy) != null ? use : null;
+                // A percentage inside it is of the viewport it makes
+                float outerW = vw, outerH = vh;
+                vw = box != null ? box[2] : w;
+                vh = box != null ? box[3] : h;
+                try {
+                    return children(symbol, ox, oy) != null ? use : null;
+                } finally {
+                    vw = outerW;
+                    vh = outerH;
+                }
             }
             if (target instanceof SvgViewport) {
                 useWidth = use.sizedWidth(style, vw);

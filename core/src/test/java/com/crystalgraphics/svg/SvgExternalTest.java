@@ -7,6 +7,8 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
+import com.crystalgraphics.svg.paint.SvgGradient;
+import com.crystalgraphics.svg.paint.SvgPattern;
 import com.crystalgraphics.svg.render.SvgHit;
 
 /** A file's views, and ids in the files beside it. */
@@ -20,6 +22,19 @@ public class SvgExternalTest {
         assertNotNull(document.find("lib/shapes.svg#box"));
         assertNull(document.find("lib/shapes.svg#nothing"));
         assertEquals("u", SvgHit.shapeAt(document, 15f, 15f, 100f, 50f).id());
+    }
+
+    @Test
+    public void anHrefThroughAnotherFileIsLookedUpThere() {
+        SvgDocument here = SvgPicture.parse("<svg xmlns='http://www.w3.org/2000/svg'><linearGradient id='g'/>"
+                + "<pattern id='p'/></svg>").document();
+        here.base(MAIN);
+        SvgGradient gradient = (SvgGradient) here.find("g");
+        gradient.href("lib/chain.svg#borrowed");
+        assertEquals("repeat", gradient.spreadMethod());
+        SvgPattern pattern = (SvgPattern) here.find("p");
+        pattern.href("lib/chain.svg#tiled");
+        assertEquals(4f, pattern.resolve(here).width(), 0f);
     }
 
     @Test

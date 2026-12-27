@@ -353,7 +353,7 @@ public final class SvgGradient extends SvgTypedNode<SvgGradient> {
         SvgGradient from = this;
         for (int depth = 0; depth < 8; depth++) {
             if ((from.written & bit) != 0 && (bit >= UNITS || from.radial == radial)) return from;
-            if (from.href.isEmpty() || document() == null || !(document().find(from.href) instanceof SvgGradient next)
+            if (from.href.isEmpty() || from.document() == null || !(from.document().find(from.href) instanceof SvgGradient next)
                     || next == from) break;
             from = next;
         }

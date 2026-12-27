@@ -124,16 +124,19 @@ public final class SvgGeometry {
         SvgStyle style = use.svgStyle(), its = target.svgStyle();
         Matrix4f m = new Matrix4f(into).translate(style.x(v[0]), style.y(v[1]), 0f);
         if (target instanceof SvgSymbol symbol) {
-            if (symbol.collapsed()) return null;
+            if (symbol.collapsed() || its.hidden()) return null;
             float w = use.sizedWidth(style, v[0]), h = use.sizedHeight(style, v[1]);
             if (Float.isNaN(w)) w = symbol.width();
             if (Float.isNaN(h)) h = symbol.height();
-            if (symbol.viewBox() != null) {
-                float[] box = symbol.viewBox();
-                float[] f = SvgPainter.fit(box[0], box[1], box[2], box[3], symbol.aspect(), 0f, 0f,
-                        Float.isNaN(w) ? v[0] : w, Float.isNaN(h) ? v[1] : h);
+            if (Float.isNaN(w)) w = v[0];
+            if (Float.isNaN(h)) h = v[1];
+            float[] box = symbol.viewBox();
+            if (box != null) {
+                float[] f = SvgPainter.fit(box[0], box[1], box[2], box[3], symbol.aspect(), 0f, 0f, w, h);
                 m.translate(f[0], f[1], 0f).scale(f[2], f[3], 1f);
             }
+            // A percentage inside it is of the viewport it makes
+            v = new float[] {box != null ? box[2] : w, box != null ? box[3] : h};
         } else {
             Matrix4f own = transform(target, its, target instanceof SvgShape shape ? shape.geometry(its, v[0], v[1]) : null, v[0], v[1]);
             if (own != null) m.mul(own);

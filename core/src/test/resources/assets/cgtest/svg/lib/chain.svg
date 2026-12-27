@@ -1,0 +1,6 @@
+<svg xmlns='http://www.w3.org/2000/svg'>
+  <linearGradient id='base' spreadMethod='repeat'><stop offset='0' stop-color='lime'/></linearGradient>
+  <linearGradient id='borrowed' href='#base'/>
+  <pattern id='tile' width='4' height='4' patternUnits='userSpaceOnUse'><rect width='4' height='4'/></pattern>
+  <pattern id='tiled' href='#tile'/>
+</svg>
