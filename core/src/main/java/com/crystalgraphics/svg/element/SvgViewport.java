@@ -101,7 +101,8 @@ public final class SvgViewport extends SvgTypedNode<SvgViewport> {
     /**
      * The {@code width} or {@code height} this viewport is drawn at, out of the {@code whole} view around it: its
      * attribute, or all of it where unwritten. CSS {@code width} and {@code height} do not size a nested
-     * {@code svg}, as in a browser.
+     * {@code svg}, as in a browser. A {@code rem}, a viewport unit or a {@code calc()} in the attribute is the
+     * cascade's to work out, and is read back from {@code style}.
      *
      * <pre>{@code
      * // <svg style="width: 50px"/> inside a 100 wide view
@@ -109,22 +110,43 @@ public final class SvgViewport extends SvgTypedNode<SvgViewport> {
      * }</pre>
      */
     public float size(String property, SvgStyle style, float whole) {
+        boolean across = property.equals("width");
         for (Presentation each : presentations()) {
             if (!each.property().equals(property)) continue;
-            Matcher m = LENGTH.matcher(each.css().trim());
-            // calc() and var() are the cascade's to work out
-            if (!m.matches()) return (property.equals("width") ? style.width() : style.height()).or(whole, whole);
-            float n = Float.parseFloat(m.group(1));
-            String unit = m.group(2).toLowerCase(Locale.ROOT);
-            return switch (unit) {
-                case "%" -> n / 100f * whole;
-                case "", "px" -> n;
-                case "em", "rem" -> n * style.font().getTargetPx();
-                default -> n * SvgUnits.pixels(unit);
+            Length length = across ? writtenWidth : writtenHeight;
+            // Asked on every draw: the attribute is read once, until it is written again
+            if (length == null || length.of() != each) {
+                length = Length.read(each);
+                if (across) writtenWidth = length;
+                else writtenHeight = length;
+            }
+            return switch (length.unit()) {
+                case "%" -> length.number() / 100f * whole;
+                case "em" -> length.number() * style.font().getTargetPx();
+                case "" -> length.number();
+                default -> (across ? style.width() : style.height()).or(whole, whole);
             };
         }
         return whole;
     }
+
+    /** A written size: pixels under {@code ""}, {@code %}, {@code em}, or {@code "css"} for what is left to the cascade. */
+    private record Length(Presentation of, float number, String unit) {
+        private static Length read(Presentation of) {
+            Matcher m = LENGTH.matcher(of.css().trim());
+            if (!m.matches()) return new Length(of, 0f, "css");
+            float n = Float.parseFloat(m.group(1));
+            String unit = m.group(2).toLowerCase(Locale.ROOT);
+            return switch (unit) {
+                case "%", "em" -> new Length(of, n, unit);
+                case "", "px", "in", "cm", "mm", "q", "pt", "pc" -> new Length(of, n * SvgUnits.pixels(unit), "");
+                default -> new Length(of, n, "css");
+            };
+        }
+    }
+
+    @Nullable
+    private Length writtenWidth, writtenHeight;
 
     /** Sets the {@code width} attribute, in units. */
     public SvgViewport width(float value) {

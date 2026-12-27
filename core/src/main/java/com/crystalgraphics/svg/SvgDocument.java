@@ -238,6 +238,7 @@ public final class SvgDocument extends SvgTypedNode<SvgDocument> {
      */
     public SvgDocument base(@Nullable String path) {
         pictureHrefs.clear();
+        resolved.clear();
         base = path;
         return this;
     }
@@ -251,6 +252,7 @@ public final class SvgDocument extends SvgTypedNode<SvgDocument> {
     private boolean outside;
     /** What {@link #pictureHref} answered: it is asked every draw, and a data: URL may be megabytes. */
     private final Map<String, String> pictureHrefs = new IdentityHashMap<>();
+    private final Map<String, String> resolved = new HashMap<>();
 
     /** This document came from outside the game: what it embeds is held to the same limits. */
     void outside() {
@@ -264,7 +266,7 @@ public final class SvgDocument extends SvgTypedNode<SvgDocument> {
      */
     public String pictureHref(String href) {
         if (!CgDataUrl.is(href)) {
-            String beside = base == null || href.isEmpty() ? null : resolve(href);
+            String beside = base == null || href.isEmpty() ? null : beside(href);
             return beside == null ? href : beside;
         }
         String known = pictureHrefs.get(href);
@@ -274,6 +276,17 @@ public final class SvgDocument extends SvgTypedNode<SvgDocument> {
         if (pictureHrefs.size() > 64) pictureHrefs.clear();
         known = theirs ? CgWeb.ofServer(href) : href;
         pictureHrefs.put(href, known);
+        return known;
+    }
+
+    /** {@link #resolve}, kept until the base changes: a picture or another file is asked for on every draw. */
+    @Nullable
+    private String beside(String path) {
+        String known = resolved.get(path);
+        if (known == null && !resolved.containsKey(path)) {
+            if (resolved.size() > 64) resolved.clear();
+            resolved.put(path, known = resolve(path));
+        }
         return known;
     }
 
@@ -301,7 +314,7 @@ public final class SvgDocument extends SvgTypedNode<SvgDocument> {
     /** The document at {@code path}, beside this one; null where there is none or it may not be reached. */
     @Nullable
     private SvgDocument external(String path) {
-        String resolved = base == null || path.isEmpty() || CgDataUrl.is(path) ? null : resolve(path);
+        String resolved = base == null || path.isEmpty() || CgDataUrl.is(path) ? null : beside(path);
         if (resolved == null) return null;
         SvgPicture picture = SvgPicture.of(resolved);
         return picture == null ? null : picture.document();
