@@ -767,13 +767,14 @@ public final class CgTextBatch {
             if (wantMsdf && !placement.isPicture() && resolvedGlyphs.isStandIn(placement, large)) standIn = true;
         }
         if (hole || standIn) degradedDraws++;
-        if (hole) incompleteDraws++;
 
         // Lengths are Slate units at the style's size: local pixels times its unit, and in the glyph's own texels
         // painted in local space and transformed with the text, the only form an anisotropic transform can carry.
         float unit = draw.unit();
         float texelsPerLocal = texelsPerLocal(registry.getResolvedMsdfConfig(fontKey).atlasScalePx(), fontKey.getTargetPx());
         CgEffect.Step outline = firstOutline(draw.style);
+        // A stand-in has no field, so an outlined one is missing its outline as much as a hole its glyph
+        if (hole || standIn && outline != null) incompleteDraws++;
         // An outline the tier cannot draw resolves to none here, so a style may always have one.
         float outlineTexels = outline != null && wantMsdf ? outline.width() * unit * texelsPerLocal : 0f;
         float outlineAlign = outline != null ? alignOf(outline) : CgTextDraw.ALIGN_OUTSET;

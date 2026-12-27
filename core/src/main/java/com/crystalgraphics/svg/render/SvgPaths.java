@@ -277,7 +277,9 @@ public final class SvgPaths {
         if (dashes.length == 0) return out;
         // `path-length` rescales the pattern, so a dash of 10 is a tenth of a path-length of 100
         float declared = style.pathLength();
-        float scale = Float.isNaN(declared) || declared <= 0f ? 1f : geometry.length() / declared;
+        // A length of 0 stretches the pattern without end, and a browser draws the line solid
+        if (declared == 0f) return out;
+        float scale = Float.isNaN(declared) || declared < 0f ? 1f : geometry.length() / declared;
         float[] scaled = new float[dashes.length];
         for (int i = 0; i < dashes.length; i++) scaled[i] = dashes[i] * scale;
         return out.dash(scaled).dashOffset(style.dashOffset(diagonal) * scale);

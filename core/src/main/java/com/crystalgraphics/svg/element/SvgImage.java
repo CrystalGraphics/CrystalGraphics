@@ -17,8 +17,9 @@ import com.crystalgraphics.svg.SvgNode;
  *   <li>The tag is {@code svg|image}: {@code image} alone is the UI's own element.</li>
  *   <li>{@code href} is a resource id ({@code mymod:textures/x.png}, or an {@code .svg}) or a {@code data:} address; a web
  *       address is not drawn.</li>
- *   <li>It draws nothing until the picture has loaded, and nothing if the size is zero. Where the {@code width} and
- *       {@code height} are 0, it takes the picture's own size.</li>
+ *   <li>It draws nothing until the picture has loaded. Where {@code width} and {@code height} are both 0, it takes
+ *       the picture's own size; where one is, the other follows the picture's shape.</li>
+ *   <li>An SVG with no {@code viewBox} and no size of its own has the image's rectangle as its window.</li>
  *   <li>Its own {@code opacity}, {@code transform}, {@code clip-path} and {@code filter} apply as for a shape.</li>
  * </ul>
  */

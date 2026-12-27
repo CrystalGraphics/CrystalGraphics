@@ -458,13 +458,21 @@ final class CgGlyphGenerationExecutor {
         completedWarm.values().removeIf(result -> result.getSourceFontKey().equals(fontKey));
     }
 
-    private static void clearCompletedResults(ConcurrentLinkedQueue<CgGlyphGenerationResult> results,
-                                              CgFontKey fontKey) {
+    private void clearCompletedResults(ConcurrentLinkedQueue<CgGlyphGenerationResult> results, CgFontKey fontKey) {
         ConcurrentLinkedQueue<CgGlyphGenerationResult> retained = new ConcurrentLinkedQueue<>();
         while (true) {
             CgGlyphGenerationResult result = results.poll();
             if (result == null) break;
-            if (!result.getSourceFontKey().equals(fontKey)) retained.add(result);
+            if (!result.getSourceFontKey().equals(fontKey)) {
+                retained.add(result);
+                continue;
+            }
+            // Still marked pending: left so, the same font loaded again would never have this glyph made
+            CgGlyphGenerationJob job = completedJobs.remove(result);
+            if (job != null) {
+                pendingJobs.remove(job);
+                lastWanted.remove(job);
+            }
         }
         results.addAll(retained);
     }
