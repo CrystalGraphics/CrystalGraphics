@@ -13,6 +13,8 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.Executor;
 
 import static org.junit.Assert.assertEquals;
@@ -154,6 +156,38 @@ public class CgImagePlaybackTest {
         }
         CgImages.workers = Runnable::run;
         image.release();
+    }
+
+    /** Asked for another before each arrives, it shows where it has got to, forward and back. */
+    @Test
+    public void aFastDragShowsFramesOnTheWay() throws Exception {
+        CgImages.RESIDENT_BYTES.set(CgVar.Source.CODE, 0);
+        CgImage image = CgImages.of("film.webp", animation(1400, 40, 0));
+        assertTrue(image.ready());
+        ExecutorService worker = Executors.newSingleThreadExecutor();
+        CgImages.workers = worker;
+        try {
+            CgImagePlayback playback = image.playback();
+            playback.pause();
+            image.currentFrame();
+            for (int by : new int[] {7, -7}) {
+                int asked = 0, was = image.currentFrame(), changes = 0;
+                long until = System.nanoTime() + 1_500_000_000L;
+                while (changes < 6 && System.nanoTime() < until) {
+                    asked = Math.floorMod(asked + by, 40);
+                    playback.seek(asked * 100L);
+                    int now = image.currentFrame();
+                    if (now != was) changes++;
+                    was = now;
+                    Thread.sleep(1);
+                }
+                assertTrue("by " + by + " it changed " + changes + " times", changes >= 6);
+            }
+        } finally {
+            image.release();
+            worker.shutdown();
+            CgImages.workers = Runnable::run;
+        }
     }
 
     /** The frames before are decoded while it is stepped back through, and the ones after once it plays on. */
