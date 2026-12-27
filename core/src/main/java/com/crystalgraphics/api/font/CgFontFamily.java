@@ -528,10 +528,26 @@ public final class CgFontFamily {
         for (CgFontSource source : discovered) {
             if (presents(source, text, start, end, first, emoji)) return source;
         }
-        // The fallback answers emoji with a colour face; asking it for text would only find that again
-        if (!emoji) return null;
-        CgFontSource found = discover(first, null);
-        return found != null && presents(found, text, start, end, first, true) ? found : null;
+        CgFontSource found = emoji ? discover(first, null) : discoverText(first);
+        return found != null && presents(found, text, start, end, first, emoji) ? found : null;
+    }
+
+    /** The fallback's one-colour face for an emoji that is to be text, asked for once. */
+    private CgFontSource discoverText(int codePoint) {
+        Long key = Long.valueOf(1L << 63 | codePoint);
+        if (fallback == null || uncovered.contains(key)) return null;
+        CgFont font = null;
+        try {
+            font = fallback.textFontFor(codePoint, primarySource.getKey().getStyle(), targetPx);
+        } catch (RuntimeException e) {
+            LOGGER.log(Level.WARNING, "Font fallback failed for U+" + Integer.toHexString(codePoint) + " as text", e);
+        }
+        if (font == null || font.isDisposed() || !font.isSizeBound() || font.getTargetPx() != targetPx
+                || !font.canDisplayCodePoint(codePoint)) {
+            uncovered.add(key);
+            return null;
+        }
+        return adopt(font);
     }
 
     private static boolean presents(CgFontSource source, String text, int start, int end, int first, boolean emoji) {

@@ -38,4 +38,12 @@ public interface CgFontFallback {
     default CgFont fontFor(int codePoint, CgFontStyle style, int targetPx, Locale language) {
         return fontFor(codePoint, style, targetPx);
     }
+
+    /**
+     * As {@link #fontFor(int, CgFontStyle, int)}, for a character that is to be text, though it is an emoji too: an arrow, a
+     * tick. Null where there is only a colour face for it, which keeps this default.
+     */
+    default CgFont textFontFor(int codePoint, CgFontStyle style, int targetPx) {
+        return null;
+    }
 }

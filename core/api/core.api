@@ -3026,6 +3026,7 @@ com/crystalgraphics/api/font/CgFontFallback
   access public,abstract,interface
   extends java/lang/Object
   method public fontFor (ILcom/crystalgraphics/api/font/CgFontStyle;ILjava/util/Locale;)Lcom/crystalgraphics/api/font/CgFont;
+  method public textFontFor (ILcom/crystalgraphics/api/font/CgFontStyle;I)Lcom/crystalgraphics/api/font/CgFont;
   method public,abstract fontFor (ILcom/crystalgraphics/api/font/CgFontStyle;I)Lcom/crystalgraphics/api/font/CgFont;
 com/crystalgraphics/api/font/CgFontFamily
   access public,final

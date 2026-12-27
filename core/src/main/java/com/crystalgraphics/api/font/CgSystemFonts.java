@@ -291,8 +291,16 @@ public final class CgSystemFonts {
             @Override
             public CgFont fontFor(int codePoint, CgFontStyle style, int targetPx, Locale language) {
                 CgFont emoji = emojiFor(codePoint, targetPx);
-                if (emoji != null) return emoji;
-                
+                return emoji != null ? emoji : installed(codePoint, style, targetPx, language);
+            }
+
+            @Override
+            public CgFont textFontFor(int codePoint, CgFontStyle style, int targetPx) {
+                CgFont font = installed(codePoint, style, targetPx, null);
+                return font == null || font.isColourGlyph(codePoint) ? null : font;
+            }
+
+            private CgFont installed(int codePoint, CgFontStyle style, int targetPx, Locale language) {
                 CgSystemFontFace face = fallbackFor(codePoint, style, language != null ? language : fixed);
                 if (face == null) {
                     return null;
