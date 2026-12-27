@@ -158,21 +158,24 @@ public final class CgGLDevice implements CgRHI {
     private GLBuffer heap;
     private final Map<HeapKey, Integer> heapIndex = new HashMap<>();
     private final List<HeapKey> heapKeys = new ArrayList<>();
-    private long[] heapHandles = new long[0];
+    private Resident[] heapResidents = new Resident[0];
     /** Slots that are references ({@link #bindlessReference}), not a texture's own. */
     private final BitSet referenceSlots = new BitSet();
     /**
      * Each resident handle, by the texture it samples and how many hold it: a handle is one texture-sampler pair, which
      * an index and a reference may share. Deleting the texture deletes its handles, so they leave here with it.
+     * A slot holds its {@code Resident}, never the handle's number: the driver gives a deleted handle's number again.
      */
     private final Map<Long, Resident> residents = new HashMap<>();
 
     private static final class Resident {
         final GLTexture texture;
+        final long handle;
         int holders;
 
-        Resident(GLTexture texture) {
+        Resident(GLTexture texture, long handle) {
             this.texture = texture;
+            this.handle = handle;
         }
     }
     private int[] freeIndices = new int[16];
@@ -563,7 +566,7 @@ public final class CgGLDevice implements CgRHI {
     @Override
     public void updateBindlessReference(int slot, CgTextureView view, CgGpuSampler sampler) {
         if (!referenceSlots.get(slot)) throw new IllegalStateException("no reference " + slot);
-        long before = heapHandles[slot];
+        Resident before = heapResidents[slot];
         write(slot, retain(view, (GLSampler) sampler));
         whenRetired(frame, () -> letGo(before));
     }
@@ -571,7 +574,7 @@ public final class CgGLDevice implements CgRHI {
     @Override
     public void releaseBindlessReference(int slot) {
         if (!referenceSlots.get(slot)) throw new IllegalStateException("no reference " + slot);
-        long before = heapHandles[slot];
+        Resident before = heapResidents[slot];
         whenRetired(frame, () -> {
             letGo(before);
             referenceSlots.clear(slot);
@@ -590,33 +593,32 @@ public final class CgGLDevice implements CgRHI {
         freeIndices[freeCount++] = index;
     }
 
-    private void write(int index, long handle) {
-        heap.mapped().putLong(index * 8, handle);
-        if (index >= heapHandles.length) heapHandles = Arrays.copyOf(heapHandles, Math.max(64, index * 2));
-        heapHandles[index] = handle;
+    private void write(int index, Resident resident) {
+        heap.mapped().putLong(index * 8, resident.handle);
+        if (index >= heapResidents.length) heapResidents = Arrays.copyOf(heapResidents, Math.max(64, index * 2));
+        heapResidents[index] = resident;
     }
 
     /** {@code view} through {@code sampler}'s handle, resident while anything holds it. */
-    private long retain(CgTextureView view, GLSampler sampler) {
+    private Resident retain(CgTextureView view, GLSampler sampler) {
         if (!view.texture().desc().usage().contains(CgGpuTexture.Usage.SAMPLED))
             throw new IllegalStateException(view.texture().label() + " in the bindless heap without SAMPLED usage");
         GLTexture t = (GLTexture) view.texture();
         long handle = gl.glGetTextureSamplerHandleARB(t.sampled(gl, view), sampler.name);
         Resident r = residents.get(handle);
         if (r == null) {
-            residents.put(handle, r = new Resident(t));
+            residents.put(handle, r = new Resident(t, handle));
             gl.glMakeTextureHandleResidentARB(handle);
         }
         r.holders++;
-        return handle;
+        return r;
     }
 
-    /** One holder of {@code handle} fewer; nothing where its texture was deleted first, which deleted the handle. */
-    private void letGo(long handle) {
-        Resident r = residents.get(handle);
-        if (r == null || --r.holders > 0) return;
-        residents.remove(handle);
-        gl.glMakeTextureHandleNonResidentARB(handle);
+    /** One holder of {@code r} fewer; nothing where its texture was deleted first, which deleted the handle. */
+    private void letGo(Resident r) {
+        if (--r.holders > 0 || residents.get(r.handle) != r) return;
+        residents.remove(r.handle);
+        gl.glMakeTextureHandleNonResidentARB(r.handle);
     }
 
     /** A deleted texture's handles go non-resident and their indices free: its frames have retired. */
@@ -624,7 +626,7 @@ public final class CgGLDevice implements CgRHI {
         for (int i = 0; i < heapKeys.size(); i++) {
             HeapKey k = heapKeys.get(i);
             if (k == null || k.view().texture() != t) continue;
-            letGo(heapHandles[i]);
+            letGo(heapResidents[i]);
             heapKeys.set(i, null);
             heapIndex.remove(k);
             freeSlot(i);
