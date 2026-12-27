@@ -746,14 +746,14 @@ final class SvgBasicStyle implements SvgStyle {
     @Override
     public Baseline dominantBaseline() {
         return switch (own().getOrDefault("dominant-baseline", "auto").trim().toLowerCase(Locale.ROOT)) {
-            case "text-bottom" -> Baseline.TEXT_BOTTOM;
+            case "text-bottom", "text-after-edge" -> Baseline.TEXT_BOTTOM;
             case "alphabetic" -> Baseline.ALPHABETIC;
             case "ideographic" -> Baseline.IDEOGRAPHIC;
             case "middle" -> Baseline.MIDDLE;
             case "central" -> Baseline.CENTRAL;
             case "mathematical" -> Baseline.MATHEMATICAL;
             case "hanging" -> Baseline.HANGING;
-            case "text-top" -> Baseline.TEXT_TOP;
+            case "text-top", "text-before-edge" -> Baseline.TEXT_TOP;
             default -> Baseline.AUTO;
         };
     }
