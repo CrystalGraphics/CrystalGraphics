@@ -583,7 +583,13 @@ final class CgCssColorFunctions {
         double max = Math.max(rgb[0], Math.max(rgb[1], rgb[2])), min = Math.min(rgb[0], Math.min(rgb[1], rgb[2]));
         double l = (max + min) / 2, d = max - min;
         double s = d == 0 || l == 0 || l == 1 ? 0 : (max - l) / Math.min(l, 1 - l);
-        return new double[]{d == 0 ? Double.NaN : hueOf(rgb, max, d), s * 100, l * 100};
+        double h = d == 0 ? Double.NaN : hueOf(rgb, max, d);
+        // Far outside sRGB the saturation comes out negative: the same colour is the opposite hue's, positive
+        if (s < 0) {
+            s = -s;
+            h = (h + 180) % 360;
+        }
+        return new double[]{h, s * 100, l * 100};
     }
 
     private static double[] rgbToHwb(double[] rgb) {
