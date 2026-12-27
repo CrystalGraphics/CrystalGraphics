@@ -26,6 +26,7 @@ public final class CgCssColors {
 
     // Threads: filled once by the static initialiser, read-only after.
     private static final Map<String, Integer> NAMED = new HashMap<>(256);
+    private static final Map<String, Integer> DARK = new HashMap<>(64);
 
     static {
         // CSS Color 4's system colours and the deprecated ones: what Chrome answers on Windows in its light scheme
@@ -40,6 +41,17 @@ public final class CgCssColors {
         system(0xFF0078D7, "highlight");
         system(0xFF1967D2, "selecteditem");
         system(0xFF0075FF, "accentcolor");
+        // The same in Chrome's dark scheme; a system colour not here is the same in both
+        dark(0xFF121212, "canvas", "window", "background", "appworkspace", "activecaption", "inactivecaption", "infobackground", "menu", "scrollbar");
+        dark(0xFF3B3B3B, "field", "selecteditemtext");
+        dark(0xFFFFFFFF, "canvastext", "captiontext", "infotext", "menutext", "windowtext", "fieldtext", "buttontext", "buttonborder", "activeborder", "inactiveborder", "threeddarkshadow", "threedhighlight", "threedlightshadow", "threedshadow", "windowframe");
+        dark(0xFF6B6B6B, "buttonface", "buttonhighlight", "buttonshadow", "threedface");
+        dark(0xFF808080, "graytext");
+        dark(0xFF9E9EFF, "linktext");
+        dark(0xFFD0ADF0, "visitedtext");
+        dark(0xFFFF0000, "activetext");
+        dark(0xFF1967D2, "highlight");
+        dark(0xFF99C8FF, "selecteditem");
         NAMED.put("aliceblue", 0xFFF0F8FF);
         NAMED.put("antiquewhite", 0xFFFAEBD7);
         NAMED.put("aqua", 0xFF00FFFF);
@@ -190,11 +202,28 @@ public final class CgCssColors {
         NAMED.put("yellowgreen", 0xFF9ACD32);
     }
 
+    private static void dark(int argb, String... names) {
+        for (String name : names) DARK.put(name, argb);
+    }
+
     private static void system(int argb, String... names) {
         for (String name : names) NAMED.put(name, argb);
     }
 
     private CgCssColors() {
+    }
+
+    /**
+     * What a system colour is in the dark scheme, where that is not what {@link #parse} answers.
+     *
+     * <pre>{@code
+     * CgCssColors.parse("canvastext");   // 0xFF000000
+     * CgCssColors.dark("CanvasText");    // 0xFFFFFFFF
+     * CgCssColors.dark("red");           // null: the same in both schemes
+     * }</pre>
+     */
+    public static Integer dark(String name) {
+        return DARK.get(name.toLowerCase(Locale.ROOT));
     }
 
     /** A CSS {@code <color>}, straight ARGB, or null when {@code value} is not one. */
