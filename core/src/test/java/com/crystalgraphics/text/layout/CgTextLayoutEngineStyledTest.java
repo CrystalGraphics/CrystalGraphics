@@ -3,6 +3,7 @@ package com.crystalgraphics.text.layout;
 import com.crystalgraphics.api.font.CgFont;
 import com.crystalgraphics.api.font.CgFontFamily;
 import com.crystalgraphics.api.font.CgFontFamilyGroup;
+import com.crystalgraphics.api.font.CgFontMetrics;
 import com.crystalgraphics.api.font.CgFontStyle;
 import com.crystalgraphics.api.text.CgInlineBox;
 import com.crystalgraphics.api.text.CgLineShape;
@@ -70,6 +71,16 @@ public class CgTextLayoutEngineStyledTest {
         assertEquals(1, layout.lines().size());
         assertEquals(big.getLayoutMetrics().getLineHeight(), layout.baked().lineHeight()[0], 0.01f);
         assertTrue(layout.totalWidth() > CgTextLayout.of(CgStyledText.plain("small BIG"), group).build().totalWidth());
+    }
+
+    @Test
+    public void wholePixelLinesRoundAscentDescentAndGap() {
+        CgFontFamilyGroup group = CgFontFamilyGroup.ofRegular(familyAt(CgFontStyle.REGULAR, 17));
+        CgFontMetrics font = group.resolve(CgFontStyle.REGULAR).getLayoutMetrics();
+        CgTextLayout layout = CgTextLayout.of(CgStyledText.plain("two\nlines"), group).wholePixelLines(1f).build();
+        float line = Math.round(font.getAscender()) + Math.round(font.getDescender()) + Math.round(font.getLineGap());
+        assertEquals(line, layout.baked().lineHeight()[1], 0f);
+        assertEquals(2 * line, layout.totalHeight(), 0f);
     }
 
     @Test

@@ -78,6 +78,37 @@ public class CgFontMetrics {
         this(ascender, descender, lineGap, lineHeight, xHeight, capHeight, 0f, 0f, 0f, 0f);
     }
 
+    /**
+     * These with ascent, descent and line gap each on a whole device pixel and the line height their sum, as Blink
+     * keeps them, so a line's edges and its baseline fall between pixels.
+     *
+     * <pre>{@code
+     * metrics.wholePixels(1f).getLineHeight();    // 18 for 16px Times, not 18.4
+     * }</pre>
+     *
+     * @param perUnit device pixels in one unit of these metrics
+     */
+    public CgFontMetrics wholePixels(float perUnit) {
+        float ascent = Math.round(ascender * perUnit) / perUnit, descent = Math.round(descender * perUnit) / perUnit;
+        float gap = Math.round(lineGap * perUnit) / perUnit;
+        return new CgFontMetrics(ascent, descent, gap, ascent + descent + gap, xHeight, capHeight,
+                underlineOffset, underlineThickness, strikeoutOffset, strikeoutThickness);
+    }
+
+    /**
+     * CSS's half-leading in a line {@code lineBox} high: the room above the ascent. With {@code perUnit} above 0 it is
+     * floored to whole device pixels, as Blink's {@code CalculateLeadingSpace} does, so the baseline lands on one.
+     *
+     * <pre>{@code
+     * float baseline = lineTop + metrics.halfLeading(lineBox, scale) + metrics.getAscender();
+     * }</pre>
+     */
+    public float halfLeading(float lineBox, float perUnit) {
+        float half = (lineBox - ascender - descender) / 2f;
+        // The slack keeps a whole number that arrived a hair short
+        return perUnit > 0f ? (float) Math.floor(half * perUnit + 0.001f) / perUnit : half;
+    }
+
     /** Whether the font states its own underline. */
     public boolean hasUnderline() {
         return underlineThickness > 0f;

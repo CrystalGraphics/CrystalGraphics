@@ -44,6 +44,8 @@ package com.crystalgraphics.api.text;
  * @param decorationStyle   how decoration lines are drawn, CSS {@code text-decoration-style}
  * @param flow              indent and justification
  * @param orientation       which way characters face in a line meant for vertical writing
+ * @param pixelsPerUnit     above 0, every line's metrics are whole device pixels, this many to a layout unit
+ *                          ({@link com.crystalgraphics.api.font.CgFontMetrics#wholePixels}); 0 keeps the font's own
  */
 public record CgParagraphKnobs(
         CgTextDirection direction,
@@ -63,12 +65,13 @@ public record CgParagraphKnobs(
         boolean breakLongWords,
         CgDecorationStyle decorationStyle,
         CgTextFlow flow,
-        CgTextOrientation orientation
+        CgTextOrientation orientation,
+        float pixelsPerUnit
 ) {
     public static final CgParagraphKnobs DEFAULT = new CgParagraphKnobs(CgTextDirection.AUTO, 0f, CgTextAlign.LEFT, 0,
             null, 0f, 0f, true, CgFontPalette.NORMAL, CgFontVariantEmoji.NORMAL, 0f,
             Float.NaN, 0f, CgWordBreak.NORMAL, true, CgDecorationStyle.SOLID, CgTextFlow.DEFAULT,
-            CgTextOrientation.HORIZONTAL);
+            CgTextOrientation.HORIZONTAL, 0f);
 
     public CgParagraphKnobs {
         if (direction == null) direction = CgTextDirection.AUTO;

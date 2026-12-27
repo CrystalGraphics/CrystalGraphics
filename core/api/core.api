@@ -3137,10 +3137,12 @@ com/crystalgraphics/api/font/CgFontMetrics
   method public getUnderlineOffset ()F
   method public getUnderlineThickness ()F
   method public getXHeight ()F
+  method public halfLeading (FF)F
   method public hasStrikeout ()Z
   method public hasUnderline ()Z
   method public hashCode ()I
   method public toString ()Ljava/lang/String;
+  method public wholePixels (F)Lcom/crystalgraphics/api/font/CgFontMetrics;
 com/crystalgraphics/api/font/CgFontSelection
   access public,final
   extends java/lang/Object
@@ -5499,7 +5501,7 @@ com/crystalgraphics/api/text/CgParagraphKnobs
   access public,final,record
   extends java/lang/Record
   field public,static,final DEFAULT Lcom/crystalgraphics/api/text/CgParagraphKnobs;
-  method public <init> (Lcom/crystalgraphics/api/text/CgTextDirection;FLcom/crystalgraphics/api/text/CgTextAlign;ILjava/lang/String;FFZLcom/crystalgraphics/api/text/CgFontPalette;Lcom/crystalgraphics/api/text/CgFontVariantEmoji;FFFLcom/crystalgraphics/api/text/CgWordBreak;ZLcom/crystalgraphics/api/text/CgDecorationStyle;Lcom/crystalgraphics/api/text/CgTextFlow;Lcom/crystalgraphics/api/text/CgTextOrientation;)V
+  method public <init> (Lcom/crystalgraphics/api/text/CgTextDirection;FLcom/crystalgraphics/api/text/CgTextAlign;ILjava/lang/String;FFZLcom/crystalgraphics/api/text/CgFontPalette;Lcom/crystalgraphics/api/text/CgFontVariantEmoji;FFFLcom/crystalgraphics/api/text/CgWordBreak;ZLcom/crystalgraphics/api/text/CgDecorationStyle;Lcom/crystalgraphics/api/text/CgTextFlow;Lcom/crystalgraphics/api/text/CgTextOrientation;F)V
   method public align ()Lcom/crystalgraphics/api/text/CgTextAlign;
   method public breakLongWords ()Z
   method public decorationStyle ()Lcom/crystalgraphics/api/text/CgDecorationStyle;
@@ -5512,6 +5514,7 @@ com/crystalgraphics/api/text/CgParagraphKnobs
   method public maxLines ()I
   method public orientation ()Lcom/crystalgraphics/api/text/CgTextOrientation;
   method public palette ()Lcom/crystalgraphics/api/text/CgFontPalette;
+  method public pixelsPerUnit ()F
   method public tabStopWidth ()F
   method public underlineOffset ()F
   method public underlineThickness ()F
@@ -5816,6 +5819,7 @@ com/crystalgraphics/api/text/CgTextLayout$Request
   method public underlineOffset (F)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
   method public underlineThickness (F)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
   method public variantEmoji (Lcom/crystalgraphics/api/text/CgFontVariantEmoji;)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
+  method public wholePixelLines (F)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
   method public wordBreak (Lcom/crystalgraphics/api/text/CgWordBreak;)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
   method public wordSpacing (F)Lcom/crystalgraphics/api/text/CgTextLayout$Request;
 com/crystalgraphics/api/text/CgTextOrientation

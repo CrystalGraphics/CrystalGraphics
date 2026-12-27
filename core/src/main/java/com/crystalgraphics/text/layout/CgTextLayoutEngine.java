@@ -184,8 +184,9 @@ public final class CgTextLayoutEngine {
                                      List<CgShapedRun> ellipsisRuns, float maxWidth, float maxHeight, CgParagraphKnobs knobs,
                                      CgLineShape shape) {
         if (slices.isEmpty()) {
-            return new CgTextLayout(new ArrayList<>(), 0, 0, metrics, CgBakedGlyphs.EMPTY);
+            return new CgTextLayout(new ArrayList<>(), 0, 0, wholePixels(metrics, knobs.pixelsPerUnit()), CgBakedGlyphs.EMPTY);
         }
+        metrics = wholePixels(metrics, knobs.pixelsPerUnit());
 
         List<List<CgShapedRun>> allLines = new ArrayList<>();
         List<boolean[]> justifiableByLine = new ArrayList<>();
@@ -299,7 +300,8 @@ public final class CgTextLayoutEngine {
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "wrap.bakeGlyphs")) {
             baked = bakeGlyphs(allLines, justifiableByLine, metrics, knobs.lineHeightOverride(),
                     knobs.palette(), knobs.underlineThickness(), knobs.underlineOffset(), knobs.decorationStyle(),
-                    knobs.flow().decorations(), contexts.stream().map(c -> c == null ? null : c.sourceText()).toList());
+                    knobs.flow().decorations(), contexts.stream().map(c -> c == null ? null : c.sourceText()).toList(),
+                    knobs.pixelsPerUnit());
         }
 
         float boxWidth = maxWidth > 0 ? maxWidth : totalWidth;
@@ -1154,7 +1156,7 @@ public final class CgTextLayoutEngine {
     static CgBakedGlyphs bakeGlyphs(List<List<CgShapedRun>> lines, List<boolean[]> justifiableByLine,
                                     CgFontMetrics fallbackMetrics, float lineHeightOverride) {
         return bakeGlyphs(lines, justifiableByLine, fallbackMetrics, lineHeightOverride, CgFontPalette.NORMAL, 0f,
-                Float.NaN, CgDecorationStyle.SOLID, CgDecorationRules.DEFAULT, null);
+                Float.NaN, CgDecorationStyle.SOLID, CgDecorationRules.DEFAULT, null, 0f);
     }
 
     static CgBakedGlyphs bakeGlyphs(List<List<CgShapedRun>> lines,
@@ -1163,7 +1165,7 @@ public final class CgTextLayoutEngine {
                                      float lineHeightOverride,
                                     CgFontPalette palette, float lineThickness, float underlineAt,
                                     CgDecorationStyle decorationStyle, CgDecorationRules rules,
-                                    List<String> sources) {
+                                    List<String> sources, float pixelsPerUnit) {
         int glyphCount = 0;
         for (List<CgShapedRun> line : lines) {
             for (CgShapedRun run : line) {
@@ -1195,7 +1197,7 @@ public final class CgTextLayoutEngine {
             boolean[] lineJustifiable = justifiableByLine.get(lineIndex);
             lineStart[lineIndex] = index;
 
-            CgFontMetrics lineMetrics = computeLineMetrics(line, fallbackMetrics, lineHeightOverride);
+            CgFontMetrics lineMetrics = computeLineMetrics(line, fallbackMetrics, lineHeightOverride, pixelsPerUnit);
             float thisLineHeight = lineHeightOverride > 0 && !boxed(line) ? lineHeightOverride : lineMetrics.getLineHeight();
             lineHeights[lineIndex] = thisLineHeight;
 
@@ -1423,13 +1425,17 @@ public final class CgTextLayoutEngine {
         return false;
     }
 
+    private static CgFontMetrics wholePixels(CgFontMetrics metrics, float pixelsPerUnit) {
+        return pixelsPerUnit > 0 ? metrics.wholePixels(pixelsPerUnit) : metrics;
+    }
+
     /**
      * The max-over-metrics ({@link CgFontFamily#combineMetrics}) of every distinct resolved
      * font actually used by {@code line}'s runs, falling back to {@code fallbackMetrics} for
      * any run without a resolved font (and for an empty line).
      */
     private static CgFontMetrics computeLineMetrics(List<CgShapedRun> line, CgFontMetrics fallbackMetrics,
-                                                  float lineHeightOverride) {
+                                                  float lineHeightOverride, float pixelsPerUnit) {
         if (line.isEmpty()) {
             return fallbackMetrics;
         }
@@ -1442,7 +1448,7 @@ public final class CgTextLayoutEngine {
             CgFont font = run.resolvedFont();
             collected.add(font != null ? font.getMetrics() : fallbackMetrics);
         }
-        CgFontMetrics fonts = CgFontFamily.combineMetrics(collected);
+        CgFontMetrics fonts = wholePixels(CgFontFamily.combineMetrics(collected), pixelsPerUnit);
         if (!boxed(line)) return fonts;
         // CSS 2.1 §10.8.1: half the leading is above the text and half below, and a box is measured against both.
         // The ascent and descent kept here leave that half out, as a line of text alone has them
