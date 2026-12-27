@@ -43,7 +43,7 @@ final class CgFontWarmer {
     /** How the warmer hands work back to whatever owns the atlases. */
     @FunctionalInterface
     interface GlyphSink {
-        void queue(CgFont font, CgGlyphKey key, int effectiveTargetPx, int subPixelBucket, long frame);
+        void queue(CgFont font, CgGlyphKey key, float effectiveTargetPx, int subPixelBucket, long frame);
     }
 
     /** Printable ASCII, the set every Latin UI draws before it draws anything else. */
@@ -87,7 +87,7 @@ final class CgFontWarmer {
     private static final int MAX_PENDING_WARM = 4096;
 
     /** One deferred warm: what {@link CgFontRegistry#queueGlyph} needs, minus the frame it is fed on. */
-    private record WarmRequest(CgFont font, CgGlyphKey key, int effectiveTargetPx) {
+    private record WarmRequest(CgFont font, CgGlyphKey key, float effectiveTargetPx) {
     }
 
     /** Hands the pool a little speculative work, but only on a frame that has none outstanding. */

@@ -48,9 +48,9 @@ public final class CgRasterFontKey {
      */
     @Getter
     private final CgFontKey baseFontKey;
-    private final int effectiveTargetPx;
+    private final float effectiveTargetPx;
 
-    CgRasterFontKey(CgFontKey baseFontKey, int effectiveTargetPx) {
+    CgRasterFontKey(CgFontKey baseFontKey, float effectiveTargetPx) {
         if (baseFontKey == null) {
             throw new IllegalArgumentException("baseFontKey must not be null");
         }
@@ -68,7 +68,7 @@ public final class CgRasterFontKey {
         return baseFontKey.getStyle();
     }
 
-    int getEffectiveTargetPx() {
+    float getEffectiveTargetPx() {
         return effectiveTargetPx;
     }
 
@@ -84,7 +84,7 @@ public final class CgRasterFontKey {
     @Override
     public int hashCode() {
         int result = baseFontKey.hashCode();
-        result = 31 * result + effectiveTargetPx;
+        result = 31 * result + Float.hashCode(effectiveTargetPx);
         return result;
     }
 

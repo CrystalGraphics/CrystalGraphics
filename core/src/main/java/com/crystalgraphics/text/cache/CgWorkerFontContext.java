@@ -1,5 +1,6 @@
 package com.crystalgraphics.text.cache;
 
+import com.crystalgraphics.api.font.CgFont;
 import com.crystalgraphics.trace.CgTrace;
 import com.crystalgraphics.util.trace.CgChannels;
 import com.crystalgraphics.freetype.FTBitmap;
@@ -55,7 +56,7 @@ final class CgWorkerFontContext {
 
     private CgGlyphGenerationResult generateBitmapInternal(CgGlyphGenerationJob job) {
         FTFace face = getBitmapFace(job);
-        face.setPixelSizes(0, job.getEffectiveTargetPx());
+        CgFont.setSize(face, job.getEffectiveTargetPx());
 
         CgGlyphKey key = job.getAtlasKey();
         boolean synthesize = key.isSyntheticBold() || key.getSyntheticSkew() != 0;
@@ -124,7 +125,7 @@ final class CgWorkerFontContext {
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.ASYNC, "worker.shadowCell")) {
             CgGlyphKey key = job.getAtlasKey();
             int glyphId = key.getGlyphId();
-            int px = job.getEffectiveTargetPx();
+            float px = job.getEffectiveTargetPx();
             boolean bold = key.isSyntheticBold();
             CgShadowCoverage coverage = key.getShadowCell().build(new CgShadowCell.GlyphSource() {
                 @Override
@@ -265,9 +266,9 @@ final class CgWorkerFontContext {
      * it most often sits under.
      */
     /** A glyph's coverage for a shadow cell: never sheared, since a shadow's quad takes the slant. */
-    private static CgShadowCoverage unhintedCoverage(FTFace face, int glyphId, int px, boolean bold) {
+    private static CgShadowCoverage unhintedCoverage(FTFace face, int glyphId, float px, boolean bold) {
         try {
-            face.setPixelSizes(0, px);
+            CgFont.setSize(face, px);
             int flags = FTLoadFlags.FT_LOAD_NO_HINTING;
             if (bold) flags |= FTLoadFlags.FT_LOAD_NO_BITMAP;
             face.loadGlyph(glyphId, flags);

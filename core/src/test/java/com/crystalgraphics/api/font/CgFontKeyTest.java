@@ -113,7 +113,7 @@ public class CgFontKeyTest {
 
         assertEquals("fontPath", "/fonts/NotoSans.ttf", key.getFontPath());
         assertEquals("style", CgFontStyle.BOLD_ITALIC, key.getStyle());
-        assertEquals("targetPx", 32, key.getTargetPx());
+        assertEquals("targetPx", 32, key.getTargetPx(), 0f);
         assertTrue("variations should default to empty", key.getVariations().isEmpty());
     }
 
@@ -124,7 +124,7 @@ public class CgFontKeyTest {
 
         CgFontKey resized = key.withTargetPx(48);
 
-        assertEquals(48, resized.getTargetPx());
+        assertEquals(48, resized.getTargetPx(), 0f);
         assertEquals(key.getVariations(), resized.getVariations());
         assertEquals(key.getFontPath(), resized.getFontPath());
         assertEquals(key.getStyle(), resized.getStyle());
@@ -144,8 +144,8 @@ public class CgFontKeyTest {
             assertTrue(sized24.isSizeBound());
             assertSame("atSize should cache per target px", sized24, sized24Again);
             assertNotSame("different sizes should yield different variants", sized24, sized32);
-            assertEquals(24, sized24.getTargetPx());
-            assertEquals(32, sized32.getTargetPx());
+            assertEquals(24, sized24.getTargetPx(), 0f);
+            assertEquals(32, sized32.getTargetPx(), 0f);
             assertEquals("test-font", sized24.getKey().getFontPath());
         } finally {
             base.dispose();
@@ -163,8 +163,8 @@ public class CgFontKeyTest {
 
             assertSame("sized root should cache derived sizes too", derived36, derived36Again);
             assertNotSame("different requested sizes should still be distinct", derived36, derived24);
-            assertEquals(36, derived36.getTargetPx());
-            assertEquals(24, derived24.getTargetPx());
+            assertEquals(36, derived36.getTargetPx(), 0f);
+            assertEquals(24, derived24.getTargetPx(), 0f);
         } finally {
             sizedRoot.dispose();
         }
@@ -519,5 +519,13 @@ public class CgFontKeyTest {
             } catch (java.io.IOException ignored) {
             }
         }
+    }
+
+    /** A size need not be whole: 85% of 17px is one of its own, held to FreeType's 64th of a pixel. */
+    @Test
+    public void aSizeIsHeldToASixtyFourth() {
+        CgFontKey key = new CgFontKey("a.ttf", CgFontStyle.REGULAR, 14.45f);
+        assertEquals(925f / 64f, key.getTargetPx(), 0f);
+        assertEquals(key, new CgFontKey("a.ttf", CgFontStyle.REGULAR, 14.4501f));
     }
 }

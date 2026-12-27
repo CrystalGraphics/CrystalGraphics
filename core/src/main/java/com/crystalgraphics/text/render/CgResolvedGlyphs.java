@@ -141,8 +141,8 @@ final class CgResolvedGlyphs {
     private boolean hasDeferredGlyphs;
 
     int resolve(CgTextLayout layout, float x, float y, long frame,
-                boolean world, int effectiveTargetPx, boolean wantMsdf, boolean large,
-                CgFontKey fontKey, int rgba, float posedOriginX) {
+                boolean world, float effectiveTargetPx, boolean wantMsdf, boolean large,
+                CgFontKey fontKey, int rgba, float posedOriginX, float pixelsPerUnit) {
         basePx = fontKey.getTargetPx();
         hasDeferredGlyphs = false;
         hasPictures = false;
@@ -179,7 +179,7 @@ final class CgResolvedGlyphs {
         CgGlyphPlacementCache.Entry hit;
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT_DETAIL, "placementCache.lookup")) {
             key.set(layout, wantMsdf, fontKey, rgba, subPixelApplies ? posePhaseKey(posedOriginX) : large ? LARGE_KEY : 0);
-            hit = CgGlyphPlacementCache.get(key, effectiveTargetPx, contentGeneration, evictionGeneration, frame);
+            hit = CgGlyphPlacementCache.get(key, effectiveTargetPx, pixelsPerUnit, contentGeneration, evictionGeneration, frame);
         }
         if (hit != null) {
             CgTrace.add(CgChannels.TEXT, "placementCache.hit", 1);
@@ -213,7 +213,7 @@ final class CgResolvedGlyphs {
 
         int glyphCount;
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT_DETAIL, "glyph.flatten")) {
-            glyphCount = flatten(layout, world, effectiveTargetPx, wantMsdf, rgba, posePhase);
+            glyphCount = flatten(layout, world, effectiveTargetPx, wantMsdf, rgba, posePhase, pixelsPerUnit);
         }
         // Salvage already-converged placements from the stale entry we're replacing, so a
         // refresh only re-queries the glyphs that can actually still improve. See
@@ -254,7 +254,7 @@ final class CgResolvedGlyphs {
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT_DETAIL, "placementCache.put")) {
             CgGlyphPlacementCache.put(key, new CgGlyphPlacementCache.Entry(
                     // A distance-field entry is good at any size; a picture's cell is not
-                    distanceField && !hasPictures, wantMsdf && !distanceField, effectiveTargetPx,
+                    distanceField && !hasPictures, wantMsdf && !distanceField, effectiveTargetPx, pixelsPerUnit,
                     registry.getAtlasContentGeneration(), registry.getAtlasEvictionGeneration(),
                     frame, glyphCount,
                     Arrays.copyOf(scratchGlyphX, glyphCount),
@@ -292,8 +292,8 @@ final class CgResolvedGlyphs {
      *
      * @return the number of glyphs flattened (may be 0 for an all-whitespace layout)
      */
-    private int flatten(CgTextLayout layout, boolean world, int effectiveTargetPx, boolean wantMsdf,
-                        int rgba, float posePhase) {
+    private int flatten(CgTextLayout layout, boolean world, float effectiveTargetPx, boolean wantMsdf,
+                        int rgba, float posePhase, float pixelsPerUnit) {
         CgBakedGlyphs baked = layout.baked();
         int glyphCount = baked.glyphCount();
         ensureCapacity(glyphCount);
@@ -301,7 +301,7 @@ final class CgResolvedGlyphs {
         for (int i = 0; i < glyphCount; i++) {
             CgFontKey fontKey = baked.fontKeys()[i];
             int glyphId = baked.glyphIds()[i];
-            int subPixel = resolveSubPixelBucket(world, basePx, effectiveTargetPx,
+            int subPixel = resolveSubPixelBucket(world, pixelsPerUnit, effectiveTargetPx,
                     posePhase, baked.penX()[i]);
             int overrideColor = baked.argbColor()[i];
             scratchFontKeys[i] = fontKey;
@@ -355,7 +355,7 @@ final class CgResolvedGlyphs {
      *         {@code false} so it keeps being revisited until every glyph has upgraded.
      *         See {@link CgGlyphPlacementCache.Entry#distanceField}.
      */
-    private boolean resolvePlacements(int glyphCount, long frame, int effectiveTargetPx, boolean wantMsdf,
+    private boolean resolvePlacements(int glyphCount, long frame, float effectiveTargetPx, boolean wantMsdf,
                                        boolean large, CgGlyphPlacement[] reusable) {
         boolean usedStandIn = ensurePlacements(glyphCount, frame, effectiveTargetPx, wantMsdf, large, reusable);
         return wantMsdf && !usedStandIn;
@@ -364,7 +364,7 @@ final class CgResolvedGlyphs {
     /**
      * @return true if any glyph in an MSDF-targeted pass fell back to bitmap, or in a large one to the ordinary field
      */
-    private boolean ensurePlacements(int glyphCount, long frame, int effectiveTargetPx, boolean wantMsdf,
+    private boolean ensurePlacements(int glyphCount, long frame, float effectiveTargetPx, boolean wantMsdf,
                                       boolean large, CgGlyphPlacement[] reusable) {
         boolean usedStandIn = false;
         int reused = 0;
@@ -396,7 +396,7 @@ final class CgResolvedGlyphs {
                     ? scratchGlyphKeys[i]
                     : new CgGlyphKey(scratchFontKeys[i], scratchGlyphIds[i], wantMsdf, scratchSubPixel[i],
                             scratchGlyphKeys[i].isSyntheticBold(), scratchSkew[i]);
-            int px = rasterPx(scratchFontKeys[i].getTargetPx(), effectiveTargetPx);
+            float px = rasterPx(scratchFontKeys[i].getTargetPx(), effectiveTargetPx);
             CgGlyphPlacement placement = large
                     ? registry.resolveLargeGlyph(scratchFonts[i], glyphKey, px, scratchSubPixel[i], frame)
                     : registry.resolveGlyph(scratchFonts[i], glyphKey, px, scratchSubPixel[i], frame);
@@ -426,15 +426,16 @@ final class CgResolvedGlyphs {
      * The size to rasterise a glyph at: the draw's, in proportion for a run of another size than the draw's font, as
      * synthetic small capitals and superscripts are.
      */
-    private int rasterPx(int glyphPx, int effectiveTargetPx) {
+    private float rasterPx(float glyphPx, float effectiveTargetPx) {
         if (glyphPx == basePx || basePx <= 0) return effectiveTargetPx;
-        return Math.max(1, Math.round(effectiveTargetPx * (glyphPx / (float) basePx)));
+        return CgTextRaster.step(effectiveTargetPx * (glyphPx / basePx));
     }
 
     /** The size of the draw's own font. */
-    private int basePx;
+    private float basePx;
 
-    private CgGlyphPlacement resolvePicture(CgGlyphPicture picture, int px, long frame) {
+    private CgGlyphPlacement resolvePicture(CgGlyphPicture picture, float size, long frame) {
+        int px = Math.max(1, Math.round(size));
         CgGlyphPlacement placement = registry.resolveEmoji(picture, px, frame);
         if (placement != null && registry.isEmojiStandIn(picture, px, placement)) standInPictures = true;
         return placement;
@@ -463,7 +464,7 @@ final class CgResolvedGlyphs {
      * normalize raster-time bearings and extents back into logical space before combining
      * them with pen positions.</p>
      */
-    static float logicalMetricScale(int baseTargetPx, int effectiveTargetPx) {
+    static float logicalMetricScale(float baseTargetPx, float effectiveTargetPx) {
         if (baseTargetPx <= 0) throw new IllegalArgumentException("baseTargetPx must be > 0");
         if (effectiveTargetPx <= 0) throw new IllegalArgumentException("effectiveTargetPx must be > 0");
 
@@ -505,7 +506,7 @@ final class CgResolvedGlyphs {
      * a quarter of a PHYSICAL pixel of outline translation, so a fraction measured in any other
      * unit selects a shift for the wrong quantity.</p>
      */
-    private static int selectSubPixelBucket(int effectiveTargetPx, float deviceXOffset) {
+    private static int selectSubPixelBucket(float effectiveTargetPx, float deviceXOffset) {
         if (effectiveTargetPx >= CgGlyphKey.SUB_PIXEL_BUCKET_MAX_PX) return 0;
 
         // THE REMAINDER OF THE SAME ROUNDING THE QUAD USES -- see CgGlyphKey.SUB_PIXEL_BUCKETS and
@@ -554,8 +555,8 @@ final class CgResolvedGlyphs {
      * not invariant under sub-pixel translation), the result was text that visibly jumped a pixel at
      * a time while a window resized. Converting the offset instead keeps the buckets.</p>
      */
-    private static int resolveSubPixelBucket(boolean world, int baseTargetPx,
-                                             int effectiveTargetPx, float rawPosePhase, float penX) {
+    private static int resolveSubPixelBucket(boolean world, float pixelsPerUnit,
+                                             float effectiveTargetPx, float rawPosePhase, float penX) {
         if (world) return 0;
 
         // WHERE THE GLYPH ACTUALLY LANDS, in device pixels, is the only thing that decides its
@@ -571,11 +572,12 @@ final class CgResolvedGlyphs {
         // Device space, because a bucket is a quarter of a PHYSICAL pixel of outline translation
         // (CgWorkerFontContext: outlineTranslate(bucket * 16) in 26.6 fixed point, 64 to the pixel),
         // while text is shaped and advanced in logical units. The two only coincide at uiScale 1.
-        float toDevice = baseTargetPx > 0 ? effectiveTargetPx / (float) baseTargetPx : 1f;
+        //
+        // The pose's scale, not the raster size over the font's: a raster size is a step, so the two part along a line.
         // RAW, not the key's quantised phase. Bucketing the quantised value stacks the key's
         // rounding on top of the bucket's own and lands 0.750 device px out at worst, against 0.200
         // from the raw one -- barely better than not bucketing at all.
-        return selectSubPixelBucket(effectiveTargetPx, rawPosePhase + penX * toDevice);
+        return selectSubPixelBucket(effectiveTargetPx, rawPosePhase + penX * pixelsPerUnit);
     }
 
     /**
@@ -608,7 +610,7 @@ final class CgResolvedGlyphs {
      * atlas-resolution dependency).</p>
      */
     List<ResolvedDecoration> resolveDecorations(CgTextDecorationRect[] decorations, float x, float y,
-                                                int drawRgba, int effectiveTargetPx, boolean wantMsdf) {
+                                                int drawRgba, float effectiveTargetPx, boolean wantMsdf) {
         if (decorations.length == 0) return List.of();
         List<ResolvedDecoration> resolved = new ArrayList<>(decorations.length);
         for (CgTextDecorationRect seg : decorations) {

@@ -522,7 +522,7 @@ public class CgMsdfGenerator {
      * @return null for a glyph with no outline
      */
     @Nullable
-    public static TrueDistance trueDistance(FreeTypeMSDFIntegration.Font font, int glyphId, int px,
+    public static TrueDistance trueDistance(FreeTypeMSDFIntegration.Font font, int glyphId, float px,
                                             float thresholdPx, boolean syntheticBold) {
         FreeTypeMSDFIntegration.GlyphData glyph;
         try {

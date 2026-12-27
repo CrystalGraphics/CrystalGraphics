@@ -163,14 +163,14 @@ public final class CgSceneTextRenderer {
                 }
                 Matrix4dc w = c.worldTransform();
                 CgTextLayout layout = capture(i, c.draw());
-                int px = c.draw().basePx();
+                float px = c.draw().basePx();
                 pose(i, layout == null || px <= 0 ? null : placement(view, layout, px, w.m30(), w.m31(), w.m32(),
                         c.height(), c.anchorX(), c.anchorY(), c.turned() ? w.getNormalizedRotation(turn) : null));
             }
             for (int i = 0; i < count; i++) {
                 CgFrameText t = frame.get(i);
                 CgTextLayout layout = capture(first + i, t.draw());
-                int px = t.draw().basePx();
+                float px = t.draw().basePx();
                 pose(first + i, layout == null || px <= 0 ? null : placement(view, layout, px, t.x, t.y, t.z, t.height,
                         t.anchorX, t.anchorY, t.rotation));
             }
@@ -179,7 +179,7 @@ public final class CgSceneTextRenderer {
     }
 
     /** A text to view space: its offset from the eye, turned or facing the eye, its size and anchor. */
-    private Matrix4f placement(CgCamera view, CgTextLayout layout, int px, double x, double y, double z, float height,
+    private Matrix4f placement(CgCamera view, CgTextLayout layout, float px, double x, double y, double z, float height,
                                float anchorX, float anchorY, @Nullable Quaternionfc rotation) {
         float scale = height / px;
         float dx = (float) (x - view.x()), dy = (float) (y - view.y()), dz = (float) (z - view.z());

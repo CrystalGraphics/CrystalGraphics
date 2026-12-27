@@ -142,7 +142,7 @@ final class CgTextShadowPlan {
      * @return whether a cell was asked for and not built yet, so the draw is provisional
      */
     boolean plan(CgTextShadowList shadows, CgGlyphPlacement[] glyphs, boolean stable, CgBakedGlyphs baked,
-                 int glyphCount, CgFontKey fontKey, int effectiveTargetPx, float strokeWidthTexels, float strokeAlign,
+                 int glyphCount, CgFontKey fontKey, float effectiveTargetPx, float strokeWidthTexels, float strokeAlign,
                  boolean worldText, boolean moving, long frame) {
         if (moving && !worldText) effectiveTargetPx = CgTextRasterMotion.shadowRung(effectiveTargetPx);
         Kept k = null;
@@ -191,7 +191,7 @@ final class CgTextShadowPlan {
     }
 
     private boolean build(CgTextShadowList shadows, CgGlyphPlacement[] glyphs, CgBakedGlyphs baked, int glyphCount,
-                          CgFontKey fontKey, int effectiveTargetPx, float strokeWidthTexels, float strokeAlign,
+                          CgFontKey fontKey, float effectiveTargetPx, float strokeWidthTexels, float strokeAlign,
                           boolean worldText, long frame) {
         int n = shadows.count();
         int slots = n * glyphCount;
@@ -208,7 +208,7 @@ final class CgTextShadowPlan {
         float[] insetSigmaTexels = scratchInset;
         show(kinds, placements, spreadTexels, insetSigmaTexels, glyphCount);
 
-        int baseTargetPx = fontKey.getTargetPx();
+        float baseTargetPx = fontKey.getTargetPx();
         // Whether a cell can be magnified on screen: world text's raster never follows its size there, and a
         // UI raster at the cap may be drawn at any size above it.
         boolean rasterCapped = worldText || effectiveTargetPx >= CgTextRaster.MAX_PX;
@@ -270,7 +270,7 @@ final class CgTextShadowPlan {
                         Lineage lineage = new Lineage(own.getFontPath(), 0, own.getStyle(), own.getVariations(),
                                 emoji.serial(), false, s, false);
                         anyDeferred |= !takeCell(slot, lineage,
-                                registry.resolveEmojiShadowCell(emoji, effectiveTargetPx, pictureCell, frame), frame);
+                                registry.resolveEmojiShadowCell(emoji, Math.max(1, Math.round(effectiveTargetPx)), pictureCell, frame), frame);
                     }
                     continue;
                 }
@@ -364,7 +364,8 @@ final class CgTextShadowPlan {
     private static final class Kept {
         CgBakedGlyphs baked;
         CgFontKey fontKey;
-        int glyphCount, effectiveTargetPx, shadowCount;
+        int glyphCount, shadowCount;
+        float effectiveTargetPx;
         float strokeWidthTexels, strokeAlign;
         boolean worldText, scoped;
         long evictionGeneration;
@@ -378,7 +379,7 @@ final class CgTextShadowPlan {
         float[] spreadTexels = new float[0], insetSigmaTexels = new float[0];
 
         boolean matches(CgTextShadowList s, CgBakedGlyphs baked, int glyphCount, CgFontKey fontKey,
-                        int effectiveTargetPx, float strokeWidthTexels, float strokeAlign, boolean worldText,
+                        float effectiveTargetPx, float strokeWidthTexels, float strokeAlign, boolean worldText,
                         long evictionGeneration) {
             if (baked != this.baked || glyphCount != this.glyphCount || effectiveTargetPx != this.effectiveTargetPx
                     || worldText != this.worldText || evictionGeneration != this.evictionGeneration
@@ -401,7 +402,7 @@ final class CgTextShadowPlan {
         }
 
         /** Takes the plan just built and what it was built for; returns the slots its arrays grew by. */
-        int store(CgTextShadowList s, CgBakedGlyphs baked, int glyphCount, CgFontKey fontKey, int effectiveTargetPx,
+        int store(CgTextShadowList s, CgBakedGlyphs baked, int glyphCount, CgFontKey fontKey, float effectiveTargetPx,
                   float strokeWidthTexels, float strokeAlign, boolean worldText, long evictionGeneration,
                   byte[] kinds, CgGlyphPlacement[] placements, float[] spreadTexels, float[] insetSigmaTexels) {
             this.baked = baked;

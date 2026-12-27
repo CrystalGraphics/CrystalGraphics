@@ -71,7 +71,7 @@ public class CgFont {
     private final CgFontMetrics metrics;
     private final List<CgFontAxisInfo> variationAxes;
     private final CgFont baseFont;
-    private final Map<Integer, CgFont> sizedVariants;
+    private final Map<Float, CgFont> sizedVariants;
     /** This face at other axis values, unsized, by their canonical list: the base font's alone. */
     private final Map<List<CgFontVariation>, CgFont> axisVariants;
 
@@ -95,7 +95,7 @@ public class CgFont {
                    CgFontData data,
                    List<CgFontVariation> variations,
                    boolean sizeBound,
-                   Integer targetPx,
+                   Float targetPx,
                    CgFontMetrics metrics,
                    List<CgFontAxisInfo> variationAxes,
                    FreeTypeLibrary ftLibrary,
@@ -108,14 +108,14 @@ public class CgFont {
         this.data = data;
         this.variations = variations;
         this.sizeBound = sizeBound;
-        this.key = sizeBound ? new CgFontKey(logicalName, faceIndex, style, targetPx.intValue(), variations) : null;
+        this.key = sizeBound ? new CgFontKey(logicalName, faceIndex, style, targetPx.floatValue(), variations) : null;
         this.metrics = metrics;
         this.variationAxes = variationAxes;
         this.ftLibrary = ftLibrary;
         this.ftFace = ftFace;
         this.hbFont = hbFont;
         this.baseFont = baseFont;
-        this.sizedVariants = baseFont == null ? new HashMap<Integer, CgFont>() : null;
+        this.sizedVariants = baseFont == null ? new HashMap<Float, CgFont>() : null;
         this.axisVariants = baseFont == null ? new HashMap<List<CgFontVariation>, CgFont>() : null;
         this.disposed = false;
     }
@@ -130,13 +130,13 @@ public class CgFont {
         return loadUnsized(fileOf(fontPath, 0), fontPath, 0, style, variations);
     }
 
-    public static CgFont load(String fontPath, CgFontStyle style, int targetPx) {
+    public static CgFont load(String fontPath, CgFontStyle style, float targetPx) {
         return load(fontPath, style, targetPx, Collections.<CgFontVariation>emptyList());
     }
 
     public static CgFont load(String fontPath,
                               CgFontStyle style,
-                              int targetPx,
+                              float targetPx,
                               List<CgFontVariation> variations) {
         return loadSized(fileOf(fontPath, 0), fontPath, 0, style, targetPx, variations, null);
     }
@@ -151,7 +151,7 @@ public class CgFont {
      * @throws IllegalArgumentException if the file is not a collection and {@code faceIndex != 0},
      *                                  or the collection has no such face
      */
-    public static CgFont load(String fontPath, int faceIndex, CgFontStyle style, int targetPx) {
+    public static CgFont load(String fontPath, int faceIndex, CgFontStyle style, float targetPx) {
         return loadSized(fileOf(fontPath, faceIndex), fontPath, faceIndex, style, targetPx,
                 Collections.<CgFontVariation>emptyList(), null);
     }
@@ -195,12 +195,12 @@ public class CgFont {
     }
 
     public static CgFont load(byte[] fontData, String logicalName,
-                              CgFontStyle style, int targetPx) {
+                              CgFontStyle style, float targetPx) {
         return load(fontData, logicalName, style, targetPx, Collections.<CgFontVariation>emptyList());
     }
 
     public static CgFont load(byte[] fontData, String logicalName,
-                              CgFontStyle style, int targetPx,
+                              CgFontStyle style, float targetPx,
                               List<CgFontVariation> variations) {
         return load(fontData, logicalName, 0, style, targetPx, variations);
     }
@@ -216,12 +216,12 @@ public class CgFont {
     }
 
     public static CgFont load(byte[] fontData, String logicalName, int faceIndex,
-                              CgFontStyle style, int targetPx) {
+                              CgFontStyle style, float targetPx) {
         return load(fontData, logicalName, faceIndex, style, targetPx, Collections.<CgFontVariation>emptyList());
     }
 
     public static CgFont load(byte[] fontData, String logicalName, int faceIndex,
-                              CgFontStyle style, int targetPx, List<CgFontVariation> variations) {
+                              CgFontStyle style, float targetPx, List<CgFontVariation> variations) {
         return loadSized(faceOf(fontData, logicalName, faceIndex, style),
                 logicalName, faceIndex, style, targetPx, variations, null);
     }
@@ -278,7 +278,7 @@ public class CgFont {
                                     String logicalName,
                                     int faceIndex,
                                     CgFontStyle style,
-                                    int targetPx,
+                                    float targetPx,
                                     List<CgFontVariation> variations,
                                     CgFont baseFont) {
         validate(data, logicalName, style);
@@ -286,9 +286,9 @@ public class CgFont {
             throw new IllegalArgumentException("targetPx must be > 0, got: " + targetPx);
         }
         List<CgFontVariation> canonicalVariations = CgFontKey.canonicalizeVariations(variations);
-        LoadedNativeState state = loadNativeState(data, canonicalVariations, Integer.valueOf(targetPx), true);
+        LoadedNativeState state = loadNativeState(data, canonicalVariations, Float.valueOf(targetPx), true);
         CgFont font = new CgFont(logicalName, faceIndex, style, data, canonicalVariations,
-                true, Integer.valueOf(targetPx), state.metrics, state.variationAxes,
+                true, Float.valueOf(targetPx), state.metrics, state.variationAxes,
                 state.ftLibrary, state.ftFace, state.hbFont, baseFont);
         font.pictureOnly = state.pictureOnly;
         return font;
@@ -304,7 +304,7 @@ public class CgFont {
      */
     private static LoadedNativeState loadNativeState(CgFontData data,
                                                      List<CgFontVariation> variations,
-                                                     Integer targetPx,
+                                                     Float targetPx,
                                                      boolean createHbFont) {
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "font.loadNative")) {
             CgTrace.add(CgChannels.TEXT, "font.loadNative.count", 1);
@@ -317,7 +317,7 @@ public class CgFont {
 
     private static LoadedNativeState loadNativeStateInternal(CgFontData data,
                                                              List<CgFontVariation> variations,
-                                                             Integer targetPx,
+                                                             Float targetPx,
                                                              boolean createHbFont) {
         FreeTypeLibrary ftLib = FreeTypeLibrary.create();
         FTFace face = null;
@@ -328,7 +328,7 @@ public class CgFont {
             // A face of stored pictures alone has no size to set: HarfBuzz shapes and measures it instead
             boolean pictureOnly = false;
             try {
-                face.setPixelSizes(0, targetPx != null ? targetPx.intValue() : 16);
+                setSize(face, targetPx != null ? targetPx : 16f);
             } catch (FreeTypeException e) {
                 if (!CgColorFont.storesPictures(data)) {
                     if (targetPx != null) throw e;
@@ -340,17 +340,17 @@ public class CgFont {
             List<CgFontAxisInfo> availableAxes = extractVariationAxes(face);
             CgFontMetrics metrics = null;
             if (createHbFont && pictureOnly) {
-                int px = targetPx.intValue();
+                float px = targetPx;
                 hbFont = CgColorFont.open(data);
                 // 26.6 pixels, as the FreeType-backed font gives the shaper
-                hbFont.setScale(px * 64, px * 64);
-                hbFont.setPpem(px, px);
+                hbFont.setScale(Math.round(px * 64), Math.round(px * 64));
+                hbFont.setPpem(Math.round(px), Math.round(px));
                 applyVariationsToHbFont(hbFont, variations);
                 metrics = pictureMetrics(hbFont, px);
             } else if (createHbFont) {
                 hbFont = FreeTypeHarfBuzzIntegration.createHBFontFromFTFace(face);
                 applyVariationsToHbFont(hbFont, variations);
-                metrics = extractMetrics(face, targetPx.intValue(), data);
+                metrics = extractMetrics(face, targetPx.floatValue(), data);
             }
             return new LoadedNativeState(ftLib, face, hbFont, availableAxes, metrics, pictureOnly);
         } catch (RuntimeException e) {
@@ -379,12 +379,12 @@ public class CgFont {
         return style;
     }
 
-    public int getTargetPx() {
+    public float getTargetPx() {
         requireSizeBound("This font has no target pixel size. Call atSize(int) first.");
         return key.getTargetPx();
     }
 
-    public CgFont atSize(int targetPx) {
+    public CgFont atSize(float targetPx) {
         checkNotDisposed();
         if (targetPx <= 0) {
             throw new IllegalArgumentException("targetPx must be > 0, got: " + targetPx);
@@ -398,7 +398,7 @@ public class CgFont {
 
         // Locked: one base font backs families on every thread that shapes text.
         synchronized (sizedVariants) {
-            Integer cacheKey = Integer.valueOf(targetPx);
+            Float cacheKey = CgFontKey.exact(targetPx);
             CgFont cached = sizedVariants.get(cacheKey);
             if (cached != null && !cached.isDisposed()) {
                 return cached;
@@ -501,7 +501,7 @@ public class CgFont {
         return pictureOnly;
     }
 
-    private static CgFontMetrics pictureMetrics(HBFont font, int px) {
+    private static CgFontMetrics pictureMetrics(HBFont font, float px) {
         int[] extents = new int[3];
         boolean found = font.horizontalExtents(extents);
         float ascender = found ? extents[0] / 64f : px * 0.8f;
@@ -695,6 +695,17 @@ public class CgFont {
         return hbFont;
     }
 
+    /**
+     * Sets {@code face} to {@code px} pixels to an em, which need not be a whole number: FreeType takes 64ths of one.
+     *
+     * <pre>{@code
+     * CgFont.setSize(face, 13.6f);   // 85% of 16px
+     * }</pre>
+     */
+    public static void setSize(FTFace face, float px) {
+        face.setCharSize(0, Math.max(1, Math.round(px * 64f)), 72, 72);
+    }
+
     public FTFace getFtFace() {
         checkNotDisposed();
         requireSizeBound("Glyph rasterization requires a size-bound font. Call atSize(int) first.");
@@ -708,7 +719,7 @@ public class CgFont {
             return;
         }
         synchronized (faceLock) {
-            ftFace.setPixelSizes(0, key.getTargetPx());
+            setSize(ftFace, key.getTargetPx());
             // Not for an instance: the sync gives HarfBuzz a FreeType face of its own, at the font's default axes,
             // and the face it was made over is already back at this size
             if (hbFont != null && !hbFont.isDestroyed() && variations.isEmpty()) {
@@ -760,9 +771,9 @@ public class CgFont {
             return;
         }
         synchronized (sizedVariants) {
-            CgFont cached = sizedVariants.get(Integer.valueOf(variant.key.getTargetPx()));
+            CgFont cached = sizedVariants.get(Float.valueOf(variant.key.getTargetPx()));
             if (cached == variant) {
-                sizedVariants.remove(Integer.valueOf(variant.key.getTargetPx()));
+                sizedVariants.remove(Float.valueOf(variant.key.getTargetPx()));
             }
         }
     }
@@ -850,7 +861,7 @@ public class CgFont {
         return values;
     }
 
-    private static CgFontMetrics extractMetrics(FTFace face, int targetPx, CgFontData data) {
+    private static CgFontMetrics extractMetrics(FTFace face, float targetPx, CgFontData data) {
         int unitsPerEM = face.getUnitsPerEM();
         float scale = (float) targetPx / unitsPerEM;
 

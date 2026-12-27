@@ -456,7 +456,7 @@ public class CgFontRegistry {
      */
     public synchronized CgGlyphPlacement ensureGlyph(CgFont font,
                                       CgGlyphKey key,
-                                      int effectiveTargetPx,
+                                      float effectiveTargetPx,
                                       int subPixelBucket,
                                       long currentFrame) {
         if (font.isDisposed()) {
@@ -519,7 +519,7 @@ public class CgFontRegistry {
      */
     public synchronized CgGlyphPlacement resolveGlyph(CgFont font,
                                       CgGlyphKey key,
-                                      int effectiveTargetPx,
+                                      float effectiveTargetPx,
                                       int subPixelBucket,
                                       long currentFrame) {
         if (font.isDisposed()) {
@@ -562,7 +562,7 @@ public class CgFontRegistry {
      *
      * @param key a distance-field key
      */
-    public synchronized CgGlyphPlacement resolveLargeGlyph(CgFont font, CgGlyphKey key, int effectiveTargetPx,
+    public synchronized CgGlyphPlacement resolveLargeGlyph(CgFont font, CgGlyphKey key, float effectiveTargetPx,
                                                            int subPixelBucket, long currentFrame) {
         if (font.isDisposed()) {
             throw new IllegalStateException("Cannot resolve glyph on disposed font: " + font.getKey());
@@ -605,7 +605,7 @@ public class CgFontRegistry {
      */
     public synchronized CgGlyphPlacement resolveShadowCell(CgFont font, CgFontKey fontKey, int glyphId,
                                               boolean syntheticBold,
-                                              int effectiveTargetPx, CgShadowCell cell, long currentFrame) {
+                                              float effectiveTargetPx, CgShadowCell cell, long currentFrame) {
         if (font.isDisposed()) {
             throw new IllegalStateException("Cannot resolve a shadow cell on disposed font: " + font.getKey());
         }
@@ -671,18 +671,18 @@ public class CgFontRegistry {
      */
     public synchronized void queueGlyph(CgFont font,
                         CgGlyphKey key,
-                        int effectiveTargetPx,
+                        float effectiveTargetPx,
                         int subPixelBucket,
                         long currentFrame) {
         queue(font, key, effectiveTargetPx, subPixelBucket, currentFrame, true);
     }
 
     /** The warmer's sink: as {@link #queueGlyph}, behind everything a draw asked for. */
-    private void warmGlyph(CgFont font, CgGlyphKey key, int effectiveTargetPx, int subPixelBucket, long currentFrame) {
+    private void warmGlyph(CgFont font, CgGlyphKey key, float effectiveTargetPx, int subPixelBucket, long currentFrame) {
         queue(font, key, effectiveTargetPx, subPixelBucket, currentFrame, false);
     }
 
-    private void queue(CgFont font, CgGlyphKey key, int effectiveTargetPx, int subPixelBucket, long currentFrame,
+    private void queue(CgFont font, CgGlyphKey key, float effectiveTargetPx, int subPixelBucket, long currentFrame,
                        boolean drawn) {
         if (font.isDisposed()) {
             throw new IllegalStateException("Cannot queue glyph on disposed font: " + font.getKey());
@@ -890,7 +890,7 @@ public class CgFontRegistry {
 
     private CgGlyphPlacement ensureBitmapGlyph(CgFont font, CgGlyphKey atlasKey,
                                                       CgRasterFontKey rasterFontKey,
-                                                      int effectiveTargetPx,
+                                                      float effectiveTargetPx,
                                                       int subPixelBucket,
                                                       long currentFrame) {
         CgGlyphAtlas atlas = getBitmapAtlas();
@@ -912,7 +912,7 @@ public class CgFontRegistry {
             try {
                 try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "freetype.rasterize")) {
                     try (CgTrace.Zone ignoredSize = CgTrace.zone(CgChannels.TEXT, "ftRaster.setPixelSizes")) {
-                        face.setPixelSizes(0, effectiveTargetPx);
+                        CgFont.setSize(face, effectiveTargetPx);
                     }
 
                     int loadFlags = FTLoadFlags.FT_LOAD_DEFAULT;
@@ -1007,7 +1007,7 @@ public class CgFontRegistry {
      * @param pixelSizePx the pixel size {@code face} was just set to — embolden strength is
      *                    derived from this, per Skia's {@code strength = pixelSize26_6 / 24}
      */
-    static void applySyntheticStyle(FTFace face, boolean bold, int skew64, int pixelSizePx) {
+    static void applySyntheticStyle(FTFace face, boolean bold, int skew64, float pixelSizePx) {
         if (!bold && skew64 == 0) {
             return;
         }
@@ -1035,7 +1035,7 @@ public class CgFontRegistry {
 
     private CgGlyphPlacement ensureMsdfGlyph(CgFont font, CgGlyphKey atlasKey,
                                                    CgMsdfAtlasKey msdfAtlasKey,
-                                                   int effectiveTargetPx,
+                                                   float effectiveTargetPx,
                                                    int subPixelBucket,
                                                    int standInSkew,
                                                    long currentFrame,
@@ -1113,7 +1113,7 @@ public class CgFontRegistry {
      * placement array holding one, so the glyph is asked for again next frame.</p>
      */
     private CgGlyphPlacement bitmapWithinBudget(CgFont font, CgGlyphKey atlasKey, CgRasterFontKey rasterFontKey,
-                                                int effectiveTargetPx, int subPixelBucket, long currentFrame) {
+                                                float effectiveTargetPx, int subPixelBucket, long currentFrame) {
         CgGlyphPlacement cached = getBitmapAtlas().get(atlasKey, currentFrame);
         if (cached != null) {
             CgTrace.add(CgChannels.TEXT, "glyph.bitmap.atlasHit", 1);
@@ -1149,7 +1149,7 @@ public class CgFontRegistry {
     private void submitBitmapGlyphJob(CgFont font,
                                       CgGlyphKey atlasKey,
                                       CgRasterFontKey rasterFontKey,
-                                      int effectiveTargetPx,
+                                      float effectiveTargetPx,
                                       int subPixelBucket,
                                       boolean drawn) {
         CgGlyphGenerationJob job = CgGlyphGenerationJob.bitmap(
@@ -1380,7 +1380,7 @@ public class CgFontRegistry {
      *                          keyed by font identity only, not raster size — see
      *                          {@link #toMsdfAtlasKey})
      */
-    public synchronized CgGlyphAtlas.WhiteTexel getDecorationWhiteTexel(CgFontKey fontKey, int effectiveTargetPx, boolean msdf) {
+    public synchronized CgGlyphAtlas.WhiteTexel getDecorationWhiteTexel(CgFontKey fontKey, float effectiveTargetPx, boolean msdf) {
         if (msdf) {
             CgMsdfAtlasConfig config = resolveMsdfAtlasConfig(fontKey);
             CgMsdfAtlasKey msdfAtlasKey = toMsdfAtlasKey(fontKey, config);

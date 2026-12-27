@@ -99,7 +99,7 @@ final class CgFontSynthesis {
     }
 
     private static CgFont sized(CgFont font, float by) {
-        return font.atSize(Math.max(1, Math.round(font.getKey().getTargetPx() * by)));
+        return font.atSize(Math.max(1f, font.getKey().getTargetPx() * by));
     }
 
     /** A lowercase letter with a capital, or with {@code allCaps} a capital too. */

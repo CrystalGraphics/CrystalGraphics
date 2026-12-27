@@ -33,13 +33,13 @@ public class CgGlyphPlacementCacheTest {
     public void aKeyOverwrittenAfterAPutLeavesTheEntryWhereItWas() {
         CgTextLayout layout = new CgTextLayout(List.of(), 0, 0, METRICS);
         CgGlyphPlacementCache.Key reused = CgGlyphPlacementCache.key(layout, false, FONT_KEY, 0xFFFFFFFF, 0);
-        CgGlyphPlacementCache.put(reused, new CgGlyphPlacementCache.Entry(false, false, 16, 1L, 0L, 0L, 0,
+        CgGlyphPlacementCache.put(reused, new CgGlyphPlacementCache.Entry(false, false, 16, 1f, 1L, 0L, 0L, 0,
                 new float[0], new float[0], new int[0], new CgGlyphPlacement[0], null, null));
         reused.set(layout, false, FONT_KEY, 0xFFFF0000, 0);
 
-        assertNull(CgGlyphPlacementCache.get(reused, 16, 1L, 0L, 0L));
+        assertNull(CgGlyphPlacementCache.get(reused, 16, 1f, 1L, 0L, 0L));
         assertNotNull(CgGlyphPlacementCache.get(
-                CgGlyphPlacementCache.key(layout, false, FONT_KEY, 0xFFFFFFFF, 0), 16, 1L, 0L, 0L));
+                CgGlyphPlacementCache.key(layout, false, FONT_KEY, 0xFFFFFFFF, 0), 16, 1f, 1L, 0L, 0L));
     }
 
     @Test
@@ -77,24 +77,24 @@ public class CgGlyphPlacementCacheTest {
 
         CgGlyphPlacementCache.Key whiteKey = CgGlyphPlacementCache.key(layout, false, FONT_KEY, 0xFFFFFFFF, 0);
         CgGlyphPlacementCache.Entry whiteEntry = new CgGlyphPlacementCache.Entry(
-                false, false, 16, 1L, 0L, 0L, 1,
+                false, false, 16, 1f, 1L, 0L, 0L, 1,
                 new float[]{0f}, new float[]{0f}, new int[]{0xFFFFFFFF},
                 new CgGlyphPlacement[]{null}, null, null);
         CgGlyphPlacementCache.put(whiteKey, whiteEntry);
 
-        assertNotNull("Same key should hit", CgGlyphPlacementCache.get(whiteKey, 16, 1L, 0L, 0L));
+        assertNotNull("Same key should hit", CgGlyphPlacementCache.get(whiteKey, 16, 1f, 1L, 0L, 0L));
 
         CgGlyphPlacementCache.Key redKey = CgGlyphPlacementCache.key(layout, false, FONT_KEY, 0xFFFF0000, 0);
         assertNull("A different default color at the same layout/position must be a cache "
                         + "miss, not incorrectly reuse the white entry's resolved colors",
-                CgGlyphPlacementCache.get(redKey, 16, 1L, 0L, 0L));
+                CgGlyphPlacementCache.get(redKey, 16, 1f, 1L, 0L, 0L));
     }
 
     @Test
     public void testEntry_storesResolvedPerGlyphColor() {
         int[] colors = {0xFFFF0000, 0xFFFFFFFF};
         CgGlyphPlacementCache.Entry entry = new CgGlyphPlacementCache.Entry(
-                false, false, 16, 1L, 0L, 0L, 2,
+                false, false, 16, 1f, 1L, 0L, 0L, 2,
                 new float[]{0f, 10f}, new float[]{0f, 0f}, colors,
                 new CgGlyphPlacement[]{null, null}, null, null);
 
@@ -107,14 +107,14 @@ public class CgGlyphPlacementCacheTest {
      * "long past the unconverged rate limit". */
     private static CgGlyphPlacementCache.Entry entry(boolean distanceField, int effectiveTargetPx,
                                                       long contentGen, long evictionGen) {
-        return new CgGlyphPlacementCache.Entry(distanceField, !distanceField, effectiveTargetPx, contentGen, evictionGen,
+        return new CgGlyphPlacementCache.Entry(distanceField, !distanceField, effectiveTargetPx, 1f, contentGen, evictionGen,
                 0L, 0,
                 new float[0], new float[0], new int[0], new CgGlyphPlacement[0], null, null);
     }
 
     /** An entry of a real size, for the rules that depend on how much a refresh would cost. */
     private static CgGlyphPlacementCache.Entry sized(boolean distanceField, int glyphs, long builtFrame) {
-        return new CgGlyphPlacementCache.Entry(distanceField, !distanceField, 64, 10L, 0L, builtFrame, glyphs,
+        return new CgGlyphPlacementCache.Entry(distanceField, !distanceField, 64, 1f, 10L, 0L, builtFrame, glyphs,
                 new float[glyphs], new float[glyphs], new int[glyphs], new CgGlyphPlacement[glyphs], null, null);
     }
 
@@ -129,19 +129,19 @@ public class CgGlyphPlacementCacheTest {
         CgGlyphPlacementCache.Entry e = entry(true, 48, 100L, 0L);
 
         assertTrue("new atlas content must not invalidate a fully distance-field entry",
-                e.matches(48, 999_999L, 0L, PAST_RATE_LIMIT));
+                e.matches(48, 1f, 999_999L, 0L, PAST_RATE_LIMIT));
         assertTrue("effectiveTargetPx is irrelevant to a distance-field entry",
-                e.matches(9999, 999_999L, 0L, PAST_RATE_LIMIT));
+                e.matches(9999, 1f, 999_999L, 0L, PAST_RATE_LIMIT));
     }
 
     @Test
     public void testMatches_distanceFieldEntry_invalidatedByEviction() {
         CgGlyphPlacementCache.Entry e = entry(true, 48, 100L, 7L);
 
-        assertTrue(e.matches(48, 100L, 7L, 0L));
+        assertTrue(e.matches(48, 1f, 100L, 7L, 0L));
         assertFalse("an eviction reuses the freed layer index, so even a distance-field "
                 + "entry's placements may now point at another page's glyphs",
-                e.matches(48, 100L, 8L, 0L));
+                e.matches(48, 1f, 100L, 8L, 0L));
     }
 
     @Test
@@ -150,20 +150,20 @@ public class CgGlyphPlacementCacheTest {
         // upgrade it was waiting on may have just landed.
         CgGlyphPlacementCache.Entry e = entry(false, 48, 100L, 0L);
 
-        assertTrue(e.matches(48, 100L, 0L, PAST_RATE_LIMIT));
+        assertTrue(e.matches(48, 1f, 100L, 0L, PAST_RATE_LIMIT));
         assertFalse("new atlas content may mean a bitmap-fallback glyph can now upgrade",
-                e.matches(48, 101L, 0L, PAST_RATE_LIMIT));
+                e.matches(48, 1f, 101L, 0L, PAST_RATE_LIMIT));
     }
 
     @Test
     public void testMatches_bitmapByRequest_survivesNewAtlasContent() {
         // Bitmap because the draw asked for bitmap (small UI text): nothing new in the atlas can
         // improve it, so a glyph added anywhere must not re-resolve it.
-        CgGlyphPlacementCache.Entry e = new CgGlyphPlacementCache.Entry(false, false, 48, 100L, 0L, 0L, 0,
+        CgGlyphPlacementCache.Entry e = new CgGlyphPlacementCache.Entry(false, false, 48, 1f, 100L, 0L, 0L, 0,
                 new float[0], new float[0], new int[0], new CgGlyphPlacement[0], null, null);
 
-        assertTrue(e.matches(48, 101L, 0L, PAST_RATE_LIMIT));
-        assertFalse("its raster size still decides it", e.matches(47, 101L, 0L, PAST_RATE_LIMIT));
+        assertTrue(e.matches(48, 1f, 101L, 0L, PAST_RATE_LIMIT));
+        assertFalse("its raster size still decides it", e.matches(47, 1f, 101L, 0L, PAST_RATE_LIMIT));
     }
 
     @Test
@@ -177,9 +177,9 @@ public class CgGlyphPlacementCacheTest {
 
         assertTrue("with this frame's refresh budget spent, a generation change must NOT force a "
                         + "re-resolve",
-                e.matches(48, 101L, 0L, frame));
+                e.matches(48, 1f, 101L, 0L, frame));
         assertFalse("and on the next frame the budget is back, so a small entry refreshes",
-                e.matches(48, 101L, 0L, frame + 1));
+                e.matches(48, 1f, 101L, 0L, frame + 1));
     }
 
     /**
@@ -190,7 +190,7 @@ public class CgGlyphPlacementCacheTest {
     @Test
     public void testMatches_smallBitmapEntry_refreshesTheFrameAfterItsFieldsLand() {
         assertFalse("ten glyphs whose fields have landed must refresh, not wait out the frame limit",
-                sized(false, 10, 100L).matches(64, 11L, 0L, 102L));
+                sized(false, 10, 100L).matches(64, 1f, 11L, 0L, 102L));
     }
 
     @Test
@@ -198,17 +198,25 @@ public class CgGlyphPlacementCacheTest {
         CgGlyphPlacementCache.Entry document = sized(false, 1757, 100L);
 
         assertTrue("a refresh this size is ~100 ms, which a 2 ms budget must not admit",
-                document.matches(64, 11L, 0L, 102L));
+                document.matches(64, 1f, 11L, 0L, 102L));
         assertFalse("but the frame limit still guarantees it converges",
-                document.matches(64, 11L, 0L, 220L));
+                document.matches(64, 1f, 11L, 0L, 220L));
     }
 
     @Test
     public void testMatches_bitmapEntry_stillRequiresExactEffectiveTargetPx() {
         CgGlyphPlacementCache.Entry e = entry(false, 48, 100L, 0L);
 
-        assertTrue(e.matches(48, 100L, 0L, 0L));
+        assertTrue(e.matches(48, 1f, 100L, 0L, 0L));
         assertFalse("bitmap placements are rasterized at a specific effective size",
-                e.matches(49, 100L, 0L, PAST_RATE_LIMIT));
+                e.matches(49, 1f, 100L, 0L, PAST_RATE_LIMIT));
+    }
+
+    /** Its letters' quarter pixels are of the scale they were placed at, which a raster size alone doesn't say. */
+    @Test
+    public void testMatches_bitmapEntry_isOfOneScale() {
+        CgGlyphPlacementCache.Entry e = entry(false, 48, 100L, 0L);
+
+        assertFalse(e.matches(48, 1.004f, 100L, 0L, 0L));
     }
 }

@@ -143,17 +143,17 @@ public final class CgGlyphPlacementCache {
      * @return the cached entry if present and not stale for {@code effectiveTargetPx} and the
      *         current atlas generations (see {@link Entry#matches}), else {@code null}
      */
-    public static synchronized Entry get(Key key, int effectiveTargetPx, long contentGeneration, long evictionGeneration, long frame) {
+    public static synchronized Entry get(Key key, float effectiveTargetPx, float pixelsPerUnit, long contentGeneration, long evictionGeneration, long frame) {
         Entry entry = MAP.get(key);
         if (entry == null) {
             CgTrace.add(CgChannels.TEXT, "placementCache.miss.absent", 1);
             return null;
         }
-        if (entry.matches(effectiveTargetPx, contentGeneration, evictionGeneration, frame)) return entry;
+        if (entry.matches(effectiveTargetPx, pixelsPerUnit, contentGeneration, evictionGeneration, frame)) return entry;
         // Why a present entry was refused, in the order matches() asks.
         if (evictionGeneration != entry.builtEvictionGeneration()) {
             CgTrace.add(CgChannels.TEXT, "placementCache.miss.evicted", 1);
-        } else if (entry.effectiveTargetPx() != effectiveTargetPx) {
+        } else if (entry.effectiveTargetPx() != effectiveTargetPx || entry.pixelsPerUnit() != pixelsPerUnit) {
             CgTrace.add(CgChannels.TEXT, "placementCache.miss.targetPx", 1);
         } else {
             CgTrace.add(CgChannels.TEXT, "placementCache.miss.content", 1);
@@ -340,7 +340,7 @@ public final class CgGlyphPlacementCache {
      * <p>{@code moving} lists the glyphs that are animated pictures, {@code movingPictures} beside it: their placement
      * is the frame showing, so every hit picks it again. Null where there are none.</p>
      */
-    public record Entry(boolean distanceField, boolean upgradable, int effectiveTargetPx, long builtContentGeneration,
+    public record Entry(boolean distanceField, boolean upgradable, float effectiveTargetPx, float pixelsPerUnit, long builtContentGeneration,
                  long builtEvictionGeneration, long builtFrame, int glyphCount,
                  float[] glyphX, float[] glyphY, int[] argbColor, CgGlyphPlacement[] placements,
                  @Nullable int[] moving, @Nullable CgGlyphPicture[] movingPictures) {
@@ -395,10 +395,11 @@ public final class CgGlyphPlacementCache {
          * the unconverged branch; a distance-field entry returns above it and is never
          * re-resolved on a timer at all.</p>
          */
-        public boolean matches(int effectiveTargetPx, long contentGeneration, long evictionGeneration, long frame) {
+        public boolean matches(float effectiveTargetPx, float pixelsPerUnit, long contentGeneration, long evictionGeneration, long frame) {
             if (evictionGeneration != builtEvictionGeneration) return false;
             if (distanceField) return true;
-            if (this.effectiveTargetPx != effectiveTargetPx) return false;
+            // A letter's quarter pixel is of the scale it was placed at
+            if (this.effectiveTargetPx != effectiveTargetPx || this.pixelsPerUnit != pixelsPerUnit) return false;
             if (!upgradable || contentGeneration == builtContentGeneration) return true;
             // Atlas content changed, so an upgrade may be available. The frame limit guarantees a
             // refresh eventually; a small entry may take one sooner while the frame can afford it.

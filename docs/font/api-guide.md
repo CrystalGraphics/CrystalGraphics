@@ -283,6 +283,8 @@ width shape and wrap once.
   draw every frame, keep a `CgText` and call `canvas.text(...)`.
 - **`constraints` does not re-wrap a `layout`.** A built layout draws exactly as built; use `text` or
   `paragraph` for text that should wrap to its box.
+- **A size need not be whole.** `font.atSize(13.6f)` is 13.6 px, to FreeType's 64th of a pixel. Every size is kept for good,
+  so give one that is animated whole pixels while it moves.
 - **A family's fonts share one size.** Resize the whole family with `family.atSize(px)`.
 - **Fonts from `CgSystemFonts.load` are cached.** Never `dispose()` them.
 - **A draw can come out provisional** while glyphs are still being generated: `submit()` returns false. A

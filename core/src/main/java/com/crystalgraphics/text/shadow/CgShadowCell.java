@@ -66,7 +66,7 @@ public record CgShadowCell(int downsample, int sigmaKey, int growKey, int clipKe
      * <p>Downsampled by Skia's GPU rule above {@link #MAX_WORKING_SIGMA}, and further only while the cell
      * would be wider than {@code maxCellPx}, past which it crowds an atlas page out for one glyph.</p>
      */
-    public static CgShadowCell forOuterShadow(double deviceSigma, float growDevicePx, int rasterPx, int maxCellPx) {
+    public static CgShadowCell forOuterShadow(double deviceSigma, float growDevicePx, float rasterPx, int maxCellPx) {
         double sigma = blurSigma(deviceSigma);
         int downsample = downsampleFor(sigma);
         while (downsample < MAX_DOWNSAMPLE && estimatedCellPx(rasterPx, growDevicePx, sigma, downsample) > maxCellPx) {
@@ -176,7 +176,7 @@ public record CgShadowCell(int downsample, int sigmaKey, int growKey, int clipKe
         return sigma >= CgMaskBlurFilter.NO_BLUR_SIGMA ? sigma : 0.0;
     }
 
-    private static int estimatedCellPx(int rasterPx, float growDevicePx, double sigma, int downsample) {
+    private static int estimatedCellPx(float rasterPx, float growDevicePx, double sigma, int downsample) {
         int border = new CgMaskBlurFilter(sigma / downsample).border();
         // A glyph's ink box is within 1.5 em of its size in every face shipped or seen here.
         return (int) Math.ceil((rasterPx * 1.5 + 2 * growDevicePx) / downsample) + 2 * border;

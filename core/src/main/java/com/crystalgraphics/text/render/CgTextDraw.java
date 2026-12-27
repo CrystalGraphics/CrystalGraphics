@@ -66,7 +66,7 @@ public final class CgTextDraw {
     CgFont font;
     CgFontFamily family;
     float maxWidth, maxHeight;
-    int targetPx = -1;
+    float targetPx = -1;
     float x, y;
     int rgba = 0xFFFFFFFF;
     /** The canvas's opacity when it was handed out, multiplied into {@link #rgba}'s alpha. */
@@ -206,7 +206,7 @@ public final class CgTextDraw {
     }
 
     /** The size in pixels the font or family is resized to; unset, it must already be sized. */
-    public CgTextDraw targetPx(int targetPx) {
+    public CgTextDraw targetPx(float targetPx) {
         this.targetPx = targetPx;
         return this;
     }
@@ -405,7 +405,7 @@ public final class CgTextDraw {
      * The size its text is laid out at: {@code targetPx} where set, else its family's or font's, else its layout's
      * first glyph's; 0 with none.
      */
-    public int basePx() {
+    public float basePx() {
         if (targetPx > 0 && (family != null || font != null)) return targetPx;
         if (family != null) return family.getPrimarySource().getKey().getTargetPx();
         if (font != null) return font.getTargetPx();
