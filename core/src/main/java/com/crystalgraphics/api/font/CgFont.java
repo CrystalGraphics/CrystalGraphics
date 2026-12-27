@@ -861,6 +861,12 @@ public class CgFont {
         if (lineGap < 0) {
             lineGap = 0;
         }
+        Sfnt.LineMetrics line = Sfnt.lineMetrics(data.bytes());
+        if (line != null) {
+            ascender = line.ascent() * scale;
+            descender = line.descent() * scale;
+            lineGap = line.gap() * scale;
+        }
         float lineHeight = ascender + descender + lineGap;
 
         float xHeight = measureGlyphHeight(face, 'x', scale);

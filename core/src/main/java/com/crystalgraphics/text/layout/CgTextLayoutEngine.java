@@ -272,7 +272,8 @@ public final class CgTextLayoutEngine {
                     }
                     allLines.add(line);
                     justifiableByLine.add(computeJustifiable(paragraph, lineBreakBoundaries, line));
-                    lineWidths.add(lineWidth(line));
+                    // The space a line wraps at takes no room
+                    lineWidths.add(lineWidth(line) - (i < paraLines.size() - 1 ? hanging(line, slice.context(), flow) : 0f));
                     // Alignment shares out what the line leaves, so what is taken on the right counts as used
                     inkedWidths.add(taken + lineWidth(line) - hanging(line, slice.context(), flow) - hangingEnd(line, slice.context(),
                             cjk, p == slices.size() - 1 && i == paraLines.size() - 1, maxWidth));

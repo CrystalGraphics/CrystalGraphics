@@ -23107,6 +23107,7 @@ com/crystalgraphics/text/font/Sfnt
   method public,static extractFace ([BI)[B
   method public,static faceCount ([B)I
   method public,static isCollection ([B)Z
+  method public,static lineMetrics ([B)Lcom/crystalgraphics/text/font/Sfnt$LineMetrics;
   method public,static readFaces (Ljava/nio/file/Path;)Ljava/util/List;
   method public,static readTables (Ljava/nio/file/Path;I[I)Ljava/util/Map;
   method public,static readTables ([B[I)Ljava/util/Map;
@@ -23142,6 +23143,16 @@ com/crystalgraphics/text/font/Sfnt$Face
   method public style ()Ljava/lang/String;
   method public weight ()I
   method public width ()I
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/text/font/Sfnt$LineMetrics
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (III)V
+  method public ascent ()I
+  method public descent ()I
+  method public gap ()I
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
