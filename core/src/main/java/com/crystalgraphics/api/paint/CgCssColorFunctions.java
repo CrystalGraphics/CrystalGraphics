@@ -823,10 +823,14 @@ final class CgCssColorFunctions {
                 if (!times && !take('/')) return value;
                 Type left = type;
                 double right = unit();
-                if (type != Type.NUMBER && (!times || left != Type.NUMBER)) {
+                // One angle over another is a number
+                if (!times && left == type && type != Type.NUMBER) {
+                    type = Type.NUMBER;
+                } else if (type != Type.NUMBER && (!times || left != Type.NUMBER)) {
                     throw new IllegalArgumentException("calc(): '" + text + "' scales by a value with a unit");
+                } else if (type == Type.NUMBER) {
+                    type = left;
                 }
-                if (type == Type.NUMBER) type = left;
                 value = times ? value * right : value / right;
             }
         }
@@ -849,8 +853,9 @@ final class CgCssColorFunctions {
             if (word.isEmpty()) throw new IllegalArgumentException("calc(): '" + text + "'");
             if (take('(')) return function(word);
             Double name = named.get(word);
-            type = name == null && word.endsWith("%") ? Type.PERCENT
-                    : name == null && word.endsWith("deg") ? Type.ANGLE : Type.NUMBER;
+            boolean turned = name == null && word.length() > 3 && Character.isDigit(word.charAt(0))
+                    && (word.endsWith("deg") || word.endsWith("rad") || word.endsWith("turn"));
+            type = name == null && word.endsWith("%") ? Type.PERCENT : turned ? Type.ANGLE : Type.NUMBER;
             if (name != null) return name;
             switch (word) {
                 case "infinity" -> { return Double.POSITIVE_INFINITY; }
@@ -860,7 +865,7 @@ final class CgCssColorFunctions {
                 default -> { }
             }
             if (type == Type.PERCENT) return number(word.substring(0, word.length() - 1)) / 100 * percent;
-            if (type == Type.ANGLE) return number(word.substring(0, word.length() - 3));
+            if (type == Type.ANGLE) return angle(word);
             return number(word);
         }
 
