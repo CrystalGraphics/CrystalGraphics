@@ -58,8 +58,9 @@ import java.util.Set;
  *                           link's underline rises with it, and one round a raised word stays where it is
  * @param decorationScale    how big the text {@code decorations} were asked for is, against this range's own: one line under words of
  *                           several sizes is as thick all along. 0 is 1
+ * @param decorationLook     how {@code decorations} are drawn; null is as the text has it
  */
-@Builder
+@Builder(toBuilder = true)
 public record CgStyleSpan(
         int start,
         int end,
@@ -78,7 +79,8 @@ public record CgStyleSpan(
         @Nullable CgFontPalette palette,
         @Nullable CgInlineExtent extent,
         float decorationShift,
-        float decorationScale
+        float decorationScale,
+        @Nullable CgDecorationLook decorationLook
 ) {
 
     /** CSS's {@code normal} weight. */
@@ -120,7 +122,7 @@ public record CgStyleSpan(
                        @Nullable CgInlineBox box, float startSpace, float endSpace, @Nullable CgFontPalette palette,
                        @Nullable CgInlineExtent extent) {
         this(start, end, weight, italic, oblique, decorations, argbColor, fontFeatures, baselineShift, decorationArgb,
-                family, box, startSpace, endSpace, palette, extent, 0f, 1f);
+                family, box, startSpace, endSpace, palette, extent, 0f, 1f, null);
     }
 
     public CgStyleSpan {

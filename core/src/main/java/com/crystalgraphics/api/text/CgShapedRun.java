@@ -1,6 +1,7 @@
 package com.crystalgraphics.api.text;
 
 import javax.annotation.Nullable;
+import javax.annotation.Nullable;
 import com.crystalgraphics.api.emoji.CgEmoji;
 import com.crystalgraphics.api.font.CgFont;
 import com.crystalgraphics.api.font.CgFontKey;
@@ -168,6 +169,10 @@ public final class CgShapedRun {
 
     /** See {@link CgStyleSpan#decorationScale()}. */
     private float decorationScale = 1f;
+
+    /** See {@link CgStyleSpan#decorationLook()}. */
+    @Nullable
+    private CgDecorationLook decorationLook;
 
     /** The language the run was shaped in; null where it was guessed. */
     private String language;

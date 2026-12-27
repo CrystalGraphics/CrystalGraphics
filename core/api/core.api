@@ -5318,6 +5318,17 @@ com/crystalgraphics/api/text/CgCjkRules$LineBreak
   field public,static,final STRICT Lcom/crystalgraphics/api/text/CgCjkRules$LineBreak;
   method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/api/text/CgCjkRules$LineBreak;
   method public,static values ()[Lcom/crystalgraphics/api/text/CgCjkRules$LineBreak;
+com/crystalgraphics/api/text/CgDecorationLook
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Lcom/crystalgraphics/api/text/CgDecorationStyle;FFLcom/crystalgraphics/api/text/CgDecorationRules;)V
+  method public rules ()Lcom/crystalgraphics/api/text/CgDecorationRules;
+  method public style ()Lcom/crystalgraphics/api/text/CgDecorationStyle;
+  method public thickness ()F
+  method public underlineOffset ()F
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/api/text/CgDecorationRules
   access public,final,record
   extends java/lang/Record
@@ -5574,6 +5585,8 @@ com/crystalgraphics/api/text/CgShapedRun
   method public clusterIds ([I)Lcom/crystalgraphics/api/text/CgShapedRun;
   method public decorationArgb ()I
   method public decorationArgb (I)Lcom/crystalgraphics/api/text/CgShapedRun;
+  method public decorationLook ()Lcom/crystalgraphics/api/text/CgDecorationLook;
+  method public decorationLook (Lcom/crystalgraphics/api/text/CgDecorationLook;)Lcom/crystalgraphics/api/text/CgShapedRun;
   method public decorationScale ()F
   method public decorationScale (F)Lcom/crystalgraphics/api/text/CgShapedRun;
   method public decorationShift ()F
@@ -5633,12 +5646,13 @@ com/crystalgraphics/api/text/CgStyleSpan
   method public <init> (IIFZFLjava/util/Set;ILjava/util/List;FILcom/crystalgraphics/api/font/CgFontFamilyGroup;Lcom/crystalgraphics/api/text/CgInlineBox;FF)V
   method public <init> (IIFZFLjava/util/Set;ILjava/util/List;FILcom/crystalgraphics/api/font/CgFontFamilyGroup;Lcom/crystalgraphics/api/text/CgInlineBox;FFLcom/crystalgraphics/api/text/CgFontPalette;)V
   method public <init> (IIFZFLjava/util/Set;ILjava/util/List;FILcom/crystalgraphics/api/font/CgFontFamilyGroup;Lcom/crystalgraphics/api/text/CgInlineBox;FFLcom/crystalgraphics/api/text/CgFontPalette;Lcom/crystalgraphics/api/text/CgInlineExtent;)V
-  method public <init> (IIFZFLjava/util/Set;ILjava/util/List;FILcom/crystalgraphics/api/font/CgFontFamilyGroup;Lcom/crystalgraphics/api/text/CgInlineBox;FFLcom/crystalgraphics/api/text/CgFontPalette;Lcom/crystalgraphics/api/text/CgInlineExtent;FF)V
+  method public <init> (IIFZFLjava/util/Set;ILjava/util/List;FILcom/crystalgraphics/api/font/CgFontFamilyGroup;Lcom/crystalgraphics/api/text/CgInlineBox;FFLcom/crystalgraphics/api/text/CgFontPalette;Lcom/crystalgraphics/api/text/CgInlineExtent;FFLcom/crystalgraphics/api/text/CgDecorationLook;)V
   method public argbColor ()I
   method public baselineShift ()F
   method public bold ()Z
   method public box ()Lcom/crystalgraphics/api/text/CgInlineBox;
   method public decorationArgb ()I
+  method public decorationLook ()Lcom/crystalgraphics/api/text/CgDecorationLook;
   method public decorationScale ()F
   method public decorationShift ()F
   method public decorations ()Ljava/util/Set;
@@ -5652,6 +5666,7 @@ com/crystalgraphics/api/text/CgStyleSpan
   method public palette ()Lcom/crystalgraphics/api/text/CgFontPalette;
   method public start ()I
   method public startSpace ()F
+  method public toBuilder ()Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public weight ()F
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
@@ -5665,6 +5680,7 @@ com/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder
   method public box (Lcom/crystalgraphics/api/text/CgInlineBox;)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public build ()Lcom/crystalgraphics/api/text/CgStyleSpan;
   method public decorationArgb (I)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
+  method public decorationLook (Lcom/crystalgraphics/api/text/CgDecorationLook;)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public decorationScale (F)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public decorationShift (F)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public decorations (Ljava/util/Set;)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
