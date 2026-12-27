@@ -801,7 +801,9 @@ public final class SvgPainter {
         }
         String href = node.source();
         CgBrush brush = null;
-        float iw = 0f, ih = 0f;
+        float iw = 0f, ih = 0f, nw = 0f, nh = 0f;
+        // An SVG with no viewBox and no size: the image's rectangle is its window, as in a browser
+        boolean windowed = false;
         // A picture inside the text is drawn; a file does not get to reach the network
         // A data: address holds namespace addresses of its own
         boolean broken = !CgDataUrl.is(href) && href.contains("://");
@@ -818,7 +820,10 @@ public final class SvgPainter {
             } else {
                 iw = picture.width();
                 ih = picture.height();
-                brush = CgBrush.svg(picture).fit(CgFit.FILL);
+                nw = picture.naturalWidth();
+                nh = picture.naturalHeight();
+                windowed = picture.document().viewBox() == null && !picture.sized();
+                brush = CgBrush.svg(picture).fit(windowed ? CgFit.CONTAIN : CgFit.FILL);
             }
         }
         if (brush == null) {
@@ -834,15 +839,20 @@ public final class SvgPainter {
                 if (image.error() == null) canvas.loading();
                 return;
             }
-            iw = image.width();
-            ih = image.height();
+            iw = nw = image.width();
+            ih = nh = image.height();
             brush = CgBrush.image(image);
             if (style.pixelated()) brush = brush.sampler(CgSampler.NEAREST_CLAMP);
         }
         if (!(iw > 0f) || !(ih > 0f)) return;
         float w = node.width(style, vw), h = node.height(style, vh);
-        if (!(w > 0f)) w = iw;
-        if (!(h > 0f)) h = ih;
+        // One side given: the other keeps the picture's shape
+        if (!(w > 0f)) w = h > 0f && !windowed ? h * iw / ih : nw;
+        if (!(h > 0f)) h = !windowed ? w * ih / iw : nh;
+        if (windowed) {
+            iw = w;
+            ih = h;
+        }
         // The picture's own size fitted into the rectangle: a viewBox the size of the picture
         float[] f = fit(0f, 0f, iw, ih, node.aspect(), node.x(), node.y(), w, h);
         float dw = iw * f[2], dh = ih * f[3];
