@@ -42,6 +42,8 @@ public final class CgImageStream {
 
     private static final CgVar.Int RING = CgVar.integer("crystalgraphics.image.ringFrames", 4, 2, 64,
             "The frames of a streamed animation held at once.");
+    private static final CgVar.Int BACK_BYTES = CgVar.integer("crystalgraphics.image.backBytes", 32 << 20, 0, Integer.MAX_VALUE,
+            "The most a streamed animation holds while it is stepped back through, 16 frames at most.");
 
     private static final Logger LOG = LogManager.getLogger("CrystalGraphics");
 
@@ -50,11 +52,13 @@ public final class CgImageStream {
     private final byte[] file;
     private final int width;
     private final int height;
-    private final ByteBuffer[] slots;
-    private final ByteBuffer[] views;
+    private final int ring;
+    /** Replaced by the decoding job, under the lock, as it turns to go back and forward again. */
+    private ByteBuffer[] slots;
+    private ByteBuffer[] views;
     /** The frame each slot holds, and its duration. */
-    private final int[] indices;
-    private final int[] durations;
+    private int[] indices;
+    private int[] durations;
     private final Runnable filler = this::fill;
 
     private volatile int count;
@@ -70,6 +74,17 @@ public final class CgImageStream {
     /** A frame asked for by {@link #seek} that the job has not started on; -1 for none. */
     private int jump = -1;
     private boolean jumping;
+    /**
+     * The ring fills with the frames before, each before the last: somebody is stepping back. A frame is often what
+     * changed since the one before, so a run of them is decoded in play order and kept whole.
+     */
+    private boolean back;
+    /** Whether the ring is the size for going back. */
+    private boolean wide;
+    /** The free slots worth waking the job for: a whole run's, going back. */
+    private int room = 1;
+    /** The run being decoded, and the frame of it a seek waits for; -1 for none. */
+    private int runFrom = -1, runTo = -1, awaited = -1;
     /** The slot of the frame shown before a jump, left alone until another is: the caller may still be reading it. */
     private boolean keptBack;
 
@@ -90,14 +105,14 @@ public final class CgImageStream {
         this.height = height;
         this.count = info.frames();
         this.request = source.request().cancelled(() -> closed || source.disposed);
-        int ring = Math.min(RING.get(), count);
+        ring = Math.min(RING.get(), count);
         slots = new ByteBuffer[ring];
         views = new ByteBuffer[ring];
         indices = new int[ring];
         durations = new int[ring];
         for (int i = 0; i < ring; i++) {
             slots[i] = ByteBuffer.allocateDirect(width * height * 4).order(ByteOrder.nativeOrder());
-            views[i] = slots[i].asReadOnlyBuffer().order(ByteOrder.nativeOrder());
+            views[i] = view(slots[i]);
         }
         if (!decodeInto(0)) {
             closeReader();
@@ -123,12 +138,15 @@ public final class CgImageStream {
         synchronized (this) {
             if (closed || tail == head) return null;
             // On the way to a seek's, the one showing or the last to arrive: the newest were decoded ahead of it
-            long at = jump >= 0 || jumping ? head : tail - 1;
-            for (long q = head; q < tail; q++) {
-                if (indices[slot(q)] == index) {
-                    at = q;
-                    break;
-                }
+            long at = jump >= 0 || jumping || back ? head : tail - 1, found = held(index);
+            if (found >= 0) {
+                at = found;
+                awaited = -1;
+            } else if (back && jump < 0 && !jumping && awaited < 0) {
+                // It plays on from here
+                back = false;
+                broken = false;
+                jump = Math.max(0, Math.min(index, count - 1));
             }
             head = at;
             keptBack = false;
@@ -136,7 +154,7 @@ public final class CgImageStream {
             shown = indices[slot];
             shownMs = durations[slot];
             view = views[slot];
-            if (!filling && !broken && tail - head < slots.length) {
+            if (!filling && !broken && (jump >= 0 || tail - head + room <= slots.length)) {
                 filling = true;
                 wake = true;
             }
@@ -148,14 +166,25 @@ public final class CgImageStream {
 
     /**
      * Goes on from frame {@code index}: the next one decoded, from the nearest frame that needs none before it. Asked
-     * again on the way, as by a drag, the one under way is finished and shown first.
+     * again on the way, as by a drag, the one under way is finished and shown first. A step back has the frames before it
+     * decoded next, so that the step after finds its own waiting.
      */
     void seek(int index) {
         synchronized (this) {
             if (closed) return;
             int to = Math.max(0, Math.min(index, count - 1));
             // Decoded already, as the next few are
-            if (jump < 0 && !jumping) for (long q = head; q < tail; q++) if (indices[slot(q)] == to) return;
+            awaited = -1;
+            if (jump < 0) {
+                if (held(to) >= 0) return;
+                // In the run being decoded, or the one after
+                if (runTo >= 0 && to <= runTo && to >= runFrom - ring) {
+                    awaited = to;
+                    return;
+                }
+            }
+            int by = shown == 0 && to == count - 1 ? 1 : shown - to;
+            back = by > 0 && by <= ring;
             jump = to;
             broken = false;
             if (filling) return;
@@ -166,7 +195,7 @@ public final class CgImageStream {
 
     /** Whether a {@link #seek} has not arrived. */
     synchronized boolean seeking() {
-        return !closed && (jump >= 0 || jumping);
+        return !closed && (jump >= 0 || jumping || awaited >= 0 && filling);
     }
 
     /** Which frame the last {@link #frame} answered; -1 before one. */
@@ -181,59 +210,157 @@ public final class CgImageStream {
 
     /** The bytes the ring holds. */
     long ringBytes() {
-        return 4L * width * height * slots.length;
+        return 4L * width * height * ring;
+    }
+
+    /** Where in the ring frame {@code index} is, or -1. */
+    private long held(int index) {
+        for (long q = head; q < tail; q++) if (indices[slot(q)] == index) return q;
+        return -1;
     }
 
     private int slot(long sequence) {
         return (int) (sequence % slots.length);
     }
 
+    private static ByteBuffer view(ByteBuffer slot) {
+        return slot.asReadOnlyBuffer().order(ByteOrder.nativeOrder());
+    }
+
     private void fill() {
         while (true) {
             int slot, to;
+            boolean jumped, run;
             synchronized (this) {
+                if (jump < 0 && awaited >= 0 && held(awaited) < 0 && (broken || tail - head + room > slots.length - (keptBack ? 1 : 0))) {
+                    // It stops short of the one waited for
+                    jump = awaited;
+                    awaited = -1;
+                    broken = false;
+                }
                 to = jump;
                 jump = -1;
-                jumping = to >= 0;
-                if (jumping && tail > head) {
-                    // Past the one shown, whose slot is the caller's until it asks again
-                    head = tail = head + 1;
-                    keptBack = true;
+                jumped = jumping = to >= 0;
+                if (jumped) {
+                    room = 1;
+                    if (back != wide) {
+                        resize();
+                    } else if (tail > head) {
+                        // Past the one shown, whose slot is the caller's until it asks again
+                        if (!keptBack) head++;
+                        tail = head;
+                        keptBack = true;
+                    }
                 }
-                if (closed || !jumping && (broken || tail - head >= slots.length - (keptBack ? 1 : 0))) {
+                if (closed || !jumped && (broken || tail - head + room > slots.length - (keptBack ? 1 : 0))) {
                     filling = false;
                     break;
                 }
+                run = back;
+                if (!jumped && run) {
+                    int before = indices[slot(tail - 1)] - 1;
+                    to = before < 0 ? count - 1 : before;
+                }
                 slot = slot(tail);
             }
-            boolean decoded;
+            int decoded;
             try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.IMAGE, "image.decode")) {
-                if (to >= 0) moveTo(to);
-                decoded = decodeInto(slot);
+                if (run) {
+                    decoded = decodeRun(to, jumped);
+                } else {
+                    if (jumped) moveTo(to);
+                    decoded = decodeInto(slot) ? 1 : 0;
+                }
             } catch (CancellationException cancelled) {
-                decoded = false;
+                decoded = 0;
             }
             synchronized (this) {
-                if (decoded) tail++;
-                else broken = true;
+                if (decoded > 0) tail += decoded;
+                else if (decoded == 0) broken = true;
                 jumping = false;
+                runFrom = runTo = -1;
             }
         }
         // close() leaves the reader to a job still running
         if (closed) closeReader();
     }
 
+    /** The ring for going back, or the one for playing: empty, but for the frame shown, which stays the caller's. */
+    private void resize() {
+        ByteBuffer lent = keptBack ? slots[slot(head - 1)] : tail > head ? slots[slot(head)] : null;
+        long most = Math.min(16, BACK_BYTES.get() / (4L * width * height));
+        int size = back ? (int) Math.min(count, Math.max(ring, most)) : ring;
+        ByteBuffer[] next = new ByteBuffer[size], seen = new ByteBuffer[size];
+        int had = 0;
+        for (ByteBuffer slot : slots) if (slot != lent && had < size) next[had++] = slot;
+        for (int i = 0; i < size; i++) {
+            if (next[i] == null) next[i] = ByteBuffer.allocateDirect(width * height * 4).order(ByteOrder.nativeOrder());
+            seen[i] = view(next[i]);
+        }
+        slots = next;
+        views = seen;
+        indices = new int[size];
+        durations = new int[size];
+        head = tail = 0;
+        keptBack = false;
+        wide = back;
+    }
+
+    /**
+     * Frame {@code to} and the ones before it that it needs, the last first in the ring. How many; 0 where none decodes,
+     * -1 where there is no room for them yet or a seek came.
+     */
+    private int decodeRun(int to, boolean jumped) {
+        try {
+            int from = reach(to), free, keep;
+            long first;
+            synchronized (this) {
+                free = (int) (slots.length - (keptBack ? 1 : 0) - (tail - head));
+                int wanted = Math.min(to - from + 1, Math.max(1, slots.length / 2));
+                if (!jumped && free < wanted) {
+                    room = wanted;
+                    return -1;
+                }
+                keep = Math.min(to - from + 1, free);
+                first = tail;
+                runFrom = to - keep + 1;
+                runTo = to;
+            }
+            while (next <= to) {
+                if (!jumped) {
+                    synchronized (this) {
+                        if (jump >= 0) return -1;
+                    }
+                }
+                if (!reader.next()) return 0;
+                int behind = to - next;
+                if (behind < keep) store(slot(first + behind));
+                else next++;
+            }
+            return keep;
+        } catch (CgImageException | OutOfMemoryError e) {
+            LOG.debug("{}: no way back to frame {}: {}", source.name, to, e.getMessage());
+            closeReader();
+            return 0;
+        }
+    }
+
+    /** Leaves the reader so that the next frame it gives is the one answered: the nearest {@code frame} can be decoded from. */
+    private int reach(int frame) throws CgImageException {
+        int at = reader == null ? -1 : reader.seek(frame);
+        if (at < 0 && reader != null && next <= frame) at = next;
+        if (at < 0) {
+            closeReader();
+            reader = CgImageCodecs.open(file, request);
+            at = Math.max(0, reader.seek(frame));
+        }
+        return next = at;
+    }
+
     /** Leaves the reader so that the next frame it gives is {@code frame}, or the first where the file breaks before it. */
     private void moveTo(int frame) {
         try {
-            int at = reader == null ? -1 : reader.seek(frame);
-            if (at < 0 && reader != null && next <= frame) at = next;
-            if (at < 0) {
-                closeReader();
-                reader = CgImageCodecs.open(file, request);
-                at = Math.max(0, reader.seek(frame));
-            }
-            for (next = at; next < frame; next++) {
+            for (reach(frame); next < frame; next++) {
                 if (!reader.next()) break;
             }
             if (next == frame) return;
@@ -241,6 +368,13 @@ public final class CgImageStream {
             LOG.debug("{}: no way to frame {}: {}", source.name, frame, e.getMessage());
         }
         closeReader();
+    }
+
+    /** The reader's frame, into {@code slot}. */
+    private void store(int slot) {
+        copy(slots[slot]);
+        indices[slot] = next++;
+        durations[slot] = reader.durationMs();
     }
 
     /** The next frame in play order into {@code slot}, from the first again past the end; false where none decodes. */
@@ -253,9 +387,7 @@ public final class CgImageStream {
                     next = 0;
                 }
                 if (next < count && reader.next()) {
-                    copy(slots[slot]);
-                    indices[slot] = next++;
-                    durations[slot] = reader.durationMs();
+                    store(slot);
                     return true;
                 }
                 if (reader.problem() != null) end(reader.problem());

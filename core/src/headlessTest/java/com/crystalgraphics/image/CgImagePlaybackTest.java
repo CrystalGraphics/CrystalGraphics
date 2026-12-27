@@ -11,6 +11,8 @@ import org.junit.Test;
 import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.concurrent.Executor;
 
 import static org.junit.Assert.assertEquals;
@@ -146,11 +148,50 @@ public class CgImagePlaybackTest {
         for (int back = 10; back > 5; back--) {
             while (!later.isEmpty()) later.poll().run();
             playback.seek(back * 100L);
-            assertEquals("a step back never goes on first", back + 1, image.currentFrame());
+            assertTrue("a step back never goes on first", image.currentFrame() <= back + 1);
             while (!later.isEmpty()) later.poll().run();
             assertEquals(back, image.currentFrame());
         }
         CgImages.workers = Runnable::run;
+        image.release();
+    }
+
+    /** The frames before are decoded while it is stepped back through, and the ones after once it plays on. */
+    @Test
+    public void steppingBackFindsItsFramesWaiting() throws IOException {
+        CgImages.RESIDENT_BYTES.set(CgVar.Source.CODE, 0);
+        CgImage image = CgImages.of("film.webp", animation(64, 40, 0));
+        assertTrue(image.ready());
+        CgImagePlayback playback = image.playback();
+        playback.pause();
+        playback.seek(400);
+        image.currentFrame();
+        assertEquals("a seek before it is first drawn", 4, image.currentFrame());
+        playback.seek(300);
+        image.currentFrame();
+        assertEquals(3, image.currentFrame());
+        for (int frame : new int[] {2, 1, 0, 39, 38, 37}) {
+            playback.seek(frame * 100L);
+            assertEquals("waiting for it", frame, image.currentFrame());
+        }
+        playback.seek(3800);
+        image.currentFrame();
+        assertEquals("and forward again", 38, image.currentFrame());
+        playback.seek(3700);
+        image.currentFrame();
+        playback.seek(3600);
+        assertEquals(36, image.currentFrame());
+
+        playback.play();
+        double now = CgFrameClock.seconds();
+        int last = 36;
+        Set<Integer> played = new LinkedHashSet<>();
+        for (double t = 0.0; t < 0.95; t += 0.01) {
+            int frame = image.frameAt(now + t);
+            assertTrue("never back: " + last + " then " + frame, frame == last || frame == (last + 1) % 40);
+            played.add(last = frame);
+        }
+        assertTrue("it plays on: " + played, played.size() > 7);
         image.release();
     }
 

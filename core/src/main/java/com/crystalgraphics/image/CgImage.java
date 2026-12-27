@@ -367,7 +367,8 @@ public final class CgImage {
     private int step(Content c, long ms) {
         CgImageStream stream = c.stream;
         int revision = source.playback.revision();
-        boolean moved = timedFor == c && streamRevision != revision;
+        // One not drawn before starts where it was put, or is held
+        boolean moved = timedFor == c ? streamRevision != revision : revision != 0 || source.playback.paused() && ms > 0;
         if (timedFor != c) {
             // A fresh stream plays from now
             timedFor = c;
