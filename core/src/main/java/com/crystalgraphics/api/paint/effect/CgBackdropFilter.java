@@ -44,7 +44,8 @@ import com.crystalgraphics.api.material.CgMaterialValues;
  * <ul>
  *   <li>The chain takes blurs, colour adjustments ({@code saturate}, {@code contrast}, {@code tint}, any matrix),
  *       {@code luminosity} and materials, applied in the order written. Between materials, blurs come before one
- *       luminosity. A drop shadow is a layer's: refused here, named.</li>
+ *       luminosity. A drop shadow is a layer's: kept in the chain,
+ *       as CSS keeps it, and drawn as nothing.</li>
  *   <li>A material is {@code Primitive Element}; its {@code _MainTex} is what the steps before it made, and
  *       {@code i.local} and {@code i.size} are the box's. The pane is clipped to the box's corners; the material's
  *       {@code Material { Reach }} is how far past the box it may read. One still loading or failed is left out.</li>
@@ -143,7 +144,7 @@ public final class CgBackdropFilter {
     /**
      * {@code filter} over the backdrop, no lens.
      *
-     * @throws IllegalArgumentException naming the step, for a drop shadow, a mix of anything but materials, and
+     * @throws IllegalArgumentException naming the step, for a mix of anything but materials, and
      *                                  between two materials a blur after the luminosity, a second luminosity or a
      *                                  blur not the same across and down
      */
@@ -493,7 +494,10 @@ public final class CgBackdropFilter {
                         luminosity = v.clone();
                         lit = true;
                     }
-                    case DROP_SHADOW, MATERIAL, MIX, BEND -> throw new IllegalArgumentException(
+                    case DROP_SHADOW -> {
+                        // The pane hides the shadow of what is behind it
+                    }
+                    case MATERIAL, MIX, BEND -> throw new IllegalArgumentException(
                             "a backdrop filter takes blurs, colour adjustments, a luminosity and materials; " + op.kind()
                                     + " is a layer's");
                 }
