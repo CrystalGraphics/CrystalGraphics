@@ -38,6 +38,9 @@ final class CgImageSource implements CgReloadable {
     volatile boolean disposed;
     @Nullable
     volatile CgImageInfo info;
+    /** When each of an animation's frames shows, whatever size it is drawn at; null for a still and until known. */
+    @Nullable
+    volatile CgImageTimeline timeline;
     @Nullable
     volatile String error;
     private boolean headerAsked;
@@ -191,7 +194,8 @@ final class CgImageSource implements CgReloadable {
     }
 
     /** What the header says, kept against the URL for {@link #cachedSize} next time. */
-    void header(CgImageInfo read) {
+    void header(CgImageInfo read, byte[] file) throws IOException {
+        if (read.animated()) timeline = CgImageTimeline.of(CgImageCodecs.durations(file, request()), read.loopCount());
         info = read;
         CgWebResource now;
         synchronized (this) {
@@ -211,7 +215,8 @@ final class CgImageSource implements CgReloadable {
         headerAsked = true;
         CgImages.workers.execute(() -> {
             try {
-                header(CgImageCodecs.info(read(), request()));
+                byte[] file = read();
+                header(CgImageCodecs.info(file, request()), file);
             } catch (IOException | CancellationException e) {
                 fail(e);
             } catch (OutOfMemoryError e) {
@@ -239,6 +244,7 @@ final class CgImageSource implements CgReloadable {
         synchronized (this) {
             headerAsked = false;
             info = null;
+            timeline = null;
             error = null;
             if (full.requested()) loaded.add(full);
             for (CgImage image : buckets) {

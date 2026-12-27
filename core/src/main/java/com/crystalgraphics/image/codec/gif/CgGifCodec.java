@@ -47,6 +47,16 @@ public final class CgGifCodec implements CgImageCodec {
     }
 
     @Override
+    public int[] durations(byte[] file, CgImageInfo info, CgDecodeRequest request) throws CgImageException {
+        int[] out = new int[info.frames()];
+        CgGifBlocks blocks = new CgGifBlocks(file, request);
+        for (int i = 0; i < out.length && blocks.nextImage(); i++) {
+            out[i] = info.animated() ? CgGifReader.millis(blocks.delayCentis) : 0;
+        }
+        return out;
+    }
+
+    @Override
     public CgFrameReader open(byte[] file, CgImageInfo info, CgDecodeRequest request) throws CgImageException {
         return new CgGifReader(new CgGifBlocks(file, request), info, request);
     }

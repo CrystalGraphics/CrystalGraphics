@@ -183,6 +183,38 @@ public class CgImagePlaybackTest {
         image.release();
     }
 
+    /** Every frame's time is known from the header, at every size, streamed or not: what a player's timeline is. */
+    @Test
+    public void theTimelineIsTheFilesWhateverIsDecoded() throws IOException {
+        CgImages.RESIDENT_BYTES.set(CgVar.Source.CODE, 0);
+        CgImage image = CgImages.of("times.webp", animation(8, 30, 0));
+        image.width();
+        assertFalse("nothing decoded", image.loaded());
+        assertEquals(30, image.timeline().count());
+        assertEquals(3000, image.timeline().totalMs());
+        assertEquals(30, image.sized(4, 4).timeline().count());
+        image.release();
+    }
+
+    /** Stepping back and forth lands on each frame asked for, and a drag never waits on a place already passed. */
+    @Test
+    public void aStreamedPictureStepsToAnyFrame() throws IOException {
+        CgImages.RESIDENT_BYTES.set(CgVar.Source.CODE, 0);
+        CgImage image = CgImages.of("step-stream.webp", animation(8, 30, 0));
+        assertTrue(image.ready());
+        assertEquals(0, image.frameAt(70.0));
+        CgImagePlayback playback = image.playback();
+        for (int frame : new int[] {1, 2, 1, 0, 29, 28, 12, 13}) {
+            playback.seek(image.timeline().startMs(frame), 70.0, true);
+            assertEquals("in one ask, the decoding being done at once here", frame, image.frameAt(70.0));
+            assertEquals("and it stays", frame, image.frameAt(90.0));
+        }
+        playback.play(100.0);
+        assertEquals("plays on from there", 14, image.frameAt(100.101));
+        assertEquals(15, image.frameAt(100.201));
+        image.release();
+    }
+
     @Test
     public void everyControlMovesTheEpoch() throws IOException {
         CgImage image = CgImages.of("epoch.webp", animation(8, 3, 0));

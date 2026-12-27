@@ -60,10 +60,14 @@ final class CgGifReader implements CgFrameReader {
                 : blocks.disposal == 3 ? CgFrameCanvas.Disposal.PREVIOUS : CgFrameCanvas.Disposal.NONE;
         canvas.draw(colour(indices, filled, deadline), blocks.x, blocks.y, width, height, CgFrameCanvas.Blend.OVER,
                 then);
-        int ms = blocks.delayCentis * 10;
-        duration = info.animated() ? (ms <= 10 ? 100 : ms) : 0;
+        duration = info.animated() ? millis(blocks.delayCentis) : 0;
         shown++;
         return true;
+    }
+
+    /** A delay of 10 ms or less plays as 100 ms, as browsers play it. */
+    static int millis(int centis) {
+        return centis <= 1 ? 100 : centis * 10;
     }
 
     /** The frame as RGBA8; a transparent, missing or unreached index leaves the canvas showing. */

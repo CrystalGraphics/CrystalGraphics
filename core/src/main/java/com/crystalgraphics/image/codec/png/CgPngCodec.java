@@ -30,6 +30,18 @@ public final class CgPngCodec implements CgImageCodec {
     }
 
     @Override
+    public int[] durations(byte[] file, CgImageInfo info, CgDecodeRequest request) throws CgImageException {
+        int[] out = new int[info.frames()];
+        if (!info.animated()) return out;
+        int at = 0;
+        for (CgPngChunks.Frame each : CgPngChunks.read(file, info, request).frames) {
+            // An animation's default image is not one of its frames
+            if (!each.plain && at < out.length) out[at++] = CgPngReader.millis(each.delayNum, each.delayDen);
+        }
+        return out;
+    }
+
+    @Override
     public CgFrameReader open(byte[] file, CgImageInfo info, CgDecodeRequest request) throws CgImageException {
         return new CgPngReader(CgPngChunks.read(file, info, request), info, request);
     }

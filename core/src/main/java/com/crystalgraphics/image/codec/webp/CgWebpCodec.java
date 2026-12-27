@@ -31,6 +31,14 @@ public final class CgWebpCodec implements CgImageCodec {
     }
 
     @Override
+    public int[] durations(byte[] file, CgImageInfo info, CgDecodeRequest request) throws CgImageException {
+        CgWebpContainer container = walk(file, request);
+        int[] out = new int[info.frames()];
+        for (int i = 0; i < out.length && i < container.parts.size(); i++) out[i] = container.parts.get(i).duration;
+        return out;
+    }
+
+    @Override
     public CgFrameReader open(byte[] file, CgImageInfo info, CgDecodeRequest request) throws CgImageException {
         return new CgWebpReader(file, walk(file, request), info, request);
     }
