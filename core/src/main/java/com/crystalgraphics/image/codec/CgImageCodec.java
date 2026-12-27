@@ -29,6 +29,11 @@ public interface CgImageCodec {
     /** The header's account of the file. */
     CgImageInfo info(byte[] file, CgDecodeRequest request) throws CgImageException;
 
+    /** How long each frame shows, in milliseconds as it plays, without decoding one; as many as {@code info} says. */
+    default int[] durations(byte[] file, CgImageInfo info, CgDecodeRequest request) throws CgImageException {
+        return new int[info.frames()];
+    }
+
     /** The frames in order. {@code info} is {@link #info}'s answer, already within the caps. */
     CgFrameReader open(byte[] file, CgImageInfo info, CgDecodeRequest request) throws CgImageException;
 }

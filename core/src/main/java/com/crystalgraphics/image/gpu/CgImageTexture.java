@@ -150,7 +150,7 @@ public final class CgImageTexture implements CgImageAttachment {
             }
             return timeline;
         }
-        CgImageTimeline times = image.timeline();
+        CgImageTimeline times = image.stream() != null ? null : image.timeline();
         int count = times == null ? 1 : times.count();
         int width = HEADER + count;
         if (timeline == null || timeline.getWidth() != width) {

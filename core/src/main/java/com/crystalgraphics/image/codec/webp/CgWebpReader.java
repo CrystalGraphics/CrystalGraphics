@@ -15,7 +15,7 @@ final class CgWebpReader implements CgFrameReader {
     private final CgWebpContainer container;
     private final CgImageInfo info;
     private final CgDecodeRequest request;
-    private final CgFrameCanvas canvas;
+    private CgFrameCanvas canvas;
     private int next;
     private int duration;
     @Nullable private String problem;
@@ -54,6 +54,23 @@ final class CgWebpReader implements CgFrameReader {
         duration = info.animated() ? part.duration : 0;
         next++;
         return true;
+    }
+
+    @Override
+    public int seek(int frame) {
+        int from = Math.min(frame, container.parts.size() - 1);
+        while (from > 0 && !alone(container.parts.get(from))) from--;
+        // Nearer as it stands: nothing between here and there starts afresh
+        if (next > from && next <= frame) return next;
+        next = from;
+        canvas = new CgFrameCanvas(info.width(), info.height());
+        problem = null;
+        return from;
+    }
+
+    /** Whether a frame needs none before it: it covers the canvas and replaces what is there. */
+    private boolean alone(CgWebpContainer.Part part) {
+        return !part.blend && part.x == 0 && part.y == 0 && part.width == info.width() && part.height == info.height();
     }
 
     @Override

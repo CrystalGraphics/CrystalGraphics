@@ -71,7 +71,7 @@ final class CgPngReader implements CgFrameReader {
     }
 
     /** A delay of 10 ms or less plays as 100 ms, as browsers play it. */
-    private static int millis(int num, int den) {
+    static int millis(int num, int den) {
         int ms = (int) Math.round(num * 1000.0 / (den == 0 ? 100 : den));
         return ms <= 10 ? 100 : ms;
     }

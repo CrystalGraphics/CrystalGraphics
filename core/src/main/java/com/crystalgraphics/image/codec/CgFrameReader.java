@@ -24,6 +24,14 @@ public interface CgFrameReader extends AutoCloseable {
     /** Decodes the next frame; false when there are no more. */
     boolean next() throws CgImageException;
 
+    /**
+     * Moves to where {@code frame} can be decoded from soonest: which frame {@link #next()} gives then, at most
+     * {@code frame}. -1, having moved nothing, where only a reader opened again can go back to it.
+     */
+    default int seek(int frame) {
+        return -1;
+    }
+
     /** The current frame: RGBA8, rows top first, straight alpha, at the file's size. */
     byte[] pixels();
 
