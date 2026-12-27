@@ -98,6 +98,53 @@ public class CgImagePlaybackTest {
         once.release();
     }
 
+    @Test
+    public void aSpeedCarriesOnFromTheFrameShowing() throws IOException {
+        CgImage image = CgImages.of("loop.webp", animation(64, 3, 0));
+        CgImagePlayback playback = image.playback();
+        assertTrue(image.ready());
+        assertEquals(0, image.frameAt(100.0));
+        assertEquals(1, image.frameAt(100.1));
+        playback.speed(0.5, 100.1);
+        assertEquals("at once, where it was", 100, playback.elapsedMs(100.1));
+        assertEquals(150, playback.elapsedMs(100.2));
+        assertEquals(2, image.frameAt(100.3));
+        playback.pause(100.3);
+        playback.speed(2.0, 105.0);
+        playback.play(110.0);
+        assertEquals(200, playback.elapsedMs(110.0));
+        assertEquals(300, playback.elapsedMs(110.05));
+        image.release();
+    }
+
+    /** Held whole and streamed alike. */
+    @Test
+    public void aLoopCanBeTurnedOffAndOn() throws IOException {
+        for (boolean streamed : new boolean[] {false, true}) {
+            if (streamed) CgImages.RESIDENT_BYTES.set(CgVar.Source.CODE, 0);
+            CgImage image = CgImages.of("loop.webp", animation(64, 3, 0));
+            assertTrue(image.ready());
+            assertTrue(image.loops());
+            image.playback().pause();
+            image.playback().seek(750);
+            image.loop(false);
+            assertFalse(image.loops());
+            assertEquals("in its last play", 150, image.playback().positionMs());
+            image.playback().play();
+            double now = CgFrameClock.seconds();
+            for (double t = 0.0; t < 1.0; t += 0.01) image.frameAt(now + t);
+            assertEquals(2, image.frameAt(now + 1.0));
+            assertFalse(image.animatingAt(now + 1.0));
+            image.loop(true);
+            image.playback().restart();
+            now = CgFrameClock.seconds();
+            for (double t = 0.0; t < 0.35; t += 0.01) image.frameAt(now + t);
+            assertTrue(image.animatingAt(now + 0.35));
+            assertEquals(0, image.frameAt(now + 0.35));
+            image.release();
+        }
+    }
+
     /** A streamed animation steps through every frame in turn, and carries on after a long gap. */
     @Test
     public void aStreamedPictureStepsInTurn() throws IOException {

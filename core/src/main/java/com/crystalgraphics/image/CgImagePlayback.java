@@ -3,6 +3,8 @@ package com.crystalgraphics.image;
 import com.crystalgraphics.render.CgFrameClock;
 import com.crystalgraphics.settings.CgGraphicsSettings;
 
+import javax.annotation.Nullable;
+
 /**
  * One file's clock, which every handle and size of it plays by. It starts the first time a frame is asked for; take it
  * from {@link CgImage#playback()} to control it.
@@ -13,6 +15,7 @@ import com.crystalgraphics.settings.CgGraphicsSettings;
  * playback.seek(1500);              // 1.5 s in, still paused
  * playback.play();                  // on from there
  * playback.restart();               // from the first frame, playing
+ * playback.speed(0.25);             // slow motion, from the frame showing
  * }</pre>
  *
  * <ul>
@@ -36,6 +39,10 @@ public final class CgImagePlayback {
     private double startedAt = Double.NaN;
     private boolean paused;
     private long pausedMs;
+    private double speed = 1.0;
+    /** Whether it goes round again whatever its file says, or null for as its file says. @see CgImage#loop */
+    @Nullable
+    private Boolean loop;
     /** Moves with each control that changes where it is: a streamed picture decodes its way there again. */
     private int revision;
 
@@ -75,6 +82,36 @@ public final class CgImagePlayback {
         seek(ms, CgFrameClock.seconds(), paused());
     }
 
+    /**
+     * How fast it plays, from where it is now: 1 as its file says, 0.5 half as fast. {@link #seek} and {@link #positionMs}
+     * stay in the file's own milliseconds.
+     *
+     * @throws IllegalArgumentException for one that is not above 0; {@link #pause} holds a frame
+     */
+    public void speed(double times) {
+        speed(times, CgFrameClock.seconds());
+    }
+
+    public synchronized double speed() {
+        return speed;
+    }
+
+    synchronized void speed(double times, double now) {
+        if (!(times > 0.0) || Double.isInfinite(times)) throw new IllegalArgumentException("not a speed: " + times);
+        long at = paused || Double.isNaN(startedAt) ? 0 : since(now);
+        speed = times;
+        if (!paused && !Double.isNaN(startedAt)) startAt(at, now);
+    }
+
+    synchronized void loop(boolean on) {
+        loop = on;
+    }
+
+    /** How many times it plays, 0 forever, where its file says {@code file}. */
+    synchronized int plays(int file) {
+        return loop == null ? file : loop ? 0 : 1;
+    }
+
     public synchronized boolean paused() {
         return paused;
     }
@@ -95,14 +132,14 @@ public final class CgImagePlayback {
     synchronized void play(double now) {
         if (!paused) return;
         paused = false;
-        startedAt = now - pausedMs / 1000.0;
+        startAt(pausedMs, now);
         moved();
     }
 
     synchronized void seek(long ms, double now, boolean hold) {
         paused = hold;
         pausedMs = Math.max(0, ms);
-        startedAt = now - pausedMs / 1000.0;
+        startAt(pausedMs, now);
         revision++;
         moved();
     }
@@ -123,6 +160,10 @@ public final class CgImagePlayback {
 
     // The nudge keeps a time on a frame boundary from rounding down into the frame before
     private long since(double now) {
-        return (long) ((now - startedAt) * 1000.0 + 1e-3);
+        return (long) ((now - startedAt) * 1000.0 * speed + 1e-3);
+    }
+
+    private void startAt(long ms, double now) {
+        startedAt = now - ms / 1000.0 / speed;
     }
 }

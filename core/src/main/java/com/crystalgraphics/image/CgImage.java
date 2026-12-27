@@ -282,8 +282,50 @@ public final class CgImage {
     @Nullable
     public synchronized CgImageTimeline timeline() {
         CgImageTimeline whole = source.timeline;
-        if (whole != null) return whole;
-        return framesTimeline();
+        return whole != null ? played(whole) : framesTimeline();
+    }
+
+    /** {@code file}'s times, played as many times as {@link #loop} asks. */
+    private CgImageTimeline played(CgImageTimeline file) {
+        int plays = source.playback.plays(file.plays());
+        if (plays == file.plays()) return file;
+        if (loopedFrom != file || looped.plays() != plays) {
+            looped = file.played(plays);
+            loopedFrom = file;
+        }
+        return looped;
+    }
+
+    @Nullable
+    private CgImageTimeline looped, loopedFrom;
+
+    /**
+     * Whether it goes round again, whatever its file says; off, the play it is in is its last. Every drawing of the file
+     * follows, as with {@link #playback()}.
+     *
+     * <pre>{@code
+     * image.loop(false);          // stops at its last frame
+     * image.loops();              // false
+     * }</pre>
+     *
+     * <p>One that had ended stays on its last frame until {@code playback().restart()}. Nothing happens to a still, or
+     * before {@link #timeline()} is known.</p>
+     */
+    public synchronized void loop(boolean on) {
+        CgImageTimeline times = timeline();
+        if (times == null || loops() == on) return;
+        CgImagePlayback playback = source.playback;
+        long at = playback.positionMs();
+        boolean ended = times.endedAt(at);
+        playback.loop(on);
+        if (ended) playback.pause();
+        playback.seek(ended ? times.startMs(times.count() - 1) : at % Math.max(1, times.totalMs()));
+    }
+
+    /** Whether it goes round again once it has played: as {@link #loop} asked, else as its file says. */
+    public boolean loops() {
+        CgImageTimeline times = timeline();
+        return times != null && times.plays() == 0;
     }
 
     /** The timeline of the frames held, which a file broken part-way has fewer of. */
@@ -295,7 +337,7 @@ public final class CgImage {
             timeline = CgImageTimeline.of(c.frames);
             timedFor = c;
         }
-        return timeline;
+        return played(timeline);
     }
 
     synchronized int frameAt(double now) {
@@ -314,7 +356,7 @@ public final class CgImage {
         if (c.frames != null) {
             return c.frames.count() > 1 && !framesTimeline().endedAt(source.playback.elapsedMs(now));
         }
-        int plays = loopCount();
+        int plays = source.playback.plays(loopCount());
         return c.stream.count() > 1 && !(plays > 0 && streamPlays >= plays);
     }
 
@@ -333,7 +375,7 @@ public final class CgImage {
             streamNextMs = ms + stream.durationMs();
         }
         streamRevision = revision;
-        CgImageTimeline times = source.timeline;
+        CgImageTimeline times = timeline();
         if (moved && times != null) {
             seeking = true;
             stream.seek(times.frameAt(ms));
@@ -349,7 +391,7 @@ public final class CgImage {
             streamPlays = (int) (ms / total);
             streamNextMs = ms / total * total + times.startMs(Math.min(streamFrame, times.count() - 1)) + stream.durationMs();
         }
-        int plays = loopCount();
+        int plays = source.playback.plays(loopCount());
         while (ms >= streamNextMs) {
             int count = stream.count();
             if (count <= 1) break;

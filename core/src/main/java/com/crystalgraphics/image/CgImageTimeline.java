@@ -32,6 +32,13 @@ public final class CgImageTimeline {
         this.eachMs = Math.max(0, each);
     }
 
+    private CgImageTimeline(CgImageTimeline of, int plays) {
+        this.starts = of.starts;
+        this.totalMs = of.totalMs;
+        this.eachMs = of.eachMs;
+        this.plays = plays;
+    }
+
     public static CgImageTimeline of(CgImageFrames frames) {
         int[] durations = new int[frames.count()];
         for (int i = 0; i < durations.length; i++) durations[i] = frames.durationMs(i);
@@ -42,6 +49,11 @@ public final class CgImageTimeline {
     public static CgImageTimeline of(int[] durationsMs, int plays) {
         if (durationsMs.length == 0) throw new IllegalArgumentException("no frames");
         return new CgImageTimeline(durationsMs, plays);
+    }
+
+    /** The same frames, played {@code plays} times (0 forever). */
+    CgImageTimeline played(int plays) {
+        return plays == this.plays ? this : new CgImageTimeline(this, plays);
     }
 
     public int count() {
