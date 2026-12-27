@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
+import java.util.function.IntToDoubleFunction;
 
 import javax.annotation.Nullable;
 
@@ -77,6 +78,9 @@ public final class SvgAnimation extends SvgTypedNode<SvgAnimation> {
     private enum Mode { NONE, VALUES, FROM_TO, TO, FROM_BY, BY, PATH }
 
     private enum Calc { LINEAR, DISCRETE, PACED, SPLINE }
+
+    /** A value written {@code inherit}: the parent's, without what animates it, read when it is wanted. */
+    private static final Object INHERIT = new Object();
 
     private final Kind kind;
     private final SmilTiming timing;
@@ -607,6 +611,7 @@ public final class SvgAnimation extends SvgTypedNode<SvgAnimation> {
         valid = null;
         parsed = new ArrayList<>();
         mixed = summed = null;
+        pacedTimes = new float[0];
         mode = Mode.NONE;
         motionPoints = null;
         contours = null;
@@ -721,6 +726,9 @@ public final class SvgAnimation extends SvgTypedNode<SvgAnimation> {
     @Nullable
     private Object parse(SvgAnimatedProperty p, @Nullable String text) {
         if (text == null) return null;
+        if (kind == Kind.ANIMATE || kind == Kind.SET) {
+            if (!(p instanceof SvgAttributeProperty) && text.trim().equals("inherit")) return INHERIT;
+        }
         // An attribute's transform is read in SVG's own syntax; the element's is style, so in CSS's
         String css = kind != Kind.TRANSFORM ? text.trim() : p instanceof SvgAttributeProperty ? transformType + "(" + text + ")"
                 : SvgReader.transform(transformType + "(" + text + ")");
@@ -757,13 +765,17 @@ public final class SvgAnimation extends SvgTypedNode<SvgAnimation> {
 
     /** {@code calcMode="paced"}: key times from the distance between values, where the property can measure it. */
     private void pace(SvgAnimatedProperty p) {
+        pace(parsed.size(), i -> p.distance(parsed.get(i), parsed.get(i + 1)));
+    }
+
+    /** Key times in proportion to {@code distance} from each value to the next; none where one is negative. */
+    private void pace(int n, IntToDoubleFunction distance) {
         pacedTimes = new float[0];
-        int n = parsed.size();
         if (n <= 1) return;
         float[] times = new float[n];
         float total = 0f;
         for (int i = 0; i < n - 1; i++) {
-            float d = p.distance(parsed.get(i), parsed.get(i + 1));
+            float d = (float) distance.applyAsDouble(i);
             if (d < 0f) return;
             total += d;
             times[i + 1] = d;
@@ -832,13 +844,16 @@ public final class SvgAnimation extends SvgTypedNode<SvgAnimation> {
         // set: only ever its to value
         if (kind == Kind.SET) {
             if (parsed.isEmpty()) return null;
-            return parsed.get(parsed.size() - 1);
+            return inherited(p, parsed.get(parsed.size() - 1));
         }
         if (c == Calc.DISCRETE && mode != Mode.VALUES) effective = effective < 0.5f ? 0f : 1f;
         Object fromValue = mode == Mode.TO ? underlying : parsed.get(fromIndex);
         Object toValue = parsed.get(toIndex);
+        fromValue = inherited(p, fromValue);
+        toValue = inherited(p, toValue);
         if (fromValue == null || toValue == null) return toValue;
-        if (!p.interpolates()) return effective < 0.5f ? fromValue : toValue;
+        // A keyword gives way past halfway, not at it (Blink's DiscreteSelectValue)
+        if (!p.interpolates()) return effective > 0.5f ? toValue : fromValue;
         Object result = p.interpolate(fromValue, toValue, effective, mixed);
         if (result != fromValue && result != toValue) mixed = result;
         boolean cumulative = accumulate && mode != Mode.TO;
@@ -856,6 +871,13 @@ public final class SvgAnimation extends SvgTypedNode<SvgAnimation> {
             if (sum != null) result = summed = sum;
         }
         return result;
+    }
+
+    @Nullable
+    private Object inherited(SvgAnimatedProperty p, @Nullable Object value) {
+        if (value != INHERIT) return value;
+        SvgNode target = resolveTarget();
+        return target != null && target.parent() instanceof SvgNode up ? p.base(up) : null;
     }
 
     /** Buffers this animation's values are mixed and summed into, so that playing one makes nothing each frame. */
@@ -945,6 +967,9 @@ public final class SvgAnimation extends SvgTypedNode<SvgAnimation> {
             out.set(1, new float[] {out.get(0)[0] + out.get(1)[0], out.get(0)[1] + out.get(1)[1]});
         }
         motionPoints = out;
+        if (calcMode() == Calc.PACED) {
+            pace(out.size(), i -> Math.hypot(out.get(i + 1)[0] - out.get(i)[0], out.get(i + 1)[1] - out.get(i)[1]));
+        }
         return out;
     }
 

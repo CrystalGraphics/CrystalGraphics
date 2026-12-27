@@ -454,12 +454,15 @@ public final class SmilTiming {
 
     // ── linking ──
 
-    /** Looks each sync-base condition's element up, and takes its times once it has an interval. Safe to call again. */
+    /**
+     * Looks each sync-base condition's element up, and takes its times once it has an interval. Safe to call again.
+     * The element may be this one: {@code begin="0s; me.end + 1s"} is how an animation restarts itself.
+     */
     public void connect() {
         for (Condition c : conditions) {
             if (c.kind != Kind.SYNCBASE || c.base != null) continue;
             SmilTiming base = host.timed(c.baseId);
-            if (base == null || base == this) continue;
+            if (base == null) continue;
             c.base = base;
             base.addDependent(this);
         }

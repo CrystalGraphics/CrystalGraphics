@@ -153,6 +153,14 @@ public class SvgAnimationTimingTest {
     }
 
     @Test
+    public void anAnimationRestartsItselfByNamingItsOwnEnd() {
+        add(SvgAnimation.animate("v").fromTo("0", "10").dur("1s").begin("0s; me.end + 1s").id("me"));
+        assertNull(at(1.5f));
+        assertEquals(5f, at(2.5f), DELTA);
+        assertEquals("and again", 5f, at(4.5f), DELTA);
+    }
+
+    @Test
     public void endCutsAnIntervalAndMinKeepsItLonger() {
         add(SvgAnimation.animate("v").fromTo("0", "10").dur("10s").end("2s"));
         assertEquals(1f, at(1f), DELTA);
