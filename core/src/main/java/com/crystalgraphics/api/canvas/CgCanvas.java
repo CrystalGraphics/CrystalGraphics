@@ -497,6 +497,11 @@ public final class CgCanvas {
         return this;
     }
 
+    /** Whether {@link #pixelSnap(boolean)} is on now. */
+    public boolean pixelSnap() {
+        return snap;
+    }
+
     /** Clips later items to a rect, intersected with the clip now. */
     public CgCanvas clip(float x, float y, float w, float h) {
         return clip(x, y, w, h, null);
