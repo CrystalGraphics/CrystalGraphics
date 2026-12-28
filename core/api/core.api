@@ -5255,7 +5255,7 @@ com/crystalgraphics/api/text/CgBakedGlyphs
   field public,static,final EMPTY Lcom/crystalgraphics/api/text/CgBakedGlyphs;
   field public,static,final LAYER B
   field public,static,final OWN_COLOUR B
-  method public <init> (I[Lcom/crystalgraphics/api/font/CgFontKey;[Lcom/crystalgraphics/api/font/CgFont;[I[F[F[F[I[Z[F[F[I[Lcom/crystalgraphics/api/text/CgTextDecorationRect;[Z[F[B[Lcom/crystalgraphics/api/text/CgGlyphPicture;[Z)V
+  method public <init> (I[Lcom/crystalgraphics/api/font/CgFontKey;[Lcom/crystalgraphics/api/font/CgFont;[I[F[F[F[I[Z[F[F[I[I[Lcom/crystalgraphics/api/text/CgTextDecorationRect;[Z[F[B[Lcom/crystalgraphics/api/text/CgGlyphPicture;[Z)V
   method public argbColor ()[I
   method public colourLayer ()[B
   method public decorations ()[Lcom/crystalgraphics/api/text/CgTextDecorationRect;
@@ -5268,6 +5268,7 @@ com/crystalgraphics/api/text/CgBakedGlyphs
   method public lineAscent ()[F
   method public lineHeight ()[F
   method public lineStart ()[I
+  method public lineTextStart ()[I
   method public offsetX ()[F
   method public penX ()[F
   method public penY ()[F
@@ -5566,9 +5567,10 @@ com/crystalgraphics/api/text/CgShapedParagraph
 com/crystalgraphics/api/text/CgShapedParagraph$Slice
   access public,final,record
   extends java/lang/Record
-  method public <init> (Ljava/lang/String;Ljava/util/List;Lcom/crystalgraphics/text/layout/CgReshapeContext;)V
+  method public <init> (Ljava/lang/String;ILjava/util/List;Lcom/crystalgraphics/text/layout/CgReshapeContext;)V
   method public context ()Lcom/crystalgraphics/text/layout/CgReshapeContext;
   method public runs ()Ljava/util/List;
+  method public start ()I
   method public text ()Ljava/lang/String;
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
@@ -5614,6 +5616,8 @@ com/crystalgraphics/api/text/CgShapedRun
   method public inlineBox (Lcom/crystalgraphics/api/text/CgInlineBox;)Lcom/crystalgraphics/api/text/CgShapedRun;
   method public language ()Ljava/lang/String;
   method public language (Ljava/lang/String;)Lcom/crystalgraphics/api/text/CgShapedRun;
+  method public marker ()Z
+  method public marker (Z)Lcom/crystalgraphics/api/text/CgShapedRun;
   method public offsetsX ()[F
   method public offsetsX ([F)Lcom/crystalgraphics/api/text/CgShapedRun;
   method public offsetsY ()[F
@@ -17920,6 +17924,7 @@ com/crystalgraphics/render/ui/property/CgClipTree
   method public add (IILorg/joml/Matrix4f;FFFFF[F[F[F)I
   method public add (ILorg/joml/Matrix4f;FFFFF[F[F[F)I
   method public addCopy ([FIII)I
+  method public addJoined (IIIFFFFF[F[F)I
   method public addPixelRect (IIIIIIF)I
   method public copyFrom (Lcom/crystalgraphics/render/ui/property/CgClipTree;)V
   method public count ()I
@@ -22208,7 +22213,7 @@ com/crystalgraphics/svg/paint/SvgGradient
   method public href (Ljava/lang/String;)Lcom/crystalgraphics/svg/paint/SvgGradient;
   method public isRadial ()Z
   method public line (FFFF)Lcom/crystalgraphics/svg/paint/SvgGradient;
-  method public paint (Lcom/crystalgraphics/svg/SvgDocument;FFFF[FFFFZ)Lcom/crystalgraphics/api/paint/CgPaint;
+  method public paint (Lcom/crystalgraphics/svg/SvgDocument;FFFF[FFFIFZ)Lcom/crystalgraphics/api/paint/CgPaint;
   method public relative ()Z
   method public set (Ljava/lang/String;FZ)Lcom/crystalgraphics/svg/paint/SvgGradient;
   method public space (Lcom/crystalgraphics/api/vector/CgVectorPath;)Lorg/joml/Matrix4f;
@@ -22354,6 +22359,7 @@ com/crystalgraphics/svg/render/SvgPainter
   method public stroke (Lcom/crystalgraphics/svg/style/SvgStyle;Lcom/crystalgraphics/api/vector/CgVectorPath;F)Lcom/crystalgraphics/api/vector/CgStroke;
   method public underText (Ljava/util/function/Consumer;)Lcom/crystalgraphics/svg/render/SvgPainter;
   method public,static fit (FFFFLjava/lang/String;FFFF)[F
+  method public,static multiply (II)I
   method public,static outgrows (Lcom/crystalgraphics/svg/SvgNode;FFFF)Z
   method public,static scaleAlpha (IF)I
 com/crystalgraphics/svg/render/SvgPaths
@@ -23195,6 +23201,21 @@ com/crystalgraphics/text/layout/CgShapedRunCache$FamilyKey
   method public hashCode ()I
   method public settings ()Lcom/crystalgraphics/api/font/CgFontSettings;
   method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/text/layout/CgTextHits
+  access public,final
+  extends java/lang/Object
+  method public caretAt (F)I
+  method public edges (I)[F
+  method public end ()I
+  method public letterAt (F)I
+  method public spans (IILcom/crystalgraphics/text/layout/CgTextHits$Spans;)V
+  method public start ()I
+  method public width ()F
+  method public,static of (Lcom/crystalgraphics/api/text/CgTextLayout;ILjava/lang/CharSequence;)Lcom/crystalgraphics/text/layout/CgTextHits;
+com/crystalgraphics/text/layout/CgTextHits$Spans
+  access public,abstract,interface
+  extends java/lang/Object
+  method public,abstract span (FF)V
 com/crystalgraphics/text/layout/CgTextLayoutCache
   access public,final
   extends java/lang/Object
@@ -23536,6 +23557,7 @@ com/crystalgraphics/text/render/CgTextDraw
   method public sameAs (Lcom/crystalgraphics/text/render/CgTextDraw;)Z
   method public scopes ([I)Lcom/crystalgraphics/text/render/CgTextDraw;
   method public set (Lcom/crystalgraphics/text/render/CgTextDraw;)Lcom/crystalgraphics/text/render/CgTextDraw;
+  method public solid (I)Lcom/crystalgraphics/text/render/CgTextDraw;
   method public style ()Lcom/crystalgraphics/text/style/CgTextStyle;
   method public style (Lcom/crystalgraphics/text/style/CgTextStyle;)Lcom/crystalgraphics/text/render/CgTextDraw;
   method public submit ()Z

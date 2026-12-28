@@ -800,7 +800,7 @@ public final class CgTextBatch {
             }
         }
 
-        CgTextDecorationRect[] decorations = layout.baked().decorations();
+        CgTextDecorationRect[] decorations = draw.solid != 0 ? NO_DECORATIONS : layout.baked().decorations();
         if (glyphCount > 0 || decorations.length > 0) {
             try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT_DETAIL, "draw.submitSortedQuads")) {
                 sortAndRecord(glyphCount, decorations, fontKey.getTargetPx(), effectiveTargetPx, wantMsdf, draw, pose,
@@ -1171,7 +1171,7 @@ public final class CgTextBatch {
                     if (layer.kind() == CgEffect.Kind.FILL) {
                         rgba = (colourLayer[localIndex] & CgBakedGlyphs.OWN_COLOUR) != 0
                                 ? ownArgb(draw.argb(), resolvedGlyphs.argbColor[localIndex], layer)
-                                : fillArgb(draw.argb(), resolvedGlyphs.argbColor[localIndex], layer);
+                                : fillArgb(draw.argb(), draw.solid != 0 ? draw.solid : resolvedGlyphs.argbColor[localIndex], layer);
                     } else if (layer.kind() == CgEffect.Kind.SATIN) {
                         rgba = stepArgb(draw.argb(), layer);
                         c0w = KIND_SATIN;
@@ -1455,6 +1455,8 @@ public final class CgTextBatch {
                 || step.paint().kind() == CgEffectPaint.Kind.GRADIENT && step.paint().space() == CgEffectPaint.Space.DISTANCE;
     }
 
+
+    private static final CgTextDecorationRect[] NO_DECORATIONS = new CgTextDecorationRect[0];
 
     /**
      * A fill's colour on one glyph: its span's colour in place of a colour paint (under a gradient or a material, over

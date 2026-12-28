@@ -81,6 +81,8 @@ public final class CgTextDraw {
     int[] layerScopes = new int[0];
     int scopedLayers;
     boolean contained = true;
+    /** {@link #solid}'s colour; 0 for none. */
+    int solid;
     float paintX, paintY, paintW, paintH;
     int clip;
     int spatialNode, effectNode;
@@ -123,6 +125,7 @@ public final class CgTextDraw {
         glyphScopes = null;
         scopedLayers = 0;
         contained = true;
+        solid = 0;
         paintX = paintY = paintW = paintH = 0f;
         clip = 0;
         spatialNode = effectNode = 0;
@@ -138,7 +141,7 @@ public final class CgTextDraw {
         return layout == other.layout && paragraph == other.paragraph && Objects.equals(text, other.text)
                 && font == other.font && family == other.family && maxWidth == other.maxWidth
                 && maxHeight == other.maxHeight && targetPx == other.targetPx && x == other.x && y == other.y
-                && rgba == other.rgba && opacity == other.opacity && style == other.style && contained == other.contained && clip == other.clip
+                && rgba == other.rgba && opacity == other.opacity && style == other.style && contained == other.contained && solid == other.solid && clip == other.clip
                 && paintX == other.paintX && paintY == other.paintY && paintW == other.paintW && paintH == other.paintH
                 && spatialNode == other.spatialNode && effectNode == other.effectNode && gamma.equals(other.gamma)
                 && sameScopes(other);
@@ -164,6 +167,7 @@ public final class CgTextDraw {
         if (layerScopes.length < other.scopedLayers) layerScopes = new int[other.layerScopes.length];
         System.arraycopy(other.layerScopes, 0, layerScopes, 0, other.scopedLayers);
         contained = other.contained;
+        solid = other.solid;
         paintX = other.paintX;
         paintY = other.paintY;
         paintW = other.paintW;
@@ -228,6 +232,21 @@ public final class CgTextDraw {
     /** A tint over every layer of its style, {@code 0xAARRGGBB}: opaque white, the default, leaves them as they are. */
     public CgTextDraw color(int argb) {
         this.rgba = argb;
+        return this;
+    }
+
+    /**
+     * Fills every glyph in {@code argb}, whatever its style's paint or its span says, and draws no decorations; a colour
+     * glyph keeps its own colours. 0, the default, is off. For recolouring letters over text already drawn:
+     *
+     * <pre>{@code
+     * draw.layout(layout).family(family).at(x, y).submit();                        // the text
+     * draw.layout(layout).family(family).at(x, y).solid(0xFFFFFFFF)                // its selected letters again, white
+     *     .scopes(selectedByGlyph).layerScope(0, 1).submit();                      // 1 where selected, on a one-fill style
+     * }</pre>
+     */
+    public CgTextDraw solid(int argb) {
+        this.solid = argb;
         return this;
     }
 
