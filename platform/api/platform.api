@@ -1419,13 +1419,28 @@ com/crystalgraphics/platform/gl/sync/GLTimerQuery
 com/crystalgraphics/platform/input/CgClipboard
   access public,final
   extends java/lang/Object
+  field public,static,final BITMAP Ljava/lang/String;
+  field public,static,final CUT Ljava/lang/String;
+  field public,static,final FILES Ljava/lang/String;
   field public,static,final HOST Lcom/crystalgraphics/platform/CgService;
+  field public,static,final HTML Ljava/lang/String;
+  field public,static,final PNG Ljava/lang/String;
+  field public,static,final SVG Ljava/lang/String;
+  field public,static,final TEXT Ljava/lang/String;
+  method public,static formats ()Ljava/util/List;
   method public,static get ()Ljava/lang/String;
+  method public,static read (Ljava/lang/String;)[B
+  method public,static sequence ()J
   method public,static set (Ljava/lang/String;)V
+  method public,static write (Ljava/util/Map;)V
 com/crystalgraphics/platform/input/CgClipboard$Host
   access public,abstract,interface
   extends java/lang/Object
   field public,static,final NONE Lcom/crystalgraphics/platform/input/CgClipboard$Host;
+  method public formats ()Ljava/util/List;
+  method public read (Ljava/lang/String;)[B
+  method public sequence ()J
+  method public write (Ljava/util/Map;)V
   method public,abstract get ()Ljava/lang/String;
   method public,abstract set (Ljava/lang/String;)V
 com/crystalgraphics/platform/input/CgGlfwKeyCodes
