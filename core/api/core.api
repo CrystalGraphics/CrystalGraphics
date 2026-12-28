@@ -10642,6 +10642,7 @@ com/crystalgraphics/image/CgImages
   method public,static of (Ljava/lang/String;)Lcom/crystalgraphics/image/CgImage;
   method public,static of (Ljava/lang/String;FF)Lcom/crystalgraphics/image/CgImage;
   method public,static of (Ljava/lang/String;[B)Lcom/crystalgraphics/image/CgImage;
+  method public,static read (Ljava/lang/String;)[B
   method public,static traceCounters ()V
 com/crystalgraphics/image/cache/CgDecodedCache
   access public,final

@@ -106,8 +106,13 @@ public final class CgImages {
         source.dispose();
     }
 
-    /** The whole file, read within the caps. */
-    static byte[] read(String path) throws IOException {
+    /**
+     * The whole file behind a picture's address (a resource id, a file or a {@code data:} URL), read within the caps.
+     * A web address is not read here.
+     *
+     * <pre>{@code byte[] file = CgImages.read("mymod:textures/wolf.png");   // off the frame thread }</pre>
+     */
+    public static byte[] read(String path) throws IOException {
         int most = CgImageCaps.forPath(path).maxEncodedBytes();
         if (CgDataUrl.is(path)) return CgDataUrl.parse(path, most).body();
         try (InputStream in = CgIO.openStream(path)) {
