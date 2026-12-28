@@ -982,6 +982,7 @@ public final class CgTextLayoutEngine {
                 .sourceStart(run.sourceStart()).sourceEnd(run.sourceEnd())
                 .argbColor(span.argbColor()).decorations(span.decorations()).decorationArgb(span.decorationArgb()).palette(span.palette())
                 .shapedAs(run).extent(span.extent()).baselineShift(span.baselineShift() + run.baselineShift())
+                .shiftX(span.shiftX()).shiftY(span.shiftY())
                 .decorationShift(span.decorationShift()).decorationScale(span.decorationScale()).decorationLook(span.decorationLook())
                 .safeToBreakBefore(run.safeToBreakBefore())
                 .syntheticBold(face.syntheticBold()).syntheticSkew(face.syntheticSkew()).emoji(run.emoji());
@@ -1028,6 +1029,7 @@ public final class CgTextLayoutEngine {
                         .family(span.family())
                         .box(span.box())
                         .extent(span.extent())
+                        .shiftX(span.shiftX()).shiftY(span.shiftY())
                         // Room at an end belongs to the paragraph that end is in
                         .startSpace(span.start() >= rangeStart ? span.startSpace() : 0f)
                         .endSpace(span.end() <= rangeEnd ? span.endSpace() : 0f)
@@ -1164,7 +1166,7 @@ public final class CgTextLayoutEngine {
                     .decorationArgb(run.decorationArgb())
                     .palette(run.palette())
                     .extent(run.extent())
-                    .baselineShift(run.baselineShift())
+                    .baselineShift(run.baselineShift()).shiftX(run.shiftX()).shiftY(run.shiftY())
                     .decorationShift(run.decorationShift()).decorationScale(run.decorationScale()).decorationLook(run.decorationLook())
                     .syntheticBold(run.syntheticBold())
                     .syntheticSkew(run.syntheticSkew());
@@ -1272,8 +1274,8 @@ public final class CgTextLayoutEngine {
                         fontKeys[index] = fontKey;
                         fonts[index] = font;
                         glyphIds[index] = colourGlyph < 0 ? ids[i] : colour.layerGlyph(colourGlyph, layer);
-                        penX[index] = penXCursor + offsetsX[i];
-                        penY[index] = lineBaseline + offsetsY[i] + baselineShift;
+                        penX[index] = penXCursor + offsetsX[i] + run.shiftX();
+                        penY[index] = lineBaseline + offsetsY[i] + baselineShift + run.shiftY();
                         offsetX[index] = offsetsX[i];
                         argbColor[index] = run.argbColor();
                         justifiable[index] = layer == layers - 1 && lineJustifiable[glyphInLine];
@@ -1310,9 +1312,10 @@ public final class CgTextLayoutEngine {
                     CgDecorationLook drawn = run.decorationLook() == null ? look : run.decorationLook();
                     for (CgTextDecoration kind : run.decorations()) {
                         CgTextDecorationRect whole = buildDecorationSegment(run, kind, fontKey, font, fallbackMetrics,
-                                runStartX, penXCursor, lineBaseline + run.decorationShift(), drawn.thickness(), drawn.underlineOffset());
+                                runStartX + run.shiftX(), penXCursor + run.shiftX(),
+                                lineBaseline + run.decorationShift() + run.shiftY(), drawn.thickness(), drawn.underlineOffset());
                         decorate(decorationRects, strokes, whole, kind, drawn.style(), drawn.rules(), line, r,
-                                sources == null ? null : sources.get(lineIndex), lineBaseline + run.baselineShift());
+                                sources == null ? null : sources.get(lineIndex), lineBaseline + run.baselineShift() + run.shiftY());
                     }
                 }
             }
