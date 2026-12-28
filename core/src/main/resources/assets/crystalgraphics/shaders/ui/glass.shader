@@ -187,6 +187,13 @@ void surface(in CgUiInput i, inout CgUiSurface s) {
     c.rgb += (hash12(gl_FragCoord.xy) - 0.5) * _Noise;
 #endif
 
+    // Half a level of noise either way, as gradients have: a wide blur is a shallow ramp, which an 8-bit target bands
+    float dither = (hash12(gl_FragCoord.xy + 17.0) - 0.5) / 255.0;
+#ifdef OVER_PICTURE
+    dither *= c.a;
+#endif
+    c.rgb += dither;
+
     // The quad's colour tints rgb; its alpha scales the pane.
     c.rgb *= i.color.rgb;
     // Held to 0..1, as the screen's 8-bit target holds it: saturation above 1 and the highlight pass white, which the
