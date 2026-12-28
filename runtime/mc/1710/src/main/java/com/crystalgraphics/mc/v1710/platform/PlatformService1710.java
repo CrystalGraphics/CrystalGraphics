@@ -23,6 +23,8 @@ import com.crystalgraphics.lwjgl2.Lwjgl2CursorService;
 import com.crystalgraphics.lwjgl2.ClipboardLwjgl2;
 import com.crystalgraphics.lwjgl2.InputLwjgl2;
 import com.crystalgraphics.platform.input.CgClipboard;
+import com.crystalgraphics.lwjgl2.Lwjgl2NativeWindow;
+import com.crystalgraphics.platform.CgDesktopLibrary;
 import com.crystalgraphics.platform.input.CgInput;
 import com.crystalgraphics.mc.v1710.CrystalGraphicsVersion;
 import com.crystalgraphics.mc.v1710.platform.actor.Actors1710;
@@ -144,6 +146,7 @@ public final class PlatformService1710 implements CgPlatformService {
             CgPlatform.provide(CgCursorService.SERVICE, new Lwjgl2CursorService());
             CgPlatform.provide(CgInput.HOST, InputLwjgl2.INSTANCE);
             CgPlatform.provide(CgClipboard.HOST, ClipboardLwjgl2.INSTANCE);
+            CgDesktopLibrary.installIfPresent(Lwjgl2NativeWindow.INSTANCE);
             CgPlatform.provide(CgHostResources.HOST, HostResources1710.INSTANCE);
             CgPlatform.provide(CgShaderPacks.HOST, CgShaderPacks.irisApi());   // Angelica
             // The client's levels and player, client only for the same reason.

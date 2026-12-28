@@ -15,6 +15,8 @@ import com.crystalgraphics.mc.legacy.platform.actor.ActorsLegacy;
 import com.crystalgraphics.mc.legacy.platform.actor.ServerActorsLegacy;
 import com.crystalgraphics.mc.legacy.platform.service.HostResourcesLegacy;
 import com.crystalgraphics.platform.input.CgClipboard;
+import com.crystalgraphics.lwjgl2.Lwjgl2NativeWindow;
+import com.crystalgraphics.platform.CgDesktopLibrary;
 import com.crystalgraphics.platform.input.CgInput;
 import com.crystalgraphics.platform.service.CgHostResources;
 import com.crystalgraphics.mc.legacy.platform.service.GameClassesLegacy;
@@ -139,6 +141,7 @@ public final class PlatformServiceLegacy implements CgPlatformService {
         CgPlatform.provide(CgCursorService.SERVICE, new Lwjgl2CursorService());
         CgPlatform.provide(CgInput.HOST, InputLwjgl2.INSTANCE);
         CgPlatform.provide(CgClipboard.HOST, ClipboardLwjgl2.INSTANCE);
+        CgDesktopLibrary.installIfPresent(Lwjgl2NativeWindow.INSTANCE);
         CgPlatform.provide(CgHostResources.HOST, HostResourcesLegacy.INSTANCE);
         ClientLegacy.install();
         CgPlatform.provide(CgAudioOutput.SERVICE, new Lwjgl2AudioOutput());

@@ -4,6 +4,7 @@ import com.crystalgraphics.mc.entity.CgClientEntities;
 import com.crystalgraphics.mc.item.CgCreativeTabs;
 import com.crystalgraphics.mc.model.CgVanillaPoses;
 import com.crystalgraphics.lifecycle.CgEngineLifecycle;
+import com.crystalgraphics.platform.CgDesktopLibrary;
 import com.crystalgraphics.mc.modern.platform.gl.GLDeviceModern;
 // 26.3 ships SDL3 and no GLFW, so a 26.3 node cannot even load the GLFW pair.
 //? if >=26.3 {
@@ -11,8 +12,10 @@ import com.crystalgraphics.mc.modern.platform.gl.GLDeviceModern;
 import com.crystalgraphics.sdl.InputSdl;
 import com.crystalgraphics.sdl.SdlCursorService;
 import com.crystalgraphics.sdl.SdlDisplayScale;
+import com.crystalgraphics.sdl.SdlNativeWindow;
 *///?} else {
 import com.crystalgraphics.lwjgl3.ClipboardGlfw;
+import com.crystalgraphics.lwjgl3.GlfwNativeWindow;
 import com.crystalgraphics.lwjgl3.GlfwCursorService;
 import com.crystalgraphics.lwjgl3.GlfwDisplayScale;
 import com.crystalgraphics.lwjgl3.GlfwHostWindow;
@@ -207,12 +210,14 @@ public final class PlatformServiceModern implements CgPlatformService {
         CgPlatform.provide(CgDisplayScale.SERVICE, new SdlDisplayScale());
         CgPlatform.provide(CgInput.HOST, new InputModern(InputSdl.INSTANCE));
         CgPlatform.provide(CgClipboard.HOST, ClipboardSdl.INSTANCE);
+        CgDesktopLibrary.installIfPresent(SdlNativeWindow.INSTANCE);
         *///?} else {
         CgPlatform.provide(CgCursorService.SERVICE,
                 new GlfwCursorService(PlatformServiceModern::windowHandle));
         CgPlatform.provide(CgDisplayScale.SERVICE, new GlfwDisplayScale(PlatformServiceModern::windowHandle));
         CgPlatform.provide(CgInput.HOST, new InputModern(new InputGlfw(PlatformServiceModern::windowHandle)));
         CgPlatform.provide(CgClipboard.HOST, new ClipboardGlfw(PlatformServiceModern::windowHandle));
+        CgDesktopLibrary.installIfPresent(GlfwNativeWindow.of(PlatformServiceModern::windowHandle));
         CgPlatform.provide(CgHostWindow.HOST, new GlfwHostWindow(PlatformServiceModern::windowHandle));
         //?}
         CgPlatform.provide(CgHostResources.HOST, HostResourcesModern.INSTANCE);
