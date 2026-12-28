@@ -789,12 +789,17 @@ public class CgLineBreaker {
 
     /** The advance of the spaces ending {@code run} that hang outside its line. */
     private float spaces(CgReshapeContext context, CgShapedRun run) {
-        if (breakSpaces || context == null || run.rtl()) return 0f;
+        return breakSpaces || context == null ? 0f : trailingSpaces(context.sourceText(), run);
+    }
+
+    /** The advance of the hanging spaces {@code run}'s text ends with: its last glyphs, or its first right to left. */
+    static float trailingSpaces(String text, CgShapedRun run) {
         float[] advances = run.advancesX();
         float width = 0f;
+        int glyph = run.rtl() ? 0 : advances.length - 1, step = run.rtl() ? 1 : -1;
         // A space is one glyph of its own
-        for (int at = run.sourceEnd(), glyph = advances.length - 1;
-             at > run.sourceStart() && glyph >= 0 && hangs(context.sourceText().charAt(at - 1)); at--, glyph--) {
+        for (int at = run.sourceEnd(); at > run.sourceStart() && glyph >= 0 && glyph < advances.length
+                && hangs(text.charAt(at - 1)); at--, glyph += step) {
             width += advances[glyph];
         }
         return width;

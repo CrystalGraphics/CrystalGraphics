@@ -198,6 +198,8 @@ public final class CgTextLayoutEngine {
         List<Float> lineWidths = new ArrayList<>();
         // what alignment measures a line by: the spaces it ends with hang past the edge, as in CSS
         List<Float> inkedWidths = new ArrayList<>();
+        // and how far left of that each line starts, for spaces that hang off its left end
+        List<Float> leftHangs = new ArrayList<>();
         List<CgReshapeContext> contexts = new ArrayList<>();
         // where each line's paragraph starts in the string
         List<Integer> textStarts = new ArrayList<>();
@@ -236,6 +238,7 @@ public final class CgTextLayoutEngine {
                 justifiableByLine.add(new boolean[0]);
                 lineWidths.add(0f);
                 inkedWidths.add(0f);
+                leftHangs.add(0f);
                 contexts.add(slice.context());
                 textStarts.add(slice.start());
                 aligns.add(lastAlign);
@@ -280,6 +283,7 @@ public final class CgTextLayoutEngine {
                     // Alignment shares out what the line leaves, so what is taken on the right counts as used
                     inkedWidths.add(taken + lineWidth(line) - hanging(line, slice.context(), flow) - hangingEnd(line, slice.context(),
                             cjk, p == slices.size() - 1 && i == paraLines.size() - 1, maxWidth));
+                    leftHangs.add(hangingLeft(line, slice.context(), flow));
                     contexts.add(slice.context());
                     textStarts.add(slice.start());
                     aligns.add(knobs.direction() == CgTextDirection.RTL ? fromRight(align) : align);
@@ -296,6 +300,7 @@ public final class CgTextLayoutEngine {
                 justifiableByLine.remove(last);
                 lineWidths.remove(last);
                 inkedWidths.remove(last);
+                leftHangs.remove(last);
                 textStarts.remove(last);
             }
             if (knobs.ellipsisMarker() != null && !ellipsisRuns.isEmpty() && !allLines.isEmpty()) {
@@ -305,6 +310,7 @@ public final class CgTextLayoutEngine {
                 allLines.set(lastIdx, withEllipsis);
                 lineWidths.set(lastIdx, lineWidth(withEllipsis));
                 inkedWidths.set(lastIdx, lineWidth(withEllipsis));
+                leftHangs.set(lastIdx, 0f);
                 justifiableByLine.set(lastIdx, new boolean[countGlyphs(withEllipsis)]);
             }
         }
@@ -324,7 +330,7 @@ public final class CgTextLayoutEngine {
         }
 
         float boxWidth = maxWidth > 0 ? maxWidth : totalWidth;
-        applyAlignment(baked, decorationStart, inkedWidths, aligns, boxWidth);
+        applyAlignment(baked, decorationStart, inkedWidths, leftHangs, aligns, boxWidth);
 
         float finalTotalHeight = 0f;
         for (float h : baked.lineHeight()) {
@@ -494,17 +500,28 @@ public final class CgTextLayoutEngine {
     /** The advance of the spaces a line ends with that hang past it. */
     private static float hanging(List<CgShapedRun> line, CgReshapeContext context, CgTextFlow flow) {
         if (line.isEmpty() || context == null || flow.breakSpaces()) return 0f;
-        // The run the line's text ends in: a mark of the other direction can stand after it
+        CgShapedRun last = logicallyLast(line);
+        // Right to left, spaces hang only off the line's left end
+        if (last.advancesX() == null || last.rtl() && last != visuallyFirst(line)) return 0f;
+        return CgLineBreaker.trailingSpaces(context.sourceText(), last);
+    }
+
+    /** The run a line's text ends in: a mark of the other direction can stand after it. */
+    private static CgShapedRun logicallyLast(List<CgShapedRun> line) {
         CgShapedRun last = line.get(0);
         for (CgShapedRun run : line) if (run.sourceEnd() > last.sourceEnd()) last = run;
-        float[] advances = last.advancesX();
-        if (last.rtl() || advances == null) return 0f;
-        float width = 0f;
-        for (int at = last.sourceEnd() - 1, glyph = advances.length - 1;
-             at >= last.sourceStart() && glyph >= 0 && CgLineBreaker.hangs(context.sourceText().charAt(at)); at--, glyph--) {
-            width += advances[glyph];
-        }
-        return width;
+        return last;
+    }
+
+    /** The first run with glyphs: what an indent or a step back leaves is none. */
+    private static CgShapedRun visuallyFirst(List<CgShapedRun> line) {
+        for (CgShapedRun run : line) if (run.glyphIds().length > 0) return run;
+        return line.get(0);
+    }
+
+    /** How far left of its aligned place a line starts: the width of the spaces that hang off that end. */
+    private static float hangingLeft(List<CgShapedRun> line, CgReshapeContext context, CgTextFlow flow) {
+        return !line.isEmpty() && logicallyLast(line).rtl() ? hanging(line, context, flow) : 0f;
     }
 
     private static CgTextAlign fromRight(CgTextAlign align) {
@@ -567,11 +584,11 @@ public final class CgTextLayoutEngine {
      * javadoc — no direction-aware swap yet).
      */
     private static void applyAlignment(CgBakedGlyphs baked, int[] decorationStart, List<Float> lineWidths,
-                                       List<CgTextAlign> aligns, float boxWidth) {
+                                       List<Float> leftHangs, List<CgTextAlign> aligns, float boxWidth) {
         int[] lineStart = baked.lineStart();
         float[] penX = baked.penX();
         for (int lineIndex = 0; lineIndex < lineWidths.size(); lineIndex++) {
-            float offset = alignmentOffset(aligns.get(lineIndex), boxWidth, lineWidths.get(lineIndex));
+            float offset = alignmentOffset(aligns.get(lineIndex), boxWidth, lineWidths.get(lineIndex)) - leftHangs.get(lineIndex);
             if (offset == 0f) continue;
             for (int i = lineStart[lineIndex]; i < lineStart[lineIndex + 1]; i++) {
                 penX[i] += offset;
