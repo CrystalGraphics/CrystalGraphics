@@ -193,6 +193,51 @@ public final class CgClipTree {
     }
 
     /**
+     * As {@link #add}, for a box in {@code node}'s own space, joined with the clips it is inside: while the two make one
+     * rounded rectangle, that is the entry, inside what the outer one was in. A page's clips nest far past
+     * {@link #MAX_DEPTH}, and nearly all of them are a box well within the one around it.
+     *
+     * <pre>{@code
+     * int card = clips.addJoined(0, 1, node, height, 0, 0, 200, 120, EIGHTS, EIGHTS);
+     * int photo = clips.addJoined(card, 1, node, height, 20, 20, 60, 60, FOURS, FOURS);   // its parent is 0
+     * }</pre>
+     *
+     * @param from the first entry it may be joined with: an earlier one may be another by the time this is drawn again
+     */
+    public int addJoined(int parent, int from, int node, float targetHeight, float x0, float y0, float x1, float y1,
+                         float[] rx, float[] ry) {
+        float[] now = joined, next = joining;
+        now[0] = x0;
+        now[1] = y0;
+        now[2] = x1;
+        now[3] = y1;
+        System.arraycopy(rx, 0, now, 4, 4);
+        System.arraycopy(ry, 0, now, 8, 4);
+        while (parent > 0 && parent >= from && inNodeSpace(parent, node, targetHeight)
+                && CgRoundedRects.intersect(now, 0, entries, parent * FLOATS + 8, next)) {
+            float[] was = now;
+            now = next;
+            next = was;
+            parent = parents[parent];
+        }
+        System.arraycopy(now, 4, joinedRx, 0, 4);
+        System.arraycopy(now, 8, joinedRy, 0, 4);
+        return add(parent, node, IDENTITY, targetHeight, now[0], now[1], now[2], now[3], joinedRx, joinedRy, null);
+    }
+
+    private static final Matrix4f IDENTITY = new Matrix4f();
+    private final float[] joined = new float[CgRoundedRects.FLOATS], joining = new float[CgRoundedRects.FLOATS];
+    private final float[] joinedRx = new float[4], joinedRy = new float[4];
+
+    /** Whether {@code entry} is a whole rounded rectangle written in {@code node}'s own space. */
+    private boolean inNodeSpace(int entry, int node, float targetHeight) {
+        int o = entry * FLOATS;
+        return entries[o + 32] == node && entries[o + 7] == 1f && entries[o + 22] < entries[o + 20]
+                && entries[o] == 1f && entries[o + 1] == 0f && entries[o + 2] == 0f && entries[o + 4] == 0f
+                && entries[o + 5] == (node == 0 ? -1f : 1f) && entries[o + 6] == (node == 0 ? targetHeight : 0f);
+    }
+
+    /**
      * Adds a square clip at whole pixels: a fragment is inside when its centre is, exactly as a scissor cuts, but as an
      * instance field, so it breaks no batch. {@code (x0, y0)-(x1, y1)} is in {@code node}'s space, top-down -- the bound
      * target's pixels at node 0, {@code targetHeight} tall -- and must be whole pixels of the target there. Inside

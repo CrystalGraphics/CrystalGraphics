@@ -508,8 +508,9 @@ public final class CgCanvas {
     }
 
     /**
-     * Clips later items to a rounded rect, intersected with the clip now. Clips nested past what a draw carries
-     * ({@link CgClipTree#MAX_DEPTH} beyond their square intersections) become a mask layer over the shape, closed by
+     * Clips later items to a rounded rect, intersected with the clip now. One whose intersection with it is a rounded
+     * rect too, as a card's in a panel is, costs nothing. The others nest, and past what a draw carries
+     * ({@link CgClipTree#MAX_DEPTH}) become a mask layer over the shape, closed by
      * the {@link #restore} that pops the level: inside a {@code save()}, as every clip should be.
      */
     public CgCanvas clip(float x, float y, float w, float h, @Nullable CgCornerRadii radii) {
@@ -554,9 +555,9 @@ public final class CgCanvas {
                 clipRy[corner] *= sign;
             }
         }
-        pose.identity();
-        int entry = CgCanvasTables.of(recording).clips().add(clip, at, pose, targetHeight, x0, y0, x1, y1, rounded ? clipRx : noRadii,
-                rounded ? clipRy : noRadii, null);
+        // In a chunk, only with its own: replayed, the ones around it may be others
+        int entry = CgCanvasTables.of(recording).clips().addJoined(clip, chunking ? chunkClips : 1, at, targetHeight, x0, y0, x1, y1,
+                rounded ? clipRx : noRadii, rounded ? clipRy : noRadii);
         if (entry < 0) {
             // Deeper than a draw carries: a mask layer over the shape, which composites under the clips outside
             if (depth == 0) {

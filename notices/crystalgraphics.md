@@ -30,6 +30,7 @@ JOML is **not** in this jar. It ships in `crystalgraphics-joml-<version>.jar`, w
 | **Chromium (Blink)** font fallback | `com/crystalgraphics/text/font/ScriptFallbacks` | BSD-3-Clause — © 2006–2012 Google Inc. | Ported source, modified. Licence below |
 | **Chromium (Blink)** font selection | `com/crystalgraphics/api/font/CgFontSelection` | BSD-2-Clause — © 2017 Apple Inc. | Ported source, modified. Licence below |
 | **Skia** mask blur | `com/crystalgraphics/text/shadow/{CgMaskBlurFilter,CgGaussFilter}` | BSD-3-Clause — © 2017 Google LLC | Ported source, modified. Licence below |
+| **Skia** clip intersection | `com/crystalgraphics/render/ui/property/CgRoundedRects` | BSD-3-Clause — © 2012 Google Inc. | Ported source |
 | **Skia Graphite** rect and rounded-rect blur | `assets/crystalgraphics/shaders/ui/primitives/rect_blur.glsl` | BSD-3-Clause — © 2023–2025 Google LLC | Ported source, modified. Licence below |
 | **Chromium (Blink)** shadow spread radii | `com/crystalgraphics/api/canvas/CgCanvasBoxes` | BSD-3-Clause — © The Chromium Authors | Ported source. Licence below |
 | **Chromium (Blink)** repeating timer | `com/crystalgraphics/job/CgJob` (`CgJob.Timer`) | BSD-3-Clause — © 2012 The Chromium Authors | Ported source. Licence below |
