@@ -177,6 +177,9 @@ public final class CgShapedRun {
     /** The language the run was shaped in; null where it was guessed. */
     private String language;
 
+    /** Whether the run draws a truncated line's ellipsis: its source range is the marker's, not the text's. */
+    private boolean marker;
+
     /** Whether lowercase letters were shaped as capitals: small capitals made from a smaller size of the font. */
     private boolean upper;
 

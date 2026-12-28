@@ -34,8 +34,8 @@ import java.util.List;
  */
 public final class CgShapedParagraph {
 
-    /** One linguistic paragraph's shaped runs plus the source text they were shaped from. */
-    public record Slice(String text, List<CgShapedRun> runs, CgReshapeContext context) {
+    /** One linguistic paragraph's shaped runs, the source text they were shaped from, and where that starts in the whole. */
+    public record Slice(String text, int start, List<CgShapedRun> runs, CgReshapeContext context) {
     }
 
     private final List<Slice> slices;
