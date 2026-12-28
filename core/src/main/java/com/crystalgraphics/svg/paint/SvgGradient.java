@@ -208,11 +208,12 @@ public final class SvgGradient extends SvgTypedNode<SvgGradient> {
 
     /**
      * The paint for a shape whose bounds, in this gradient's space ({@link #space}), are {@code x, y, w, h}, in a viewport
-     * {@code vw} by {@code vh}; {@code linear} mixes its colours in linear light. Null where it has no stops.
+     * {@code vw} by {@code vh}; {@code tint} multiplies its colours, and {@code linear} mixes them in linear light. Null
+     * where it has no stops.
      */
     @Nullable
     public CgPaint paint(SvgDocument root, float x, float y, float w, float h, @Nullable float[] units, float vw, float vh,
-                         float opacity, boolean linear) {
+                         int tint, float opacity, boolean linear) {
         List<int[]> stops = new ArrayList<>();
         List<Float> offsets = new ArrayList<>();
         collect(root, 0, offsets, stops);
@@ -228,7 +229,7 @@ public final class SvgGradient extends SvgTypedNode<SvgGradient> {
             h = Math.max(h, 1e-3f);
         }
         if (stops.size() == 1) {
-            return CgPaint.color(scale(stops.get(0)[0], opacity));
+            return CgPaint.color(scale(SvgPainter.multiply(stops.get(0)[0], tint), opacity));
         }
         // Between two stops in linear light, the colours a browser would pass through, as stops of their own
         int between = linear ? 8 : 1;
@@ -237,7 +238,7 @@ public final class SvgGradient extends SvgTypedNode<SvgGradient> {
         float last = 0f;
         for (int i = 0, n = 0; i < offsets.size(); i++) {
             float at = Math.max(last, offsets.get(i));
-            int colour = scale(stops.get(i)[0], opacity);
+            int colour = scale(SvgPainter.multiply(stops.get(i)[0], tint), opacity);
             for (int k = 1; n > 0 && k < between; k++, n++) {
                 float share = k / (float) between;
                 positions[n] = last + (at - last) * share;
