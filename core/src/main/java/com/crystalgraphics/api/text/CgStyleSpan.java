@@ -59,6 +59,9 @@ import java.util.Set;
  * @param decorationScale    how big the text {@code decorations} were asked for is, against this range's own: one line under words of
  *                           several sizes is as thick all along. 0 is 1
  * @param decorationLook     how {@code decorations} are drawn; null is as the text has it
+ * @param shiftX             how far right the range is drawn from where it is laid, in logical pixels: CSS {@code position: relative}.
+ *                           Line breaking, line height and hit testing keep the laid place
+ * @param shiftY             the same, down
  */
 @Builder(toBuilder = true)
 public record CgStyleSpan(
@@ -80,8 +83,21 @@ public record CgStyleSpan(
         @Nullable CgInlineExtent extent,
         float decorationShift,
         float decorationScale,
-        @Nullable CgDecorationLook decorationLook
+        @Nullable CgDecorationLook decorationLook,
+        float shiftX,
+        float shiftY
 ) {
+
+    /** A span drawn where it is laid. */
+    public CgStyleSpan(int start, int end, float weight, boolean italic, float oblique,
+                       Set<CgTextDecoration> decorations, int argbColor, List<CgFontFeature> fontFeatures,
+                       float baselineShift, int decorationArgb, @Nullable CgFontFamilyGroup family,
+                       @Nullable CgInlineBox box, float startSpace, float endSpace, @Nullable CgFontPalette palette,
+                       @Nullable CgInlineExtent extent, float decorationShift, float decorationScale,
+                       @Nullable CgDecorationLook decorationLook) {
+        this(start, end, weight, italic, oblique, decorations, argbColor, fontFeatures, baselineShift, decorationArgb,
+                family, box, startSpace, endSpace, palette, extent, decorationShift, decorationScale, decorationLook, 0f, 0f);
+    }
 
     /** CSS's {@code normal} weight. */
     public static final float NORMAL_WEIGHT = 400f;

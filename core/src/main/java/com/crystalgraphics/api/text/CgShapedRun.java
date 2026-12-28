@@ -164,6 +164,12 @@ public final class CgShapedRun {
     /** Vertical baseline offset in logical pixels; {@code 0} = none. See {@link CgStyleSpan#baselineShift()}. */
     private float baselineShift;
 
+    /** See {@link CgStyleSpan#shiftX()}. */
+    private float shiftX;
+
+    /** See {@link CgStyleSpan#shiftY()}. */
+    private float shiftY;
+
     /** See {@link CgStyleSpan#decorationShift()}. */
     private float decorationShift;
 
@@ -202,6 +208,8 @@ public final class CgShapedRun {
         this.upright = from.upright;
         this.inlineBox = from.inlineBox;
         this.extent = from.extent;
+        this.shiftX = from.shiftX;
+        this.shiftY = from.shiftY;
         return this;
     }
 
