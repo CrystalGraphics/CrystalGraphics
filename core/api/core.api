@@ -10810,6 +10810,10 @@ com/crystalgraphics/image/codec/png/CgPngCodec
   method public format ()Lcom/crystalgraphics/image/codec/CgImageFormat;
   method public info ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgImageInfo;
   method public open ([BLcom/crystalgraphics/image/codec/CgImageInfo;Lcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgFrameReader;
+com/crystalgraphics/image/codec/png/CgPngEncoder
+  access public,final
+  extends java/lang/Object
+  method public,static encode ([BII)[B
 com/crystalgraphics/image/codec/webp/CgWebpCodec
   access public,final
   extends java/lang/Object
