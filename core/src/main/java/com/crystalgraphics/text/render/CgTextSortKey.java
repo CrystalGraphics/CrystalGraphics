@@ -20,9 +20,8 @@ import com.crystalgraphics.api.font.CgGlyphPlacement;
  *   [56:51]  level                 order among a colour glyph's layers (6 bits) -- see "Level"
  *   [50]     mode                  0 = bitmap, 1 = distance field
  *   [49:26]  atlasId               the atlas, CgGlyphAtlas.getId() (24 bits)
- *   [25:17]  pxRange               high bits of the SDF range's float bits (9 bits)
- *   [16]     kind                  0 = glyph, 1 = decoration
- *   [15:0]   localIndex            index into whichever source array {@code kind} selects
+ *   [25]     kind                  0 = glyph, 1 = decoration
+ *   [24:0]   localIndex            index into whichever source array {@code kind} selects (25 bits)
  * </pre>
  *
  * <h3>Stage</h3>
@@ -69,26 +68,10 @@ final class CgTextSortKey {
 
     // ── Field widths. Must sum to 64; the static block below enforces it. ──────────────────────
 
-    /** Index into the glyph or decoration array. Full 16 bits — see {@link #MAX_LOCAL_INDEX}. */
-    private static final int INDEX_BITS = 16;
+    /** Index into the glyph or decoration array: 33 million, since a minified file is one line of millions of letters. */
+    private static final int INDEX_BITS = 25;
     /** Glyph vs decoration. */
     private static final int KIND_BITS = 1;
-    /**
-     * Top bits of {@code pxRange}'s raw float bits.
-     *
-     * <p>Valid as an ordering only because pxRange is always {@code >= 0}, which makes IEEE-754
-     * bit patterns monotonic in value. Nine bits keep the sign and the exponent, so ranges within one power of two
-     * tie; two real atlas bands differ by that much (12 and 24).
-     *
-     * <p>It is NO LONGER a batch dimension: pxRange rides the instance (CG_QUAD_CUSTOM1.w), so two
-     * atlas bands draw in one call, and it stays in the SORT key only to group like glyphs, which
-     * costs nothing. @see CgMsdfAtlasConfig#WIDE_PX_RANGE
-     *
-     * <p>In practice this is constant within a texture id — one atlas is one config, one pxRange —
-     * so it adds no batch granularity beyond {@code atlasId} today. Kept because promoting
-     * pxRange to a per-instance value is a live option.
-     */
-    private static final int PX_RANGE_BITS = 9;
     /** GL texture id. Real ids are small; {@link #MAX_TEXTURE_ID} is checked, not assumed. */
     private static final int TEXTURE_BITS = 24;
     /** Bitmap vs distance field. MSDF and MTSDF share one shader keyword, so they share a mode. */
@@ -112,8 +95,7 @@ final class CgTextSortKey {
 
     private static final int INDEX_SHIFT = 0;
     private static final int KIND_SHIFT = INDEX_SHIFT + INDEX_BITS;
-    private static final int PX_RANGE_SHIFT = KIND_SHIFT + KIND_BITS;
-    private static final int TEXTURE_SHIFT = PX_RANGE_SHIFT + PX_RANGE_BITS;
+    private static final int TEXTURE_SHIFT = KIND_SHIFT + KIND_BITS;
     private static final int MODE_SHIFT = TEXTURE_SHIFT + TEXTURE_BITS;
     private static final int LEVEL_SHIFT = MODE_SHIFT + MODE_BITS;
     private static final int STAGE_SHIFT = LEVEL_SHIFT + LEVEL_BITS;
@@ -169,14 +151,14 @@ final class CgTextSortKey {
 
     /** Key for a glyph instance painted at {@code stage}: the text itself, or one of its shadows. */
     static long forGlyph(CgGlyphPlacement placement, int localIndex, int stage) {
-        return of(stage, placement.isDistanceField(), placement.atlasId(), placement.pxRange(), false,
+        return of(stage, placement.isDistanceField(), placement.atlasId(), false,
                 localIndex);
     }
 
     /**
      * Key for a decoration at {@code localIndex} in this draw's decoration list.
      *
-     * <p>Its mode, texture and pxRange come from the same atlas a glyph of this font would report,
+     * <p>Its mode and texture come from the same atlas a glyph of this font would report,
      * which is exactly what lets it land inside that font's batch rather than forcing a transition
      * of its own.
      */
@@ -186,7 +168,7 @@ final class CgTextSortKey {
 
     /** Key for a decoration instance painted at {@code stage}. */
     static long forDecoration(CgResolvedGlyphs.ResolvedDecoration decoration, int localIndex, int stage) {
-        return of(stage, decoration.isDistanceField(), decoration.atlasId(), decoration.pxRange(), true,
+        return of(stage, decoration.isDistanceField(), decoration.atlasId(), true,
                 localIndex);
     }
 
@@ -224,7 +206,6 @@ final class CgTextSortKey {
                 + ", level=" + levelOf(key)
                 + ", mode=" + (isDistanceField(key) ? "df" : "bitmap")
                 + ", texture=" + (int) ((key >>> TEXTURE_SHIFT) & ((1L << TEXTURE_BITS) - 1L))
-                + ", pxRangeBits=" + ((key >>> PX_RANGE_SHIFT) & ((1L << PX_RANGE_BITS) - 1L))
                 + ", kind=" + (isDecoration(key) ? "decoration" : "glyph")
                 + ", index=" + localIndexOf(key) + "]";
     }
@@ -238,11 +219,11 @@ final class CgTextSortKey {
      * a silent wrong picture is the worst outcome available here, and the project's fail-fast rule
      * applies squarely.
      */
-    static long of(boolean distanceField, int atlasId, float pxRange, boolean decoration, int localIndex) {
-        return of(0, distanceField, atlasId, pxRange, decoration, localIndex);
+    static long of(boolean distanceField, int atlasId, boolean decoration, int localIndex) {
+        return of(0, distanceField, atlasId, decoration, localIndex);
     }
 
-    static long of(int stage, boolean distanceField, int atlasId, float pxRange, boolean decoration,
+    static long of(int stage, boolean distanceField, int atlasId, boolean decoration,
                    int localIndex) {
         if (stage < 0 || stage > MAX_STAGE)
             throw new IllegalArgumentException("stage out of range: " + stage + " (max " + MAX_STAGE + ")");
@@ -252,17 +233,12 @@ final class CgTextSortKey {
         if (atlasId < 0 || atlasId > MAX_TEXTURE_ID)
             throw new IllegalArgumentException(
                     "atlasId does not fit the sort key: " + atlasId + " (max " + MAX_TEXTURE_ID + ")");
-        if (!(pxRange >= 0.0f)) // also rejects NaN, whose bit pattern is not order-preserving
-            throw new IllegalArgumentException("pxRange must be >= 0 and non-NaN, got " + pxRange);
-
 
         long mode = distanceField ? 1L : 0L;
-        long pxRangeBits = (Float.floatToRawIntBits(pxRange) & 0xFFFFFFFFL) >>> (Integer.SIZE - PX_RANGE_BITS);
 
         return ((long) stage << STAGE_SHIFT)
                 | (mode << MODE_SHIFT)
                 | ((long) atlasId << TEXTURE_SHIFT)
-                | (pxRangeBits << PX_RANGE_SHIFT)
                 | (decoration ? KIND_DECORATION : 0L)
                 | ((long) localIndex << INDEX_SHIFT);
     }
