@@ -5631,6 +5631,10 @@ com/crystalgraphics/api/text/CgShapedRun
   method public safeToBreakBefore ()[Z
   method public safeToBreakBefore ([Z)Lcom/crystalgraphics/api/text/CgShapedRun;
   method public shapedAs (Lcom/crystalgraphics/api/text/CgShapedRun;)Lcom/crystalgraphics/api/text/CgShapedRun;
+  method public shiftX ()F
+  method public shiftX (F)Lcom/crystalgraphics/api/text/CgShapedRun;
+  method public shiftY ()F
+  method public shiftY (F)Lcom/crystalgraphics/api/text/CgShapedRun;
   method public sourceEnd ()I
   method public sourceEnd (I)Lcom/crystalgraphics/api/text/CgShapedRun;
   method public sourceStart ()I
@@ -5656,6 +5660,7 @@ com/crystalgraphics/api/text/CgStyleSpan
   method public <init> (IIFZFLjava/util/Set;ILjava/util/List;FILcom/crystalgraphics/api/font/CgFontFamilyGroup;Lcom/crystalgraphics/api/text/CgInlineBox;FFLcom/crystalgraphics/api/text/CgFontPalette;)V
   method public <init> (IIFZFLjava/util/Set;ILjava/util/List;FILcom/crystalgraphics/api/font/CgFontFamilyGroup;Lcom/crystalgraphics/api/text/CgInlineBox;FFLcom/crystalgraphics/api/text/CgFontPalette;Lcom/crystalgraphics/api/text/CgInlineExtent;)V
   method public <init> (IIFZFLjava/util/Set;ILjava/util/List;FILcom/crystalgraphics/api/font/CgFontFamilyGroup;Lcom/crystalgraphics/api/text/CgInlineBox;FFLcom/crystalgraphics/api/text/CgFontPalette;Lcom/crystalgraphics/api/text/CgInlineExtent;FFLcom/crystalgraphics/api/text/CgDecorationLook;)V
+  method public <init> (IIFZFLjava/util/Set;ILjava/util/List;FILcom/crystalgraphics/api/font/CgFontFamilyGroup;Lcom/crystalgraphics/api/text/CgInlineBox;FFLcom/crystalgraphics/api/text/CgFontPalette;Lcom/crystalgraphics/api/text/CgInlineExtent;FFLcom/crystalgraphics/api/text/CgDecorationLook;FF)V
   method public argbColor ()I
   method public baselineShift ()F
   method public bold ()Z
@@ -5673,6 +5678,8 @@ com/crystalgraphics/api/text/CgStyleSpan
   method public italic ()Z
   method public oblique ()F
   method public palette ()Lcom/crystalgraphics/api/text/CgFontPalette;
+  method public shiftX ()F
+  method public shiftY ()F
   method public start ()I
   method public startSpace ()F
   method public toBuilder ()Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
@@ -5701,6 +5708,8 @@ com/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder
   method public italic (Z)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public oblique (F)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public palette (Lcom/crystalgraphics/api/text/CgFontPalette;)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
+  method public shiftX (F)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
+  method public shiftY (F)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public start (I)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public startSpace (F)Lcom/crystalgraphics/api/text/CgStyleSpan$CgStyleSpanBuilder;
   method public toString ()Ljava/lang/String;
