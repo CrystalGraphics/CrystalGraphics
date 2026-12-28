@@ -1443,6 +1443,26 @@ com/crystalgraphics/platform/input/CgClipboard$Host
   method public write (Ljava/util/Map;)V
   method public,abstract get ()Ljava/lang/String;
   method public,abstract set (Ljava/lang/String;)V
+com/crystalgraphics/platform/input/CgDragDrop
+  access public,final
+  extends java/lang/Object
+  field public,static,final COPY I
+  field public,static,final LINK I
+  field public,static,final MOVE I
+  field public,static,final NONE I
+com/crystalgraphics/platform/input/CgDragDrop$Incoming
+  access public,abstract,interface
+  extends java/lang/Object
+  method public,abstract formats ()Ljava/util/List;
+  method public,abstract read (Ljava/lang/String;)[B
+  method public,abstract x ()F
+  method public,abstract y ()F
+com/crystalgraphics/platform/input/CgDragDrop$Target
+  access public,abstract,interface
+  extends java/lang/Object
+  method public,abstract drop (Lcom/crystalgraphics/platform/input/CgDragDrop$Incoming;)I
+  method public,abstract leave ()V
+  method public,abstract over (Lcom/crystalgraphics/platform/input/CgDragDrop$Incoming;)I
 com/crystalgraphics/platform/input/CgGlfwKeyCodes
   access public,final
   extends java/lang/Object
