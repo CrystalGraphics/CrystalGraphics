@@ -1,4 +1,9 @@
 # The public API of com.crystalgraphics:platform:0.0.1 as last released. Written by apiDump; apiCheck fails on a removal.
+com/crystalgraphics/platform/CgDesktopLibrary
+  access public,abstract,interface
+  extends java/lang/Object
+  method public,abstract install (Ljava/util/function/LongSupplier;)V
+  method public,static installIfPresent (Ljava/util/function/LongSupplier;)V
 com/crystalgraphics/platform/CgPlatform
   access public,final
   extends java/lang/Object
@@ -1447,9 +1452,16 @@ com/crystalgraphics/platform/input/CgDragDrop
   access public,final
   extends java/lang/Object
   field public,static,final COPY I
+  field public,static,final HOST Lcom/crystalgraphics/platform/CgService;
   field public,static,final LINK I
   field public,static,final MOVE I
   field public,static,final NONE I
+  method public,static watch (Lcom/crystalgraphics/platform/input/CgDragDrop$Target;)V
+com/crystalgraphics/platform/input/CgDragDrop$Host
+  access public,abstract,interface
+  extends java/lang/Object
+  field public,static,final NONE Lcom/crystalgraphics/platform/input/CgDragDrop$Host;
+  method public,abstract watch (Lcom/crystalgraphics/platform/input/CgDragDrop$Target;)V
 com/crystalgraphics/platform/input/CgDragDrop$Incoming
   access public,abstract,interface
   extends java/lang/Object

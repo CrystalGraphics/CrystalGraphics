@@ -87,6 +87,14 @@ include("runtime:lwjgl:3")
 include("runtime:lwjgl:vulkan")
 include("runtime:lwjgl:sdl")
 
+// The clipboard and drags over the Natives repository's `desktop` library, until it ships as an artifact:
+// -PcrystalNativesDir=<a checkout of it>
+providers.gradleProperty("crystalNativesDir").orNull?.let { natives ->
+    include(":loader", ":desktop", "runtime:lwjgl:desktop-host")
+    project(":loader").projectDir = file("$natives/loader")
+    project(":desktop").projectDir = file("$natives/desktop")
+}
+
 // Platform split subprojects (plain java-library, no gtnhconvention)
 include(":core")
 include(":platform")

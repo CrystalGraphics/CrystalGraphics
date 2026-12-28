@@ -1,5 +1,8 @@
 package com.crystalgraphics.platform.input;
 
+import com.crystalgraphics.platform.CgPlatform;
+import com.crystalgraphics.platform.CgService;
+
 import java.util.List;
 
 /**
@@ -7,7 +10,9 @@ import java.util.List;
  * dragged over its window; a UI is one:
  *
  * <pre>{@code
- * CgDragDrop.Target target = viewport;            // CrystalGUI's CgUiViewport
+ * CgDragDrop.watch(viewport);                     // take what is dragged over the window; null to stop
+ *
+ * CgDragDrop.Target target = viewport;            // what the toolkit then calls
  * int effect = target.over(drag);                 // what a drop there would do
  * if (effect != CgDragDrop.NONE) target.drop(drag);
  * else target.leave();
@@ -50,6 +55,24 @@ public final class CgDragDrop {
         int drop(Incoming drag);
     }
 
+    /** A window toolkit that can take drops. */
+    public interface Host {
+        /** Hands the window's drags to {@code target} from now on, or to nobody when null. */
+        void watch(Target target);
+
+        Host NONE = new Host() {
+            @Override public void watch(Target target) { }
+        };
+    }
+
+    /** The slot a toolkit fills. */
+    public static final CgService<Host> HOST = CgService.of("crystalgraphics:drag-drop", Host.NONE);
+
     private CgDragDrop() {
+    }
+
+    /** Takes the window's drops with {@code target}, replacing any before it; null to take none. Client thread. */
+    public static void watch(Target target) {
+        CgPlatform.get(HOST).watch(target);
     }
 }
