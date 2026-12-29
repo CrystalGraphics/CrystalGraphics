@@ -25,7 +25,7 @@ import java.util.function.LongSupplier;
  * classpath is what turns it on:</p>
  *
  * <pre>{@code
- * CgDesktopLibrary.installIfPresent(nativeWindow);   // finds this class, where the module is there
+ * CgDesktopLibrary.installIfPresent(nativeWindow, nativeDisplay);   // finds this class, where the module is there
  * }</pre>
  *
  * <ul>
@@ -37,10 +37,10 @@ import java.util.function.LongSupplier;
 public final class DesktopLibraryHost implements CgDesktopLibrary {
 
     @Override
-    public void install(LongSupplier nativeWindow) {
+    public void install(LongSupplier nativeWindow, LongSupplier nativeDisplay) {
         if (!DesktopClipboard.isAvailable()) return;
         CgPlatform.provide(CgClipboard.HOST, new Clipboard());
-        CgPlatform.provide(CgDragDrop.HOST, new Drops(nativeWindow));
+        CgPlatform.provide(CgDragDrop.HOST, new Drops(nativeWindow, nativeDisplay));
         CgPlatform.provide(CgFileIcons.HOST, new Icons());
     }
 
@@ -96,11 +96,12 @@ public final class DesktopLibraryHost implements CgDesktopLibrary {
     }
 
     private static final class Drops implements CgDragDrop.Host {
-        private final LongSupplier window;
+        private final LongSupplier window, display;
         private long watched;
 
-        private Drops(LongSupplier window) {
+        private Drops(LongSupplier window, LongSupplier display) {
             this.window = window;
+            this.display = display;
         }
 
         @Override
@@ -108,7 +109,17 @@ public final class DesktopLibraryHost implements CgDesktopLibrary {
             if (watched != 0) DesktopDrag.unwatch(watched);
             watched = 0;
             long now = window.getAsLong();
-            if (target != null && now != 0 && DesktopDrag.watch(now, new Adapter(target))) watched = now;
+            if (target != null && now != 0 && DesktopDrag.watch(now, display.getAsLong(), new Adapter(target))) watched = now;
+        }
+
+        @Override
+        public void pump() {
+            if (watched != 0) DesktopDrag.pump();
+        }
+
+        @Override
+        public int start(Map<String, byte[]> forms, int allowed, Runnable during) {
+            return DesktopDrag.start(forms, allowed, during);
         }
     }
 

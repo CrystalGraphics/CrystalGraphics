@@ -210,14 +210,14 @@ public final class PlatformServiceModern implements CgPlatformService {
         CgPlatform.provide(CgDisplayScale.SERVICE, new SdlDisplayScale());
         CgPlatform.provide(CgInput.HOST, new InputModern(InputSdl.INSTANCE));
         CgPlatform.provide(CgClipboard.HOST, ClipboardSdl.INSTANCE);
-        CgDesktopLibrary.installIfPresent(SdlNativeWindow.INSTANCE);
+        CgDesktopLibrary.installIfPresent(SdlNativeWindow.INSTANCE, SdlNativeWindow::display);
         *///?} else {
         CgPlatform.provide(CgCursorService.SERVICE,
                 new GlfwCursorService(PlatformServiceModern::windowHandle));
         CgPlatform.provide(CgDisplayScale.SERVICE, new GlfwDisplayScale(PlatformServiceModern::windowHandle));
         CgPlatform.provide(CgInput.HOST, new InputModern(new InputGlfw(PlatformServiceModern::windowHandle, () -> true)));
         CgPlatform.provide(CgClipboard.HOST, new ClipboardGlfw(PlatformServiceModern::windowHandle));
-        CgDesktopLibrary.installIfPresent(GlfwNativeWindow.of(PlatformServiceModern::windowHandle));
+        CgDesktopLibrary.installIfPresent(GlfwNativeWindow.of(PlatformServiceModern::windowHandle), GlfwNativeWindow::display);
         CgPlatform.provide(CgHostWindow.HOST, new GlfwHostWindow(PlatformServiceModern::windowHandle));
         //?}
         CgPlatform.provide(CgHostResources.HOST, HostResourcesModern.INSTANCE);

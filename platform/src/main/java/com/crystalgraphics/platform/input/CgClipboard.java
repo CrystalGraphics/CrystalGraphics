@@ -44,7 +44,7 @@ import java.util.Map;
  *
  * <pre>{@code
  * CgPlatform.provide(CgClipboard.HOST, new ClipboardGlfw(() -> window));   // the toolkit's
- * CgDesktopLibrary.installIfPresent(nativeWindow);                         // then the library's over it
+ * CgDesktopLibrary.installIfPresent(nativeWindow, nativeDisplay);          // then the library's over it
  * }</pre>
  *
  * <ul>

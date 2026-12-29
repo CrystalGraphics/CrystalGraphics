@@ -2,8 +2,8 @@
 com/crystalgraphics/platform/CgDesktopLibrary
   access public,abstract,interface
   extends java/lang/Object
-  method public,abstract install (Ljava/util/function/LongSupplier;)V
-  method public,static installIfPresent (Ljava/util/function/LongSupplier;)V
+  method public,abstract install (Ljava/util/function/LongSupplier;Ljava/util/function/LongSupplier;)V
+  method public,static installIfPresent (Ljava/util/function/LongSupplier;Ljava/util/function/LongSupplier;)V
 com/crystalgraphics/platform/CgFileIcons
   access public,final
   extends java/lang/Object
@@ -1478,11 +1478,15 @@ com/crystalgraphics/platform/input/CgDragDrop
   field public,static,final LINK I
   field public,static,final MOVE I
   field public,static,final NONE I
+  method public,static pump ()V
+  method public,static start (Ljava/util/Map;ILjava/lang/Runnable;)I
   method public,static watch (Lcom/crystalgraphics/platform/input/CgDragDrop$Target;)V
 com/crystalgraphics/platform/input/CgDragDrop$Host
   access public,abstract,interface
   extends java/lang/Object
   field public,static,final NONE Lcom/crystalgraphics/platform/input/CgDragDrop$Host;
+  method public pump ()V
+  method public start (Ljava/util/Map;ILjava/lang/Runnable;)I
   method public,abstract watch (Lcom/crystalgraphics/platform/input/CgDragDrop$Target;)V
 com/crystalgraphics/platform/input/CgDragDrop$Incoming
   access public,abstract,interface
