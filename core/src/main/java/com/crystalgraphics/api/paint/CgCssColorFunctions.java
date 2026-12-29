@@ -307,12 +307,15 @@ final class CgCssColorFunctions {
 
     private static final Pattern NO_ALPHA = Pattern.compile("/\\s*none\\s*\\)\\s*$");
 
-    /** {@code in <space> [<method> hue], <colour> [<p>], <colour> [<p>]}. */
+    /**
+     * {@code [in <space> [<method> hue],] <colour> [<p>], ...}: one colour or more, each mixed into what the ones before
+     * it came to, by their shares. Colours with no share split what the others leave.
+     */
     private static CgColor mix(String inside) {
         List<String> args = topLevelCommas(inside);
         // The space may be left out, for oklab
-        if (args.size() == 2 && !args.get(0).trim().startsWith("in ")) args.add(0, "in oklab");
-        if (args.size() != 3) throw new IllegalArgumentException("color-mix() takes a space and two colours");
+        if (!args.get(0).trim().startsWith("in ")) args.add(0, "in oklab");
+        if (args.size() < 2) throw new IllegalArgumentException("color-mix() takes a colour or more");
         String[] how = args.get(0).trim().split("\\s+");
         if (how.length < 2 || !how[0].equals("in")) throw new IllegalArgumentException("color-mix() starts with 'in'");
         Space space = mixSpace(how[1]);
@@ -320,27 +323,50 @@ final class CgCssColorFunctions {
         if (how.length == 4 && how[3].equals("hue") && space.polar) method = how[2];
         else if (how.length != 2) throw new IllegalArgumentException("color-mix(): " + args.get(0));
 
-        Object[] first = colourAndShare(args.get(1)), second = colourAndShare(args.get(2));
-        Double p1 = (Double) first[1], p2 = (Double) second[1];
-        if (p1 == null && p2 == null) { p1 = 0.5; p2 = 0.5; }
-        else if (p2 == null) p2 = 1 - p1;
-        else if (p1 == null) p1 = 1 - p2;
-        double sum = p1 + p2;
-        double alphaScale = Math.min(1, sum);
-        // Two shares of nothing keep the even mix's colour, unseen
-        double t = sum <= 0 ? 0.5 : p2 / sum;
+        List<Object[]> colours = new ArrayList<>(args.size() - 1);
+        double written = 0;
+        int unshared = 0;
+        for (int i = 1; i < args.size(); i++) {
+            Object[] each = colourAndShare(args.get(i));
+            colours.add(each);
+            if (each[1] == null) unshared++;
+            else written += (Double) each[1];
+        }
+        double left = unshared == 0 ? 0 : Math.max(0, 1 - written) / unshared;
 
-        double[] x = components(space, (String) first[2]), y = components(space, (String) second[2]);
+        double[] mixed = components(space, (String) colours.get(0)[2]);
+        double sum = share(colours.get(0), left), t = 0;
+        for (int i = 1; i < colours.size(); i++) {
+            double next = share(colours.get(i), left);
+            sum += next;
+            // Two shares of nothing keep the even mix's colour, unseen
+            t = sum <= 0 ? 0.5 : next / sum;
+            mixed = mixTwo(space, method, mixed, components(space, (String) colours.get(i)[2]), t);
+        }
+        for (int i = 0; i < 3; i++) {
+            // Missing from every colour, it is 0 on both sides, which `longer hue` still goes all the way round
+            if (Double.isNaN(mixed[i])) mixed[i] = i == space.hue && colours.size() > 1 ? hue(0, 0, t, method) : 0;
+        }
+        double alpha = Double.isNaN(mixed[3]) ? 0 : mixed[3] * Math.min(1, sum);
+        return toColor(space, mixed, alpha);
+    }
+
+    private static double share(Object[] colour, double otherwise) {
+        return colour[1] == null ? otherwise : (Double) colour[1];
+    }
+
+    /** {@code x} towards {@code y} by {@code t}, premultiplied: channels and alpha, a missing one {@code NaN}. */
+    private static double[] mixTwo(Space space, String method, double[] x, double[] y, double t) {
         // A missing channel takes the other colour's
         for (int i = 0; i < 3; i++) {
-            if (Double.isNaN(x[i])) x[i] = Double.isNaN(y[i]) ? 0 : y[i];
+            if (Double.isNaN(x[i])) x[i] = y[i];
             if (Double.isNaN(y[i])) y[i] = x[i];
         }
         // A missing alpha takes the other colour's, as a missing channel does; with both missing nothing is premultiplied
         boolean unseen = Double.isNaN(x[3]) && Double.isNaN(y[3]);
         double alphaA = unseen ? 1 : Double.isNaN(x[3]) ? y[3] : x[3], alphaB = unseen ? 1 : Double.isNaN(y[3]) ? alphaA : y[3];
         double alpha = alphaA + (alphaB - alphaA) * t;
-        double[] out = new double[3];
+        double[] out = new double[4];
         for (int i = 0; i < 3; i++) {
             if (i == space.hue) {
                 out[i] = hue(x[i], y[i], t, method);
@@ -350,7 +376,8 @@ final class CgCssColorFunctions {
                 out[i] = alpha == 0 ? mixed : mixed / alpha;
             }
         }
-        return toColor(space, out, unseen ? 0 : alpha * alphaScale);
+        out[3] = unseen ? Double.NaN : alpha;
+        return out;
     }
 
     private static Space mixSpace(String name) {

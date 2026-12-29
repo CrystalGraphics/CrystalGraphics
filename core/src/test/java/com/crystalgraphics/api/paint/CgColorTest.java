@@ -170,6 +170,8 @@ public class CgColorTest {
         near("color-mix(in hsl, hsl(none 100% 50%), hsl(120 100% 50%))", 0xFF00FF00);  // none takes the other's
         assertThrows(IllegalArgumentException.class, () -> CgColor.css("color-mix(in nope, red, blue)"));
         near("color-mix(red 100%, blue 0%)", 0xFFFF0000);
+        near("color-mix(in srgb, red, lime, blue)", 0xFF555555);          // any number of colours
+        near("color-mix(in srgb, red)", 0xFFFF0000);
     }
 
     @Test
