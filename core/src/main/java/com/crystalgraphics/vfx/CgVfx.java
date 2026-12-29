@@ -35,7 +35,7 @@ import com.crystalgraphics.asset.kind.CgBodyKinds;
 import com.crystalgraphics.asset.kind.CgLookKinds;
 import com.crystalgraphics.asset.kind.CgSequenceKinds;
 import com.crystalgraphics.asset.kind.CgStageKinds;
-import com.crystalgraphics.audio.CgAudioEngine;
+import com.crystalgraphics.media.audio.CgAudioEngine;
 import com.crystalgraphics.sequence.sound.CgSequenceSoundPreparer;
 import com.crystalgraphics.render.scene.prefab.CgPrefabPostPreparer;
 import com.crystalgraphics.presentation.post.CgPostVolumePreparer;

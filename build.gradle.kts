@@ -55,7 +55,16 @@ apply(from = "gradle/client-run-cache.gradle.kts")
 // cookTextures: PNG to BC7 .cgtex through a pinned texconv.
 apply(from = "gradle/cook-textures.gradle.kts")
 
-// Published from here: the bindings also build standalone, where cgbuildlogic does not exist.
+// Published from here: the natives also build standalone, where cgbuildlogic does not exist.
+listOf(":loader" to "Finds, unpacks and loads a native library once.",
+       ":desktop" to "The system clipboard by format, and drags in and out, for Windows, macOS and X11.",
+       ":media" to "AVIF pictures, still and animated, over libavif and dav1d, for Windows, Linux and macOS.").forEach { (path, about) ->
+    project(path) {
+        pluginManager.withPlugin("java-library") {
+            publishedModule("CrystalGraphics natives: ${project.name}", about, Licence.MIT)
+        }
+    }
+}
 project(":freetype-msdfgen-harfbuzz-bindings") {
     pluginManager.withPlugin("java-library") {
         publishedModule("FreeType-MSDFgen-HarfBuzz Java Bindings",

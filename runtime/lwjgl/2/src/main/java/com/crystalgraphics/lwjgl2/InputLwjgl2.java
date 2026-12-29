@@ -42,6 +42,11 @@ public final class InputLwjgl2 implements CgInput.Host {
     }
 
     @Override
+    public boolean windowFocused() {
+        return !Display.isCreated() || Display.isActive();
+    }
+
+    @Override
     public boolean pointerGrabbed() {
         return Mouse.isGrabbed();
     }

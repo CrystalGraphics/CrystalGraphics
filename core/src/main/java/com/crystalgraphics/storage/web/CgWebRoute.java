@@ -1,7 +1,8 @@
 package com.crystalgraphics.storage.web;
 
-import com.crystalgraphics.image.cache.CgWebpConversions;
-import com.crystalgraphics.image.codec.CgDecodeRequest;
+import com.crystalgraphics.job.progress.CgProgress;
+import com.crystalgraphics.media.image.cache.CgWebpConversions;
+import com.crystalgraphics.media.image.codec.CgDecodeRequest;
 import com.crystalgraphics.job.CgJob;
 import com.crystalgraphics.job.reply.CgReply;
 import com.crystalgraphics.net.CgNetwork;
@@ -565,6 +566,7 @@ public final class CgWebRoute {
             @Nullable
             final CgWebEntry held;
             final BooleanSupplier cancelled;
+            final CgProgress progress;
             final BiConsumer<CgWebResponse, IOException> done;
             @Nullable
             CgReply<Answer> reply;
@@ -576,11 +578,12 @@ public final class CgWebRoute {
             private int received;
 
             Send(CgWebUrl url, CgWeb.Kind kind, @Nullable CgWebEntry held, BooleanSupplier cancelled,
-                 BiConsumer<CgWebResponse, IOException> done) {
+                 CgProgress progress, BiConsumer<CgWebResponse, IOException> done) {
                 this.url = url;
                 this.kind = kind;
                 this.held = held;
                 this.cancelled = cancelled;
+                this.progress = progress;
                 this.done = done;
             }
 
@@ -633,8 +636,8 @@ public final class CgWebRoute {
 
         @Override
         public void send(CgWebUrl url, CgWeb.Kind kind, @Nullable CgWebEntry held, BooleanSupplier cancelled,
-                         BiConsumer<CgWebResponse, IOException> done) {
-            waiting.add(new Send(url, kind, held, cancelled, done));
+                         CgProgress progress, BiConsumer<CgWebResponse, IOException> done) {
+            waiting.add(new Send(url, kind, held, cancelled, progress, done));
         }
 
         /** Client thread. */
@@ -680,6 +683,8 @@ public final class CgWebRoute {
                 send.first = answer;
                 send.whole = Arrays.copyOf(answer.body(), answer.size());
                 send.received = answer.body().length;
+                send.progress.begin("Downloading", answer.size(), CgProgress.Unit.BYTES);
+                send.progress.advance(send.received);
                 request(now, send, answer.hash(), send.received);
             }
         }
@@ -692,6 +697,7 @@ public final class CgWebRoute {
             }
             System.arraycopy(piece, 0, send.whole, send.received, piece.length);
             send.received += piece.length;
+            send.progress.advance(send.received);
             if (send.received < send.whole.length) request(now, send, send.first.hash(), send.received);
             else if (!CgWebCache.sha256(send.whole).equals(send.first.hash())) noFile(send);
             else arrived(now, send, send.first, send.whole);

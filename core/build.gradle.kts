@@ -88,6 +88,7 @@ dependencies {
     compileOnly("xyz.wagyourtail.jvmdowngrader:jvmdowngrader-java-api:$downgraderVer:downgraded-8")
 
     consumerApi(project(":freetype-msdfgen-harfbuzz-bindings"))
+    consumerApi(project(":media"))
     compileOnly("com.google.code.findbugs:jsr305:3.0.2")
     // The command model, as in :platform (consumerApi, never bundled); the tests run on the newest.
     consumerApiPreferring("com.mojang:brigadier", "1.0.14")
@@ -138,6 +139,7 @@ dependencies {
     testImplementation("com.google.code.gson:gson:2.11.0")
     testImplementation("org.yaml:snakeyaml:2.7")
     testImplementation(project(":freetype-msdfgen-harfbuzz-bindings"))
+    testImplementation(project(":media"))
     testImplementation(project(":platform"))
 }
 
@@ -151,6 +153,8 @@ val headlessTest: SourceSet by sourceSets.creating {
 
 dependencies {
     "headlessTestImplementation"(project(":platform"))
+    // AVIF is decoded on a server too
+    "headlessTestImplementation"(project(":media"))
     "headlessTestImplementation"("junit:junit:$junitVer")
     "headlessTestImplementation"("org.yaml:snakeyaml:2.7")
     "headlessTestImplementation"("org.joml:joml-jdk8:$jomlVer")

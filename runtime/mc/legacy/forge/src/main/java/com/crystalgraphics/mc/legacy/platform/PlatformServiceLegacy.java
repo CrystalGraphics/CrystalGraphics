@@ -141,7 +141,7 @@ public final class PlatformServiceLegacy implements CgPlatformService {
         CgPlatform.provide(CgCursorService.SERVICE, new Lwjgl2CursorService());
         CgPlatform.provide(CgInput.HOST, InputLwjgl2.INSTANCE);
         CgPlatform.provide(CgClipboard.HOST, ClipboardLwjgl2.INSTANCE);
-        CgDesktopLibrary.installIfPresent(Lwjgl2NativeWindow.INSTANCE);
+        CgDesktopLibrary.installIfPresent(Lwjgl2NativeWindow.INSTANCE, Lwjgl2NativeWindow::display);
         CgPlatform.provide(CgHostResources.HOST, HostResourcesLegacy.INSTANCE);
         ClientLegacy.install();
         CgPlatform.provide(CgAudioOutput.SERVICE, new Lwjgl2AudioOutput());

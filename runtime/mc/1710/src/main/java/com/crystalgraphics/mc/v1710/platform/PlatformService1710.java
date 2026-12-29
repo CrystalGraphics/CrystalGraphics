@@ -146,7 +146,7 @@ public final class PlatformService1710 implements CgPlatformService {
             CgPlatform.provide(CgCursorService.SERVICE, new Lwjgl2CursorService());
             CgPlatform.provide(CgInput.HOST, InputLwjgl2.INSTANCE);
             CgPlatform.provide(CgClipboard.HOST, ClipboardLwjgl2.INSTANCE);
-            CgDesktopLibrary.installIfPresent(Lwjgl2NativeWindow.INSTANCE);
+            CgDesktopLibrary.installIfPresent(Lwjgl2NativeWindow.INSTANCE, Lwjgl2NativeWindow::display);
             CgPlatform.provide(CgHostResources.HOST, HostResources1710.INSTANCE);
             CgPlatform.provide(CgShaderPacks.HOST, CgShaderPacks.irisApi());   // Angelica
             // The client's levels and player, client only for the same reason.

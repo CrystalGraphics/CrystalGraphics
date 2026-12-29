@@ -9,9 +9,9 @@ import com.crystalgraphics.api.state.CgBlendState;
 import javax.annotation.Nullable;
 import java.util.Iterator;
 import java.util.EnumMap;
-import com.crystalgraphics.image.CgImage;
-import com.crystalgraphics.image.CgImages;
-import com.crystalgraphics.image.gpu.CgImageTexture;
+import com.crystalgraphics.media.image.CgImage;
+import com.crystalgraphics.media.image.CgImages;
+import com.crystalgraphics.media.image.gpu.CgImageTexture;
 import com.crystalgraphics.render.ui.effect.CgEffectPaintQuads;
 import com.crystalgraphics.render.ui.effect.CgEffectRamps;
 

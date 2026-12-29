@@ -6,13 +6,16 @@ import com.crystalgraphics.platform.input.CgModifiers;
 
 import org.lwjgl.glfw.GLFW;
 
+import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
 
 /**
  * {@link CgInput} over GLFW: its keys through {@link CgGlfwKeyCodes}, since the engine's are LWJGL 2's numbers.
  *
  * <pre>{@code
- * CgPlatform.provide(CgInput.HOST, new InputGlfw(() -> window));
+ * // focused: what the window's focus callback last said
+ * glfwSetWindowFocusCallback(window, (w, now) -> focused = now);
+ * CgPlatform.provide(CgInput.HOST, new InputGlfw(() -> window, () -> focused));
  * }</pre>
  *
  * Answers "nothing held" until the window exists: listeners ask for modifiers that early.
@@ -24,9 +27,15 @@ public final class InputGlfw implements CgInput.Host {
 
     private final LongSupplier window;
 
-    /** {@code window} is asked each call: the window is made after this and may be remade under it. */
-    public InputGlfw(LongSupplier window) {
+    private final BooleanSupplier focused;
+
+    /**
+     * {@code window} is asked each call: the window is made after this and may be remade under it. {@code focused} is
+     * asked from any thread: GLFW answers that only on the window's own, so the host keeps it from the focus callback.
+     */
+    public InputGlfw(LongSupplier window, BooleanSupplier focused) {
         this.window = window;
+        this.focused = focused;
     }
 
     private long window() {
@@ -58,6 +67,11 @@ public final class InputGlfw implements CgInput.Host {
         if (down(w, GLFW.GLFW_KEY_LEFT_ALT) || down(w, GLFW.GLFW_KEY_RIGHT_ALT)) held |= CgModifiers.ALT;
         if (down(w, GLFW.GLFW_KEY_LEFT_SUPER) || down(w, GLFW.GLFW_KEY_RIGHT_SUPER)) held |= CgModifiers.SUPER;
         return held;
+    }
+
+    @Override
+    public boolean windowFocused() {
+        return focused.getAsBoolean();
     }
 
     /** Whether the window's cursor is disabled, as Minecraft and the harness grab it. */

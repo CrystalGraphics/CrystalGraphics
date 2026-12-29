@@ -16,8 +16,8 @@ import com.crystalgraphics.api.paint.pattern.CgGrid;
 import com.crystalgraphics.api.texture.CgSampler;
 import com.crystalgraphics.api.texture.CgTexture;
 import com.crystalgraphics.api.vector.CgCornerRadii;
-import com.crystalgraphics.image.CgImage;
-import com.crystalgraphics.image.gpu.CgImageTexture;
+import com.crystalgraphics.media.image.CgImage;
+import com.crystalgraphics.media.image.gpu.CgImageTexture;
 import com.crystalgraphics.render.ui.CgCanvasTables;
 import com.crystalgraphics.render.ui.element.CgUiElements;
 

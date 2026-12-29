@@ -3,6 +3,8 @@ package com.crystalgraphics.shadergraph;
 import com.crystalgraphics.material.CgMaterialProxy;
 import com.crystalgraphics.camera.CgCamera;
 import com.crystalgraphics.api.material.CgMaterial;
+import com.crystalgraphics.api.material.CgMaterialInstance;
+import com.crystalgraphics.api.material.CgMaterialInterface;
 import com.crystalgraphics.api.state.CgBlendState;
 import com.crystalgraphics.api.state.CgDepthState;
 import com.crystalgraphics.api.state.CgRenderState;
@@ -17,6 +19,8 @@ import com.crystalgraphics.render.graph.CgRecording;
 import com.crystalgraphics.render.graph.CgRequests;
 import com.crystalgraphics.trace.CgTrace;
 import com.crystalgraphics.util.trace.CgChannels;
+
+import java.util.function.Consumer;
 
 import javax.annotation.Nullable;
 
@@ -332,6 +336,82 @@ public final class CgMainPreviewRenderer {
      * precisely when it has just broken. Drawing something — anything — every frame is what puts those
      * gestures back.</p>
      */
+    /**
+     * A written {@code .shader} on a mesh, as it is typed: the last source that compiled keeps drawing while a newer
+     * one compiles or fails, and {@link #lastDriverError()} says why.
+     *
+     * <pre>{@code
+     * // In paint; `edits` goes up when the values change
+     * CgGraphTexture picture = renderer.renderSource(text, m -> m.set1f("_Glow", 2f), edits, CgPreviewMesh.SPHERE,
+     *         yaw, pitch, zoom, aspect, recording);
+     * }</pre>
+     *
+     * <ul>
+     *   <li>Null until a first source has compiled.</li>
+     *   <li>A source that names the time is redrawn every call.</li>
+     * </ul>
+     *
+     * @param values   sets the material's own values, or null to keep the shader's defaults
+     * @param revision changes whenever {@code values} would set something else
+     */
+    @Nullable
+    public CgGraphTexture renderSource(String source, @Nullable Consumer<CgMaterialInstance> values, int revision,
+                                       CgPreviewMesh mesh, float yaw, float pitch, float zoom, float aspect,
+                                       CgRecording recording) {
+        if (deleted) throw new IllegalStateException("This CgMainPreviewRenderer has been deleted");
+        if (!(aspect > 0f) || !Float.isFinite(aspect)) aspect = 1f;
+        this.recording = recording;
+        try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.SHADERGRAPH, "mainPreview.renderSource")) {
+            CgPreviewTarget acquired = targets.acquire(key);
+            if (source.equals(failedSource)) {
+                lastDriverError = failedSourceError;
+                return currentTexture();
+            }
+            boolean animated = source.contains("cg_Time") || source.contains("CG_TIME");
+            boolean unchanged = source.equals(renderedSource) && revision == renderedRevision && mesh == renderedMesh
+                    && yaw == renderedYaw && pitch == renderedPitch && zoom == renderedZoom
+                    && aspect == renderedAspect && acquired == target;
+            if (unchanged && !animated) return target.texture();
+            try {
+                CgMaterial material = readyMaterial(source);
+                boolean current = material != null;
+                if (current) lastDriverError = null;
+                else material = heldMaterial;
+                if (material == null) return currentTexture();
+                if (material != instanceOf || revision != instanceRevision) {
+                    if (instance != null) instance.delete();
+                    instance = values == null ? null : material.instance();
+                    if (instance != null) values.accept(instance);
+                    instanceOf = material;
+                    instanceRevision = revision;
+                }
+                drawInto(acquired, instance != null ? instance : material, mesh, yaw, pitch, zoom, aspect);
+                renderedSource = current ? source : null;
+                renderedRevision = revision;
+                renderedMesh = mesh;
+                renderedYaw = yaw;
+                renderedPitch = pitch;
+                renderedZoom = zoom;
+                renderedAspect = aspect;
+                return target.texture();
+            } catch (RuntimeException broken) {
+                lastDriverError = broken.getMessage() == null ? broken.toString() : broken.getMessage();
+                failedSource = source;
+                failedSourceError = lastDriverError;
+                return currentTexture();
+            }
+        } finally {
+            this.recording = null;
+        }
+    }
+
+    @Nullable
+    private CgMaterialInstance instance;
+    @Nullable
+    private CgMaterial instanceOf;
+    private int instanceRevision;
+    private int renderedRevision;
+
     @Nullable
     private CgGraphTexture drawFallback(CgPreviewMesh mesh, float yaw, float pitch, float zoom, float aspect) {
         CgTrace.add(CgChannels.SHADERGRAPH, "mainPreview.fallback", 1);
@@ -439,7 +519,7 @@ public final class CgMainPreviewRenderer {
     @Nullable
     private String failedSourceError;
 
-    private void drawInto(CgPreviewTarget into, CgMaterial material, CgPreviewMesh mesh, float yaw, float pitch,
+    private void drawInto(CgPreviewTarget into, CgMaterialInterface material, CgPreviewMesh mesh, float yaw, float pitch,
                           float zoom, float aspect) {
         target = into;
         try (CgTrace.Zone traced = CgTrace.zone(CgChannels.SHADERGRAPH, "mainPreview.draw")) {
@@ -554,6 +634,9 @@ public final class CgMainPreviewRenderer {
     public void delete() {
         if (deleted) return;
         targets.releaseAllWithin(scope);
+        if (instance != null) instance.delete();
+        instance = null;
+        instanceOf = null;
         target = null;
         heldMaterial = null;
         heldSource = null;

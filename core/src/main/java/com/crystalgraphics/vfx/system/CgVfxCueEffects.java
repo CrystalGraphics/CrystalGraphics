@@ -18,8 +18,8 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import com.crystalgraphics.asset.camera.CgCameraShakeDefinition;
-import com.crystalgraphics.audio.CgAudioEngine;
-import com.crystalgraphics.audio.CgSoundClass;
+import com.crystalgraphics.media.audio.CgAudioEngine;
+import com.crystalgraphics.media.audio.sound.CgSoundClass;
 import com.crystalgraphics.cue.CgCueDefinition;
 import com.crystalgraphics.cue.CgCueDefinition.Effects;
 import com.crystalgraphics.cue.CgCueDefinition.Lens;

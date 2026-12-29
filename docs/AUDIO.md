@@ -4,8 +4,9 @@ Read this before your mod plays a sound: a click, an explosion at a point, a hum
 with its subtitle, a mix that ducks the world for a cut. It says how to play each, how the engine places and weighs
 what plays, and what to load ahead so the first play never hitches.
 
-The engine plays its own sound, the way Unreal's audio mixer does. It runs a mixer on an audio thread of its own and
-writes to its own output stream on the device the game plays to. It follows the game's master volume slider and holds
+The engine plays its own sound, the way Unreal's audio mixer does. It runs one mixer on an audio thread of its own,
+shared by every world and playing with none (`CgAudioDevice`), and writes to its own output stream on the device the
+game plays to. It follows the game's master volume slider and holds
 while the game is paused. Minecraft's own sound events play through it too, read from the resource packs, and
 Minecraft's sound engine is left exactly as it is. The same calls run on every version and loader.
 
@@ -622,7 +623,9 @@ mixer.start(click, 1f, true, mixer.rendered() + 1000);               // 1000 fra
 | Package / type | Role |
 |---|---|
 | `audio.CgSounds` | the shorthand: play by name, load, loop, stop, preload, mixes |
-| `audio.CgAudioEngine` | a world's sound: the mixer's thread, the command queue, the listener, the clock; `active(world)` |
+| `audio.CgAudioEngine` | a world's sound: its voices, the listener, the clock; `active(world)` |
+| `audio.device.CgAudioDevice`, `CgAudioQueue` | the shared output: the mixer's thread and submixes; a producer's queue, for sound with no world |
+| `audio.mixer.CgPcmRing`, `CgPcmVoice` | sound you decode yourself: a ring one thread writes, and the voice that plays it |
 | `audio.CgActiveSounds` | everything playing: placement, `follow`, attenuation, priority, groups, virtual loops, mixes |
 | `audio.CgSound`, `CgAudioSounds`, `CgSoundStream` | a loaded sound, the loader, a streamed sound's ring |
 | `audio.CgSoundRef`, `CgHostSoundEvents`, `CgKitSounds` | names: Minecraft's events from `sounds.json`, a kit's cues and voice lines |
@@ -634,4 +637,4 @@ mixer.start(click, 1f, true, mixer.rendered() + 1000);               // 1000 fra
 | `sequence.sound.CgSequenceSoundEvaluator` | a sequence's `sound` track |
 | `platform.audio.CgAudioOutput`, `CgAudioDecoder`, `CgHostVolume`, `CgHostDuck` | what a host provides: the output, the decoder, the sliders, the duck of its own sounds |
 
-Package guide: `audio/CLAUDE.md`.
+Package guide: `media/audio/CLAUDE.md`.

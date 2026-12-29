@@ -1,7 +1,6 @@
 import cgbuildlogic.abstractModule
 
-// The clipboard and drags over the Natives repository's `desktop` library. Included only with
-// -PcrystalNativesDir=<checkout>, which settings.gradle.kts reads.
+// The clipboard and drags over the Natives repository's `desktop` library.
 plugins {
     `java-library`
 }

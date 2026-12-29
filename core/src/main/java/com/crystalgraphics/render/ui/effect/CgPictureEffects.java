@@ -3,7 +3,7 @@ package com.crystalgraphics.render.ui.effect;
 import com.crystalgraphics.api.paint.effect.CgBevel;
 import com.crystalgraphics.svg.SvgPicture;
 import com.crystalgraphics.api.material.CgBlendMode;
-import com.crystalgraphics.image.CgImage;
+import com.crystalgraphics.media.image.CgImage;
 
 import com.crystalgraphics.api.material.CgMaterialInstance;
 import com.crystalgraphics.text.render.CgTextMaterials;

@@ -4,7 +4,7 @@ import com.crystalgraphics.platform.CgService;
 
 /**
  * The host's own volume sliders, 0 to 1: what the engine's sound follows, so a player's settings rule our sound as they
- * rule the host's. Client only; read on the render thread.
+ * rule the host's. Client only; read on the render thread, and {@link #master} on the audio thread too.
  *
  * <pre>{@code
  * CgHostVolume volume = CgPlatform.get(CgHostVolume.SERVICE);

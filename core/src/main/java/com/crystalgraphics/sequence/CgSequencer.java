@@ -13,7 +13,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import com.crystalgraphics.mc.render.world.CgSequenceEntity;
-import com.crystalgraphics.audio.CgAudioEngine;
+import com.crystalgraphics.media.audio.CgAudioEngine;
 import com.crystalgraphics.frame.CgTickFunction;
 import com.crystalgraphics.frame.CgTickGroup;
 import com.crystalgraphics.frame.CgWorld;

@@ -1,5 +1,6 @@
 package com.crystalgraphics.text.render;
 
+import com.crystalgraphics.media.clock.CgMediaTimeline;
 import com.crystalgraphics.api.paint.effect.CgBevel;
 import com.crystalgraphics.gpu.resource.CgTexture2DArray;
 import com.crystalgraphics.svg.SvgPicture;
@@ -9,7 +10,7 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 import lombok.Getter;
 import static com.crystalgraphics.render.ui.effect.CgEffectQuads.*;
-import com.crystalgraphics.image.CgImage;
+import com.crystalgraphics.media.image.CgImage;
 import com.crystalgraphics.render.ui.effect.CgEffectPaintQuads;
 import com.crystalgraphics.api.material.CgMaterialDefinition;
 import com.crystalgraphics.material.CgMaterialProxy;
@@ -264,7 +265,7 @@ public final class CgTextBatch {
 
     /**
      * Draws holding an animated picture, playing or not. Whoever keeps a drawing that counted one draws it again when
-     * {@code CgImagePlayback.epoch()} moves. Rises only.
+     * {@code CgMediaTimeline.epoch()} moves. Rises only.
      */
     public long playbackDraws() {
         return playbackDraws;

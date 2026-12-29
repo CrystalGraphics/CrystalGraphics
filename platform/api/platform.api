@@ -2,8 +2,53 @@
 com/crystalgraphics/platform/CgDesktopLibrary
   access public,abstract,interface
   extends java/lang/Object
-  method public,abstract install (Ljava/util/function/LongSupplier;)V
-  method public,static installIfPresent (Ljava/util/function/LongSupplier;)V
+  method public,abstract install (Ljava/util/function/LongSupplier;Ljava/util/function/LongSupplier;)V
+  method public,static installIfPresent (Ljava/util/function/LongSupplier;Ljava/util/function/LongSupplier;)V
+com/crystalgraphics/platform/CgFileDialog
+  access public,final
+  extends java/lang/Object
+  field public,static,final HOST Lcom/crystalgraphics/platform/CgService;
+  method public filter (Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/platform/CgFileDialog;
+  method public filters ()[Ljava/lang/String;
+  method public in (Ljava/lang/String;)Lcom/crystalgraphics/platform/CgFileDialog;
+  method public picksFolders ()Z
+  method public picksMany ()Z
+  method public show ()Ljava/util/concurrent/CompletableFuture;
+  method public start ()Ljava/lang/String;
+  method public title ()Ljava/lang/String;
+  method public title (Ljava/lang/String;)Lcom/crystalgraphics/platform/CgFileDialog;
+  method public,static file ()Lcom/crystalgraphics/platform/CgFileDialog;
+  method public,static files ()Lcom/crystalgraphics/platform/CgFileDialog;
+  method public,static folder ()Lcom/crystalgraphics/platform/CgFileDialog;
+  method public,static isAvailable ()Z
+com/crystalgraphics/platform/CgFileDialog$Host
+  access public,abstract,interface
+  extends java/lang/Object
+  field public,static,final NONE Lcom/crystalgraphics/platform/CgFileDialog$Host;
+  method public,abstract isAvailable ()Z
+  method public,abstract show (Lcom/crystalgraphics/platform/CgFileDialog;)Ljava/util/concurrent/CompletableFuture;
+com/crystalgraphics/platform/CgFileIcons
+  access public,final
+  extends java/lang/Object
+  field public,static,final HOST Lcom/crystalgraphics/platform/CgService;
+  method public,static forExtension (Ljava/lang/String;I)Lcom/crystalgraphics/platform/CgFileIcons$Picture;
+  method public,static forFile (Ljava/lang/String;I)Lcom/crystalgraphics/platform/CgFileIcons$Picture;
+  method public,static isAvailable ()Z
+com/crystalgraphics/platform/CgFileIcons$Host
+  access public,abstract,interface
+  extends java/lang/Object
+  field public,static,final NONE Lcom/crystalgraphics/platform/CgFileIcons$Host;
+  method public,abstract forExtension (Ljava/lang/String;I)Lcom/crystalgraphics/platform/CgFileIcons$Picture;
+  method public,abstract forFile (Ljava/lang/String;I)Lcom/crystalgraphics/platform/CgFileIcons$Picture;
+com/crystalgraphics/platform/CgFileIcons$Picture
+  access public,final
+  extends java/lang/Object
+  field public,final height I
+  field public,final rgba [B
+  field public,final svg [B
+  field public,final width I
+  method public <init> (II[B)V
+  method public <init> (I[B)V
 com/crystalgraphics/platform/CgPlatform
   access public,final
   extends java/lang/Object
@@ -1456,16 +1501,21 @@ com/crystalgraphics/platform/input/CgDragDrop
   field public,static,final LINK I
   field public,static,final MOVE I
   field public,static,final NONE I
+  method public,static pump ()V
+  method public,static start (Ljava/util/Map;ILjava/lang/Runnable;)I
   method public,static watch (Lcom/crystalgraphics/platform/input/CgDragDrop$Target;)V
 com/crystalgraphics/platform/input/CgDragDrop$Host
   access public,abstract,interface
   extends java/lang/Object
   field public,static,final NONE Lcom/crystalgraphics/platform/input/CgDragDrop$Host;
+  method public pump ()V
+  method public start (Ljava/util/Map;ILjava/lang/Runnable;)I
   method public,abstract watch (Lcom/crystalgraphics/platform/input/CgDragDrop$Target;)V
 com/crystalgraphics/platform/input/CgDragDrop$Incoming
   access public,abstract,interface
   extends java/lang/Object
   method public,abstract formats ()Ljava/util/List;
+  method public,abstract modifiers ()I
   method public,abstract read (Ljava/lang/String;)[B
   method public,abstract x ()F
   method public,abstract y ()F
@@ -1496,6 +1546,7 @@ com/crystalgraphics/platform/input/CgInput
   method public,static movePointer (II)V
   method public,static pointerGrabbed ()Z
   method public,static pointerPosition ([F)Z
+  method public,static windowFocused ()Z
 com/crystalgraphics/platform/input/CgInput$Host
   access public,abstract,interface
   extends java/lang/Object
@@ -1510,6 +1561,7 @@ com/crystalgraphics/platform/input/CgInput$Host
   method public,abstract movePointer (II)V
   method public,abstract pointerGrabbed ()Z
   method public,abstract pointerPosition ([F)Z
+  method public,abstract windowFocused ()Z
 com/crystalgraphics/platform/input/CgInputListener
   access public,abstract,interface
   extends java/lang/Object

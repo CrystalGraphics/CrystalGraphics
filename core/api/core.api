@@ -2489,7 +2489,7 @@ com/crystalgraphics/api/canvas/CgCanvas
   method public hold (Lcom/crystalgraphics/api/canvas/CgFrameHold;)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public image (Lcom/crystalgraphics/api/paint/brush/CgBrush;FFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public image (Lcom/crystalgraphics/api/texture/CgTexture;FFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;
-  method public image (Lcom/crystalgraphics/image/CgImage;FFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;
+  method public image (Lcom/crystalgraphics/media/image/CgImage;FFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public incompleteDraws ()J
   method public intensity (F)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public kept (Lcom/crystalgraphics/api/canvas/CgKeptLayer;FFFFJ)Lcom/crystalgraphics/api/canvas/CgKeptLayer$Walk;
@@ -2560,7 +2560,7 @@ com/crystalgraphics/api/canvas/CgCanvasBox
   method public fill (I)Lcom/crystalgraphics/api/canvas/CgCanvasBox;
   method public fill (Lcom/crystalgraphics/api/paint/CgPaint;)Lcom/crystalgraphics/api/canvas/CgCanvasBox;
   method public fill (Lcom/crystalgraphics/api/texture/CgTexture;)Lcom/crystalgraphics/api/canvas/CgCanvasBox;
-  method public fill (Lcom/crystalgraphics/image/CgImage;)Lcom/crystalgraphics/api/canvas/CgCanvasBox;
+  method public fill (Lcom/crystalgraphics/media/image/CgImage;)Lcom/crystalgraphics/api/canvas/CgCanvasBox;
   method public mask (Lcom/crystalgraphics/api/paint/brush/CgBrush;I)Lcom/crystalgraphics/api/canvas/CgCanvasBox;
   method public mask (Lcom/crystalgraphics/api/texture/CgTexture;I)Lcom/crystalgraphics/api/canvas/CgCanvasBox;
   method public material (Lcom/crystalgraphics/api/material/CgMaterialInterface;)Lcom/crystalgraphics/api/canvas/CgCanvasBox;
@@ -2793,12 +2793,12 @@ com/crystalgraphics/api/canvas/CgPictureFields
   field public,static,final RANGE F
   method public,static buildQueued ()V
   method public,static building (Lcom/crystalgraphics/api/texture/CgTexture;IIII)Z
-  method public,static building (Lcom/crystalgraphics/image/CgImage;IIIIZI)Z
+  method public,static building (Lcom/crystalgraphics/media/image/CgImage;IIIIZI)Z
   method public,static building (Lcom/crystalgraphics/svg/SvgPicture;)Z
   method public,static knockoutShadow (Lcom/crystalgraphics/api/canvas/CgPictureField;FFFF)Lcom/crystalgraphics/api/canvas/CgPictureShadow;
   method public,static of (Lcom/crystalgraphics/api/canvas/CgPicture$Image;JI)Lcom/crystalgraphics/api/canvas/CgPictureField;
   method public,static of (Lcom/crystalgraphics/api/texture/CgTexture;IIIIII)Lcom/crystalgraphics/api/canvas/CgPictureField;
-  method public,static of (Lcom/crystalgraphics/image/CgImage;IIIIZII)Lcom/crystalgraphics/api/canvas/CgPictureField;
+  method public,static of (Lcom/crystalgraphics/media/image/CgImage;IIIIZII)Lcom/crystalgraphics/api/canvas/CgPictureField;
   method public,static of (Lcom/crystalgraphics/svg/SvgPicture;II)Lcom/crystalgraphics/api/canvas/CgPictureField;
   method public,static of (Ljava/lang/String;II)Lcom/crystalgraphics/api/canvas/CgPictureField;
   method public,static of (Ljava/lang/String;IIIIII)Lcom/crystalgraphics/api/canvas/CgPictureField;
@@ -2852,9 +2852,9 @@ com/crystalgraphics/api/emoji/CgEmoji
   method public name ()Ljava/lang/String;
   method public namespace ()Ljava/lang/String;
   method public pixels (I)Lcom/crystalgraphics/util/io/CgTextureIO$CgImageData;
-  method public playback ()Lcom/crystalgraphics/image/CgImagePlayback;
+  method public playback ()Lcom/crystalgraphics/media/image/frames/CgImagePlayback;
   method public serial ()I
-  method public timeline ()Lcom/crystalgraphics/image/CgImageTimeline;
+  method public timeline ()Lcom/crystalgraphics/media/image/frames/CgImageTimeline;
   method public toString ()Ljava/lang/String;
   method public token ()Ljava/lang/String;
   method public width ()I
@@ -3550,8 +3550,8 @@ com/crystalgraphics/api/material/CgMaterialInstance
   method public properties ()Ljava/util/List;
   method public sampler (Ljava/lang/String;ILcom/crystalgraphics/api/texture/CgTexture;)Lcom/crystalgraphics/api/material/CgMaterialInstance;
   method public sampler (Ljava/lang/String;ILcom/crystalgraphics/api/texture/CgTexture;Lcom/crystalgraphics/api/texture/CgSampler;)Lcom/crystalgraphics/api/material/CgMaterialInstance;
-  method public sampler (Ljava/lang/String;ILcom/crystalgraphics/image/CgImage;)Lcom/crystalgraphics/api/material/CgMaterialInstance;
-  method public sampler (Ljava/lang/String;ILcom/crystalgraphics/image/CgImage;Lcom/crystalgraphics/api/texture/CgSampler;)Lcom/crystalgraphics/api/material/CgMaterialInstance;
+  method public sampler (Ljava/lang/String;ILcom/crystalgraphics/media/image/CgImage;)Lcom/crystalgraphics/api/material/CgMaterialInstance;
+  method public sampler (Ljava/lang/String;ILcom/crystalgraphics/media/image/CgImage;Lcom/crystalgraphics/api/texture/CgSampler;)Lcom/crystalgraphics/api/material/CgMaterialInstance;
   method public set1f (Ljava/lang/String;F)Lcom/crystalgraphics/api/material/CgMaterialInstance;
   method public set1i (Ljava/lang/String;I)Lcom/crystalgraphics/api/material/CgMaterialInstance;
   method public toString ()Ljava/lang/String;
@@ -4331,7 +4331,7 @@ com/crystalgraphics/api/paint/brush/CgBrush
   method public material ()Lcom/crystalgraphics/api/material/CgMaterialDefinition;
   method public nineSlice ()Lcom/crystalgraphics/api/paint/brush/CgNineSlice;
   method public nineSlice (Lcom/crystalgraphics/api/paint/brush/CgNineSlice;)Lcom/crystalgraphics/api/paint/brush/CgBrush;
-  method public picture ()Lcom/crystalgraphics/image/CgImage;
+  method public picture ()Lcom/crystalgraphics/media/image/CgImage;
   method public premultiplied ()Z
   method public premultiplied (Z)Lcom/crystalgraphics/api/paint/brush/CgBrush;
   method public region (IIII)Lcom/crystalgraphics/api/paint/brush/CgBrush;
@@ -4353,7 +4353,7 @@ com/crystalgraphics/api/paint/brush/CgBrush
   method public tint (I)Lcom/crystalgraphics/api/paint/brush/CgBrush;
   method public tint (Lcom/crystalgraphics/api/paint/CgColor;)Lcom/crystalgraphics/api/paint/brush/CgBrush;
   method public toString ()Ljava/lang/String;
-  method public,static image (Lcom/crystalgraphics/image/CgImage;)Lcom/crystalgraphics/api/paint/brush/CgBrush;
+  method public,static image (Lcom/crystalgraphics/media/image/CgImage;)Lcom/crystalgraphics/api/paint/brush/CgBrush;
   method public,static material (Lcom/crystalgraphics/api/material/CgMaterialDefinition;)Lcom/crystalgraphics/api/paint/brush/CgBrush;
   method public,static sprite (Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/api/paint/brush/CgBrush;
   method public,static svg (Lcom/crystalgraphics/svg/SvgPicture;)Lcom/crystalgraphics/api/paint/brush/CgBrush;
@@ -7010,459 +7010,6 @@ com/crystalgraphics/asset/tree/CgShape
   method public property (Ljava/lang/Object;)Lcom/crystalgraphics/object/CgProperty;
   method public props ()Ljava/util/Map;
   method public,static of (Lcom/crystalgraphics/object/CgValueType;Ljava/lang/Object;)Lcom/crystalgraphics/asset/tree/CgShape;
-com/crystalgraphics/audio/CgActiveSounds
-  access public,final
-  extends java/lang/Object
-  field public,static,final MAX_MIXES I
-  field public,static,final MAX_SOUNDS I
-  method public <init> (ILcom/crystalgraphics/audio/CgActiveSounds$Sink;)V
-  method public at (JDDD)Lcom/crystalgraphics/audio/CgActiveSounds;
-  method public attenuation (JLcom/crystalgraphics/audio/CgSoundAttenuation;)Lcom/crystalgraphics/audio/CgActiveSounds;
-  method public culled ()I
-  method public fadeOut (JFF)V
-  method public follow (JLcom/crystalgraphics/world/CgAttachment;Z)Lcom/crystalgraphics/audio/CgActiveSounds;
-  method public gain (JF)Lcom/crystalgraphics/audio/CgActiveSounds;
-  method public group (JLcom/crystalgraphics/audio/CgSoundConcurrency;)Lcom/crystalgraphics/audio/CgActiveSounds;
-  method public hostDuck (Lcom/crystalgraphics/platform/audio/CgHostVolume$Category;)F
-  method public occluder (Lcom/crystalgraphics/audio/CgActiveSounds$Occluder;)V
-  method public occlusionHz (J)F
-  method public owner (JLjava/lang/Object;)Lcom/crystalgraphics/audio/CgActiveSounds;
-  method public play (Lcom/crystalgraphics/audio/CgSound;Lcom/crystalgraphics/audio/CgSoundClass;FFZD)J
-  method public playing (J)Z
-  method public pop (Lcom/crystalgraphics/audio/CgSoundMix;)V
-  method public priority (JF)Lcom/crystalgraphics/audio/CgActiveSounds;
-  method public push (Lcom/crystalgraphics/audio/CgSoundMix;)V
-  method public refused ()I
-  method public startOffset (JD)Lcom/crystalgraphics/audio/CgActiveSounds;
-  method public startsAt (J)D
-  method public stop (J)V
-  method public time (J)D
-  method public unplace (J)Lcom/crystalgraphics/audio/CgActiveSounds;
-  method public update (DLcom/crystalgraphics/audio/CgAudioListener;ZLcom/crystalgraphics/platform/audio/CgHostVolume;)V
-  method public virtual (J)Z
-  method public voice (J)Lcom/crystalgraphics/audio/CgAudioSource;
-com/crystalgraphics/audio/CgActiveSounds$Occluder
-  access public,abstract,interface
-  extends java/lang/Object
-  field public,static,final NONE Lcom/crystalgraphics/audio/CgActiveSounds$Occluder;
-  method public,abstract occluded (DDDDDD)Z
-com/crystalgraphics/audio/CgActiveSounds$Sink
-  access public,abstract,interface
-  extends java/lang/Object
-  method public,abstract ended (Lcom/crystalgraphics/audio/CgAudioSource;)Z
-  method public,abstract gain (Lcom/crystalgraphics/audio/CgAudioSource;F)V
-  method public,abstract pitch (Lcom/crystalgraphics/audio/CgAudioSource;F)V
-  method public,abstract spatial (Lcom/crystalgraphics/audio/CgAudioSource;FFFF)V
-  method public,abstract start (Lcom/crystalgraphics/audio/CgAudioSource;FLcom/crystalgraphics/audio/CgSoundClass;D)V
-  method public,abstract stop (Lcom/crystalgraphics/audio/CgAudioSource;)V
-  method public,abstract voice (Lcom/crystalgraphics/audio/CgSound;FZD)Lcom/crystalgraphics/audio/CgAudioSource;
-com/crystalgraphics/audio/CgAudioClock
-  access public,final
-  extends java/lang/Object
-  method public <init> (IJJLjava/util/function/LongSupplier;)V
-  method public advance (D)V
-  method public frameAt (D)J
-  method public now ()D
-  method public sampleRate ()I
-com/crystalgraphics/audio/CgAudioEngine
-  access public,final
-  extends com/crystalgraphics/frame/CgWorldSubsystem
-  field public,static,final FORMAT Lcom/crystalgraphics/platform/audio/CgAudioOutput$Format;
-  field public,static,final MAX_STREAMS I
-  field public,static,final MAX_VOICES I
-  method public <init> ()V
-  method public <init> (Lcom/crystalgraphics/platform/audio/CgAudioOutput;)V
-  method public <init> (Lcom/crystalgraphics/platform/audio/CgAudioOutput;Lcom/crystalgraphics/platform/audio/CgAudioDecoder;)V
-  method public active ()Z
-  method public activeSounds ()Lcom/crystalgraphics/audio/CgActiveSounds;
-  method public buffers ()J
-  method public clock ()Lcom/crystalgraphics/audio/CgAudioClock;
-  method public dropped ()I
-  method public gain (Lcom/crystalgraphics/audio/CgAudioSource;F)V
-  method public listener ()Lcom/crystalgraphics/audio/CgAudioListener;
-  method public longestStallMillis ()D
-  method public main ()F
-  method public opens ()I
-  method public play (Lcom/crystalgraphics/audio/CgAudioSource;F)V
-  method public play (Lcom/crystalgraphics/audio/CgAudioSource;FD)V
-  method public play (Lcom/crystalgraphics/audio/CgSound;Lcom/crystalgraphics/audio/CgSoundClass;F)J
-  method public play (Lcom/crystalgraphics/audio/CgSound;Lcom/crystalgraphics/audio/CgSoundClass;FFZD)J
-  method public play (Lcom/crystalgraphics/audio/CgSoundRef;Lcom/crystalgraphics/audio/CgSoundClass;DDDFFZDJ)J
-  method public playEvent (Ljava/lang/String;DDDFF)J
-  method public playEvent (Ljava/lang/String;Lcom/crystalgraphics/audio/CgSoundClass;DDDFF)J
-  method public playUnpaused (Lcom/crystalgraphics/audio/CgAudioSource;F)V
-  method public pop (Lcom/crystalgraphics/audio/CgSoundMix;)V
-  method public preload (Lcom/crystalgraphics/audio/CgSoundRef;)V
-  method public push (Lcom/crystalgraphics/audio/CgSoundMix;)V
-  method public seconds (Lcom/crystalgraphics/audio/CgSoundRef;J)D
-  method public sounds ()Lcom/crystalgraphics/audio/CgAudioSounds;
-  method public stop (Lcom/crystalgraphics/audio/CgAudioSource;)V
-  method public submix (Ljava/lang/String;)Lcom/crystalgraphics/audio/CgSubmix;
-  method public subtitleFramesDrawn ()I
-  method public subtitles ()Lcom/crystalgraphics/audio/CgSubtitles;
-  method public underruns ()I
-  method public,static active (Lcom/crystalgraphics/frame/CgWorld;)Lcom/crystalgraphics/audio/CgAudioEngine;
-  method public,static of (Lcom/crystalgraphics/frame/CgWorld;)Lcom/crystalgraphics/audio/CgAudioEngine;
-com/crystalgraphics/audio/CgAudioListener
-  access public,final
-  extends java/lang/Object
-  method public <init> ()V
-  method public azimuth (DDD)D
-  method public doppler (DDDDDDF)F
-  method public pan (DDD[F)V
-  method public set (DDDDDDDDDD)Lcom/crystalgraphics/audio/CgAudioListener;
-  method public set (Lcom/crystalgraphics/camera/CgCamera;D)Lcom/crystalgraphics/audio/CgAudioListener;
-  method public set (Lcom/crystalgraphics/camera/CgCameraPose;D)Lcom/crystalgraphics/audio/CgAudioListener;
-  method public vx ()D
-  method public vy ()D
-  method public vz ()D
-  method public x ()D
-  method public y ()D
-  method public z ()D
-com/crystalgraphics/audio/CgAudioMixer
-  access public,final
-  extends java/lang/Object
-  method public <init> (IIII)V
-  method public gain (Lcom/crystalgraphics/audio/CgAudioSource;F)V
-  method public late ()I
-  method public main (F)V
-  method public paused (Z)V
-  method public pitch (Lcom/crystalgraphics/audio/CgAudioSource;F)V
-  method public refused ()I
-  method public render ([F)V
-  method public rendered ()J
-  method public reverb (I)V
-  method public spatial (Lcom/crystalgraphics/audio/CgAudioSource;FFFF)V
-  method public start (Lcom/crystalgraphics/audio/CgAudioSource;FZ)Z
-  method public start (Lcom/crystalgraphics/audio/CgAudioSource;FZJ)Z
-  method public start (Lcom/crystalgraphics/audio/CgAudioSource;FZJI)Z
-  method public stop (Lcom/crystalgraphics/audio/CgAudioSource;)V
-  method public submixes ([Lcom/crystalgraphics/audio/CgSubmix;)V
-  method public voices ()I
-com/crystalgraphics/audio/CgAudioSounds
-  access public,final
-  extends java/lang/Object
-  field public,static,final STREAM_SECONDS D
-  method public <init> (Lcom/crystalgraphics/platform/audio/CgAudioDecoder;)V
-  method public decode (Ljava/lang/String;Ljava/nio/ByteBuffer;Z)Lcom/crystalgraphics/audio/CgSound;
-  method public load (Ljava/lang/String;)Lcom/crystalgraphics/audio/CgSound;
-  method public load (Ljava/lang/String;Ljava/nio/file/Path;Z)Lcom/crystalgraphics/audio/CgSound;
-  method public load (Ljava/lang/String;Z)Lcom/crystalgraphics/audio/CgSound;
-com/crystalgraphics/audio/CgAudioSource
-  access public,abstract,interface
-  extends java/lang/Object
-  method public ended ()V
-  method public pitch (F)V
-  method public,abstract render ([FIIIIF)Z
-com/crystalgraphics/audio/CgAudioTone
-  access public,final
-  extends java/lang/Object
-  implements com/crystalgraphics/audio/CgAudioSource
-  method public <init> (DFD)V
-  method public render ([FIIIIF)Z
-com/crystalgraphics/audio/CgHostSoundEvents
-  access public,final
-  extends java/lang/Object
-  method public <init> ()V
-  method public events ()Ljava/lang/Iterable;
-  method public has (Ljava/lang/String;)Z
-  method public merge (Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/audio/CgHostSoundEvents;
-  method public pick (Ljava/lang/String;)Lcom/crystalgraphics/audio/CgHostSoundEvents$Variant;
-  method public subtitle (Ljava/lang/String;)Ljava/lang/String;
-  method public,static current ()Lcom/crystalgraphics/audio/CgHostSoundEvents;
-  method public,static read (Lcom/crystalgraphics/platform/service/CgHostResources$Host;)Lcom/crystalgraphics/audio/CgHostSoundEvents;
-com/crystalgraphics/audio/CgHostSoundEvents$Variant
-  access public,final,record
-  extends java/lang/Record
-  method public <init> (Ljava/lang/String;FFIZI)V
-  method public distance ()I
-  method public path ()Ljava/lang/String;
-  method public pitch ()F
-  method public stream ()Z
-  method public volume ()F
-  method public weight ()I
-  method public,final equals (Ljava/lang/Object;)Z
-  method public,final hashCode ()I
-  method public,final toString ()Ljava/lang/String;
-com/crystalgraphics/audio/CgKitSounds
-  access public,final
-  extends java/lang/Object
-  method public,static isCue (Ljava/lang/String;)Z
-  method public,static registerKit (Ljava/nio/file/Path;)V
-  method public,static resolve (Ljava/lang/String;)Lcom/crystalgraphics/audio/CgKitSounds$Cue;
-  method public,static resolveVoice (Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/audio/CgKitSounds$Cue;
-com/crystalgraphics/audio/CgKitSounds$Cue
-  access public,final,record
-  extends java/lang/Record
-  method public <init> (Ljava/lang/String;Ljava/nio/file/Path;FFZLcom/crystalgraphics/audio/CgSoundSubtitles;)V
-  method public file ()Ljava/nio/file/Path;
-  method public id ()Ljava/lang/String;
-  method public pitch ()F
-  method public stream ()Z
-  method public subtitles ()Lcom/crystalgraphics/audio/CgSoundSubtitles;
-  method public volume ()F
-  method public,final equals (Ljava/lang/Object;)Z
-  method public,final hashCode ()I
-  method public,final toString ()Ljava/lang/String;
-com/crystalgraphics/audio/CgLowPass
-  access public,final
-  extends java/lang/Object
-  implements com/crystalgraphics/audio/CgSubmixEffect
-  method public <init> (F)V
-  method public cutoff ()F
-  method public cutoff (F)Lcom/crystalgraphics/audio/CgLowPass;
-  method public process ([FIII)V
-com/crystalgraphics/audio/CgReverb
-  access public,final
-  extends java/lang/Object
-  implements com/crystalgraphics/audio/CgSubmixEffect
-  method public <init> (I)V
-  method public damp (F)Lcom/crystalgraphics/audio/CgReverb;
-  method public process ([FIII)V
-  method public room (F)Lcom/crystalgraphics/audio/CgReverb;
-  method public wet (F)Lcom/crystalgraphics/audio/CgReverb;
-  method public width (F)Lcom/crystalgraphics/audio/CgReverb;
-com/crystalgraphics/audio/CgSound
-  access public,final
-  extends java/lang/Object
-  method public channels ()I
-  method public frames ()J
-  method public id ()Ljava/lang/String;
-  method public sampleRate ()I
-  method public seconds ()D
-  method public streamed ()Z
-  method public toString ()Ljava/lang/String;
-com/crystalgraphics/audio/CgSoundAttenuation
-  access public,final
-  extends java/lang/Object
-  field public,static,final DEFAULT Lcom/crystalgraphics/audio/CgSoundAttenuation;
-  field public,static,final MAX_FILTER_HZ F
-  method public <init> ()V
-  method public algorithm (Lcom/crystalgraphics/audio/CgSoundAttenuation$Algorithm;)Lcom/crystalgraphics/audio/CgSoundAttenuation;
-  method public dbAtMax (F)Lcom/crystalgraphics/audio/CgSoundAttenuation;
-  method public doppler ()F
-  method public doppler (F)Lcom/crystalgraphics/audio/CgSoundAttenuation;
-  method public falloff (D)Lcom/crystalgraphics/audio/CgSoundAttenuation;
-  method public gain (D)F
-  method public inner (D)Lcom/crystalgraphics/audio/CgSoundAttenuation;
-  method public lowPass (Z)Lcom/crystalgraphics/audio/CgSoundAttenuation;
-  method public lowPassHz (D)F
-  method public lowPassHz (FF)Lcom/crystalgraphics/audio/CgSoundAttenuation;
-  method public lowPassRange (DD)Lcom/crystalgraphics/audio/CgSoundAttenuation;
-  method public maxDistance ()D
-  method public occlusion ()Z
-  method public occlusion (Z)Lcom/crystalgraphics/audio/CgSoundAttenuation;
-  method public occlusionInterpolation ()F
-  method public occlusionInterpolation (F)Lcom/crystalgraphics/audio/CgSoundAttenuation;
-  method public occlusionInterval ()F
-  method public occlusionInterval (F)Lcom/crystalgraphics/audio/CgSoundAttenuation;
-  method public occlusionLowPass ()F
-  method public occlusionLowPass (F)Lcom/crystalgraphics/audio/CgSoundAttenuation;
-  method public occlusionVolume ()F
-  method public occlusionVolume (F)Lcom/crystalgraphics/audio/CgSoundAttenuation;
-  method public reverbDistance (DD)Lcom/crystalgraphics/audio/CgSoundAttenuation;
-  method public reverbSend (D)F
-  method public reverbSend (Z)Lcom/crystalgraphics/audio/CgSoundAttenuation;
-  method public reverbWet (FF)Lcom/crystalgraphics/audio/CgSoundAttenuation;
-  method public spatialize ()Z
-  method public spatialize (Z)Lcom/crystalgraphics/audio/CgSoundAttenuation;
-com/crystalgraphics/audio/CgSoundAttenuation$Algorithm
-  access public,final,enum
-  extends java/lang/Enum
-  field public,static,final INVERSE Lcom/crystalgraphics/audio/CgSoundAttenuation$Algorithm;
-  field public,static,final LINEAR Lcom/crystalgraphics/audio/CgSoundAttenuation$Algorithm;
-  field public,static,final LOGARITHMIC Lcom/crystalgraphics/audio/CgSoundAttenuation$Algorithm;
-  field public,static,final LOG_REVERSE Lcom/crystalgraphics/audio/CgSoundAttenuation$Algorithm;
-  field public,static,final NATURAL_SOUND Lcom/crystalgraphics/audio/CgSoundAttenuation$Algorithm;
-  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/audio/CgSoundAttenuation$Algorithm;
-  method public,static values ()[Lcom/crystalgraphics/audio/CgSoundAttenuation$Algorithm;
-com/crystalgraphics/audio/CgSoundClass
-  access public,final
-  extends java/lang/Object
-  field public,static,final AMBIENT Lcom/crystalgraphics/audio/CgSoundClass;
-  field public,static,final MASTER Lcom/crystalgraphics/audio/CgSoundClass;
-  field public,static,final MUSIC Lcom/crystalgraphics/audio/CgSoundClass;
-  field public,static,final SFX Lcom/crystalgraphics/audio/CgSoundClass;
-  field public,static,final UI Lcom/crystalgraphics/audio/CgSoundClass;
-  field public,static,final VOICE Lcom/crystalgraphics/audio/CgSoundClass;
-  method public <init> (Ljava/lang/String;Lcom/crystalgraphics/audio/CgSoundClass;)V
-  method public host ()Lcom/crystalgraphics/platform/audio/CgHostVolume$Category;
-  method public host (Lcom/crystalgraphics/platform/audio/CgHostVolume$Category;)Lcom/crystalgraphics/audio/CgSoundClass;
-  method public id ()Ljava/lang/String;
-  method public parent ()Lcom/crystalgraphics/audio/CgSoundClass;
-  method public pausesWithGame ()Z
-  method public pausesWithGame (Z)Lcom/crystalgraphics/audio/CgSoundClass;
-  method public pitch ()F
-  method public pitch (F)Lcom/crystalgraphics/audio/CgSoundClass;
-  method public submix ()Ljava/lang/String;
-  method public submix (Ljava/lang/String;)Lcom/crystalgraphics/audio/CgSoundClass;
-  method public toString ()Ljava/lang/String;
-  method public volume ()F
-  method public volume (F)Lcom/crystalgraphics/audio/CgSoundClass;
-  method public within (Lcom/crystalgraphics/audio/CgSoundClass;)Z
-com/crystalgraphics/audio/CgSoundConcurrency
-  access public,final
-  extends java/lang/Object
-  method public <init> (ILcom/crystalgraphics/audio/CgSoundConcurrency$Rule;)V
-  method public limitToOwner ()Z
-  method public limitToOwner (Z)Lcom/crystalgraphics/audio/CgSoundConcurrency;
-  method public maxCount ()I
-  method public rule ()Lcom/crystalgraphics/audio/CgSoundConcurrency$Rule;
-com/crystalgraphics/audio/CgSoundConcurrency$Rule
-  access public,final,enum
-  extends java/lang/Enum
-  field public,static,final PREVENT_NEW Lcom/crystalgraphics/audio/CgSoundConcurrency$Rule;
-  field public,static,final STOP_FARTHEST Lcom/crystalgraphics/audio/CgSoundConcurrency$Rule;
-  field public,static,final STOP_LOWEST_PRIORITY Lcom/crystalgraphics/audio/CgSoundConcurrency$Rule;
-  field public,static,final STOP_OLDEST Lcom/crystalgraphics/audio/CgSoundConcurrency$Rule;
-  field public,static,final STOP_QUIETEST Lcom/crystalgraphics/audio/CgSoundConcurrency$Rule;
-  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/audio/CgSoundConcurrency$Rule;
-  method public,static values ()[Lcom/crystalgraphics/audio/CgSoundConcurrency$Rule;
-com/crystalgraphics/audio/CgSoundMix
-  access public,final
-  extends java/lang/Object
-  method public <init> (FF)V
-  method public adjust (Lcom/crystalgraphics/audio/CgSoundClass;FF)Lcom/crystalgraphics/audio/CgSoundMix;
-  method public duckHost (Lcom/crystalgraphics/platform/audio/CgHostVolume$Category;F)Lcom/crystalgraphics/audio/CgSoundMix;
-com/crystalgraphics/audio/CgSoundRef
-  access public,final
-  extends java/lang/Object
-  method public attenuation ()Lcom/crystalgraphics/audio/CgSoundAttenuation;
-  method public equals (Ljava/lang/Object;)Z
-  method public file ()Ljava/nio/file/Path;
-  method public forEachSound (Ljava/util/function/Consumer;)V
-  method public hashCode ()I
-  method public id ()Ljava/lang/String;
-  method public kind ()Lcom/crystalgraphics/audio/CgSoundRef$Kind;
-  method public pick (J)Lcom/crystalgraphics/audio/CgSoundRef;
-  method public pitch ()F
-  method public stream ()Z
-  method public subtitles ()Lcom/crystalgraphics/audio/CgSoundSubtitles;
-  method public toString ()Ljava/lang/String;
-  method public volume ()F
-  method public,static of (Ljava/lang/Object;Ljava/lang/String;)Lcom/crystalgraphics/audio/CgSoundRef;
-com/crystalgraphics/audio/CgSoundRef$Kind
-  access public,final,enum
-  extends java/lang/Enum
-  field public,static,final CUE Lcom/crystalgraphics/audio/CgSoundRef$Kind;
-  field public,static,final EVENT Lcom/crystalgraphics/audio/CgSoundRef$Kind;
-  field public,static,final FILE Lcom/crystalgraphics/audio/CgSoundRef$Kind;
-  field public,static,final PICK Lcom/crystalgraphics/audio/CgSoundRef$Kind;
-  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/audio/CgSoundRef$Kind;
-  method public,static values ()[Lcom/crystalgraphics/audio/CgSoundRef$Kind;
-com/crystalgraphics/audio/CgSoundStream
-  access public,final
-  extends java/lang/Object
-  implements com/crystalgraphics/audio/CgAudioSource
-  method public ended ()V
-  method public pitch (F)V
-  method public played ()D
-  method public render ([FIIIIF)Z
-  method public starved ()I
-com/crystalgraphics/audio/CgSoundSubtitles
-  access public,final,record
-  extends java/lang/Record
-  field public,static,final NONE Lcom/crystalgraphics/audio/CgSoundSubtitles;
-  method public <init> (Ljava/util/List;F)V
-  method public any ()Z
-  method public cues ()Ljava/util/List;
-  method public priority ()F
-  method public,final equals (Ljava/lang/Object;)Z
-  method public,final hashCode ()I
-  method public,final toString ()Ljava/lang/String;
-com/crystalgraphics/audio/CgSoundVoice
-  access public,final
-  extends java/lang/Object
-  implements com/crystalgraphics/audio/CgAudioSource
-  method public <init> ()V
-  method public <init> (Lcom/crystalgraphics/audio/CgSound;IFZ)V
-  method public ended ()V
-  method public idle ()Z
-  method public pitch (F)V
-  method public position ()D
-  method public render ([FIIIIF)Z
-  method public reset (Lcom/crystalgraphics/audio/CgSound;IFZD)Lcom/crystalgraphics/audio/CgSoundVoice;
-com/crystalgraphics/audio/CgSounds
-  access public,final
-  extends java/lang/Object
-  method public,static engine ()Lcom/crystalgraphics/audio/CgAudioEngine;
-  method public,static load (Ljava/lang/String;)Lcom/crystalgraphics/audio/CgSound;
-  method public,static load (Ljava/lang/String;Z)Lcom/crystalgraphics/audio/CgSound;
-  method public,static loop (Lcom/crystalgraphics/audio/CgSound;Lcom/crystalgraphics/audio/CgSoundClass;F)J
-  method public,static loopAttached (Lcom/crystalgraphics/audio/CgSound;Lcom/crystalgraphics/world/CgAttachment;Lcom/crystalgraphics/audio/CgSoundClass;F)J
-  method public,static play (Lcom/crystalgraphics/audio/CgSound;Lcom/crystalgraphics/audio/CgSoundClass;F)J
-  method public,static play2D (Ljava/lang/String;)J
-  method public,static play2D (Ljava/lang/String;Lcom/crystalgraphics/audio/CgSoundClass;FF)J
-  method public,static playAt (Ljava/lang/String;DDD)J
-  method public,static playAt (Ljava/lang/String;Lcom/crystalgraphics/audio/CgSoundClass;DDDFF)J
-  method public,static playAttached (Ljava/lang/String;Lcom/crystalgraphics/world/CgAttachment;)J
-  method public,static playAttached (Ljava/lang/String;Lcom/crystalgraphics/world/CgAttachment;Lcom/crystalgraphics/audio/CgSoundClass;FFZ)J
-  method public,static pop (Lcom/crystalgraphics/audio/CgSoundMix;)V
-  method public,static preload (Ljava/lang/String;)V
-  method public,static push (Lcom/crystalgraphics/audio/CgSoundMix;)V
-  method public,static ref (Ljava/lang/String;)Lcom/crystalgraphics/audio/CgSoundRef;
-  method public,static stop (J)V
-com/crystalgraphics/audio/CgSubmix
-  access public,final
-  extends java/lang/Object
-  method public effect (Lcom/crystalgraphics/audio/CgSubmixEffect;)Lcom/crystalgraphics/audio/CgSubmix;
-  method public id ()Ljava/lang/String;
-  method public parent ()Lcom/crystalgraphics/audio/CgSubmix;
-  method public remove (Lcom/crystalgraphics/audio/CgSubmixEffect;)Lcom/crystalgraphics/audio/CgSubmix;
-  method public toString ()Ljava/lang/String;
-  method public volume ()F
-  method public volume (F)Lcom/crystalgraphics/audio/CgSubmix;
-com/crystalgraphics/audio/CgSubmixEffect
-  access public,abstract,interface
-  extends java/lang/Object
-  method public,abstract process ([FIII)V
-com/crystalgraphics/audio/CgSubtitleStyle
-  access public,final,record
-  extends java/lang/Record
-  field public,static,final ROLE Ljava/lang/String;
-  method public <init> (Ljava/lang/String;Lcom/crystalgraphics/asset/load/CgAssetRef;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ILcom/crystalgraphics/asset/load/CgAssetRef;Lcom/crystalgraphics/asset/load/CgAssetRef;)V
-  method public hide ()Lcom/crystalgraphics/asset/load/CgAssetRef;
-  method public line ()Ljava/lang/String;
-  method public lines ()I
-  method public name ()Ljava/lang/String;
-  method public namespace ()Ljava/lang/String;
-  method public show ()Lcom/crystalgraphics/asset/load/CgAssetRef;
-  method public widget ()Lcom/crystalgraphics/asset/load/CgAssetRef;
-  method public withName ()Ljava/util/List;
-  method public,final equals (Ljava/lang/Object;)Z
-  method public,final hashCode ()I
-  method public,final toString ()Ljava/lang/String;
-  method public,static of (Ljava/lang/String;)Lcom/crystalgraphics/audio/CgSubtitleStyle;
-  method public,static prefetch (Ljava/lang/String;)V
-  method public,static read (Ljava/lang/String;Ljava/nio/file/Path;)Lcom/crystalgraphics/audio/CgSubtitleStyle;
-  method public,static registerKit (Ljava/lang/String;Ljava/nio/file/Path;)V
-com/crystalgraphics/audio/CgSubtitles
-  access public,final
-  extends java/lang/Object
-  field public,static,final DEFAULT_PRIORITY F
-  method public <init> ()V
-  method public clear ()V
-  method public count ()I
-  method public drive (JD)V
-  method public id ()J
-  method public key ()J
-  method public kill (J)V
-  method public queue (JFDLjava/util/List;)V
-  method public queue (JLjava/lang/String;D)V
-  method public queueDriven (JLjava/lang/String;Ljava/lang/String;Lcom/crystalgraphics/audio/CgSubtitleStyle;D)V
-  method public speaker ()Ljava/lang/String;
-  method public style ()Lcom/crystalgraphics/audio/CgSubtitleStyle;
-  method public text ()Ljava/lang/String;
-  method public update (Ljava/util/function/LongToDoubleFunction;)V
-com/crystalgraphics/audio/CgSubtitles$Cue
-  access public,final,record
-  extends java/lang/Record
-  method public <init> (Ljava/lang/String;F)V
-  method public text ()Ljava/lang/String;
-  method public time ()F
-  method public,final equals (Ljava/lang/Object;)Z
-  method public,final hashCode ()I
-  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/camera/CgCamera
   access public,final
   extends java/lang/Object
@@ -9124,10 +8671,10 @@ com/crystalgraphics/cue/CgCueDefinition$Slot
 com/crystalgraphics/cue/CgCueDefinition$Sound
   access public,final,record
   extends java/lang/Record
-  method public <init> (Lcom/crystalgraphics/audio/CgSoundRef;FFLcom/crystalgraphics/cue/CgCueDefinition$Where;)V
+  method public <init> (Lcom/crystalgraphics/media/audio/library/CgSoundRef;FFLcom/crystalgraphics/cue/CgCueDefinition$Where;)V
   method public fadeOut ()F
   method public fadeVolume ()F
-  method public sound ()Lcom/crystalgraphics/audio/CgSoundRef;
+  method public sound ()Lcom/crystalgraphics/media/audio/library/CgSoundRef;
   method public where ()Lcom/crystalgraphics/cue/CgCueDefinition$Where;
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
@@ -10567,299 +10114,6 @@ com/crystalgraphics/i18n/CgLangFiles$Opener
   access public,abstract,interface
   extends java/lang/Object
   method public,abstract open (Ljava/lang/String;Ljava/lang/String;)Ljava/util/List;
-com/crystalgraphics/image/CgImage
-  access public,final
-  extends java/lang/Object
-  method public animating ()Z
-  method public attach (Lcom/crystalgraphics/image/CgImageAttachment;)Lcom/crystalgraphics/image/CgImageAttachment;
-  method public attachment ()Lcom/crystalgraphics/image/CgImageAttachment;
-  method public count ()I
-  method public currentFrame ()I
-  method public decodedHeight ()I
-  method public decodedWidth ()I
-  method public error ()Ljava/lang/String;
-  method public fetching ()Z
-  method public frames ()Lcom/crystalgraphics/image/CgImageFrames;
-  method public height ()I
-  method public keepOnly (Lcom/crystalgraphics/image/CgImage;)V
-  method public loadNow (J)Lcom/crystalgraphics/image/CgImage;
-  method public loaded ()Z
-  method public loop (Z)V
-  method public loopCount ()I
-  method public loops ()Z
-  method public name ()Ljava/lang/String;
-  method public playback ()Lcom/crystalgraphics/image/CgImagePlayback;
-  method public ready ()Z
-  method public release ()V
-  method public remote ()Z
-  method public sized (FF)Lcom/crystalgraphics/image/CgImage;
-  method public stream ()Lcom/crystalgraphics/image/CgImageStream;
-  method public timeline ()Lcom/crystalgraphics/image/CgImageTimeline;
-  method public version ()I
-  method public width ()I
-com/crystalgraphics/image/CgImageAttachment
-  access public,abstract,interface
-  extends java/lang/Object
-  method public,abstract changed ()V
-  method public,abstract close ()V
-com/crystalgraphics/image/CgImageFrames
-  access public,final
-  extends java/lang/Object
-  method public <init> (IIILjava/util/List;[I)V
-  method public count ()I
-  method public durationMs (I)I
-  method public height ()I
-  method public loopCount ()I
-  method public pixels (I)Ljava/nio/ByteBuffer;
-  method public totalMs ()J
-  method public width ()I
-com/crystalgraphics/image/CgImagePlayback
-  access public,final
-  extends java/lang/Object
-  method public <init> ()V
-  method public elapsedMs (D)J
-  method public pause ()V
-  method public paused ()Z
-  method public play ()V
-  method public positionMs ()J
-  method public restart ()V
-  method public seek (J)V
-  method public speed ()D
-  method public speed (D)V
-  method public,static epoch ()I
-com/crystalgraphics/image/CgImageStream
-  access public,final
-  extends java/lang/Object
-  method public count ()I
-  method public durationMs ()I
-  method public frame (I)Ljava/nio/ByteBuffer;
-  method public shown ()I
-com/crystalgraphics/image/CgImageTimeline
-  access public,final
-  extends java/lang/Object
-  method public count ()I
-  method public eachMs ()I
-  method public endedAt (J)Z
-  method public frameAt (J)I
-  method public plays ()I
-  method public startMs (I)I
-  method public totalMs ()J
-  method public,static of (Lcom/crystalgraphics/image/CgImageFrames;)Lcom/crystalgraphics/image/CgImageTimeline;
-  method public,static of ([II)Lcom/crystalgraphics/image/CgImageTimeline;
-com/crystalgraphics/image/CgImages
-  access public,final
-  extends java/lang/Object
-  method public,static of (Ljava/lang/String;)Lcom/crystalgraphics/image/CgImage;
-  method public,static of (Ljava/lang/String;FF)Lcom/crystalgraphics/image/CgImage;
-  method public,static of (Ljava/lang/String;[B)Lcom/crystalgraphics/image/CgImage;
-  method public,static read (Ljava/lang/String;)[B
-  method public,static traceCounters ()V
-com/crystalgraphics/image/cache/CgDecodedCache
-  access public,final
-  extends java/lang/Object
-  method public <init> (Ljava/nio/file/Path;)V
-  method public key ([BII)Ljava/lang/String;
-  method public load (Ljava/lang/String;)Lcom/crystalgraphics/image/CgImageFrames;
-  method public offer (Ljava/lang/String;Lcom/crystalgraphics/image/CgImageFrames;J)V
-  method public,static readBackNanos (J)J
-  method public,static shared ()Lcom/crystalgraphics/image/cache/CgDecodedCache;
-com/crystalgraphics/image/cache/CgWebpConversions
-  access public,final
-  extends java/lang/Object
-  method public,static of ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)[B
-com/crystalgraphics/image/codec/CgDecodeRequest
-  access public,final,record
-  extends java/lang/Record
-  method public <init> (Ljava/lang/String;Lcom/crystalgraphics/image/codec/CgImageCaps;IILjava/util/function/BooleanSupplier;)V
-  method public cancelled ()Ljava/util/function/BooleanSupplier;
-  method public cancelled (Ljava/util/function/BooleanSupplier;)Lcom/crystalgraphics/image/codec/CgDecodeRequest;
-  method public caps ()Lcom/crystalgraphics/image/codec/CgImageCaps;
-  method public caps (Lcom/crystalgraphics/image/codec/CgImageCaps;)Lcom/crystalgraphics/image/codec/CgDecodeRequest;
-  method public checkpoint (Lcom/crystalgraphics/image/codec/CgImageFormat;J)V
-  method public deadline ()J
-  method public height ()I
-  method public name ()Ljava/lang/String;
-  method public size (II)Lcom/crystalgraphics/image/codec/CgDecodeRequest;
-  method public width ()I
-  method public,final equals (Ljava/lang/Object;)Z
-  method public,final hashCode ()I
-  method public,final toString ()Ljava/lang/String;
-  method public,static of (Ljava/lang/String;)Lcom/crystalgraphics/image/codec/CgDecodeRequest;
-com/crystalgraphics/image/codec/CgDecodedImage
-  access public,final,record
-  extends java/lang/Record
-  method public <init> (Lcom/crystalgraphics/image/codec/CgImageInfo;Lcom/crystalgraphics/image/CgImageFrames;Ljava/lang/String;)V
-  method public frames ()Lcom/crystalgraphics/image/CgImageFrames;
-  method public info ()Lcom/crystalgraphics/image/codec/CgImageInfo;
-  method public problem ()Ljava/lang/String;
-  method public,final equals (Ljava/lang/Object;)Z
-  method public,final hashCode ()I
-  method public,final toString ()Ljava/lang/String;
-com/crystalgraphics/image/codec/CgFrameCanvas
-  access public,final
-  extends java/lang/Object
-  method public <init> (II)V
-  method public draw ([BIIIILcom/crystalgraphics/image/codec/CgFrameCanvas$Blend;Lcom/crystalgraphics/image/codec/CgFrameCanvas$Disposal;)V
-  method public pixels ()[B
-com/crystalgraphics/image/codec/CgFrameCanvas$Blend
-  access public,final,enum
-  extends java/lang/Enum
-  field public,static,final OVER Lcom/crystalgraphics/image/codec/CgFrameCanvas$Blend;
-  field public,static,final OVER_WEBP Lcom/crystalgraphics/image/codec/CgFrameCanvas$Blend;
-  field public,static,final SOURCE Lcom/crystalgraphics/image/codec/CgFrameCanvas$Blend;
-  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/image/codec/CgFrameCanvas$Blend;
-  method public,static values ()[Lcom/crystalgraphics/image/codec/CgFrameCanvas$Blend;
-com/crystalgraphics/image/codec/CgFrameCanvas$Disposal
-  access public,final,enum
-  extends java/lang/Enum
-  field public,static,final BACKGROUND Lcom/crystalgraphics/image/codec/CgFrameCanvas$Disposal;
-  field public,static,final NONE Lcom/crystalgraphics/image/codec/CgFrameCanvas$Disposal;
-  field public,static,final PREVIOUS Lcom/crystalgraphics/image/codec/CgFrameCanvas$Disposal;
-  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/image/codec/CgFrameCanvas$Disposal;
-  method public,static values ()[Lcom/crystalgraphics/image/codec/CgFrameCanvas$Disposal;
-com/crystalgraphics/image/codec/CgFrameReader
-  access public,abstract,interface
-  extends java/lang/Object
-  implements java/lang/AutoCloseable
-  method public seek (I)I
-  method public,abstract close ()V
-  method public,abstract durationMs ()I
-  method public,abstract info ()Lcom/crystalgraphics/image/codec/CgImageInfo;
-  method public,abstract next ()Z
-  method public,abstract pixels ()[B
-  method public,abstract problem ()Ljava/lang/String;
-com/crystalgraphics/image/codec/CgImageCaps
-  access public,final,record
-  extends java/lang/Record
-  method public <init> (IJIII)V
-  method public maxDecodedBytes ()J
-  method public maxEncodedBytes ()I
-  method public maxFrameMillis ()I
-  method public maxFrames ()I
-  method public maxSide ()I
-  method public withMaxDecodedBytes (J)Lcom/crystalgraphics/image/codec/CgImageCaps;
-  method public withMaxEncodedBytes (I)Lcom/crystalgraphics/image/codec/CgImageCaps;
-  method public withMaxFrameMillis (I)Lcom/crystalgraphics/image/codec/CgImageCaps;
-  method public withMaxFrames (I)Lcom/crystalgraphics/image/codec/CgImageCaps;
-  method public withMaxSide (I)Lcom/crystalgraphics/image/codec/CgImageCaps;
-  method public,final equals (Ljava/lang/Object;)Z
-  method public,final hashCode ()I
-  method public,final toString ()Ljava/lang/String;
-  method public,static emoji ()Lcom/crystalgraphics/image/codec/CgImageCaps;
-  method public,static forPath (Ljava/lang/String;)Lcom/crystalgraphics/image/codec/CgImageCaps;
-  method public,static fromOutside (Ljava/lang/String;)Z
-  method public,static local ()Lcom/crystalgraphics/image/codec/CgImageCaps;
-  method public,static strict ()Lcom/crystalgraphics/image/codec/CgImageCaps;
-  method public,static web ()Lcom/crystalgraphics/image/codec/CgImageCaps;
-com/crystalgraphics/image/codec/CgImageCodec
-  access public,abstract,interface
-  extends java/lang/Object
-  method public durations ([BLcom/crystalgraphics/image/codec/CgImageInfo;Lcom/crystalgraphics/image/codec/CgDecodeRequest;)[I
-  method public sniff (Ljava/nio/ByteBuffer;)Z
-  method public,abstract format ()Lcom/crystalgraphics/image/codec/CgImageFormat;
-  method public,abstract info ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgImageInfo;
-  method public,abstract open ([BLcom/crystalgraphics/image/codec/CgImageInfo;Lcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgFrameReader;
-com/crystalgraphics/image/codec/CgImageCodecs
-  access public,final
-  extends java/lang/Object
-  method public,static decode ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgDecodedImage;
-  method public,static durations ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)[I
-  method public,static info ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgImageInfo;
-  method public,static open ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgFrameReader;
-com/crystalgraphics/image/codec/CgImageException
-  access public,final
-  extends java/io/IOException
-  method public <init> (Ljava/lang/String;Lcom/crystalgraphics/image/codec/CgImageFormat;Ljava/lang/String;)V
-com/crystalgraphics/image/codec/CgImageFormat
-  access public,final,enum
-  extends java/lang/Enum
-  field public,static,final BMP Lcom/crystalgraphics/image/codec/CgImageFormat;
-  field public,static,final GIF Lcom/crystalgraphics/image/codec/CgImageFormat;
-  field public,static,final JPEG Lcom/crystalgraphics/image/codec/CgImageFormat;
-  field public,static,final PNG Lcom/crystalgraphics/image/codec/CgImageFormat;
-  field public,static,final WEBP Lcom/crystalgraphics/image/codec/CgImageFormat;
-  method public title ()Ljava/lang/String;
-  method public,static sniff (Ljava/nio/ByteBuffer;)Lcom/crystalgraphics/image/codec/CgImageFormat;
-  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/image/codec/CgImageFormat;
-  method public,static values ()[Lcom/crystalgraphics/image/codec/CgImageFormat;
-com/crystalgraphics/image/codec/CgImageInfo
-  access public,final,record
-  extends java/lang/Record
-  method public <init> (Lcom/crystalgraphics/image/codec/CgImageFormat;IIII)V
-  method public animated ()Z
-  method public format ()Lcom/crystalgraphics/image/codec/CgImageFormat;
-  method public frames ()I
-  method public height ()I
-  method public loopCount ()I
-  method public width ()I
-  method public,final equals (Ljava/lang/Object;)Z
-  method public,final hashCode ()I
-  method public,final toString ()Ljava/lang/String;
-com/crystalgraphics/image/codec/gif/CgGifCodec
-  access public,final
-  extends java/lang/Object
-  implements com/crystalgraphics/image/codec/CgImageCodec
-  method public <init> ()V
-  method public durations ([BLcom/crystalgraphics/image/codec/CgImageInfo;Lcom/crystalgraphics/image/codec/CgDecodeRequest;)[I
-  method public format ()Lcom/crystalgraphics/image/codec/CgImageFormat;
-  method public info ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgImageInfo;
-  method public open ([BLcom/crystalgraphics/image/codec/CgImageInfo;Lcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgFrameReader;
-com/crystalgraphics/image/codec/jpeg/CgImageIoCodec
-  access public,final
-  extends java/lang/Object
-  implements com/crystalgraphics/image/codec/CgImageCodec
-  method public <init> (Lcom/crystalgraphics/image/codec/CgImageFormat;)V
-  method public format ()Lcom/crystalgraphics/image/codec/CgImageFormat;
-  method public info ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgImageInfo;
-  method public open ([BLcom/crystalgraphics/image/codec/CgImageInfo;Lcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgFrameReader;
-com/crystalgraphics/image/codec/png/CgPngCodec
-  access public,final
-  extends java/lang/Object
-  implements com/crystalgraphics/image/codec/CgImageCodec
-  method public <init> ()V
-  method public durations ([BLcom/crystalgraphics/image/codec/CgImageInfo;Lcom/crystalgraphics/image/codec/CgDecodeRequest;)[I
-  method public format ()Lcom/crystalgraphics/image/codec/CgImageFormat;
-  method public info ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgImageInfo;
-  method public open ([BLcom/crystalgraphics/image/codec/CgImageInfo;Lcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgFrameReader;
-com/crystalgraphics/image/codec/png/CgPngEncoder
-  access public,final
-  extends java/lang/Object
-  method public,static encode ([BII)[B
-com/crystalgraphics/image/codec/webp/CgWebpCodec
-  access public,final
-  extends java/lang/Object
-  implements com/crystalgraphics/image/codec/CgImageCodec
-  method public <init> ()V
-  method public durations ([BLcom/crystalgraphics/image/codec/CgImageInfo;Lcom/crystalgraphics/image/codec/CgDecodeRequest;)[I
-  method public format ()Lcom/crystalgraphics/image/codec/CgImageFormat;
-  method public info ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgImageInfo;
-  method public open ([BLcom/crystalgraphics/image/codec/CgImageInfo;Lcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgFrameReader;
-com/crystalgraphics/image/codec/webp/CgWebpEncoder
-  access public,final
-  extends java/lang/Object
-  field public,static,final MAX_SIDE I
-  method public,static encode ([BII)[B
-com/crystalgraphics/image/codec/webp/CgWebpMux
-  access public,final
-  extends java/lang/Object
-  method public <init> (II)V
-  method public add ([BI)Lcom/crystalgraphics/image/codec/webp/CgWebpMux;
-  method public finish (I)[B
-  method public,static convert ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)[B
-com/crystalgraphics/image/gpu/CgImageTexture
-  access public,final
-  extends java/lang/Object
-  implements com/crystalgraphics/image/CgImageAttachment
-  method public changed ()V
-  method public close ()V
-  method public flat ()Lcom/crystalgraphics/gpu/resource/CgTexture2D;
-  method public image ()Lcom/crystalgraphics/image/CgImage;
-  method public layer ()I
-  method public texture ()Lcom/crystalgraphics/gpu/resource/CgTexture2DArray;
-  method public timeline ()Lcom/crystalgraphics/gpu/resource/CgTexture2D;
-  method public,static clear ()Lcom/crystalgraphics/gpu/resource/CgTexture2DArray;
-  method public,static of (Lcom/crystalgraphics/image/CgImage;)Lcom/crystalgraphics/image/gpu/CgImageTexture;
-  method public,static releaseAll ()V
 com/crystalgraphics/job/CgHostThread
   access public,final,enum
   extends java/lang/Enum
@@ -11517,7 +10771,7 @@ com/crystalgraphics/material/CgMaterialProxy
   method public overrideBlock (Lcom/crystalgraphics/gpu/resource/CgUniformBuffer;Lcom/crystalgraphics/gpu/staging/CgBufferWriter;)Lcom/crystalgraphics/material/CgMaterialProxy;
   method public owner (Lcom/crystalgraphics/api/material/CgMaterial;)V
   method public permutations ()Lcom/crystalgraphics/material/shader/CgShaderPermutations;
-  method public picture (Ljava/lang/String;ILcom/crystalgraphics/image/CgImage;Lcom/crystalgraphics/api/texture/CgSampler;)V
+  method public picture (Ljava/lang/String;ILcom/crystalgraphics/media/image/CgImage;Lcom/crystalgraphics/api/texture/CgSampler;)V
   method public pipeline (Lcom/crystalgraphics/api/material/CgRenderPassVariant;Lcom/crystalgraphics/render/draw/CgInstanceKind;)Lcom/crystalgraphics/render/draw/CgPipeline;
   method public pipeline (Lcom/crystalgraphics/render/draw/CgInstanceKind;)Lcom/crystalgraphics/render/draw/CgPipeline;
   method public pipeline (Ljava/lang/String;Lcom/crystalgraphics/render/draw/CgInstanceKind;)Lcom/crystalgraphics/render/draw/CgPipeline;
@@ -12092,6 +11346,938 @@ com/crystalgraphics/material/shader/syntax/CgShaderTokens
   method public,static lex (Lcom/crystalgraphics/material/shader/syntax/CgShaderText;)Lcom/crystalgraphics/material/shader/syntax/CgShaderTokens;
   method public,static lex (Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/material/shader/syntax/CgShaderTokens;
   method public,static lexFragment (Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/material/shader/syntax/CgShaderTokens;
+com/crystalgraphics/media/audio/CgAudioEngine
+  access public,final
+  extends com/crystalgraphics/frame/CgWorldSubsystem
+  field public,static,final FORMAT Lcom/crystalgraphics/platform/audio/CgAudioOutput$Format;
+  field public,static,final MAX_STREAMS I
+  field public,static,final MAX_VOICES I
+  method public <init> ()V
+  method public <init> (Lcom/crystalgraphics/platform/audio/CgAudioOutput;)V
+  method public <init> (Lcom/crystalgraphics/platform/audio/CgAudioOutput;Lcom/crystalgraphics/platform/audio/CgAudioDecoder;)V
+  method public active ()Z
+  method public activeSounds ()Lcom/crystalgraphics/media/audio/active/CgActiveSounds;
+  method public buffers ()J
+  method public clock ()Lcom/crystalgraphics/media/audio/mixer/CgAudioClock;
+  method public dropped ()I
+  method public gain (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;F)V
+  method public listener ()Lcom/crystalgraphics/media/audio/active/CgAudioListener;
+  method public longestStallMillis ()D
+  method public main ()F
+  method public opens ()I
+  method public play (Lcom/crystalgraphics/media/audio/library/CgSoundRef;Lcom/crystalgraphics/media/audio/sound/CgSoundClass;DDDFFZDJ)J
+  method public play (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;F)V
+  method public play (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;FD)V
+  method public play (Lcom/crystalgraphics/media/audio/sound/CgSound;Lcom/crystalgraphics/media/audio/sound/CgSoundClass;F)J
+  method public play (Lcom/crystalgraphics/media/audio/sound/CgSound;Lcom/crystalgraphics/media/audio/sound/CgSoundClass;FFZD)J
+  method public playEvent (Ljava/lang/String;DDDFF)J
+  method public playEvent (Ljava/lang/String;Lcom/crystalgraphics/media/audio/sound/CgSoundClass;DDDFF)J
+  method public playUnpaused (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;F)V
+  method public pop (Lcom/crystalgraphics/media/audio/sound/CgSoundMix;)V
+  method public preload (Lcom/crystalgraphics/media/audio/library/CgSoundRef;)V
+  method public push (Lcom/crystalgraphics/media/audio/sound/CgSoundMix;)V
+  method public seconds (Lcom/crystalgraphics/media/audio/library/CgSoundRef;J)D
+  method public sounds ()Lcom/crystalgraphics/media/audio/library/CgAudioSounds;
+  method public stop (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;)V
+  method public submix (Ljava/lang/String;)Lcom/crystalgraphics/media/audio/mixer/CgSubmix;
+  method public subtitleFramesDrawn ()I
+  method public subtitles ()Lcom/crystalgraphics/media/audio/subtitle/CgSubtitles;
+  method public underruns ()I
+  method public,static active (Lcom/crystalgraphics/frame/CgWorld;)Lcom/crystalgraphics/media/audio/CgAudioEngine;
+  method public,static of (Lcom/crystalgraphics/frame/CgWorld;)Lcom/crystalgraphics/media/audio/CgAudioEngine;
+com/crystalgraphics/media/audio/CgSounds
+  access public,final
+  extends java/lang/Object
+  method public,static engine ()Lcom/crystalgraphics/media/audio/CgAudioEngine;
+  method public,static load (Ljava/lang/String;)Lcom/crystalgraphics/media/audio/sound/CgSound;
+  method public,static load (Ljava/lang/String;Z)Lcom/crystalgraphics/media/audio/sound/CgSound;
+  method public,static loop (Lcom/crystalgraphics/media/audio/sound/CgSound;Lcom/crystalgraphics/media/audio/sound/CgSoundClass;F)J
+  method public,static loopAttached (Lcom/crystalgraphics/media/audio/sound/CgSound;Lcom/crystalgraphics/world/CgAttachment;Lcom/crystalgraphics/media/audio/sound/CgSoundClass;F)J
+  method public,static play (Lcom/crystalgraphics/media/audio/sound/CgSound;Lcom/crystalgraphics/media/audio/sound/CgSoundClass;F)J
+  method public,static play2D (Ljava/lang/String;)J
+  method public,static play2D (Ljava/lang/String;Lcom/crystalgraphics/media/audio/sound/CgSoundClass;FF)J
+  method public,static playAt (Ljava/lang/String;DDD)J
+  method public,static playAt (Ljava/lang/String;Lcom/crystalgraphics/media/audio/sound/CgSoundClass;DDDFF)J
+  method public,static playAttached (Ljava/lang/String;Lcom/crystalgraphics/world/CgAttachment;)J
+  method public,static playAttached (Ljava/lang/String;Lcom/crystalgraphics/world/CgAttachment;Lcom/crystalgraphics/media/audio/sound/CgSoundClass;FFZ)J
+  method public,static pop (Lcom/crystalgraphics/media/audio/sound/CgSoundMix;)V
+  method public,static preload (Ljava/lang/String;)V
+  method public,static push (Lcom/crystalgraphics/media/audio/sound/CgSoundMix;)V
+  method public,static ref (Ljava/lang/String;)Lcom/crystalgraphics/media/audio/library/CgSoundRef;
+  method public,static stop (J)V
+com/crystalgraphics/media/audio/active/CgActiveSounds
+  access public,final
+  extends java/lang/Object
+  field public,static,final MAX_MIXES I
+  field public,static,final MAX_SOUNDS I
+  method public <init> (ILcom/crystalgraphics/media/audio/active/CgActiveSounds$Sink;)V
+  method public at (JDDD)Lcom/crystalgraphics/media/audio/active/CgActiveSounds;
+  method public attenuation (JLcom/crystalgraphics/media/audio/sound/CgSoundAttenuation;)Lcom/crystalgraphics/media/audio/active/CgActiveSounds;
+  method public culled ()I
+  method public fadeOut (JFF)V
+  method public follow (JLcom/crystalgraphics/world/CgAttachment;Z)Lcom/crystalgraphics/media/audio/active/CgActiveSounds;
+  method public gain (JF)Lcom/crystalgraphics/media/audio/active/CgActiveSounds;
+  method public group (JLcom/crystalgraphics/media/audio/sound/CgSoundConcurrency;)Lcom/crystalgraphics/media/audio/active/CgActiveSounds;
+  method public hostDuck (Lcom/crystalgraphics/platform/audio/CgHostVolume$Category;)F
+  method public occluder (Lcom/crystalgraphics/media/audio/active/CgActiveSounds$Occluder;)V
+  method public occlusionHz (J)F
+  method public owner (JLjava/lang/Object;)Lcom/crystalgraphics/media/audio/active/CgActiveSounds;
+  method public play (Lcom/crystalgraphics/media/audio/sound/CgSound;Lcom/crystalgraphics/media/audio/sound/CgSoundClass;FFZD)J
+  method public playing (J)Z
+  method public pop (Lcom/crystalgraphics/media/audio/sound/CgSoundMix;)V
+  method public priority (JF)Lcom/crystalgraphics/media/audio/active/CgActiveSounds;
+  method public push (Lcom/crystalgraphics/media/audio/sound/CgSoundMix;)V
+  method public refused ()I
+  method public startOffset (JD)Lcom/crystalgraphics/media/audio/active/CgActiveSounds;
+  method public startsAt (J)D
+  method public stop (J)V
+  method public time (J)D
+  method public unplace (J)Lcom/crystalgraphics/media/audio/active/CgActiveSounds;
+  method public update (DLcom/crystalgraphics/media/audio/active/CgAudioListener;ZLcom/crystalgraphics/platform/audio/CgHostVolume;)V
+  method public virtual (J)Z
+  method public voice (J)Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;
+com/crystalgraphics/media/audio/active/CgActiveSounds$Occluder
+  access public,abstract,interface
+  extends java/lang/Object
+  field public,static,final NONE Lcom/crystalgraphics/media/audio/active/CgActiveSounds$Occluder;
+  method public,abstract occluded (DDDDDD)Z
+com/crystalgraphics/media/audio/active/CgActiveSounds$Sink
+  access public,abstract,interface
+  extends java/lang/Object
+  method public,abstract ended (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;)Z
+  method public,abstract gain (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;F)V
+  method public,abstract pitch (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;F)V
+  method public,abstract spatial (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;FFFF)V
+  method public,abstract start (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;FLcom/crystalgraphics/media/audio/sound/CgSoundClass;D)V
+  method public,abstract stop (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;)V
+  method public,abstract voice (Lcom/crystalgraphics/media/audio/sound/CgSound;FZD)Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;
+com/crystalgraphics/media/audio/active/CgAudioListener
+  access public,final
+  extends java/lang/Object
+  method public <init> ()V
+  method public azimuth (DDD)D
+  method public doppler (DDDDDDF)F
+  method public pan (DDD[F)V
+  method public set (DDDDDDDDDD)Lcom/crystalgraphics/media/audio/active/CgAudioListener;
+  method public set (Lcom/crystalgraphics/camera/CgCamera;D)Lcom/crystalgraphics/media/audio/active/CgAudioListener;
+  method public set (Lcom/crystalgraphics/camera/CgCameraPose;D)Lcom/crystalgraphics/media/audio/active/CgAudioListener;
+  method public vx ()D
+  method public vy ()D
+  method public vz ()D
+  method public x ()D
+  method public y ()D
+  method public z ()D
+com/crystalgraphics/media/audio/device/CgAudioDevice
+  access public,final
+  extends java/lang/Object
+  field public,static,final FORMAT Lcom/crystalgraphics/platform/audio/CgAudioOutput$Format;
+  field public,static,final MAX_VOICES I
+  implements java/lang/AutoCloseable
+  method public <init> (Lcom/crystalgraphics/platform/audio/CgAudioOutput;)V
+  method public active ()Z
+  method public buffers ()J
+  method public close ()V
+  method public longestStallMillis ()D
+  method public main ()F
+  method public opens ()I
+  method public queue ()Lcom/crystalgraphics/media/audio/device/CgAudioQueue;
+  method public rendered ()J
+  method public submix (Ljava/lang/String;)Lcom/crystalgraphics/media/audio/mixer/CgSubmix;
+  method public underruns ()I
+  method public,static shared ()Lcom/crystalgraphics/media/audio/device/CgAudioDevice;
+com/crystalgraphics/media/audio/device/CgAudioQueue
+  access public,final
+  extends java/lang/Object
+  field public,static,final NOW J
+  implements java/lang/AutoCloseable
+  method public close ()V
+  method public dropped ()I
+  method public gain (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;F)V
+  method public paused (Z)V
+  method public pitch (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;F)V
+  method public play (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;FZJI)V
+  method public spatial (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;FFFF)V
+  method public stop (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;)V
+com/crystalgraphics/media/audio/effect/CgLowPass
+  access public,final
+  extends java/lang/Object
+  implements com/crystalgraphics/media/audio/effect/CgSubmixEffect
+  method public <init> (F)V
+  method public cutoff ()F
+  method public cutoff (F)Lcom/crystalgraphics/media/audio/effect/CgLowPass;
+  method public process ([FIII)V
+com/crystalgraphics/media/audio/effect/CgReverb
+  access public,final
+  extends java/lang/Object
+  implements com/crystalgraphics/media/audio/effect/CgSubmixEffect
+  method public <init> (I)V
+  method public damp (F)Lcom/crystalgraphics/media/audio/effect/CgReverb;
+  method public process ([FIII)V
+  method public room (F)Lcom/crystalgraphics/media/audio/effect/CgReverb;
+  method public wet (F)Lcom/crystalgraphics/media/audio/effect/CgReverb;
+  method public width (F)Lcom/crystalgraphics/media/audio/effect/CgReverb;
+com/crystalgraphics/media/audio/effect/CgSubmixEffect
+  access public,abstract,interface
+  extends java/lang/Object
+  method public,abstract process ([FIII)V
+com/crystalgraphics/media/audio/library/CgAudioSounds
+  access public,final
+  extends java/lang/Object
+  field public,static,final STREAM_SECONDS D
+  method public <init> (Lcom/crystalgraphics/platform/audio/CgAudioDecoder;)V
+  method public decode (Ljava/lang/String;Ljava/nio/ByteBuffer;Z)Lcom/crystalgraphics/media/audio/sound/CgSound;
+  method public load (Ljava/lang/String;)Lcom/crystalgraphics/media/audio/sound/CgSound;
+  method public load (Ljava/lang/String;Ljava/nio/file/Path;Z)Lcom/crystalgraphics/media/audio/sound/CgSound;
+  method public load (Ljava/lang/String;Z)Lcom/crystalgraphics/media/audio/sound/CgSound;
+com/crystalgraphics/media/audio/library/CgHostSoundEvents
+  access public,final
+  extends java/lang/Object
+  method public <init> ()V
+  method public events ()Ljava/lang/Iterable;
+  method public has (Ljava/lang/String;)Z
+  method public merge (Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/media/audio/library/CgHostSoundEvents;
+  method public pick (Ljava/lang/String;)Lcom/crystalgraphics/media/audio/library/CgHostSoundEvents$Variant;
+  method public subtitle (Ljava/lang/String;)Ljava/lang/String;
+  method public,static current ()Lcom/crystalgraphics/media/audio/library/CgHostSoundEvents;
+  method public,static read (Lcom/crystalgraphics/platform/service/CgHostResources$Host;)Lcom/crystalgraphics/media/audio/library/CgHostSoundEvents;
+com/crystalgraphics/media/audio/library/CgHostSoundEvents$Variant
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Ljava/lang/String;FFIZI)V
+  method public distance ()I
+  method public path ()Ljava/lang/String;
+  method public pitch ()F
+  method public stream ()Z
+  method public volume ()F
+  method public weight ()I
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/media/audio/library/CgKitSounds
+  access public,final
+  extends java/lang/Object
+  method public,static isCue (Ljava/lang/String;)Z
+  method public,static registerKit (Ljava/nio/file/Path;)V
+  method public,static resolve (Ljava/lang/String;)Lcom/crystalgraphics/media/audio/library/CgKitSounds$Cue;
+  method public,static resolveVoice (Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/media/audio/library/CgKitSounds$Cue;
+com/crystalgraphics/media/audio/library/CgKitSounds$Cue
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Ljava/lang/String;Ljava/nio/file/Path;FFZLcom/crystalgraphics/media/audio/subtitle/CgSoundSubtitles;)V
+  method public file ()Ljava/nio/file/Path;
+  method public id ()Ljava/lang/String;
+  method public pitch ()F
+  method public stream ()Z
+  method public subtitles ()Lcom/crystalgraphics/media/audio/subtitle/CgSoundSubtitles;
+  method public volume ()F
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/media/audio/library/CgSoundRef
+  access public,final
+  extends java/lang/Object
+  method public attenuation ()Lcom/crystalgraphics/media/audio/sound/CgSoundAttenuation;
+  method public equals (Ljava/lang/Object;)Z
+  method public file ()Ljava/nio/file/Path;
+  method public forEachSound (Ljava/util/function/Consumer;)V
+  method public hashCode ()I
+  method public id ()Ljava/lang/String;
+  method public kind ()Lcom/crystalgraphics/media/audio/library/CgSoundRef$Kind;
+  method public pick (J)Lcom/crystalgraphics/media/audio/library/CgSoundRef;
+  method public pitch ()F
+  method public stream ()Z
+  method public subtitles ()Lcom/crystalgraphics/media/audio/subtitle/CgSoundSubtitles;
+  method public toString ()Ljava/lang/String;
+  method public volume ()F
+  method public,static of (Ljava/lang/Object;Ljava/lang/String;)Lcom/crystalgraphics/media/audio/library/CgSoundRef;
+com/crystalgraphics/media/audio/library/CgSoundRef$Kind
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final CUE Lcom/crystalgraphics/media/audio/library/CgSoundRef$Kind;
+  field public,static,final EVENT Lcom/crystalgraphics/media/audio/library/CgSoundRef$Kind;
+  field public,static,final FILE Lcom/crystalgraphics/media/audio/library/CgSoundRef$Kind;
+  field public,static,final PICK Lcom/crystalgraphics/media/audio/library/CgSoundRef$Kind;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/media/audio/library/CgSoundRef$Kind;
+  method public,static values ()[Lcom/crystalgraphics/media/audio/library/CgSoundRef$Kind;
+com/crystalgraphics/media/audio/mixer/CgAudioClock
+  access public,final
+  extends java/lang/Object
+  method public <init> (IJJLjava/util/function/LongSupplier;)V
+  method public advance (D)V
+  method public frameAt (D)J
+  method public now ()D
+  method public sampleRate ()I
+com/crystalgraphics/media/audio/mixer/CgAudioMixer
+  access public,final
+  extends java/lang/Object
+  method public <init> (IIII)V
+  method public gain (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;F)V
+  method public late ()I
+  method public main (F)V
+  method public paused (IZ)V
+  method public paused (Z)V
+  method public pitch (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;F)V
+  method public refused ()I
+  method public release (I)V
+  method public render ([F)V
+  method public rendered ()J
+  method public reverb (I)V
+  method public spatial (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;FFFF)V
+  method public start (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;FZ)Z
+  method public start (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;FZJ)Z
+  method public start (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;FZJI)Z
+  method public start (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;FZJII)Z
+  method public stop (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;)V
+  method public submixes ([Lcom/crystalgraphics/media/audio/mixer/CgSubmix;)V
+  method public voices ()I
+com/crystalgraphics/media/audio/mixer/CgAudioSource
+  access public,abstract,interface
+  extends java/lang/Object
+  method public ended ()V
+  method public pitch (F)V
+  method public,abstract render ([FIIIIF)Z
+com/crystalgraphics/media/audio/mixer/CgAudioTone
+  access public,final
+  extends java/lang/Object
+  implements com/crystalgraphics/media/audio/mixer/CgAudioSource
+  method public <init> (DFD)V
+  method public render ([FIIIIF)Z
+com/crystalgraphics/media/audio/mixer/CgPcmRing
+  access public,final
+  extends java/lang/Object
+  method public <init> (II)V
+  method public capacity ()I
+  method public channels ()I
+  method public data ()[F
+  method public end ()V
+  method public ended ()Z
+  method public queued ()I
+  method public space ()I
+  method public writable ()I
+  method public write ([FI)I
+  method public writeAt ()I
+  method public wrote (I)V
+com/crystalgraphics/media/audio/mixer/CgPcmVoice
+  access public
+  extends java/lang/Object
+  implements com/crystalgraphics/media/audio/mixer/CgAudioSource
+  method public <init> (Lcom/crystalgraphics/media/audio/mixer/CgPcmRing;IIF)V
+  method public done ()Z
+  method public ended ()V
+  method public pitch (F)V
+  method public played ()D
+  method public render ([FIIIIF)Z
+  method public ring ()Lcom/crystalgraphics/media/audio/mixer/CgPcmRing;
+  method public starved ()I
+com/crystalgraphics/media/audio/mixer/CgSoundStream
+  access public,final
+  extends com/crystalgraphics/media/audio/mixer/CgPcmVoice
+  method public <init> (Lcom/crystalgraphics/media/audio/sound/CgSound;Lcom/crystalgraphics/platform/audio/CgAudioDecoder;IFZD)V
+  method public close ()V
+  method public fill (I)V
+  method public needs ()Z
+  method public stopDecoding ()V
+com/crystalgraphics/media/audio/mixer/CgSoundVoice
+  access public,final
+  extends java/lang/Object
+  implements com/crystalgraphics/media/audio/mixer/CgAudioSource
+  method public <init> ()V
+  method public <init> (Lcom/crystalgraphics/media/audio/sound/CgSound;IFZ)V
+  method public ended ()V
+  method public idle ()Z
+  method public pitch (F)V
+  method public position ()D
+  method public render ([FIIIIF)Z
+  method public reset (Lcom/crystalgraphics/media/audio/sound/CgSound;IFZD)Lcom/crystalgraphics/media/audio/mixer/CgSoundVoice;
+com/crystalgraphics/media/audio/mixer/CgSubmix
+  access public,final
+  extends java/lang/Object
+  field public,final index I
+  method public <init> (Ljava/lang/String;Lcom/crystalgraphics/media/audio/mixer/CgSubmix;I)V
+  method public effect (Lcom/crystalgraphics/media/audio/effect/CgSubmixEffect;)Lcom/crystalgraphics/media/audio/mixer/CgSubmix;
+  method public id ()Ljava/lang/String;
+  method public parent ()Lcom/crystalgraphics/media/audio/mixer/CgSubmix;
+  method public remove (Lcom/crystalgraphics/media/audio/effect/CgSubmixEffect;)Lcom/crystalgraphics/media/audio/mixer/CgSubmix;
+  method public reset ()Lcom/crystalgraphics/media/audio/mixer/CgSubmix;
+  method public toString ()Ljava/lang/String;
+  method public volume ()F
+  method public volume (F)Lcom/crystalgraphics/media/audio/mixer/CgSubmix;
+com/crystalgraphics/media/audio/sound/CgSound
+  access public,final
+  extends java/lang/Object
+  method public <init> (Ljava/lang/String;IIJ[SLjava/nio/ByteBuffer;)V
+  method public channels ()I
+  method public frames ()J
+  method public id ()Ljava/lang/String;
+  method public ogg ()Ljava/nio/ByteBuffer;
+  method public pcm ()[S
+  method public sampleRate ()I
+  method public seconds ()D
+  method public streamed ()Z
+  method public toString ()Ljava/lang/String;
+com/crystalgraphics/media/audio/sound/CgSoundAttenuation
+  access public,final
+  extends java/lang/Object
+  field public,static,final DEFAULT Lcom/crystalgraphics/media/audio/sound/CgSoundAttenuation;
+  field public,static,final MAX_FILTER_HZ F
+  field public,static,final SPEED_OF_SOUND D
+  method public <init> ()V
+  method public algorithm (Lcom/crystalgraphics/media/audio/sound/CgSoundAttenuation$Algorithm;)Lcom/crystalgraphics/media/audio/sound/CgSoundAttenuation;
+  method public dbAtMax (F)Lcom/crystalgraphics/media/audio/sound/CgSoundAttenuation;
+  method public doppler ()F
+  method public doppler (F)Lcom/crystalgraphics/media/audio/sound/CgSoundAttenuation;
+  method public falloff (D)Lcom/crystalgraphics/media/audio/sound/CgSoundAttenuation;
+  method public gain (D)F
+  method public inner (D)Lcom/crystalgraphics/media/audio/sound/CgSoundAttenuation;
+  method public lowPass (Z)Lcom/crystalgraphics/media/audio/sound/CgSoundAttenuation;
+  method public lowPassHz (D)F
+  method public lowPassHz (FF)Lcom/crystalgraphics/media/audio/sound/CgSoundAttenuation;
+  method public lowPassRange (DD)Lcom/crystalgraphics/media/audio/sound/CgSoundAttenuation;
+  method public maxDistance ()D
+  method public occlusion ()Z
+  method public occlusion (Z)Lcom/crystalgraphics/media/audio/sound/CgSoundAttenuation;
+  method public occlusionInterpolation ()F
+  method public occlusionInterpolation (F)Lcom/crystalgraphics/media/audio/sound/CgSoundAttenuation;
+  method public occlusionInterval ()F
+  method public occlusionInterval (F)Lcom/crystalgraphics/media/audio/sound/CgSoundAttenuation;
+  method public occlusionLowPass ()F
+  method public occlusionLowPass (F)Lcom/crystalgraphics/media/audio/sound/CgSoundAttenuation;
+  method public occlusionVolume ()F
+  method public occlusionVolume (F)Lcom/crystalgraphics/media/audio/sound/CgSoundAttenuation;
+  method public reverbDistance (DD)Lcom/crystalgraphics/media/audio/sound/CgSoundAttenuation;
+  method public reverbSend (D)F
+  method public reverbSend (Z)Lcom/crystalgraphics/media/audio/sound/CgSoundAttenuation;
+  method public reverbWet (FF)Lcom/crystalgraphics/media/audio/sound/CgSoundAttenuation;
+  method public spatialize ()Z
+  method public spatialize (Z)Lcom/crystalgraphics/media/audio/sound/CgSoundAttenuation;
+com/crystalgraphics/media/audio/sound/CgSoundAttenuation$Algorithm
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final INVERSE Lcom/crystalgraphics/media/audio/sound/CgSoundAttenuation$Algorithm;
+  field public,static,final LINEAR Lcom/crystalgraphics/media/audio/sound/CgSoundAttenuation$Algorithm;
+  field public,static,final LOGARITHMIC Lcom/crystalgraphics/media/audio/sound/CgSoundAttenuation$Algorithm;
+  field public,static,final LOG_REVERSE Lcom/crystalgraphics/media/audio/sound/CgSoundAttenuation$Algorithm;
+  field public,static,final NATURAL_SOUND Lcom/crystalgraphics/media/audio/sound/CgSoundAttenuation$Algorithm;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/media/audio/sound/CgSoundAttenuation$Algorithm;
+  method public,static values ()[Lcom/crystalgraphics/media/audio/sound/CgSoundAttenuation$Algorithm;
+com/crystalgraphics/media/audio/sound/CgSoundClass
+  access public,final
+  extends java/lang/Object
+  field public,static,final AMBIENT Lcom/crystalgraphics/media/audio/sound/CgSoundClass;
+  field public,static,final MASTER Lcom/crystalgraphics/media/audio/sound/CgSoundClass;
+  field public,static,final MUSIC Lcom/crystalgraphics/media/audio/sound/CgSoundClass;
+  field public,static,final SFX Lcom/crystalgraphics/media/audio/sound/CgSoundClass;
+  field public,static,final UI Lcom/crystalgraphics/media/audio/sound/CgSoundClass;
+  field public,static,final VOICE Lcom/crystalgraphics/media/audio/sound/CgSoundClass;
+  method public <init> (Ljava/lang/String;Lcom/crystalgraphics/media/audio/sound/CgSoundClass;)V
+  method public host ()Lcom/crystalgraphics/platform/audio/CgHostVolume$Category;
+  method public host (Lcom/crystalgraphics/platform/audio/CgHostVolume$Category;)Lcom/crystalgraphics/media/audio/sound/CgSoundClass;
+  method public id ()Ljava/lang/String;
+  method public parent ()Lcom/crystalgraphics/media/audio/sound/CgSoundClass;
+  method public pausesWithGame ()Z
+  method public pausesWithGame (Z)Lcom/crystalgraphics/media/audio/sound/CgSoundClass;
+  method public pitch ()F
+  method public pitch (F)Lcom/crystalgraphics/media/audio/sound/CgSoundClass;
+  method public submix ()Ljava/lang/String;
+  method public submix (Ljava/lang/String;)Lcom/crystalgraphics/media/audio/sound/CgSoundClass;
+  method public toString ()Ljava/lang/String;
+  method public volume ()F
+  method public volume (F)Lcom/crystalgraphics/media/audio/sound/CgSoundClass;
+  method public within (Lcom/crystalgraphics/media/audio/sound/CgSoundClass;)Z
+com/crystalgraphics/media/audio/sound/CgSoundConcurrency
+  access public,final
+  extends java/lang/Object
+  method public <init> (ILcom/crystalgraphics/media/audio/sound/CgSoundConcurrency$Rule;)V
+  method public limitToOwner ()Z
+  method public limitToOwner (Z)Lcom/crystalgraphics/media/audio/sound/CgSoundConcurrency;
+  method public maxCount ()I
+  method public rule ()Lcom/crystalgraphics/media/audio/sound/CgSoundConcurrency$Rule;
+com/crystalgraphics/media/audio/sound/CgSoundConcurrency$Rule
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final PREVENT_NEW Lcom/crystalgraphics/media/audio/sound/CgSoundConcurrency$Rule;
+  field public,static,final STOP_FARTHEST Lcom/crystalgraphics/media/audio/sound/CgSoundConcurrency$Rule;
+  field public,static,final STOP_LOWEST_PRIORITY Lcom/crystalgraphics/media/audio/sound/CgSoundConcurrency$Rule;
+  field public,static,final STOP_OLDEST Lcom/crystalgraphics/media/audio/sound/CgSoundConcurrency$Rule;
+  field public,static,final STOP_QUIETEST Lcom/crystalgraphics/media/audio/sound/CgSoundConcurrency$Rule;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/media/audio/sound/CgSoundConcurrency$Rule;
+  method public,static values ()[Lcom/crystalgraphics/media/audio/sound/CgSoundConcurrency$Rule;
+com/crystalgraphics/media/audio/sound/CgSoundMix
+  access public,final
+  extends java/lang/Object
+  method public <init> (FF)V
+  method public adjust (Lcom/crystalgraphics/media/audio/sound/CgSoundClass;FF)Lcom/crystalgraphics/media/audio/sound/CgSoundMix;
+  method public adjusters ()Ljava/util/List;
+  method public duckHost (Lcom/crystalgraphics/platform/audio/CgHostVolume$Category;F)Lcom/crystalgraphics/media/audio/sound/CgSoundMix;
+  method public fadeIn ()F
+  method public fadeOut ()F
+  method public hostDucks ()Ljava/util/List;
+com/crystalgraphics/media/audio/sound/CgSoundMix$Adjuster
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Lcom/crystalgraphics/media/audio/sound/CgSoundClass;FF)V
+  method public pitch ()F
+  method public soundClass ()Lcom/crystalgraphics/media/audio/sound/CgSoundClass;
+  method public volume ()F
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/media/audio/sound/CgSoundMix$HostDuck
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Lcom/crystalgraphics/platform/audio/CgHostVolume$Category;F)V
+  method public category ()Lcom/crystalgraphics/platform/audio/CgHostVolume$Category;
+  method public volume ()F
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/media/audio/subtitle/CgSoundSubtitles
+  access public,final,record
+  extends java/lang/Record
+  field public,static,final NONE Lcom/crystalgraphics/media/audio/subtitle/CgSoundSubtitles;
+  method public <init> (Ljava/util/List;F)V
+  method public any ()Z
+  method public cues ()Ljava/util/List;
+  method public priority ()F
+  method public queue (Lcom/crystalgraphics/media/audio/subtitle/CgSubtitles;JD)V
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+  method public,static read (Ljava/util/Map;Ljava/lang/String;)Lcom/crystalgraphics/media/audio/subtitle/CgSoundSubtitles;
+com/crystalgraphics/media/audio/subtitle/CgSubtitleOverlay
+  access public,final
+  extends java/lang/Object
+  method public <init> (Lcom/crystalgraphics/media/audio/CgAudioEngine;)V
+  method public close ()V
+  method public drawn ()I
+com/crystalgraphics/media/audio/subtitle/CgSubtitleStyle
+  access public,final,record
+  extends java/lang/Record
+  field public,static,final ROLE Ljava/lang/String;
+  method public <init> (Ljava/lang/String;Lcom/crystalgraphics/asset/load/CgAssetRef;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ILcom/crystalgraphics/asset/load/CgAssetRef;Lcom/crystalgraphics/asset/load/CgAssetRef;)V
+  method public hide ()Lcom/crystalgraphics/asset/load/CgAssetRef;
+  method public line ()Ljava/lang/String;
+  method public lines ()I
+  method public name ()Ljava/lang/String;
+  method public namespace ()Ljava/lang/String;
+  method public show ()Lcom/crystalgraphics/asset/load/CgAssetRef;
+  method public widget ()Lcom/crystalgraphics/asset/load/CgAssetRef;
+  method public withName ()Ljava/util/List;
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+  method public,static of (Ljava/lang/String;)Lcom/crystalgraphics/media/audio/subtitle/CgSubtitleStyle;
+  method public,static prefetch (Ljava/lang/String;)V
+  method public,static read (Ljava/lang/String;Ljava/nio/file/Path;)Lcom/crystalgraphics/media/audio/subtitle/CgSubtitleStyle;
+  method public,static registerKit (Ljava/lang/String;Ljava/nio/file/Path;)V
+com/crystalgraphics/media/audio/subtitle/CgSubtitles
+  access public,final
+  extends java/lang/Object
+  field public,static,final DEFAULT_PRIORITY F
+  method public <init> ()V
+  method public clear ()V
+  method public count ()I
+  method public drive (JD)V
+  method public id ()J
+  method public key ()J
+  method public kill (J)V
+  method public queue (JFDLjava/util/List;)V
+  method public queue (JLjava/lang/String;D)V
+  method public queueDriven (JLjava/lang/String;Ljava/lang/String;Lcom/crystalgraphics/media/audio/subtitle/CgSubtitleStyle;D)V
+  method public speaker ()Ljava/lang/String;
+  method public style ()Lcom/crystalgraphics/media/audio/subtitle/CgSubtitleStyle;
+  method public text ()Ljava/lang/String;
+  method public update (Ljava/util/function/LongToDoubleFunction;)V
+com/crystalgraphics/media/audio/subtitle/CgSubtitles$Cue
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Ljava/lang/String;F)V
+  method public text ()Ljava/lang/String;
+  method public time ()F
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/media/clock/CgMediaTimeline
+  access public
+  extends java/lang/Object
+  method public <init> (Lcom/crystalgraphics/media/clock/CgTimeSource;)V
+  method public elapsedMs (D)J
+  method public loop (Z)V
+  method public pause ()V
+  method public pause (D)V
+  method public paused ()Z
+  method public play ()V
+  method public play (D)V
+  method public plays (I)I
+  method public positionMs ()J
+  method public restart ()V
+  method public revision ()I
+  method public seek (J)V
+  method public seek (JDZ)V
+  method public speed ()D
+  method public speed (D)V
+  method public speed (DD)V
+  method public,static epoch ()I
+  method public,static moved ()V
+com/crystalgraphics/media/clock/CgTimeSource
+  access public,abstract,interface
+  extends java/lang/Object
+  field public,static,final FRAME Lcom/crystalgraphics/media/clock/CgTimeSource;
+  method public,abstract seconds ()D
+com/crystalgraphics/media/image/CgImage
+  access public,final
+  extends java/lang/Object
+  method public animating ()Z
+  method public attach (Lcom/crystalgraphics/media/image/CgImageAttachment;)Lcom/crystalgraphics/media/image/CgImageAttachment;
+  method public attachment ()Lcom/crystalgraphics/media/image/CgImageAttachment;
+  method public count ()I
+  method public currentFrame ()I
+  method public decodedHeight ()I
+  method public decodedWidth ()I
+  method public error ()Ljava/lang/String;
+  method public fetching ()Z
+  method public frames ()Lcom/crystalgraphics/media/image/frames/CgImageFrames;
+  method public height ()I
+  method public hotspotX ()I
+  method public hotspotY ()I
+  method public keepOnly (Lcom/crystalgraphics/media/image/CgImage;)V
+  method public loadNow (J)Lcom/crystalgraphics/media/image/CgImage;
+  method public loaded ()Z
+  method public loop (Z)V
+  method public loopCount ()I
+  method public loops ()Z
+  method public name ()Ljava/lang/String;
+  method public playback ()Lcom/crystalgraphics/media/image/frames/CgImagePlayback;
+  method public ready ()Z
+  method public release ()V
+  method public remote ()Z
+  method public sized (FF)Lcom/crystalgraphics/media/image/CgImage;
+  method public stream ()Lcom/crystalgraphics/media/image/frames/CgImageStream;
+  method public timeline ()Lcom/crystalgraphics/media/image/frames/CgImageTimeline;
+  method public version ()I
+  method public width ()I
+com/crystalgraphics/media/image/CgImageAttachment
+  access public,abstract,interface
+  extends java/lang/Object
+  method public,abstract changed ()V
+  method public,abstract close ()V
+com/crystalgraphics/media/image/CgImageSource
+  access public,final
+  extends java/lang/Object
+  field public disposed Z
+  field public,final name Ljava/lang/String;
+  implements com/crystalgraphics/mc/CgReloadable
+  method public fail (Ljava/lang/Exception;)V
+  method public refresh ()V
+  method public request ()Lcom/crystalgraphics/media/image/codec/CgDecodeRequest;
+com/crystalgraphics/media/image/CgImages
+  access public,final
+  extends java/lang/Object
+  field public,static workers Ljava/util/concurrent/Executor;
+  method public,static of (Ljava/lang/String;)Lcom/crystalgraphics/media/image/CgImage;
+  method public,static of (Ljava/lang/String;FF)Lcom/crystalgraphics/media/image/CgImage;
+  method public,static of (Ljava/lang/String;[B)Lcom/crystalgraphics/media/image/CgImage;
+  method public,static read (Ljava/lang/String;)[B
+  method public,static traceCounters ()V
+com/crystalgraphics/media/image/cache/CgDecodedCache
+  access public,final
+  extends java/lang/Object
+  method public <init> (Ljava/nio/file/Path;)V
+  method public key ([BII)Ljava/lang/String;
+  method public load (Ljava/lang/String;)Lcom/crystalgraphics/media/image/frames/CgImageFrames;
+  method public offer (Ljava/lang/String;Lcom/crystalgraphics/media/image/frames/CgImageFrames;J)V
+  method public,static readBackNanos (J)J
+  method public,static shared ()Lcom/crystalgraphics/media/image/cache/CgDecodedCache;
+com/crystalgraphics/media/image/cache/CgWebpConversions
+  access public,final
+  extends java/lang/Object
+  method public,static of ([BLcom/crystalgraphics/media/image/codec/CgDecodeRequest;)[B
+com/crystalgraphics/media/image/codec/CgDecodeRequest
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Ljava/lang/String;Lcom/crystalgraphics/media/image/codec/CgImageCaps;IILjava/util/function/BooleanSupplier;)V
+  method public cancelled ()Ljava/util/function/BooleanSupplier;
+  method public cancelled (Ljava/util/function/BooleanSupplier;)Lcom/crystalgraphics/media/image/codec/CgDecodeRequest;
+  method public caps ()Lcom/crystalgraphics/media/image/codec/CgImageCaps;
+  method public caps (Lcom/crystalgraphics/media/image/codec/CgImageCaps;)Lcom/crystalgraphics/media/image/codec/CgDecodeRequest;
+  method public checkpoint (Lcom/crystalgraphics/media/image/codec/CgImageFormat;J)V
+  method public deadline ()J
+  method public height ()I
+  method public name ()Ljava/lang/String;
+  method public size (II)Lcom/crystalgraphics/media/image/codec/CgDecodeRequest;
+  method public width ()I
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+  method public,static of (Ljava/lang/String;)Lcom/crystalgraphics/media/image/codec/CgDecodeRequest;
+com/crystalgraphics/media/image/codec/CgDecodeThreads
+  access public,final
+  extends java/lang/Object
+  method public,static give (I)V
+  method public,static take ()I
+com/crystalgraphics/media/image/codec/CgDecodedImage
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Lcom/crystalgraphics/media/image/codec/CgImageInfo;Lcom/crystalgraphics/media/image/frames/CgImageFrames;Ljava/lang/String;)V
+  method public frames ()Lcom/crystalgraphics/media/image/frames/CgImageFrames;
+  method public info ()Lcom/crystalgraphics/media/image/codec/CgImageInfo;
+  method public problem ()Ljava/lang/String;
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/media/image/codec/CgFrameCanvas
+  access public,final
+  extends java/lang/Object
+  method public <init> (II)V
+  method public draw ([BIIIILcom/crystalgraphics/media/image/codec/CgFrameCanvas$Blend;Lcom/crystalgraphics/media/image/codec/CgFrameCanvas$Disposal;)V
+  method public pixels ()[B
+com/crystalgraphics/media/image/codec/CgFrameCanvas$Blend
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final OVER Lcom/crystalgraphics/media/image/codec/CgFrameCanvas$Blend;
+  field public,static,final OVER_WEBP Lcom/crystalgraphics/media/image/codec/CgFrameCanvas$Blend;
+  field public,static,final SOURCE Lcom/crystalgraphics/media/image/codec/CgFrameCanvas$Blend;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/media/image/codec/CgFrameCanvas$Blend;
+  method public,static values ()[Lcom/crystalgraphics/media/image/codec/CgFrameCanvas$Blend;
+com/crystalgraphics/media/image/codec/CgFrameCanvas$Disposal
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final BACKGROUND Lcom/crystalgraphics/media/image/codec/CgFrameCanvas$Disposal;
+  field public,static,final NONE Lcom/crystalgraphics/media/image/codec/CgFrameCanvas$Disposal;
+  field public,static,final PREVIOUS Lcom/crystalgraphics/media/image/codec/CgFrameCanvas$Disposal;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/media/image/codec/CgFrameCanvas$Disposal;
+  method public,static values ()[Lcom/crystalgraphics/media/image/codec/CgFrameCanvas$Disposal;
+com/crystalgraphics/media/image/codec/CgFrameReader
+  access public,abstract,interface
+  extends java/lang/Object
+  implements java/lang/AutoCloseable
+  method public scale (II)Z
+  method public seek (I)I
+  method public,abstract close ()V
+  method public,abstract durationMs ()I
+  method public,abstract info ()Lcom/crystalgraphics/media/image/codec/CgImageInfo;
+  method public,abstract next ()Z
+  method public,abstract pixels ()[B
+  method public,abstract problem ()Ljava/lang/String;
+com/crystalgraphics/media/image/codec/CgImageCaps
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (IJIII)V
+  method public maxDecodedBytes ()J
+  method public maxEncodedBytes ()I
+  method public maxFrameMillis ()I
+  method public maxFrames ()I
+  method public maxSide ()I
+  method public withMaxDecodedBytes (J)Lcom/crystalgraphics/media/image/codec/CgImageCaps;
+  method public withMaxEncodedBytes (I)Lcom/crystalgraphics/media/image/codec/CgImageCaps;
+  method public withMaxFrameMillis (I)Lcom/crystalgraphics/media/image/codec/CgImageCaps;
+  method public withMaxFrames (I)Lcom/crystalgraphics/media/image/codec/CgImageCaps;
+  method public withMaxSide (I)Lcom/crystalgraphics/media/image/codec/CgImageCaps;
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+  method public,static emoji ()Lcom/crystalgraphics/media/image/codec/CgImageCaps;
+  method public,static forPath (Ljava/lang/String;)Lcom/crystalgraphics/media/image/codec/CgImageCaps;
+  method public,static fromOutside (Ljava/lang/String;)Z
+  method public,static local ()Lcom/crystalgraphics/media/image/codec/CgImageCaps;
+  method public,static strict ()Lcom/crystalgraphics/media/image/codec/CgImageCaps;
+  method public,static web ()Lcom/crystalgraphics/media/image/codec/CgImageCaps;
+com/crystalgraphics/media/image/codec/CgImageCodec
+  access public,abstract,interface
+  extends java/lang/Object
+  method public durations ([BLcom/crystalgraphics/media/image/codec/CgImageInfo;Lcom/crystalgraphics/media/image/codec/CgDecodeRequest;)[I
+  method public sniff (Ljava/nio/ByteBuffer;)Z
+  method public,abstract format ()Lcom/crystalgraphics/media/image/codec/CgImageFormat;
+  method public,abstract info ([BLcom/crystalgraphics/media/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/media/image/codec/CgImageInfo;
+  method public,abstract open ([BLcom/crystalgraphics/media/image/codec/CgImageInfo;Lcom/crystalgraphics/media/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/media/image/codec/CgFrameReader;
+com/crystalgraphics/media/image/codec/CgImageCodecs
+  access public,final
+  extends java/lang/Object
+  method public,static decode ([BLcom/crystalgraphics/media/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/media/image/codec/CgDecodedImage;
+  method public,static durations ([BLcom/crystalgraphics/media/image/codec/CgDecodeRequest;)[I
+  method public,static info ([BLcom/crystalgraphics/media/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/media/image/codec/CgImageInfo;
+  method public,static open ([BLcom/crystalgraphics/media/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/media/image/codec/CgFrameReader;
+com/crystalgraphics/media/image/codec/CgImageException
+  access public,final
+  extends java/io/IOException
+  method public <init> (Ljava/lang/String;Lcom/crystalgraphics/media/image/codec/CgImageFormat;Ljava/lang/String;)V
+com/crystalgraphics/media/image/codec/CgImageFormat
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final AVIF Lcom/crystalgraphics/media/image/codec/CgImageFormat;
+  field public,static,final BMP Lcom/crystalgraphics/media/image/codec/CgImageFormat;
+  field public,static,final GIF Lcom/crystalgraphics/media/image/codec/CgImageFormat;
+  field public,static,final ICO Lcom/crystalgraphics/media/image/codec/CgImageFormat;
+  field public,static,final JPEG Lcom/crystalgraphics/media/image/codec/CgImageFormat;
+  field public,static,final JXL Lcom/crystalgraphics/media/image/codec/CgImageFormat;
+  field public,static,final PNG Lcom/crystalgraphics/media/image/codec/CgImageFormat;
+  field public,static,final WEBP Lcom/crystalgraphics/media/image/codec/CgImageFormat;
+  method public extensions ()Ljava/util/List;
+  method public mimeTypes ()Ljava/util/List;
+  method public title ()Ljava/lang/String;
+  method public,static ofExtension (Ljava/lang/String;)Lcom/crystalgraphics/media/image/codec/CgImageFormat;
+  method public,static sniff (Ljava/nio/ByteBuffer;)Lcom/crystalgraphics/media/image/codec/CgImageFormat;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/media/image/codec/CgImageFormat;
+  method public,static values ()[Lcom/crystalgraphics/media/image/codec/CgImageFormat;
+com/crystalgraphics/media/image/codec/CgImageInfo
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Lcom/crystalgraphics/media/image/codec/CgImageFormat;IIII)V
+  method public <init> (Lcom/crystalgraphics/media/image/codec/CgImageFormat;IIIIII)V
+  method public animated ()Z
+  method public format ()Lcom/crystalgraphics/media/image/codec/CgImageFormat;
+  method public frames ()I
+  method public height ()I
+  method public hotspotX ()I
+  method public hotspotY ()I
+  method public loopCount ()I
+  method public width ()I
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/media/image/codec/CgImageTypes
+  access public,final
+  extends java/lang/Object
+  method public,static accept ()Ljava/lang/String;
+  method public,static extensions ()Ljava/util/List;
+  method public,static globs ()Ljava/lang/String;
+  method public,static isPicture (Ljava/lang/String;)Z
+  method public,static isPictureType (Ljava/lang/String;)Z
+  method public,static isSvg (Ljava/lang/String;)Z
+  method public,static mimeType (Ljava/lang/String;)Ljava/lang/String;
+  method public,static mimeTypeOfExtension (Ljava/lang/String;)Ljava/lang/String;
+  method public,static names ()Ljava/lang/String;
+com/crystalgraphics/media/image/codec/avif/CgAvifCodec
+  access public,final
+  extends java/lang/Object
+  implements com/crystalgraphics/media/image/codec/CgImageCodec
+  method public <init> ()V
+  method public durations ([BLcom/crystalgraphics/media/image/codec/CgImageInfo;Lcom/crystalgraphics/media/image/codec/CgDecodeRequest;)[I
+  method public format ()Lcom/crystalgraphics/media/image/codec/CgImageFormat;
+  method public info ([BLcom/crystalgraphics/media/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/media/image/codec/CgImageInfo;
+  method public open ([BLcom/crystalgraphics/media/image/codec/CgImageInfo;Lcom/crystalgraphics/media/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/media/image/codec/CgFrameReader;
+com/crystalgraphics/media/image/codec/gif/CgGifCodec
+  access public,final
+  extends java/lang/Object
+  implements com/crystalgraphics/media/image/codec/CgImageCodec
+  method public <init> ()V
+  method public durations ([BLcom/crystalgraphics/media/image/codec/CgImageInfo;Lcom/crystalgraphics/media/image/codec/CgDecodeRequest;)[I
+  method public format ()Lcom/crystalgraphics/media/image/codec/CgImageFormat;
+  method public info ([BLcom/crystalgraphics/media/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/media/image/codec/CgImageInfo;
+  method public open ([BLcom/crystalgraphics/media/image/codec/CgImageInfo;Lcom/crystalgraphics/media/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/media/image/codec/CgFrameReader;
+com/crystalgraphics/media/image/codec/ico/CgIcoCodec
+  access public,final
+  extends java/lang/Object
+  implements com/crystalgraphics/media/image/codec/CgImageCodec
+  method public <init> ()V
+  method public format ()Lcom/crystalgraphics/media/image/codec/CgImageFormat;
+  method public info ([BLcom/crystalgraphics/media/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/media/image/codec/CgImageInfo;
+  method public open ([BLcom/crystalgraphics/media/image/codec/CgImageInfo;Lcom/crystalgraphics/media/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/media/image/codec/CgFrameReader;
+com/crystalgraphics/media/image/codec/jpeg/CgImageIoCodec
+  access public,final
+  extends java/lang/Object
+  implements com/crystalgraphics/media/image/codec/CgImageCodec
+  method public <init> (Lcom/crystalgraphics/media/image/codec/CgImageFormat;)V
+  method public format ()Lcom/crystalgraphics/media/image/codec/CgImageFormat;
+  method public info ([BLcom/crystalgraphics/media/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/media/image/codec/CgImageInfo;
+  method public open ([BLcom/crystalgraphics/media/image/codec/CgImageInfo;Lcom/crystalgraphics/media/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/media/image/codec/CgFrameReader;
+com/crystalgraphics/media/image/codec/jxl/CgJxlCodec
+  access public,final
+  extends java/lang/Object
+  implements com/crystalgraphics/media/image/codec/CgImageCodec
+  method public <init> ()V
+  method public durations ([BLcom/crystalgraphics/media/image/codec/CgImageInfo;Lcom/crystalgraphics/media/image/codec/CgDecodeRequest;)[I
+  method public format ()Lcom/crystalgraphics/media/image/codec/CgImageFormat;
+  method public info ([BLcom/crystalgraphics/media/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/media/image/codec/CgImageInfo;
+  method public open ([BLcom/crystalgraphics/media/image/codec/CgImageInfo;Lcom/crystalgraphics/media/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/media/image/codec/CgFrameReader;
+com/crystalgraphics/media/image/codec/png/CgPngCodec
+  access public,final
+  extends java/lang/Object
+  implements com/crystalgraphics/media/image/codec/CgImageCodec
+  method public <init> ()V
+  method public durations ([BLcom/crystalgraphics/media/image/codec/CgImageInfo;Lcom/crystalgraphics/media/image/codec/CgDecodeRequest;)[I
+  method public format ()Lcom/crystalgraphics/media/image/codec/CgImageFormat;
+  method public info ([BLcom/crystalgraphics/media/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/media/image/codec/CgImageInfo;
+  method public open ([BLcom/crystalgraphics/media/image/codec/CgImageInfo;Lcom/crystalgraphics/media/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/media/image/codec/CgFrameReader;
+com/crystalgraphics/media/image/codec/png/CgPngEncoder
+  access public,final
+  extends java/lang/Object
+  method public,static encode ([BII)[B
+com/crystalgraphics/media/image/codec/webp/CgWebpCodec
+  access public,final
+  extends java/lang/Object
+  implements com/crystalgraphics/media/image/codec/CgImageCodec
+  method public <init> ()V
+  method public durations ([BLcom/crystalgraphics/media/image/codec/CgImageInfo;Lcom/crystalgraphics/media/image/codec/CgDecodeRequest;)[I
+  method public format ()Lcom/crystalgraphics/media/image/codec/CgImageFormat;
+  method public info ([BLcom/crystalgraphics/media/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/media/image/codec/CgImageInfo;
+  method public open ([BLcom/crystalgraphics/media/image/codec/CgImageInfo;Lcom/crystalgraphics/media/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/media/image/codec/CgFrameReader;
+com/crystalgraphics/media/image/codec/webp/CgWebpEncoder
+  access public,final
+  extends java/lang/Object
+  field public,static,final MAX_SIDE I
+  method public,static encode ([BII)[B
+com/crystalgraphics/media/image/codec/webp/CgWebpMux
+  access public,final
+  extends java/lang/Object
+  method public <init> (II)V
+  method public add ([BI)Lcom/crystalgraphics/media/image/codec/webp/CgWebpMux;
+  method public finish (I)[B
+  method public,static convert ([BLcom/crystalgraphics/media/image/codec/CgDecodeRequest;)[B
+com/crystalgraphics/media/image/frames/CgImageFrames
+  access public,final
+  extends java/lang/Object
+  method public <init> (IIILjava/util/List;[I)V
+  method public count ()I
+  method public durationMs (I)I
+  method public height ()I
+  method public loopCount ()I
+  method public pixels (I)Ljava/nio/ByteBuffer;
+  method public totalMs ()J
+  method public width ()I
+com/crystalgraphics/media/image/frames/CgImagePlayback
+  access public,final
+  extends com/crystalgraphics/media/clock/CgMediaTimeline
+  method public <init> ()V
+com/crystalgraphics/media/image/frames/CgImageStream
+  access public,final
+  extends java/lang/Object
+  method public <init> (Lcom/crystalgraphics/media/image/CgImageSource;[BLcom/crystalgraphics/media/image/codec/CgImageInfo;II)V
+  method public close ()V
+  method public count ()I
+  method public durationMs ()I
+  method public frame (I)Ljava/nio/ByteBuffer;
+  method public ringBytes ()J
+  method public seek (I)V
+  method public seeking ()Z
+  method public shown ()I
+com/crystalgraphics/media/image/frames/CgImageTimeline
+  access public,final
+  extends java/lang/Object
+  method public count ()I
+  method public eachMs ()I
+  method public endedAt (J)Z
+  method public frameAt (J)I
+  method public played (I)Lcom/crystalgraphics/media/image/frames/CgImageTimeline;
+  method public plays ()I
+  method public startMs (I)I
+  method public totalMs ()J
+  method public,static of (Lcom/crystalgraphics/media/image/frames/CgImageFrames;)Lcom/crystalgraphics/media/image/frames/CgImageTimeline;
+  method public,static of ([II)Lcom/crystalgraphics/media/image/frames/CgImageTimeline;
+com/crystalgraphics/media/image/gpu/CgImageTexture
+  access public,final
+  extends java/lang/Object
+  implements com/crystalgraphics/media/image/CgImageAttachment
+  method public changed ()V
+  method public close ()V
+  method public flat ()Lcom/crystalgraphics/gpu/resource/CgTexture2D;
+  method public image ()Lcom/crystalgraphics/media/image/CgImage;
+  method public layer ()I
+  method public texture ()Lcom/crystalgraphics/gpu/resource/CgTexture2DArray;
+  method public timeline ()Lcom/crystalgraphics/gpu/resource/CgTexture2D;
+  method public,static clear ()Lcom/crystalgraphics/gpu/resource/CgTexture2DArray;
+  method public,static of (Lcom/crystalgraphics/media/image/CgImage;)Lcom/crystalgraphics/media/image/gpu/CgImageTexture;
+  method public,static releaseAll ()V
 com/crystalgraphics/net/CgAudience
   access public,abstract,interface
   extends java/lang/Object
@@ -17591,7 +17777,7 @@ com/crystalgraphics/render/ui/effect/CgEffectPaintQuads
   method public,static generation ()J
   method public,static gradient (Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;)I
   method public,static image (Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;IIZ)I
-  method public,static image (Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;Lcom/crystalgraphics/image/CgImage;)I
+  method public,static image (Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;Lcom/crystalgraphics/media/image/CgImage;)I
   method public,static map (Lcom/crystalgraphics/api/paint/effect/CgEffectPaint;FFFFFFFF[F)V
   method public,static releaseAll ()V
 com/crystalgraphics/render/ui/effect/CgEffectQuads
@@ -18517,7 +18703,7 @@ com/crystalgraphics/sequence/CgSequencer
   field public,static,final TRACKS_ZONE Ljava/lang/String;
   method public <init> ()V
   method public <init> (Lcom/crystalgraphics/sequence/CgSequencer$Role;)V
-  method public audio ()Lcom/crystalgraphics/audio/CgAudioEngine;
+  method public audio ()Lcom/crystalgraphics/media/audio/CgAudioEngine;
   method public environment ()Lcom/crystalgraphics/sequence/CgSequenceTarget;
   method public environment (Lcom/crystalgraphics/sequence/CgSequenceTarget;)Lcom/crystalgraphics/sequence/CgSequencer;
   method public evaluate (F)V
@@ -21353,6 +21539,7 @@ com/crystalgraphics/storage/web/CgWebResource
   method public onChange (Ljava/util/function/Consumer;)Lcom/crystalgraphics/storage/web/CgWebResource;
   method public onFailure (Ljava/util/function/Consumer;)Lcom/crystalgraphics/storage/web/CgWebResource;
   method public picture (III)V
+  method public progress ()Lcom/crystalgraphics/job/progress/CgProgressState;
   method public raise (Lcom/crystalgraphics/storage/web/CgWeb$Priority;)Lcom/crystalgraphics/storage/web/CgWebResource;
   method public release ()V
   method public state ()Lcom/crystalgraphics/storage/web/CgWebResource$State;
@@ -21407,6 +21594,7 @@ com/crystalgraphics/storage/web/CgWebTransport
   method public ifNoneMatch (Ljava/lang/String;)Lcom/crystalgraphics/storage/web/CgWebTransport;
   method public kind (Lcom/crystalgraphics/storage/web/CgWeb$Kind;)Lcom/crystalgraphics/storage/web/CgWebTransport;
   method public policy (Lcom/crystalgraphics/storage/web/CgWebPolicy;)Lcom/crystalgraphics/storage/web/CgWebTransport;
+  method public progress (Lcom/crystalgraphics/job/progress/CgProgress;)Lcom/crystalgraphics/storage/web/CgWebTransport;
   method public send ()Lcom/crystalgraphics/storage/web/CgWebResponse;
   method public,static request (Lcom/crystalgraphics/storage/web/CgWebUrl;)Lcom/crystalgraphics/storage/web/CgWebTransport;
 com/crystalgraphics/storage/web/CgWebTrust
@@ -23613,13 +23801,13 @@ com/crystalgraphics/text/render/CgTextMaterials
   access public,final
   extends java/lang/Object
   field public,static,final TEXT_SHADER Ljava/lang/String;
-  method public,static image (Ljava/lang/String;)Lcom/crystalgraphics/image/CgImage;
+  method public,static image (Ljava/lang/String;)Lcom/crystalgraphics/media/image/CgImage;
   method public,static of (ZZLcom/crystalgraphics/text/render/CgTextGamma;Lcom/crystalgraphics/api/material/CgBlendMode;Z)Lcom/crystalgraphics/api/material/CgMaterialInstance;
   method public,static paint (Lcom/crystalgraphics/api/material/CgMaterialDefinition;ZLcom/crystalgraphics/api/material/CgBlendMode;)Lcom/crystalgraphics/api/material/CgMaterialInstance;
   method public,static paintState (Lcom/crystalgraphics/api/material/CgMaterialInterface;ZLcom/crystalgraphics/api/material/CgBlendMode;)Lcom/crystalgraphics/api/state/CgRenderState;
   method public,static pattern (Lcom/crystalgraphics/gpu/resource/CgTexture2DArray;ZZLcom/crystalgraphics/text/render/CgTextGamma;Lcom/crystalgraphics/api/material/CgBlendMode;Z)Lcom/crystalgraphics/api/material/CgMaterialInstance;
-  method public,static pattern (Lcom/crystalgraphics/image/CgImage;ZZLcom/crystalgraphics/text/render/CgTextGamma;Lcom/crystalgraphics/api/material/CgBlendMode;Z)Lcom/crystalgraphics/api/material/CgMaterialInstance;
-  method public,static plays (Lcom/crystalgraphics/image/CgImage;)Z
+  method public,static pattern (Lcom/crystalgraphics/media/image/CgImage;ZZLcom/crystalgraphics/text/render/CgTextGamma;Lcom/crystalgraphics/api/material/CgBlendMode;Z)Lcom/crystalgraphics/api/material/CgMaterialInstance;
+  method public,static plays (Lcom/crystalgraphics/media/image/CgImage;)Z
   method public,static precache (Lcom/crystalgraphics/render/precache/CgPipelineList;)V
   method public,static release (Lcom/crystalgraphics/api/material/CgMaterialDefinition;)V
   method public,static releaseAll ()V

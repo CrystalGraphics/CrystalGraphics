@@ -5,14 +5,14 @@ import com.crystalgraphics.asset.codec.CgAssetYaml;
 import com.crystalgraphics.asset.load.CgAssetCompiler;
 import com.crystalgraphics.asset.tree.CgAssetData;
 import com.crystalgraphics.asset.tree.CgAssetException;
-import com.crystalgraphics.image.CgImageTimeline;
-import com.crystalgraphics.image.cache.CgWebpConversions;
-import com.crystalgraphics.image.codec.CgDecodeRequest;
-import com.crystalgraphics.image.codec.CgFrameReader;
-import com.crystalgraphics.image.codec.CgImageCaps;
-import com.crystalgraphics.image.codec.CgImageCodecs;
-import com.crystalgraphics.image.codec.CgImageFormat;
-import com.crystalgraphics.image.codec.CgImageInfo;
+import com.crystalgraphics.media.image.frames.CgImageTimeline;
+import com.crystalgraphics.media.image.cache.CgWebpConversions;
+import com.crystalgraphics.media.image.codec.CgDecodeRequest;
+import com.crystalgraphics.media.image.codec.CgFrameReader;
+import com.crystalgraphics.media.image.codec.CgImageCaps;
+import com.crystalgraphics.media.image.codec.CgImageCodecs;
+import com.crystalgraphics.media.image.codec.CgImageFormat;
+import com.crystalgraphics.media.image.codec.CgImageInfo;
 import com.crystalgraphics.object.validate.CgValidation;
 import com.crystalgraphics.util.io.CgTextureIO;
 import com.crystalgraphics.util.io.CgTextureIO.CgImageData;
@@ -163,9 +163,9 @@ final class CgEmojiPackCompiler implements CgAssetCompiler<CgEmojiPack> {
     }
 
     static boolean isPicture(String name) {
-        String lower = name.toLowerCase(Locale.ROOT);
-        return lower.endsWith(".png") || lower.endsWith(".apng") || lower.endsWith(".jpg") || lower.endsWith(".jpeg")
-                || lower.endsWith(".gif") || lower.endsWith(".webp");
+        CgImageFormat format = CgImageFormat.ofExtension(name.substring(name.lastIndexOf('.') + 1));
+        // A BMP has no transparency worth the name
+        return format != null && format != CgImageFormat.BMP;
     }
 
     /** The picture at {@code path} inside {@code folder}; null, logged, where it is not usable. */
@@ -193,7 +193,10 @@ final class CgEmojiPackCompiler implements CgAssetCompiler<CgEmojiPack> {
         CgDecodeRequest request = CgDecodeRequest.of(namespace + ":" + path)
                 .caps(caps.withMaxEncodedBytes(CgEmojiPack.MAX_FILE_BYTES));
         CgImageInfo info = CgImageCodecs.info(bytes, request);
-        if (info.format() == CgImageFormat.BMP) throw new IOException("a BMP, not PNG, APNG, JPEG, GIF or WebP");
+        if (info.format() == CgImageFormat.BMP || info.format() == CgImageFormat.ICO
+                || info.format() == CgImageFormat.JXL) {
+            throw new IOException("a " + info.format().title() + ", not PNG, APNG, JPEG, GIF, WebP or AVIF");
+        }
         if (info.format() == CgImageFormat.GIF && info.frames() > 1) {
             byte[] webp = CgWebpConversions.of(bytes, request);
             // Lossless WebP is sometimes the larger, which must not refuse a GIF that was within the cap

@@ -9,7 +9,7 @@ import java.util.Map;
 
 import com.crystalgraphics.api.paint.effect.CgEffectPaint;
 import com.crystalgraphics.api.paint.gradient.CgGradient;
-import com.crystalgraphics.image.CgImage;
+import com.crystalgraphics.media.image.CgImage;
 import com.crystalgraphics.render.CgFrameClock;
 
 /**

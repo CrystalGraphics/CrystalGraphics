@@ -1,11 +1,11 @@
 # Kakarot's "Critical!" (Lang_Critical_en.png) as live text, the text demo's station beside its damage number.
-# Segoe UI Bold, whose stroke is the art's 8 px, slanted 0.45 as the art's stems are. The fill runs white to yellow down
+# The system's bold sans-serif, sized against Segoe UI Bold's stroke (the art's 8 px) and slanted 0.45 as the art's stems are. The fill runs white to yellow down
 # the capitals, an orange glow rises inside its lower edges, and the cover fill keeps the upper half white over that
 # glow. Round it, the art's edge gradient: a dark #742C00 stroke stepping lighter outward (#803400, #914000, #C96A00)
 # into a thin orange rim at about 3.5 px, which closes the small counters as the art's does.
 
 _v: 2
-font: system:Segoe UI
+font: system:sans-serif
 bold: true
 size: 37.5
 skew: 0.45

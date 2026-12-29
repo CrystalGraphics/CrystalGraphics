@@ -116,7 +116,7 @@ float aspect = ICON.getWidth() / (float) ICON.getHeight();   // decodes icon.png
 
 ### Animations and web pictures are `CgImage`'s
 
-A texture is one picture. A GIF or WebP loads as its **first frame**. To play an animation (GIF, APNG, WebP), to load
+A texture is one picture. A GIF or WebP loads as its **first frame**. To play an animation (GIF, APNG, WebP, AVIF), to load
 one from the web, or to decode a picture for the size it is drawn at, use a `CgImage`
 ([`UI.md`](UI.md#pictures-still-and-animated)):
 

@@ -1,5 +1,6 @@
 package com.crystalgraphics.api.canvas;
 
+import com.crystalgraphics.media.clock.CgMediaTimeline;
 import org.joml.Matrix3fc;
 import com.crystalgraphics.api.paint.effect.CgEffect;
 import java.util.Arrays;
@@ -18,8 +19,7 @@ import com.crystalgraphics.api.paint.pattern.CgGrid;
 import com.crystalgraphics.api.text.CgText;
 import com.crystalgraphics.api.texture.CgSampler;
 import com.crystalgraphics.api.texture.CgTexture;
-import com.crystalgraphics.image.CgImage;
-import com.crystalgraphics.image.CgImagePlayback;
+import com.crystalgraphics.media.image.CgImage;
 import com.crystalgraphics.api.vector.CgCornerRadii;
 import com.crystalgraphics.api.vector.CgStroke;
 import com.crystalgraphics.api.vector.CgVectorPath;
@@ -964,7 +964,7 @@ public final class CgCanvas {
         chunkDegraded = degradedDraws();
         chunkLive = liveDraws();
         chunkPlayback = playbackDraws();
-        chunkEpoch = CgImagePlayback.epoch();
+        chunkEpoch = CgMediaTimeline.epoch();
         return this;
     }
 
@@ -1305,7 +1305,7 @@ public final class CgCanvas {
 
     /**
      * Engine side: animated pictures drawn since the canvas was made, playing or not. Whoever keeps a drawing that
-     * counted one draws it again when {@code CgImagePlayback.epoch()} moves. Rises only.
+     * counted one draws it again when {@code CgMediaTimeline.epoch()} moves. Rises only.
      */
     public long playbackDraws() {
         return playbackDraws + text.playbackDraws();

@@ -12,7 +12,7 @@ import com.crystalgraphics.api.paint.effect.CgBackdropFilter;
 import com.crystalgraphics.api.paint.effect.CgShadow;
 import com.crystalgraphics.api.texture.CgTexture;
 import com.crystalgraphics.api.vector.CgCornerRadii;
-import com.crystalgraphics.image.CgImage;
+import com.crystalgraphics.media.image.CgImage;
 
 /**
  * A box being described on a {@link CgCanvas}: its fill, corners, border, shadow and material, drawn by {@link #draw}.
