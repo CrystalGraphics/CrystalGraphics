@@ -39,7 +39,8 @@ downgraded to Java 8 because FML 1.7.10 reads every class in it with ASM 5. Deta
 | `core/` | all rendering; names no Minecraft, loader or LWJGL type | 25, + Java 8 copy |
 | `runtime/lwjgl/2`, `runtime/lwjgl/3` | tier 1: GL backend, context, input, cursor per LWJGL; no Minecraft | 25, + Java 8 copy |
 | `runtime/lwjgl/vulkan` | tier 1 for Vulkan: `CgVulkanDevice`, its hosts, the shaderc compiler; LWJGL 3.4.1, `compileOnly`. Used by the harness's `--rhi=vulkan`; not in the shipped jar and not published | 25, + Java 8 copy |
-| `freetype-msdfgen-harfbuzz-bindings/` | JNI text shaping | 8 |
+| `natives/freetype-msdfgen-harfbuzz/` | JNI text shaping (`:freetype-msdfgen-harfbuzz-bindings`) | 8 |
+| `natives/loader/`, `natives/desktop/` | loading a native library; the clipboard and drags | 8 |
 | `runtime/mc/shared/` | variant selector, `LoaderProbe`, `CrashVariant`, mixin-plugin base; merged once, never relocated | 8 |
 | `runtime/mc/forge-bootstrap/` + `forge-stubs/` | the one `@Mod` class for every Forge 1.8+ | 8 |
 | `runtime/mc/1710/` | Forge 1.7.10, RetroFuturaGradle (GTNH convention) | 25 → 8 |

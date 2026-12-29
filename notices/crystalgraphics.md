@@ -494,7 +494,7 @@ THE POSSIBILITY OF SUCH DAMAGE.
 ## Chromium, Skia and NVIDIA Flow (BSD-3-Clause)
 
 The same terms cover each ported source above, with its own copyright line:
-Copyright (c) 2006-2012 Google Inc. (Chromium font fallback); Copyright (c) The Chromium Authors (shadow spread radii, broken image icon); Copyright (c) 2012 The Chromium Authors (repeating timer); Copyright (c) 2013 The Chromium Authors (cubic Bézier slope, scroll retarget); Copyright (c) 2017 Google LLC (Skia mask
+Copyright (c) 2006-2012 Google Inc. (Chromium font fallback); Copyright (c) The Chromium Authors (shadow spread radii, broken image icon); Copyright (c) 2012 The Chromium Authors (repeating timer); Copyright (c) The Chromium Authors (clipboard formats and drag data object, in the desktop library); Copyright (c) 2013 The Chromium Authors (cubic Bézier slope, scroll retarget); Copyright (c) 2017 Google LLC (Skia mask
 blur); Copyright (c) 2023-2025 Google LLC (Skia Graphite rect blur); Copyright (c) 2014-2025 NVIDIA
 CORPORATION & AFFILIATES. All rights reserved. (NVIDIA Flow).
 

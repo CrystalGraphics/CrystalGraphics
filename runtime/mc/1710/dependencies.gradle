@@ -93,6 +93,28 @@ dependencies {
             attribute(Attribute.of("rfgDeobfuscatorTransformed", Boolean.class), false)
         }
     }
+    // The clipboard and drags, over the Natives desktop library
+    shadowImplementation(project(':loader')) {
+        attributes {
+            // Explicitly set the obfuscation to 'none' so Gradle knows it's a normal library
+            attribute(Attribute.of("com.gtnewhorizons.retrofuturagradle.obfuscation", String.class), "none")
+            attribute(Attribute.of("rfgDeobfuscatorTransformed", Boolean.class), false)
+        }
+    }
+    shadowImplementation(project(':desktop')) {
+        attributes {
+            // Explicitly set the obfuscation to 'none' so Gradle knows it's a normal library
+            attribute(Attribute.of("com.gtnewhorizons.retrofuturagradle.obfuscation", String.class), "none")
+            attribute(Attribute.of("rfgDeobfuscatorTransformed", Boolean.class), false)
+        }
+    }
+    shadowImplementation(project(':runtime:lwjgl:desktop-host')) {
+        attributes {
+            // Explicitly set the obfuscation to 'none' so Gradle knows it's a normal library
+            attribute(Attribute.of("com.gtnewhorizons.retrofuturagradle.obfuscation", String.class), "none")
+            attribute(Attribute.of("rfgDeobfuscatorTransformed", Boolean.class), false)
+        }
+    }
 
 
     // ... rest of your dependencies

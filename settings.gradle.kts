@@ -65,8 +65,12 @@ rootProject.name = "CrystalGraphics"
 
 
 
-// JNI bindings subproject (standalone Java library, not Minecraft mod)
-include("freetype-msdfgen-harfbuzz-bindings")
+// The native libraries, from the Natives repository (the `natives` submodule): the loader, the text library and the
+// desktop library (the clipboard and drags). The text project keeps the name its artifact is known by.
+include(":loader", ":desktop", "freetype-msdfgen-harfbuzz-bindings")
+project(":loader").projectDir = file("natives/loader")
+project(":desktop").projectDir = file("natives/desktop")
+project(":freetype-msdfgen-harfbuzz-bindings").projectDir = file("natives/freetype-msdfgen-harfbuzz")
 
 // What every loader variant in the single jar shares: the mixin config plugin that decides whose
 // mixins may apply, and the loader probe under it. Java 8, one dependency (Mixin, compileOnly), and
@@ -86,14 +90,8 @@ include("runtime:lwjgl:2")
 include("runtime:lwjgl:3")
 include("runtime:lwjgl:vulkan")
 include("runtime:lwjgl:sdl")
-
-// The clipboard and drags over the Natives repository's `desktop` library, until it ships as an artifact:
-// -PcrystalNativesDir=<a checkout of it>
-providers.gradleProperty("crystalNativesDir").orNull?.let { natives ->
-    include(":loader", ":desktop", "runtime:lwjgl:desktop-host")
-    project(":loader").projectDir = file("$natives/loader")
-    project(":desktop").projectDir = file("$natives/desktop")
-}
+// The clipboard and drags of every host, over the desktop library
+include("runtime:lwjgl:desktop-host")
 
 // Platform split subprojects (plain java-library, no gtnhconvention)
 include(":core")

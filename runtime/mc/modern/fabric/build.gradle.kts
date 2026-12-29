@@ -88,6 +88,9 @@ val platformJar     = project(":platform").tasks.named<AbstractArchiveTask>("dow
 val coreJar         = project(":core").tasks.named<AbstractArchiveTask>("downgradedJar").flatMap { it.archiveFile }
 val commonJar       = project.commonNode.tasks.named<Jar>("jar").flatMap { it.archiveFile }
 val freetypeJar     = project(":freetype-msdfgen-harfbuzz-bindings").tasks.named<Jar>("jar").flatMap { it.archiveFile }
+val loaderJar = project(":loader").tasks.named<Jar>("jar").flatMap { it.archiveFile }
+val desktopJar = project(":desktop").tasks.named<Jar>("jar").flatMap { it.archiveFile }
+val desktopHostJar = project(":runtime:lwjgl:desktop-host").tasks.named<AbstractArchiveTask>("downgradedJar").flatMap { it.archiveFile }
 // THE VARIANT SELECTOR (J11.0). Every CrystalGUI host on every loader calls VariantBootstrap from its
 // own entry point, and on fabric CrystalGraphics arrives as a MOD JAR -- com.crystalgraphics is excluded
 // from the consumer's runtimeClasspath on purpose, so a module absent from this jar is absent full stop.
@@ -110,6 +113,9 @@ tasks.jar {
     if (System.getProperty("idea.sync.active") == null) from(zipTree(coreJar))
     if (System.getProperty("idea.sync.active") == null) from(zipTree(commonJar))
     if (System.getProperty("idea.sync.active") == null) from(zipTree(freetypeJar))
+    if (System.getProperty("idea.sync.active") == null) from(zipTree(loaderJar))
+    if (System.getProperty("idea.sync.active") == null) from(zipTree(desktopJar))
+    if (System.getProperty("idea.sync.active") == null) from(zipTree(desktopHostJar))
     if (System.getProperty("idea.sync.active") == null) from(zipTree(mcSharedJar))
     if (System.getProperty("idea.sync.active") == null) from(zipTree(lwjgl3Jar))
     if (System.getProperty("idea.sync.active") == null) from(zipTree(vulkanJar))
@@ -122,6 +128,9 @@ tasks.shadowJar {
     if (System.getProperty("idea.sync.active") == null) from(zipTree(coreJar))
     if (System.getProperty("idea.sync.active") == null) from(zipTree(commonJar))
     if (System.getProperty("idea.sync.active") == null) from(zipTree(freetypeJar))
+    if (System.getProperty("idea.sync.active") == null) from(zipTree(loaderJar))
+    if (System.getProperty("idea.sync.active") == null) from(zipTree(desktopJar))
+    if (System.getProperty("idea.sync.active") == null) from(zipTree(desktopHostJar))
     if (System.getProperty("idea.sync.active") == null) from(zipTree(mcSharedJar))
     if (System.getProperty("idea.sync.active") == null) from(zipTree(lwjgl3Jar))
     if (System.getProperty("idea.sync.active") == null) from(zipTree(vulkanJar))

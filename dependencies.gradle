@@ -36,7 +36,7 @@
 dependencies {
     // Platform split subprojects — plain java-library, no RFG variant attributes.
     // Included in the shadow JAR via explicit from(zipTree(...)) in build.gradle.kts,
-    // same pattern as freetype-msdfgen-harfbuzz-bindings.
+    // same pattern as :freetype-msdfgen-harfbuzz-bindings.
     implementation(project(":core")) {
         attributes {
             def jvmAttr = Attribute.of("org.gradle.jvm.version", Int::class.javaObjectType)

@@ -9,6 +9,9 @@ and a client fetches the one for its platform, once, as the first thing its star
 digest under `font-natives/` in `download/locations.json`). Dev runs, the harness and the tests read them off the
 classpath and download nothing.
 
+The desktop library (`natives/desktop`, the clipboard and drags) has no release yet, so **its binaries do ship in the
+jar**.
+
 ## A new build of the natives
 
 A jar only accepts the digests it was built with, so a rebuilt library reaches players as a new release plus a
@@ -22,15 +25,15 @@ new pin, never as an edit to the old release:
 4. If the Java API changed, the same commit moves the module pointer: the jar's Java side and the natives are one version.
 
 **Rebuilding them — after changing the C++ or a dependency — is that module's
-[`AGENTS.md`](../freetype-msdfgen-harfbuzz-bindings/AGENTS.md)**: the Gradle properties, the tasks
+[`AGENTS.md`](../natives/freetype-msdfgen-harfbuzz/AGENTS.md)**: the Gradle properties, the tasks
 (`downloadZig`, `downloadNativeDeps`, `buildNatives`), the target table, and troubleshooting.
 
 ```bash
-cd freetype-msdfgen-harfbuzz-bindings          # a build of its own, with its own wrapper
-./gradlew buildNatives                          # every target
-./gradlew buildNatives -PnativeBuild.targets=x86_64-windows
+cd natives                                      # a build of its own, with its own wrapper
+./gradlew buildNatives                          # every module, every target
+./gradlew :freetype-msdfgen-harfbuzz-bindings:buildNatives -PnativeBuild.targets=x86_64-windows
 ```
 
-The Java side of each API: [`FREETYPE_API.md`](../freetype-msdfgen-harfbuzz-bindings/docs/FREETYPE_API.md),
-[`HARFBUZZ_API.md`](../freetype-msdfgen-harfbuzz-bindings/docs/HARFBUZZ_API.md),
-[`MSDFGEN_INTEGRATION_GUIDE.md`](../freetype-msdfgen-harfbuzz-bindings/docs/MSDFGEN_INTEGRATION_GUIDE.md).
+The Java side of each API: [`FREETYPE_API.md`](../natives/freetype-msdfgen-harfbuzz/docs/FREETYPE_API.md),
+[`HARFBUZZ_API.md`](../natives/freetype-msdfgen-harfbuzz/docs/HARFBUZZ_API.md),
+[`MSDFGEN_INTEGRATION_GUIDE.md`](../natives/freetype-msdfgen-harfbuzz/docs/MSDFGEN_INTEGRATION_GUIDE.md).
