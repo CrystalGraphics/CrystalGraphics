@@ -239,6 +239,18 @@ public class CgTextLayoutRequestTest {
         return count;
     }
 
+    @Test
+    public void aSpaceEndingAJustifiedRightToLeftLineHangsOffItsLeft() {
+        CgFontFamily family = family();
+        float wraps = CgTextLayout.of("אב גד ", family).build().totalWidth() + 6f;
+        CgTextLayout layout = CgTextLayout.of("אב גד הו", family)
+                .direction(CgTextDirection.RTL).align(CgTextAlign.JUSTIFY).maxWidth(wraps).build();
+        float[] penX = layout.baked().penX();
+        int first = layout.baked().lineStart()[0];
+        assertTrue("the space is past the left edge", penX[first] < -0.5f);
+        assertEquals("and the ink starts at it", 0f, penX[first + 1], 0.05f);
+    }
+
     private CgFontFamily family() {
         byte[] bytes = loadTestFontBytes();
         CgFont font = CgFont.load(bytes, "test-font", CgFontStyle.REGULAR, 16);
