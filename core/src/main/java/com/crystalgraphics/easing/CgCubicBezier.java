@@ -59,7 +59,8 @@ public final class CgCubicBezier implements CgEasing {
     }
 
     /**
-     * {@code dy/dx} at {@code time}: Chromium's {@code CubicBezier::Slope}, 0 where both derivatives are, else finite.
+     * {@code dy/dx} at {@code time}: Chromium's {@code CubicBezier::Slope}, always finite; where both derivatives are 0,
+     * its gradient at that end.
      * 0 outside 0..1, where {@link #ease} holds its end values.
      */
     @Override
@@ -67,9 +68,22 @@ public final class CgCubicBezier implements CgEasing {
         if (time < 0.0 || time > 1.0) return 0;
         double t = solve(time);
         double dx = (3 * ax * t + 2 * bx) * t + cx, dy = (3 * ay * t + 2 * by) * t + cy;
-        if (dx == 0 && dy == 0) return 0;
+        if (dx == 0 && dy == 0) return flatEnd(t);
         double slope = dy / dx;
         return Double.isInfinite(slope) ? Math.copySign(Double.MAX_VALUE, slope) : slope;
+    }
+
+    /** The slope at an end whose control point lies on it: Chromium's {@code InitGradients}. */
+    private double flatEnd(double t) {
+        if (startY != 0 || endY != 1) return 0;
+        if (t == 0) {
+            if (y1 == 0 && x2 > 0) return y2 / x2;
+            return y1 == 0 && y2 == 0 ? 1 : 0;
+        }
+        if (t != 1) return 0;
+        if (x2 < 1) return (y2 - 1) / (x2 - 1);
+        if (y2 == 1 && x1 < 1) return (y1 - 1) / (x1 - 1);
+        return y2 == 1 && y1 == 1 ? 1 : 0;
     }
 
     /** The curve's parameter at progress {@code time}. */
