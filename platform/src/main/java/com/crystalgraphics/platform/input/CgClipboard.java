@@ -9,7 +9,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The system clipboard: text, and other forms by MIME name, through the window toolkit the host runs on.
+ * The system clipboard, as engine and application code reads and writes it: text, and any other content by MIME name,
+ * such as HTML, a PNG or a list of files. The same calls work on every host; what answers them is whatever the host
+ * installed in {@link #HOST}.
  *
  * <pre>{@code
  * CgClipboard.set(selection);
@@ -19,7 +21,7 @@ import java.util.Map;
  * A copy can carry several forms at once, so each program takes the one it understands:
  *
  * <pre>{@code
- * Map<String, byte[]> forms = new LinkedHashMap<>();
+ * Map<String, byte[]> forms = new LinkedHashMap<>();   // the best form first
  * forms.put(CgClipboard.HTML, "<b>Five</b> fangs".getBytes(StandardCharsets.UTF_8));
  * forms.put(CgClipboard.TEXT, "Five fangs".getBytes(StandardCharsets.UTF_8));
  * CgClipboard.write(forms);
@@ -29,19 +31,29 @@ import java.util.Map;
  * }
  * }</pre>
  *
- * Provided by the toolkit, once, from its client install:
+ * What answers, from the least to the most:
+ *
+ * <ul>
+ *   <li>nothing, on a dedicated server or in a test: it holds nothing and a write is dropped;</li>
+ *   <li>the window toolkit (GLFW, SDL, or AWT on LWJGL 2): {@link #TEXT} alone, and a write keeps only that form;</li>
+ *   <li>the desktop library, where the build carries it and it loads ({@code CgDesktopLibrary}): every format, under
+ *       the constants here or any other name with a slash in it.</li>
+ * </ul>
+ *
+ * <p>A host fills the slot once, from its client install:</p>
  *
  * <pre>{@code
- * CgPlatform.provide(CgClipboard.HOST, ClipboardGlfw.of(window));
+ * CgPlatform.provide(CgClipboard.HOST, new ClipboardGlfw(() -> window));   // the toolkit's
+ * CgDesktopLibrary.installIfPresent(nativeWindow);                         // then the library's over it
  * }</pre>
  *
  * <ul>
- *   <li>A toolkit that only carries text offers {@link #TEXT} alone, and a write keeps only that form.</li>
- *   <li>{@link #get} is never null: an empty clipboard, or one holding no text, is {@code ""}.</li>
- *   <li>Without a toolkit (a dedicated server, a test) it holds nothing and a write is dropped.</li>
- *   <li>Client thread: a toolkit reaches its clipboard where it polls. From another thread, hop with core's
+ *   <li>Call it on the client thread, where the toolkit polls its events. From another thread, hop with core's
  *       {@code CgHostThread}: {@code CgHostThread.CLIENT.run(() -> CgClipboard.set(text))}, and
  *       {@code CgHostThread.CLIENT.call(CgClipboard::get).then(paste)} for a read, answered on the asking thread.</li>
+ *   <li>Ask for the format you can use: {@link #read} is null and {@link #get} is {@code ""} where there is none.</li>
+ *   <li>CrystalGUI code goes through its {@code UiClipboard}, which adds typed values and the UI's cut and paste
+ *       events on top of this.</li>
  * </ul>
  */
 public final class CgClipboard {

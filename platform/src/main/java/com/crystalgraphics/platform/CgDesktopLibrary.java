@@ -4,17 +4,31 @@ import java.util.ServiceLoader;
 import java.util.function.LongSupplier;
 
 /**
- * A native library that does more for the desktop than the window toolkit: the clipboard in every format, and drags
- * from other programs. It is found on the classpath, so a build without it keeps the toolkit's clipboard.
+ * The plug point for a native library that does what a window toolkit can't: the clipboard in every format, and drops
+ * from other programs. An implementation on the classpath takes over {@code CgClipboard} and {@code CgDragDrop};
+ * without one, or where its library can't load, the toolkit's clipboard stays and no drops arrive.
+ *
+ * <p>A host installs its toolkit's clipboard, then asks for the library:</p>
  *
  * <pre>{@code
- * CgPlatform.provide(CgClipboard.HOST, new ClipboardGlfw(window));   // the toolkit's first
- * CgDesktopLibrary.installIfPresent(() -> nativeHandle);             // then the library's over it
+ * CgPlatform.provide(CgClipboard.HOST, new ClipboardGlfw(() -> window));   // the fallback
+ * CgDesktopLibrary.installIfPresent(nativeWindow);                         // the library's over it, if there is one
+ * }</pre>
+ *
+ * <p>An implementation is named in {@code META-INF/services/com.crystalgraphics.platform.CgDesktopLibrary}, and
+ * provides only the slots it can fill on this system:</p>
+ *
+ * <pre>{@code
+ * public void install(LongSupplier nativeWindow) {
+ *     if (!MyLibrary.loaded()) return;                     // leave the toolkit's in place
+ *     CgPlatform.provide(CgClipboard.HOST, new MyClipboard());
+ * }
  * }</pre>
  *
  * <ul>
- *   <li>The handle is the operating system's (a Windows {@code HWND}), not the toolkit's, and 0 until there is one.</li>
- *   <li>An implementation provides only the slots it can fill on this system.</li>
+ *   <li>The window handle is the operating system's (a Windows {@code HWND}), not the toolkit's, and 0 until there is
+ *       one, so ask it when it's needed rather than at install.</li>
+ *   <li>Only the first implementation found is installed.</li>
  * </ul>
  */
 public interface CgDesktopLibrary {

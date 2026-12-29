@@ -13,7 +13,23 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.LongSupplier;
 
-/** {@link CgClipboard} and {@link CgDragDrop} over the Natives {@code desktop} library, where it loads. */
+/**
+ * The adapter between the engine and the Natives {@code desktop} library: answers {@link CgClipboard} with
+ * {@link DesktopClipboard}, and {@link CgDragDrop} with {@link DesktopDrag}.
+ *
+ * <p>Nothing calls it by name. It is listed as a {@link CgDesktopLibrary} service, so putting this module on a
+ * classpath is what turns it on:</p>
+ *
+ * <pre>{@code
+ * CgDesktopLibrary.installIfPresent(nativeWindow);   // finds this class, where the module is there
+ * }</pre>
+ *
+ * <ul>
+ *   <li>Where the library doesn't load, or {@code -Dcrystal.desktop=false} is set, it installs nothing and the
+ *       toolkit's clipboard stays.</li>
+ *   <li>It only translates: no clipboard or drag behaviour belongs here.</li>
+ * </ul>
+ */
 public final class DesktopLibraryHost implements CgDesktopLibrary {
 
     @Override

@@ -6,20 +6,33 @@ import com.crystalgraphics.platform.CgService;
 import java.util.List;
 
 /**
- * Drags from other programs, in the formats of {@link CgClipboard}. A window toolkit calls a {@link Target} for what is
- * dragged over its window; a UI is one:
+ * Drops from other programs onto the game's window: files from a file manager, text or a picture from a browser, in
+ * the formats of {@link CgClipboard}. Hand {@link #watch} a {@link Target}, and it is told what is over the window and
+ * what was let go there.
  *
  * <pre>{@code
- * CgDragDrop.watch(viewport);                     // take what is dragged over the window; null to stop
+ * CgDragDrop.watch(new CgDragDrop.Target() {
+ *     public int over(CgDragDrop.Incoming drag) {          // on every move: what would a drop here do?
+ *         return drag.formats().contains(CgClipboard.FILES) ? CgDragDrop.COPY : CgDragDrop.NONE;
+ *     }
  *
- * CgDragDrop.Target target = viewport;            // what the toolkit then calls
- * int effect = target.over(drag);                 // what a drop there would do
- * if (effect != CgDragDrop.NONE) target.drop(drag);
- * else target.leave();
+ *     public int drop(CgDragDrop.Incoming drag) {          // let go: take it, and say what was done
+ *         open(drag.read(CgClipboard.FILES), drag.x(), drag.y());
+ *         return CgDragDrop.COPY;
+ *     }
+ *
+ *     public void leave() { }
+ * });
+ *
+ * CgDragDrop.watch(null);                                  // stop
  * }</pre>
  *
  * <ul>
- *   <li>Call a target on the thread that pumps the window's events.</li>
+ *   <li>Nothing arrives unless a desktop library filled {@link #HOST}: the window toolkits can't do this alone, and the
+ *       library takes drops on Windows only.</li>
+ *   <li>Incoming drags only. Dragging content out of the window is the library's {@code DesktopDrag.start}.</li>
+ *   <li>One target per window: watching replaces the one before.</li>
+ *   <li>Call it on the client thread; the target is called there too.</li>
  *   <li>An {@link Incoming} is good only inside the call it is handed to.</li>
  * </ul>
  */
