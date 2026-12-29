@@ -52,12 +52,11 @@ CgDownloads.located("font-natives/windows-x64/freetype_msdfgen_harfbuzz_jni.dll"
 - **Who waits.** The graphics start's second stage waits for that worker without blocking: it hands its frame back and
   comes again, so on a first launch with a slow network the host's frames go on. The loading screen does not exist yet
   while it waits. A start run whole (a caller that draws next, such as the harness) joins it instead.
-- **How it is found.** `ensure` sets `freetype.harfbuzz.native.path` to the pin's folder, the first of the bindings'
-  `NativeLoader` search paths. It does nothing when that property is already set, or when the library is on the
-  classpath (dev runs, the harness and tests read the natives the bindings build).
-- **Offline.** The error names the addresses and the file's path and says to set `-Dfreetype.harfbuzz.native.path` to a
-  folder holding the library; the text library then fails at its first use, naming the paths it searched. A modpack
-  pre-places the file at `crystalgraphics/cache/font-natives/<sha1 prefix>/<library file>`.
+- **How it is found.** `ensure` hands the cached file to `NativeLoader.useFile`, which the loader tries first. It does
+  nothing when the library is on the classpath (dev runs, the harness and tests read the natives the bindings build).
+- **Offline.** The error names the addresses and the path to put the file at; the text library then fails at its first
+  use, naming the places it searched. A modpack pre-places the file at
+  `crystalgraphics/cache/font-natives/<sha1 prefix>/<library file>`.
 - **A new build** is a new release and a new pin: [`NATIVE_BUILD_PROCESS.md`](NATIVE_BUILD_PROCESS.md).
 
 ## JOML

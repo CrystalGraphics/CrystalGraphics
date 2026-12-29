@@ -14,8 +14,7 @@ import java.nio.file.Path;
 
 /**
  * The text library's native file, made present before anything loads it: found in the classpath (a dev run, the
- * harness), else fetched once into the cache and pointed at with {@code freetype.harfbuzz.native.path}, the first of
- * {@link NativeLoader}'s search paths.
+ * harness), else fetched once into the cache and handed to {@link NativeLoader#useFile}.
  *
  * <pre>{@code
  * CgFontNatives.ensure(CgProgress.NONE);   // a worker, the first thing a client's start does
@@ -34,14 +33,12 @@ import java.nio.file.Path;
 final class CgFontNatives {
 
     private static final Logger LOGGER = LogManager.getLogger("CrystalGraphics");
-    private static final String PROPERTY = "freetype.harfbuzz.native.path";
 
     private CgFontNatives() {
     }
 
     static void ensure(CgProgress progress) {
-        String set = System.getProperty(PROPERTY);
-        if (set != null && !set.isEmpty()) return;
+        if (NativeLoader.isLoaded()) return;
         try {
             String platform = NativeLoader.getPlatformIdentifier();
             String file = NativeLoader.getLibraryFileName();
@@ -56,11 +53,11 @@ final class CgFontNatives {
             Path target = directory.resolve(file);
             if (!CgCacheFiles.isValid(target, digest)
                     && !request.named("Downloading the text library").reporting(progress).into(target)) {
-                LOGGER.error("[start] the text library could not be downloaded. Download {} and put it at {}, or set -D{}=<a folder holding {}>",
-                        CgDownloads.LOCATIONS.find(id).urls(), target, PROPERTY, file);
+                LOGGER.error("[start] the text library could not be downloaded. Download {} and put it at {}",
+                        CgDownloads.LOCATIONS.find(id).urls(), target);
                 return;
             }
-            System.setProperty(PROPERTY, directory.toString());
+            NativeLoader.useFile(target.toFile());
         } catch (IOException | RuntimeException e) {
             LOGGER.error("[start] the text library could not be made ready: {}", CgDownloads.describe(e));
         }
