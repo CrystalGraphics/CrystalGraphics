@@ -2,12 +2,12 @@ package com.crystalgraphics.media.audio;
 
 import com.crystalgraphics.media.audio.active.CgActiveSounds;
 import com.crystalgraphics.media.audio.active.CgAudioListener;
-import com.crystalgraphics.media.audio.effect.CgReverb;
+import com.crystalgraphics.media.audio.device.CgAudioDevice;
+import com.crystalgraphics.media.audio.device.CgAudioQueue;
 import com.crystalgraphics.media.audio.library.CgAudioSounds;
 import com.crystalgraphics.media.audio.library.CgHostSoundEvents;
 import com.crystalgraphics.media.audio.library.CgSoundRef;
 import com.crystalgraphics.media.audio.mixer.CgAudioClock;
-import com.crystalgraphics.media.audio.mixer.CgAudioMixer;
 import com.crystalgraphics.media.audio.mixer.CgAudioSource;
 import com.crystalgraphics.media.audio.mixer.CgSoundStream;
 import com.crystalgraphics.media.audio.mixer.CgSoundVoice;
@@ -23,7 +23,6 @@ import java.util.Arrays;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.LongToDoubleFunction;
 
@@ -42,17 +41,14 @@ import com.crystalgraphics.frame.CgWorldSubsystem;
 import com.crystalgraphics.platform.CgPlatform;
 import com.crystalgraphics.platform.audio.CgAudioDecoder;
 import com.crystalgraphics.platform.audio.CgAudioOutput;
-import com.crystalgraphics.platform.audio.CgAudioStream;
 import com.crystalgraphics.platform.audio.CgHostDuck;
 import com.crystalgraphics.platform.audio.CgHostVolume;
 import com.crystalgraphics.trace.CgTrace;
 import com.crystalgraphics.util.trace.CgChannels;
 
 /**
- * The engine's sound, for a client world: a mixer on an audio thread of its own, fed from the frame by a command
- * queue, writing to the host's output. Unreal's {@code FMixerDevice} with its render thread and
- * {@code AudioRenderThreadCommand} queue. The main gain follows the host's master slider, and sounds that pause with
- * the game hold while the world is paused.
+ * A client world's sound: what plays in it, weighed for voices and placed around the listener, posted from the frame to
+ * the {@link CgAudioDevice} every world shares. Sounds that pause with the game hold while the world is paused.
  *
  * <pre>{@code
  * CgAudioEngine audio = CgWorld.client().add(new CgAudioEngine());   // on the host's CgAudioOutput
@@ -75,7 +71,7 @@ import com.crystalgraphics.util.trace.CgChannels;
  *   <li>Frame thread only for {@link #play}, {@link #stop} and {@link #gain}: they are queued, not applied, and land
  *       within one buffer.</li>
  *   <li>Where the output is {@link CgAudioOutput#NONE} (a dedicated server) it starts no thread and plays nothing.</li>
- *   <li>A stream that cannot open, or whose device goes, is tried again every second; sounds wait meanwhile.</li>
+ *   <li>Constructed with an output of its own, it has a device of its own, closed with it.</li>
  *   <li>A full queue drops the command and counts it ({@link #dropped()}).</li>
  *   <li>A streamed sound decodes on the engine's decode thread, never the frame's or the audio thread's.</li>
  *   <li>A {@code CgAudioSource} played as itself skips the voice limit and the classes: a test tone's way. A sound
@@ -89,18 +85,10 @@ public final class CgAudioEngine extends CgWorldSubsystem {
     private final Set<String> unreadable = ConcurrentHashMap.newKeySet();
     private static final int LOAD_ZONE = CgTrace.name("audio.load"), START_ZONE = CgTrace.name("audio.start");
 
-    /**
-     * Stereo at 48 kHz, 512 frames a buffer, 8 queued: 85 ms, longer than a client's G1 pauses, since a
-     * stop-the-world pause stops this thread too.
-     */
-    public static final CgAudioOutput.Format FORMAT = new CgAudioOutput.Format(48000, 2, 512, 8);
+    /** The device's format. */
+    public static final CgAudioOutput.Format FORMAT = CgAudioDevice.FORMAT;
+    /** Sounds of one world voiced at once. */
     public static final int MAX_VOICES = 64;
-
-    private static final int PLAY = 0, STOP = 1, GAIN = 2, MAIN = 3, PAUSE = 4, SPATIAL = 5, PITCH = 6;
-    /** A start with no due frame: the next buffer. */
-    private static final long NOW = Long.MIN_VALUE;
-    private static final int QUEUE = 1024;
-    private static final long RETRY_NANOS = TimeUnit.SECONDS.toNanos(1);
 
     /** At most this many streams play at once. */
     public static final int MAX_STREAMS = 32;
@@ -111,8 +99,6 @@ public final class CgAudioEngine extends CgWorldSubsystem {
     private final CgAudioDecoder givenDecoder;
     private CgAudioSounds sounds;
     private CgActiveSounds activeSounds;
-    /** The submix tree, parents before children: {@code main}, {@code world}, {@code reverb}, {@code ui}, {@code music}. */
-    private final CgSubmix[] submixes = new CgSubmix[5];
     private final CgSoundVoice[] voices = new CgSoundVoice[MAX_VOICES * 2];
     private final CgAudioListener listener = new CgAudioListener();
     private final CgSubtitles subtitles = new CgSubtitles();
@@ -128,32 +114,13 @@ public final class CgAudioEngine extends CgWorldSubsystem {
     private final CgSoundStream[] streams = new CgSoundStream[MAX_STREAMS];
     @Nullable
     private Thread decodeThread;
-    private final int[] kinds = new int[QUEUE];
-    private final CgAudioSource[] sources = new CgAudioSource[QUEUE];
-    private final float[] values = new float[QUEUE];
-    /** A spatial command's right gain, low-pass and reverb send. */
-    private final float[] right = new float[QUEUE], lowPass = new float[QUEUE], sends = new float[QUEUE];
-    private final boolean[] flags = new boolean[QUEUE];
-    private final long[] frames = new long[QUEUE];
-    private final int[] routes = new int[QUEUE];
-    /** The frame thread writes at head, the audio thread reads at tail. */
-    private final AtomicInteger head = new AtomicInteger(), tail = new AtomicInteger();
-
-    private CgAudioOutput output = CgAudioOutput.NONE;
-    private CgAudioMixer mixer;
+    @Nullable
+    private CgAudioDevice device;
+    /** This world's line into the device. */
+    private CgAudioQueue queue;
     private CgTickFunction submit, begin;
     private CgAudioClock clock;
-    /** Frames the mixer has rendered: the write head the clock follows. */
-    private volatile long written;
-    @Nullable
-    private Thread thread;
     private volatile boolean running;
-    private volatile int underruns, opens;
-    private volatile long buffers;
-    /** The longest gap between two of the audio thread's wakes, in nanoseconds: a GC pause, or the OS. */
-    private volatile long longestStall;
-    private int dropped;
-    private float postedMain = -1f;
     private boolean postedPaused;
 
     /** On the host's {@link CgAudioOutput} and {@link CgAudioDecoder}. */
@@ -210,35 +177,24 @@ public final class CgAudioEngine extends CgWorldSubsystem {
 
     @Override
     protected void initialize() {
-        output = given != null ? given : CgPlatform.get(CgAudioOutput.SERVICE);
-        if (output == CgAudioOutput.NONE) return;
+        if (given == CgAudioOutput.NONE) return;
+        device = given != null ? new CgAudioDevice(given) : CgAudioDevice.shared();
+        if (device == null) return;
+        queue = device.queue();
         decoder = givenDecoder != null ? givenDecoder : CgPlatform.get(CgAudioDecoder.SERVICE);
         sounds = new CgAudioSounds(decoder);
-        mixer = new CgAudioMixer(FORMAT.sampleRate(), FORMAT.channels(), FORMAT.frames(), MAX_VOICES);
-        submixes[0] = new CgSubmix("main", null, 0);
-        submixes[1] = new CgSubmix("world", submixes[0], 1);
-        submixes[2] = new CgSubmix("reverb", submixes[1], 2);
-        submixes[3] = new CgSubmix("ui", submixes[0], 3);
-        submixes[4] = new CgSubmix("music", submixes[0], 4);
-        mixer.submixes(submixes);
-        mixer.reverb(2);
-        submixes[2].effect(new CgReverb(FORMAT.sampleRate()));
         for (int i = 0; i < voices.length; i++) voices[i] = new CgSoundVoice();
         activeSounds = new CgActiveSounds(MAX_VOICES, new Sink());
         Arrays.fill(postedDuck, 1f);
         activeSounds.occluder(CgAudioEngine::blocked);
         // Left alone within two buffers of the write head. A frame hears its events at its end, up to a frame after
         // they fell: a lead of the queue keeps their starts ahead of the head for frames up to the queue less the band.
-        clock = new CgAudioClock(FORMAT.sampleRate(), (long) FORMAT.buffers() * FORMAT.frames(), 2L * FORMAT.frames(), () -> written);
+        clock = new CgAudioClock(FORMAT.sampleRate(), (long) FORMAT.buffers() * FORMAT.frames(), 2L * FORMAT.frames(),
+                device::rendered);
         begin = world().schedule().add(CgTickGroup.BEGIN, "crystalgraphics:audio.clock", dt -> clock.advance(dt)).whilePaused(true);
         submit = world().schedule().add(CgTickGroup.SUBMIT, "crystalgraphics:audio", this::submit).whilePaused(true);
         running = true;
         overlay = new CgSubtitleOverlay(this);
-        // A thread of its own, as Unreal's render thread: a job worker would wait behind the frame's jobs.
-        thread = new Thread(this::run, "crystalgraphics-audio");
-        thread.setDaemon(true);
-        thread.setPriority(Thread.MAX_PRIORITY - 1);
-        thread.start();
         // Unreal decodes on audio tasks of its own: a CgJob starts only on a loop thread, which the audio thread is not.
         decodeThread = new Thread(this::decode, "crystalgraphics-audio-decode");
         decodeThread.setDaemon(true);
@@ -257,28 +213,22 @@ public final class CgAudioEngine extends CgWorldSubsystem {
         if (submit != null) submit.close();
         if (begin != null) begin.close();
         if (decodeThread != null) LockSupport.unpark(decodeThread);
-        if (thread != null) {
-            LockSupport.unpark(thread);
-            try {
-                thread.join(1000);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-        }
+        if (queue != null) queue.close();
+        if (given != null && device != null) device.close();
     }
 
-    /** Whether it plays: false on a server, where the host gave no output, or after its thread failed. */
+    /** Whether it plays: false on a server, where the host gave no output, or after its device failed. */
     public boolean active() {
-        return running;
+        return running && device.active();
     }
 
     public void play(CgAudioSource source, float gain) {
-        post(PLAY, source, gain, true, NOW);
+        play(source, gain, true, CgAudioQueue.NOW, 0);
     }
 
     /** Plays {@code source} starting at audio time {@code seconds} ({@link #clock()}), on its sample. */
     public void play(CgAudioSource source, float gain, double seconds) {
-        post(PLAY, source, gain, true, clock.frameAt(seconds));
+        play(source, gain, true, clock.frameAt(seconds), 0);
     }
 
     /** Where sounds are loaded from, decoded by the host's decoder. Null where it is not {@link #active()}. */
@@ -431,10 +381,10 @@ public final class CgAudioEngine extends CgWorldSubsystem {
         activeSounds.pop(mix);
     }
 
-    /** {@code id}'s submix: {@code main}, {@code world}, {@code reverb}, {@code ui} or {@code music}. */
+    /** {@code id}'s submix, on the device: {@link CgAudioDevice#submix}. Null device, where not active, throws. */
     public CgSubmix submix(String id) {
-        for (CgSubmix s : submixes) if (s.id().equals(id)) return s;
-        throw new IllegalArgumentException("No submix " + id);
+        if (device == null) throw new IllegalStateException("The audio engine is not active");
+        return device.submix(id);
     }
 
     /**
@@ -470,34 +420,33 @@ public final class CgAudioEngine extends CgWorldSubsystem {
 
         @Override
         public void start(CgAudioSource voice, float gain, CgSoundClass soundClass, double at) {
-            post(PLAY, voice, gain, soundClass.pausesWithGame(), Double.isNaN(at) ? NOW : clock.frameAt(at),
+            play(voice, gain, soundClass.pausesWithGame(), Double.isNaN(at) ? CgAudioQueue.NOW : clock.frameAt(at),
                     submix(soundClass.submix()).index);
         }
 
         @Override
         public void gain(CgAudioSource voice, float gain) {
-            post(GAIN, voice, gain, false, NOW);
+            if (queue != null) queue.gain(voice, gain);
         }
 
         @Override
         public void stop(CgAudioSource voice) {
-            post(STOP, voice, 0, false, NOW);
+            if (queue != null) queue.stop(voice);
         }
 
         @Override
         public void spatial(CgAudioSource voice, float l, float r, float lowPassHz, float reverbSend) {
-            int i = write(SPATIAL, voice, l, false, NOW, 0);
-            if (i < 0) return;
-            right[i] = r;
-            lowPass[i] = lowPassHz;
-            sends[i] = reverbSend;
-            head.lazySet(head.get() + 1);
+            queue.spatial(voice, l, r, lowPassHz, reverbSend);
         }
 
         @Override
         public void pitch(CgAudioSource voice, float scale) {
-            post(PITCH, voice, scale, false, NOW);
+            queue.pitch(voice, scale);
         }
+    }
+
+    private void play(CgAudioSource source, float gain, boolean pausesWithGame, long frame, int submix) {
+        if (queue != null) queue.play(source, gain, pausesWithGame, frame, submix);
     }
 
     private CgAudioSource stream(CgSound sound, float pitch, boolean loop, double offset) {
@@ -517,15 +466,15 @@ public final class CgAudioEngine extends CgWorldSubsystem {
 
     /** Plays a sound the game's pause leaves playing: a menu's. */
     public void playUnpaused(CgAudioSource source, float gain) {
-        post(PLAY, source, gain, false, NOW);
+        play(source, gain, false, CgAudioQueue.NOW, 0);
     }
 
     public void stop(CgAudioSource source) {
-        post(STOP, source, 0, false, NOW);
+        if (queue != null) queue.stop(source);
     }
 
     public void gain(CgAudioSource source, float gain) {
-        post(GAIN, source, gain, false, NOW);
+        if (queue != null) queue.gain(source, gain);
     }
 
     /** The frame's audio time, what a timed {@link #play} is on. Null where it is not {@link #active()}. */
@@ -533,50 +482,42 @@ public final class CgAudioEngine extends CgWorldSubsystem {
         return clock;
     }
 
-    /** Underruns since the engine started, over every stream it opened. */
+    /** {@link CgAudioDevice#underruns()}. */
     public int underruns() {
-        return underruns;
+        return device == null ? 0 : device.underruns();
     }
 
-    /** Buffers written to the output. */
+    /** {@link CgAudioDevice#buffers()}. */
     public long buffers() {
-        return buffers;
+        return device == null ? 0 : device.buffers();
     }
 
-    /**
-     * The longest the audio thread went between two wakes, in milliseconds, past the half buffer it sleeps: what the
-     * output's queue must outlast. A stop-the-world GC pause stops it with every other thread.
-     */
+    /** {@link CgAudioDevice#longestStallMillis()}. */
     public double longestStallMillis() {
-        return longestStall / 1.0e6;
+        return device == null ? 0 : device.longestStallMillis();
     }
 
-    /** Streams opened: 1, unless the device went and came back. */
+    /** {@link CgAudioDevice#opens()}. */
     public int opens() {
-        return opens;
+        return device == null ? 0 : device.opens();
     }
 
-    /** The main gain last posted to the mixer: the host's master slider, once a frame has run; -1 before. */
+    /** {@link CgAudioDevice#main()}. */
     public float main() {
-        return postedMain;
+        return device == null ? -1f : device.main();
     }
 
-    /** Commands dropped by a full queue. */
+    /** Commands this world's queue dropped. */
     public int dropped() {
-        return dropped;
+        return queue == null ? 0 : queue.dropped();
     }
 
-    /** {@code SUBMIT}: the host's master slider and the world's pause, posted when they change. */
+    /** {@code SUBMIT}: the world's pause, posted when it changes, and every active sound's update. */
     private void submit(float dt) {
-        float main = CgPlatform.get(CgHostVolume.SERVICE).master();
-        if (main != postedMain) {
-            postedMain = main;
-            post(MAIN, null, main, false, NOW);
-        }
         boolean paused = world().paused();
         if (paused != postedPaused) {
             postedPaused = paused;
-            post(PAUSE, null, 0, paused, NOW);
+            queue.paused(paused);
         }
         // After SHAKE: the camera system's pose where it has the camera, else the host's own view of this frame.
         CgCameraSystem cameras = world().subsystem(CgCameraSystem.class);
@@ -599,56 +540,6 @@ public final class CgAudioEngine extends CgWorldSubsystem {
     }
 
     private static final CgHostVolume.Category[] CATEGORIES = CgHostVolume.Category.values();
-
-    private void post(int kind, @Nullable CgAudioSource source, float value, boolean flag, long frame) {
-        post(kind, source, value, flag, frame, 0);
-    }
-
-    private void post(int kind, @Nullable CgAudioSource source, float value, boolean flag, long frame, int submix) {
-        if (kind == SPATIAL) throw new IllegalArgumentException("a spatial command is posted by the sink");
-        if (write(kind, source, value, flag, frame, submix) >= 0) head.lazySet(head.get() + 1);
-    }
-
-    /** Writes a command at the head and answers its slot, or -1 where the queue is full; the caller publishes it. */
-    private int write(int kind, @Nullable CgAudioSource source, float value, boolean flag, long frame, int submix) {
-        if (!running) return -1;
-        int h = head.get();
-        if (h - tail.get() >= QUEUE) {
-            if (dropped++ == 0) LOGGER.warn("The audio command queue is full; commands are dropped");
-            return -1;
-        }
-        int i = h & (QUEUE - 1);
-        kinds[i] = kind;
-        sources[i] = source;
-        values[i] = value;
-        flags[i] = flag;
-        frames[i] = frame;
-        routes[i] = submix;
-        return i;
-    }
-
-    /** The audio thread's: every command posted so far, applied to the mixer. */
-    private void drain() {
-        int h = head.get();
-        for (int t = tail.get(); t != h; t++) {
-            int i = t & (QUEUE - 1);
-            CgAudioSource s = sources[i];
-            sources[i] = null;
-            switch (kinds[i]) {
-                case PLAY -> {
-                    mixer.start(s, values[i], flags[i], frames[i] == NOW ? Long.MIN_VALUE : frames[i], routes[i]);
-                }
-                case STOP -> mixer.stop(s);
-                case GAIN -> mixer.gain(s, values[i]);
-                case SPATIAL -> mixer.spatial(s, values[i], right[i], lowPass[i], sends[i]);
-                case PITCH -> mixer.pitch(s, values[i]);
-                case MAIN -> mixer.main(values[i]);
-                case PAUSE -> mixer.paused(flags[i]);
-                default -> { }
-            }
-            tail.lazySet(t + 1);
-        }
-    }
 
     /** The decode thread: every stream's ring filled ahead of its voice; a finished one closed and dropped. */
     private void decode() {
@@ -679,62 +570,6 @@ public final class CgAudioEngine extends CgWorldSubsystem {
                 if (streams[i] != null) streams[i].close();
                 streams[i] = null;
             }
-        }
-    }
-
-    /** {@code RunInternal}: render until the output's queue is full, then wait half a buffer. */
-    private void run() {
-        float[] buffer = new float[FORMAT.frames() * FORMAT.channels()];
-        long half = (long) (FORMAT.bufferSeconds() * 0.5e9);
-        CgAudioStream stream = null;
-        int before = 0;
-        long retryAt = 0;
-        long woke = System.nanoTime();
-        try {
-            while (running) {
-                long now = System.nanoTime();
-                if (stream != null && now - woke - half > longestStall) longestStall = now - woke - half;
-                woke = now;
-                drain();
-                if (stream == null) {
-                    if (System.nanoTime() >= retryAt) {
-                        stream = output.open(FORMAT);
-                        retryAt = System.nanoTime() + RETRY_NANOS;
-                        if (stream != null) {
-                            opens++;
-                            before = underruns;
-                            // Opening a device is no stall of play's.
-                            woke = System.nanoTime();
-                        }
-                    }
-                    if (stream == null) {
-                        LockSupport.parkNanos(half * 4);
-                        continue;
-                    }
-                }
-                // free() again before each write: a stream that ran dry and restarted takes back what it had played.
-                while (running && stream.free() > 0) {
-                    drain();
-                    mixer.render(buffer);
-                    written = mixer.rendered();
-                    if (!stream.write(buffer)) {
-                        LOGGER.info("The audio output went ({}); opening it again", stream);
-                        underruns = before + stream.underruns();
-                        stream.close();
-                        stream = null;
-                        retryAt = System.nanoTime() + RETRY_NANOS;
-                        break;
-                    }
-                    buffers++;
-                }
-                if (stream != null) underruns = before + stream.underruns();
-                LockSupport.parkNanos(half);
-            }
-        } catch (RuntimeException e) {
-            LOGGER.error("The audio thread stopped", e);
-            running = false;
-        } finally {
-            if (stream != null) stream.close();
         }
     }
 }

@@ -27,6 +27,7 @@ import java.util.Arrays;
  * <ul>
  *   <li>One thread renders it: the audio thread, or a test's. {@link CgAudioEngine} posts to it from the frame.</li>
  *   <li>A voice that pauses with the game is silent and holds its place while {@link #paused(boolean)}.</li>
+ *   <li>Voices belong to a group, 0 to 63, paused and released on its own: one per producer.</li>
  *   <li>A start past the voice limit is refused and counted ({@link #refused()}).</li>
  *   <li>A start due before the next buffer plays at once and is counted late ({@link #late()}).</li>
  *   <li>A voice waiting for its frame that pauses with the game waits longer while paused: its due frame moves on.</li>
@@ -45,6 +46,9 @@ public final class CgAudioMixer {
     private CgSubmix[] submixes;
     /** Each voice's due frame; NOW for one that is playing. */
     private final long[] due;
+    private final int[] group;
+    /** A bit a group. */
+    private long pausedGroups;
     /** Per voice: panned by the listener, its left and right gains now and asked, its low-pass and its reverb send. */
     private final boolean[] spatial;
     private final float[] panL, panR, toL, toR, lowPass, send;
@@ -54,7 +58,6 @@ public final class CgAudioMixer {
     private int reverb = -1;
     private static final long NOW = Long.MIN_VALUE;
     private float main = 1f;
-    private boolean paused;
     private int refused, late;
     private long rendered;
 
@@ -67,6 +70,7 @@ public final class CgAudioMixer {
         pausing = new boolean[maxVoices];
         due = new long[maxVoices];
         route = new int[maxVoices];
+        group = new int[maxVoices];
         spatial = new boolean[maxVoices];
         panL = new float[maxVoices];
         panR = new float[maxVoices];
@@ -103,6 +107,11 @@ public final class CgAudioMixer {
 
     /** As {@link #start(CgAudioSource, float, boolean, long)}, into submix {@code submix}. */
     public boolean start(CgAudioSource source, float gain, boolean pausesWithGame, long frame, int submix) {
+        return start(source, gain, pausesWithGame, frame, submix, 0);
+    }
+
+    /** As {@link #start(CgAudioSource, float, boolean, long, int)}, in group {@code group}. */
+    public boolean start(CgAudioSource source, float gain, boolean pausesWithGame, long frame, int submix, int group) {
         for (int i = 0; i < voices.length; i++) {
             if (voices[i] != null) continue;
             voices[i] = source;
@@ -114,6 +123,7 @@ public final class CgAudioMixer {
             }
             due[i] = frame;
             route[i] = submix;
+            this.group[i] = group;
             spatial[i] = false;
             lowPass[i] = CgSoundAttenuation.MAX_FILTER_HZ;
             send[i] = 0;
@@ -172,8 +182,19 @@ public final class CgAudioMixer {
         main = gain;
     }
 
+    /** Every group's. */
     public void paused(boolean paused) {
-        this.paused = paused;
+        pausedGroups = paused ? -1L : 0L;
+    }
+
+    public void paused(int group, boolean paused) {
+        pausedGroups = paused ? pausedGroups | 1L << group : pausedGroups & ~(1L << group);
+    }
+
+    /** Stops every voice of {@code group}, and leaves it unpaused. */
+    public void release(int group) {
+        for (int i = 0; i < voices.length; i++) if (voices[i] != null && this.group[i] == group) free(i);
+        paused(group, false);
     }
 
     /** Fills {@code out} with the next buffer: its format's frames × channels floats. */
@@ -183,7 +204,7 @@ public final class CgAudioMixer {
         for (int i = 0; i < voices.length; i++) {
             CgAudioSource v = voices[i];
             if (v == null) continue;
-            if (paused && pausing[i]) {
+            if (pausing[i] && (pausedGroups >>> group[i] & 1) != 0) {
                 if (due[i] != NOW) due[i] += frames;
                 continue;
             }

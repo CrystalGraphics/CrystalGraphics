@@ -1,6 +1,6 @@
 # audio — the engine's sound, as Unreal's AudioMixer
 
-A mixer on an audio thread of its own, fed from the frame by a command queue, writing to the host's output stream
+A mixer on an audio thread of its own, fed by command queues, writing to the host's output stream
 (`platform.audio.CgAudioOutput`). **Using it: `docs/AUDIO.md`.**
 
 ```java
@@ -15,7 +15,14 @@ audio.play(new CgAudioTone(440, 0.25f, 1.0), 1f);
 | Class | Owns |
 |---|---|
 | `CgSounds` | the user's shorthand, one call a job, on the client world's engine (`engine()`, made at first use): `play2D`/`playAt`/`playAttached` by name (`UGameplayStatics::PlaySound2D`, `PlaySoundAtLocation`, `SpawnSoundAttached`), `loopAttached`, `load`, `play`/`loop` a loaded sound, `stop`, `preload`, `ref`, `push`/`pop` a mix; each name compiled once; nothing without an audio output |
-| `CgAudioEngine` | the client world's sound: the audio thread (`FMixerDevice`'s render thread), the command queue, the host's master slider and the game's pause, posted each `SUBMIT` |
+| `CgAudioEngine` | a world's sound: active sounds, the listener, subtitles and the game's pause, posted each `SUBMIT` to its queue |
+
+### `device/` — the one output every world shares
+
+| Class | Owns |
+|---|---|
+| `CgAudioDevice` | the process's mixer, submixes, audio thread and output stream (`FMixerDevice`), the host's master slider; no world needed |
+| `CgAudioQueue` | one producer's commands into the device (`AudioRenderThreadCommand`), and the group its voices pause and stop in |
 
 ### `sound/` — what a sound is: the data and its rules
 
@@ -48,7 +55,9 @@ audio.play(new CgAudioTone(440, 0.25f, 1.0), 1f);
 | `CgAudioClock` | the frame's audio time (Quartz's clock): a start at a time lands on its sample |
 | `CgAudioSource` | what a voice plays: samples added into the buffer, from a frame offset, on the audio thread |
 | `CgAudioTone` | a sine: the test signal |
-| `CgSoundVoice`, `CgSoundStream` | a resident sound playing, resampled linearly (pooled); a streamed one, played from a ring the engine's decode thread keeps a second ahead |
+| `CgSoundVoice` | a resident sound playing, resampled linearly (pooled) |
+| `CgPcmRing`, `CgPcmVoice` | decoded frames written ahead by one thread, and the voice that plays them; media feeds them |
+| `CgSoundStream` | a streamed sound: a `CgPcmVoice` the engine's decode thread keeps a second ahead |
 | `CgSubmix` | the submix tree the mixer renders leaf to root, each with its effect chain (`FMixerSubmix`) |
 
 ### `effect/` — submix effects
@@ -67,7 +76,8 @@ audio.play(new CgAudioTone(440, 0.25f, 1.0), 1f);
 ## Rules
 
 - **Unreal decides behaviour**: each piece cites the `AudioMixer` source it follows.
-- **The frame thread never touches the mixer**: it posts commands, and the audio thread drains them each buffer.
+- **No producer touches the mixer**: it posts to its own queue, one thread to a queue, and the audio thread drains
+  them each buffer. A producer that goes closes its queue, which stops its voices.
 - **The audio thread allocates nothing and never blocks** on I/O or a lock: what it plays is ready before it asks.
 - **Decoding is never on the audio thread or the frame's**: streams fill on the engine's decode thread. A `CgJob`
   starts only on a loop's thread, and the audio thread is none.

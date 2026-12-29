@@ -9,7 +9,7 @@ import javax.annotation.Nullable;
 /**
  * A mix in a tree: Unreal's {@code USoundSubmix}. Voices sent to it are summed into its buffer, its effect chain runs
  * on that, and the result, at its volume, goes into its parent; the root is the output. An engine's are {@code main}
- * and, under it, {@code world} (with {@code reverb} under that), {@code ui} and {@code music}.
+ * and, under it, {@code world} (with {@code reverb} under that), {@code ui}, {@code music} and {@code media}.
  *
  * <pre>{@code
  * CgSubmix world = audio.submix("world");
@@ -17,7 +17,7 @@ import javax.annotation.Nullable;
  * }</pre>
  *
  * <ul>
- *   <li>Made by its engine, in its tree; a sound class names the one its sounds go to.</li>
+ *   <li>Made by its device, in its tree; a sound class names the one its sounds go to.</li>
  *   <li>Effects are added from any thread and take the next buffer; they run in the order added.</li>
  * </ul>
  */
@@ -64,6 +64,13 @@ public final class CgSubmix {
             chain = next;
             break;
         }
+        return this;
+    }
+
+    /** Full volume and no effects, as made. */
+    public synchronized CgSubmix reset() {
+        chain = new CgSubmixEffect[0];
+        volume = 1f;
         return this;
     }
 
