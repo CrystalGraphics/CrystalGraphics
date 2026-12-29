@@ -1,5 +1,6 @@
 package com.crystalgraphics.storage.web;
 
+import com.crystalgraphics.image.CgImageTypes;
 import com.crystalgraphics.job.progress.CgProgress;
 
 import javax.annotation.Nullable;
@@ -196,7 +197,7 @@ public final class CgWebTransport {
         connection.setReadTimeout(readTimeout);
         connection.setRequestProperty("User-Agent", AGENT);
         connection.setRequestProperty("Accept", kind == CgWeb.Kind.IMAGE
-                ? "image/webp,image/png,image/gif,image/jpeg,*/*;q=0.5" : "*/*");
+                ? CgImageTypes.accept() : "*/*");
         connection.setRequestProperty("Accept-Encoding", kind.compressed() ? "gzip, deflate" : "identity");
         if (ifNoneMatch != null) connection.setRequestProperty("If-None-Match", ifNoneMatch);
         if (ifModifiedSince != null) connection.setRequestProperty("If-Modified-Since", ifModifiedSince);

@@ -10646,6 +10646,18 @@ com/crystalgraphics/image/CgImageTimeline
   method public totalMs ()J
   method public,static of (Lcom/crystalgraphics/image/CgImageFrames;)Lcom/crystalgraphics/image/CgImageTimeline;
   method public,static of ([II)Lcom/crystalgraphics/image/CgImageTimeline;
+com/crystalgraphics/image/CgImageTypes
+  access public,final
+  extends java/lang/Object
+  method public,static accept ()Ljava/lang/String;
+  method public,static extensions ()Ljava/util/List;
+  method public,static globs ()Ljava/lang/String;
+  method public,static isPicture (Ljava/lang/String;)Z
+  method public,static isPictureType (Ljava/lang/String;)Z
+  method public,static isSvg (Ljava/lang/String;)Z
+  method public,static mimeType (Ljava/lang/String;)Ljava/lang/String;
+  method public,static mimeTypeOfExtension (Ljava/lang/String;)Ljava/lang/String;
+  method public,static names ()Ljava/lang/String;
 com/crystalgraphics/image/CgImages
   access public,final
   extends java/lang/Object
@@ -10773,12 +10785,16 @@ com/crystalgraphics/image/codec/CgImageException
 com/crystalgraphics/image/codec/CgImageFormat
   access public,final,enum
   extends java/lang/Enum
+  field public,static,final AVIF Lcom/crystalgraphics/image/codec/CgImageFormat;
   field public,static,final BMP Lcom/crystalgraphics/image/codec/CgImageFormat;
   field public,static,final GIF Lcom/crystalgraphics/image/codec/CgImageFormat;
   field public,static,final JPEG Lcom/crystalgraphics/image/codec/CgImageFormat;
   field public,static,final PNG Lcom/crystalgraphics/image/codec/CgImageFormat;
   field public,static,final WEBP Lcom/crystalgraphics/image/codec/CgImageFormat;
+  method public extensions ()Ljava/util/List;
+  method public mimeTypes ()Ljava/util/List;
   method public title ()Ljava/lang/String;
+  method public,static ofExtension (Ljava/lang/String;)Lcom/crystalgraphics/image/codec/CgImageFormat;
   method public,static sniff (Ljava/nio/ByteBuffer;)Lcom/crystalgraphics/image/codec/CgImageFormat;
   method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/image/codec/CgImageFormat;
   method public,static values ()[Lcom/crystalgraphics/image/codec/CgImageFormat;
@@ -10795,6 +10811,15 @@ com/crystalgraphics/image/codec/CgImageInfo
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/image/codec/avif/CgAvifCodec
+  access public,final
+  extends java/lang/Object
+  implements com/crystalgraphics/image/codec/CgImageCodec
+  method public <init> ()V
+  method public durations ([BLcom/crystalgraphics/image/codec/CgImageInfo;Lcom/crystalgraphics/image/codec/CgDecodeRequest;)[I
+  method public format ()Lcom/crystalgraphics/image/codec/CgImageFormat;
+  method public info ([BLcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgImageInfo;
+  method public open ([BLcom/crystalgraphics/image/codec/CgImageInfo;Lcom/crystalgraphics/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/image/codec/CgFrameReader;
 com/crystalgraphics/image/codec/gif/CgGifCodec
   access public,final
   extends java/lang/Object

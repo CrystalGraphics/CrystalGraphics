@@ -1,5 +1,6 @@
 package com.crystalgraphics.storage.web;
 
+import com.crystalgraphics.image.CgImageTypes;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
@@ -104,7 +105,7 @@ public class CgWebTransportTest {
         assertNull(response.header("X-Other"));
         assertTrue(response.responseMillis() >= response.requestMillis());
         assertTrue(sent("/a", "accept-encoding: identity"));
-        assertTrue(sent("/a", "accept: image/webp,image/png,image/gif,image/jpeg,*/*;q=0.5"));
+        assertTrue(sent("/a", "accept: " + CgImageTypes.accept()));
         assertTrue(sent("/a", "user-agent: CrystalGraphics"));
         assertTrue(seen.stream().noneMatch(s -> s.contains(" referer:") || s.contains(" cookie:")));
     }

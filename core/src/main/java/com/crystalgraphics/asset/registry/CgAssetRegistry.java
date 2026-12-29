@@ -1,5 +1,6 @@
 package com.crystalgraphics.asset.registry;
 
+import com.crystalgraphics.image.codec.CgImageFormat;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -131,7 +132,15 @@ public final class CgAssetRegistry {
         BINARIES.put("textures/", Collections.singletonList(".png"));
         BINARIES.put("fields/", Collections.singletonList(".fga"));
         BINARIES.put("sounds/", Collections.singletonList(".ogg"));
-        BINARIES.put(EMOJI_FOLDER, Arrays.asList(".png", ".jpg", ".jpeg", ".gif"));
+        BINARIES.put(EMOJI_FOLDER, pictureSuffixes());
+    }
+
+    private static List<String> pictureSuffixes() {
+        List<String> suffixes = new ArrayList<>();
+        for (CgImageFormat format : CgImageFormat.values()) {
+            for (String extension : format.extensions()) suffixes.add("." + extension);
+        }
+        return suffixes;
     }
 
     /** A YAML file the listing found, before it is read. */

@@ -42,7 +42,7 @@ public final class CgTextureIO {
     private static final Logger LOGGER = Logger.getLogger(CgTextureIO.class.getName());
     public static boolean FOLLOW_MC_CONVENTION = true;
     /** Bytes enough to tell a format by. */
-    private static final int HEAD = 16;
+    private static final int HEAD = 64;
 
     private CgTextureIO() {
         // no instances
@@ -69,7 +69,9 @@ public final class CgTextureIO {
             for (int n; read < HEAD && (n = stream.read(head, read, HEAD - read)) >= 0; ) read += n;
             stream.reset();
             CgImageFormat format = CgImageFormat.sniff(ByteBuffer.wrap(head, 0, read));
-            if (format == CgImageFormat.GIF || format == CgImageFormat.WEBP) return firstFrame(stream, path);
+            if (format == CgImageFormat.GIF || format == CgImageFormat.WEBP || format == CgImageFormat.AVIF) {
+                return firstFrame(stream, path);
+            }
             BufferedImage src = ImageIO.read(stream);
             if (src == null) {
                 LOGGER.log(Level.WARNING, "CgTextureIO: ImageIO returned null for path " + path);

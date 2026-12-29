@@ -87,6 +87,8 @@ dependencies {
     // The clipboard and drags, found through ServiceLoader
     "runtimeOnly"(project(":loader"))
     "runtimeOnly"(project(":desktop"))
+    // AVIF, which core decodes
+    "runtimeOnly"(project(":media"))
     "runtimeOnly"(project(":runtime:lwjgl:desktop-host"))
     // CgFiles.YAML's library: the single jar carries it relocated, a dev run takes it from here.
     "runtimeOnly"("org.yaml:snakeyaml:2.7")

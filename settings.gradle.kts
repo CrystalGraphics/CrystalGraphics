@@ -66,10 +66,11 @@ rootProject.name = "CrystalGraphics"
 
 
 // The native libraries, from the Natives repository (the `natives` submodule): the loader, the text library and the
-// desktop library (the clipboard and drags). The text project keeps the name its artifact is known by.
-include(":loader", ":desktop", "freetype-msdfgen-harfbuzz-bindings")
+// desktop library (the clipboard and drags) and the media library (AVIF). The text project keeps the name its artifact is known by.
+include(":loader", ":desktop", ":media", "freetype-msdfgen-harfbuzz-bindings")
 project(":loader").projectDir = file("natives/loader")
 project(":desktop").projectDir = file("natives/desktop")
+project(":media").projectDir = file("natives/media")
 project(":freetype-msdfgen-harfbuzz-bindings").projectDir = file("natives/fonts")
 
 // What every loader variant in the single jar shares: the mixin config plugin that decides whose

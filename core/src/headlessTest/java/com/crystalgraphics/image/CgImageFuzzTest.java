@@ -41,6 +41,11 @@ public class CgImageFuzzTest {
     }
 
     @Test
+    public void avif() throws IOException {
+        fuzz("avif");
+    }
+
+    @Test
     public void jpegAndBmp() throws IOException {
         fuzz("jpg", "bmp");
     }

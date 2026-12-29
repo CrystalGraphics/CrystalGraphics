@@ -25,7 +25,7 @@ import static org.junit.Assert.assertTrue;
 /** Every fixture of a format the codecs read, against its reference frames. */
 public class CgImageCodecTest {
 
-    private static final String[] READ = {"png", "jpg", "bmp", "gif", "webp"};
+    private static final String[] READ = {"png", "jpg", "bmp", "gif", "webp", "avif"};
 
     @Test
     public void everyFixtureDecodesToItsReference() throws IOException {
@@ -110,6 +110,22 @@ public class CgImageCodecTest {
             if (differs) wrong++;
         }
         if (wrong != 0) faults.add(fixture.name() + " frame " + frame + ": " + wrong + " pixels differ");
+    }
+
+    @Test
+    public void anAvifSeeksToAFrameAndCarriesOn() throws IOException {
+        CgImageFixtures.Fixture fixture = CgImageFixtures.of("avif").stream()
+                .filter(f -> f.name().equals("avif-delays.avif")).findFirst().orElseThrow(AssertionError::new);
+        List<String> faults = new ArrayList<>();
+        try (CgFrameReader reader = CgImageCodecs.open(fixture.bytes(), CgDecodeRequest.of(fixture.name()))) {
+            for (int to : new int[]{2, 0, 3, 1}) {
+                int at = reader.seek(to);
+                assertTrue("seek " + to + " gave " + at, at >= 0 && at <= to);
+                for (; at <= to; at++) assertTrue(reader.next());
+                compare(fixture, to, ByteBuffer.wrap(reader.pixels()), faults);
+            }
+        }
+        assertEquals(String.join("\n", faults), 0, faults.size());
     }
 
     @Test
