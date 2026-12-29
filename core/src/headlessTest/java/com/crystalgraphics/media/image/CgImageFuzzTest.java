@@ -46,6 +46,11 @@ public class CgImageFuzzTest {
     }
 
     @Test
+    public void iconsAndCursors() throws IOException {
+        fuzz("ico", "cur");
+    }
+
+    @Test
     public void jpegAndBmp() throws IOException {
         fuzz("jpg", "bmp");
     }

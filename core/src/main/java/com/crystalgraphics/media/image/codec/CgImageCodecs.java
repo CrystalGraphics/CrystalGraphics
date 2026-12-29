@@ -2,6 +2,7 @@ package com.crystalgraphics.media.image.codec;
 
 import com.crystalgraphics.media.image.frames.CgImageFrames;
 import com.crystalgraphics.media.image.codec.avif.CgAvifCodec;
+import com.crystalgraphics.media.image.codec.ico.CgIcoCodec;
 import com.crystalgraphics.media.image.codec.gif.CgGifCodec;
 import com.crystalgraphics.media.image.codec.jpeg.CgImageIoCodec;
 import com.crystalgraphics.media.image.codec.png.CgPngCodec;
@@ -26,7 +27,7 @@ import java.util.List;
  * try (CgFrameReader frames = CgImageCodecs.open(file, CgDecodeRequest.of("a.png"))) { ... }   // one at a time
  * }</pre>
  *
- * <p>PNG and animated PNG, GIF, WebP, AVIF, JPEG and BMP are read. Anything else, a broken header or a picture over its caps is a
+ * <p>PNG and animated PNG, GIF, WebP, AVIF, JPEG, BMP, ICO and CUR are read. Anything else, a broken header or a picture over its caps is a
  * {@link CgImageException}.</p>
  */
 public final class CgImageCodecs {
@@ -37,6 +38,7 @@ public final class CgImageCodecs {
     private static final CgImageCodec GIF = new CgGifCodec();
     private static final CgImageCodec WEBP = new CgWebpCodec();
     private static final CgImageCodec AVIF = new CgAvifCodec();
+    private static final CgImageCodec ICO = new CgIcoCodec();
 
     private CgImageCodecs() {
     }
@@ -122,6 +124,8 @@ public final class CgImageCodecs {
                 return WEBP;
             case AVIF:
                 return AVIF;
+            case ICO:
+                return ICO;
             default:
                 throw new CgImageException(request.name(), format, "not read yet");
         }

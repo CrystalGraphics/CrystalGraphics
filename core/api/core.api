@@ -11856,6 +11856,8 @@ com/crystalgraphics/media/image/CgImage
   method public fetching ()Z
   method public frames ()Lcom/crystalgraphics/media/image/frames/CgImageFrames;
   method public height ()I
+  method public hotspotX ()I
+  method public hotspotY ()I
   method public keepOnly (Lcom/crystalgraphics/media/image/CgImage;)V
   method public loadNow (J)Lcom/crystalgraphics/media/image/CgImage;
   method public loaded ()Z
@@ -12018,6 +12020,7 @@ com/crystalgraphics/media/image/codec/CgImageFormat
   field public,static,final AVIF Lcom/crystalgraphics/media/image/codec/CgImageFormat;
   field public,static,final BMP Lcom/crystalgraphics/media/image/codec/CgImageFormat;
   field public,static,final GIF Lcom/crystalgraphics/media/image/codec/CgImageFormat;
+  field public,static,final ICO Lcom/crystalgraphics/media/image/codec/CgImageFormat;
   field public,static,final JPEG Lcom/crystalgraphics/media/image/codec/CgImageFormat;
   field public,static,final PNG Lcom/crystalgraphics/media/image/codec/CgImageFormat;
   field public,static,final WEBP Lcom/crystalgraphics/media/image/codec/CgImageFormat;
@@ -12032,10 +12035,13 @@ com/crystalgraphics/media/image/codec/CgImageInfo
   access public,final,record
   extends java/lang/Record
   method public <init> (Lcom/crystalgraphics/media/image/codec/CgImageFormat;IIII)V
+  method public <init> (Lcom/crystalgraphics/media/image/codec/CgImageFormat;IIIIII)V
   method public animated ()Z
   method public format ()Lcom/crystalgraphics/media/image/codec/CgImageFormat;
   method public frames ()I
   method public height ()I
+  method public hotspotX ()I
+  method public hotspotY ()I
   method public loopCount ()I
   method public width ()I
   method public,final equals (Ljava/lang/Object;)Z
@@ -12068,6 +12074,14 @@ com/crystalgraphics/media/image/codec/gif/CgGifCodec
   implements com/crystalgraphics/media/image/codec/CgImageCodec
   method public <init> ()V
   method public durations ([BLcom/crystalgraphics/media/image/codec/CgImageInfo;Lcom/crystalgraphics/media/image/codec/CgDecodeRequest;)[I
+  method public format ()Lcom/crystalgraphics/media/image/codec/CgImageFormat;
+  method public info ([BLcom/crystalgraphics/media/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/media/image/codec/CgImageInfo;
+  method public open ([BLcom/crystalgraphics/media/image/codec/CgImageInfo;Lcom/crystalgraphics/media/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/media/image/codec/CgFrameReader;
+com/crystalgraphics/media/image/codec/ico/CgIcoCodec
+  access public,final
+  extends java/lang/Object
+  implements com/crystalgraphics/media/image/codec/CgImageCodec
+  method public <init> ()V
   method public format ()Lcom/crystalgraphics/media/image/codec/CgImageFormat;
   method public info ([BLcom/crystalgraphics/media/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/media/image/codec/CgImageInfo;
   method public open ([BLcom/crystalgraphics/media/image/codec/CgImageInfo;Lcom/crystalgraphics/media/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/media/image/codec/CgFrameReader;

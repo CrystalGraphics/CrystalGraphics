@@ -23,7 +23,9 @@ public enum CgImageFormat {
     WEBP("WebP", List.of("image/webp"), "webp"),
     BMP("BMP", List.of("image/bmp"), "bmp"),
     GIF("GIF", List.of("image/gif"), "gif"),
-    AVIF("AVIF", List.of("image/avif"), "avif");
+    AVIF("AVIF", List.of("image/avif"), "avif"),
+    /** Windows icons and cursors. */
+    ICO("ICO", List.of("image/x-icon", "image/vnd.microsoft.icon"), "ico", "cur");
 
     private final String title;
     private final List<String> mimeTypes;
@@ -70,6 +72,10 @@ public enum CgImageFormat {
         if (matches(head, 0, 0xFF, 0xD8, 0xFF)) return JPEG;
         if (matches(head, 0, 'B', 'M')) return BMP;
         if (matches(head, 4, 'f', 't', 'y', 'p') && avifBrand(head)) return AVIF;
+        // An icon or cursor: a type, at least one entry, and that entry's reserved byte
+        if ((matches(head, 0, 0, 0, 1, 0) || matches(head, 0, 0, 0, 2, 0)) && head.remaining() > 9
+                && (head.get(head.position() + 4) | head.get(head.position() + 5)) != 0
+                && head.get(head.position() + 9) == 0) return ICO;
         return null;
     }
 

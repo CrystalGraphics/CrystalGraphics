@@ -70,7 +70,8 @@ public final class CgTextureIO {
             for (int n; read < HEAD && (n = stream.read(head, read, HEAD - read)) >= 0; ) read += n;
             stream.reset();
             CgImageFormat format = CgImageFormat.sniff(ByteBuffer.wrap(head, 0, read));
-            if (format == CgImageFormat.GIF || format == CgImageFormat.WEBP || format == CgImageFormat.AVIF) {
+            if (format == CgImageFormat.GIF || format == CgImageFormat.WEBP || format == CgImageFormat.AVIF
+                    || format == CgImageFormat.ICO) {
                 return firstFrame(stream, path);
             }
             BufferedImage src = ImageIO.read(stream);

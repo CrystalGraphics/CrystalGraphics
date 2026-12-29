@@ -222,6 +222,18 @@ public final class CgImage {
         return info == null ? 0 : info.loopCount();
     }
 
+    /** Where a {@code .cur} says it points, from the left in the file's pixels; -1 for every other picture. */
+    public int hotspotX() {
+        CgImageInfo info = info();
+        return info == null ? -1 : info.hotspotX();
+    }
+
+    /** The same from the top. */
+    public int hotspotY() {
+        CgImageInfo info = info();
+        return info == null ? -1 : info.hotspotY();
+    }
+
     /** The width its frames are, 0 until {@link #ready()}. */
     public int decodedWidth() {
         Content c = content;

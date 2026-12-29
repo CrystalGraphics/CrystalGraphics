@@ -1,6 +1,6 @@
 # image — pictures, still and animated
 
-Every picture the engine reads from a file: PNG, APNG, GIF, WebP, AVIF, JPEG, BMP, decoded on workers, headless-safe.
+Every picture the engine reads from a file: PNG, APNG, GIF, WebP, AVIF, JPEG, BMP, ICO, CUR, decoded on workers, headless-safe.
 
 ```java
 CgImage image = CgImages.of("mymod:textures/emoji/party.gif");   // shared, reference counted

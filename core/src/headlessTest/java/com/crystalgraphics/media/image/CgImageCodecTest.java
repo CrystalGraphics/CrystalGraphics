@@ -26,7 +26,18 @@ import static org.junit.Assert.assertTrue;
 /** Every fixture of a format the codecs read, against its reference frames. */
 public class CgImageCodecTest {
 
-    private static final String[] READ = {"png", "jpg", "bmp", "gif", "webp", "avif"};
+    private static final String[] READ = {"png", "jpg", "bmp", "gif", "webp", "avif", "ico", "cur"};
+
+
+    @Test
+    public void aCursorSaysWhereItPointsAndAnIconDoesNot() throws IOException {
+        for (CgImageFixtures.Fixture fixture : CgImageFixtures.of("ico", "cur")) {
+            boolean cursor = fixture.name().endsWith(".cur");
+            CgImageInfo info = CgImageCodecs.info(fixture.bytes(), CgDecodeRequest.of(fixture.name()));
+            assertEquals(fixture.name(), cursor ? 6 : -1, info.hotspotX());
+            assertEquals(fixture.name(), cursor ? 2 : -1, info.hotspotY());
+        }
+    }
 
     @Test
     public void everyFixtureDecodesToItsReference() throws IOException {

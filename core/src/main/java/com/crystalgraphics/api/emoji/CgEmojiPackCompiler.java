@@ -193,7 +193,9 @@ final class CgEmojiPackCompiler implements CgAssetCompiler<CgEmojiPack> {
         CgDecodeRequest request = CgDecodeRequest.of(namespace + ":" + path)
                 .caps(caps.withMaxEncodedBytes(CgEmojiPack.MAX_FILE_BYTES));
         CgImageInfo info = CgImageCodecs.info(bytes, request);
-        if (info.format() == CgImageFormat.BMP) throw new IOException("a BMP, not PNG, APNG, JPEG, GIF, WebP or AVIF");
+        if (info.format() == CgImageFormat.BMP || info.format() == CgImageFormat.ICO) {
+            throw new IOException("a " + info.format().title() + ", not PNG, APNG, JPEG, GIF, WebP or AVIF");
+        }
         if (info.format() == CgImageFormat.GIF && info.frames() > 1) {
             byte[] webp = CgWebpConversions.of(bytes, request);
             // Lossless WebP is sometimes the larger, which must not refuse a GIF that was within the cap
