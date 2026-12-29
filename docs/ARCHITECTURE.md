@@ -105,7 +105,7 @@ Every package guide (`CLAUDE.md`) under `src/main/java/com/crystalgraphics/`. Re
 ### Pictures
 | Path | What it covers |
 |---|---|
-| `image/CLAUDE.md` | `CgImage`, `CgImages`, streaming, the decoded cache and the codecs: still and animated pictures, headless |
+| `media/image/CLAUDE.md` | `CgImage`, `CgImages`, streaming, the decoded cache and the codecs: still and animated pictures, headless |
 
 ### CrystalShader Pipeline
 | Path | What it covers |

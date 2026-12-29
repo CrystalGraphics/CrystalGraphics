@@ -1,6 +1,6 @@
 package com.crystalgraphics.api.canvas;
 
-import com.crystalgraphics.image.CgImagePlayback;
+import com.crystalgraphics.media.image.frames.CgImagePlayback;
 import java.util.ArrayList;
 import java.util.List;
 

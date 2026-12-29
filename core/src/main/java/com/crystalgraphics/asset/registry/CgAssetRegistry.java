@@ -1,6 +1,6 @@
 package com.crystalgraphics.asset.registry;
 
-import com.crystalgraphics.image.codec.CgImageFormat;
+import com.crystalgraphics.media.image.codec.CgImageFormat;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -35,8 +35,8 @@ import java.util.function.Supplier;
 import javax.annotation.Nullable;
 
 import com.crystalgraphics.api.material.CgShadingModels;
-import com.crystalgraphics.audio.CgKitSounds;
-import com.crystalgraphics.audio.CgSubtitleStyle;
+import com.crystalgraphics.media.audio.library.CgKitSounds;
+import com.crystalgraphics.media.audio.subtitle.CgSubtitleStyle;
 import com.crystalgraphics.vfx.look.CgVfxKitLook;
 import com.crystalgraphics.widget.CgUiScale;
 import com.crystalgraphics.i18n.CgKitStrings;

@@ -1,15 +1,15 @@
 package com.crystalgraphics.svg.paint;
 
 import com.crystalgraphics.svg.SvgTypedNode;
-import com.crystalgraphics.image.CgImages;
-import com.crystalgraphics.image.gpu.CgImageTexture;
+import com.crystalgraphics.media.image.CgImages;
+import com.crystalgraphics.media.image.gpu.CgImageTexture;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
 import javax.annotation.Nullable;
 import com.crystalgraphics.api.vector.CgVectorPath;
-import com.crystalgraphics.image.CgImage;
+import com.crystalgraphics.media.image.CgImage;
 import com.crystalgraphics.svg.SvgLog;
 import com.crystalgraphics.svg.SvgNode;
 import com.crystalgraphics.svg.parse.SvgReader;

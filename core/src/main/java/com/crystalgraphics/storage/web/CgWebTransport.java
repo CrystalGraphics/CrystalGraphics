@@ -1,6 +1,6 @@
 package com.crystalgraphics.storage.web;
 
-import com.crystalgraphics.image.CgImageTypes;
+import com.crystalgraphics.media.image.codec.CgImageTypes;
 import com.crystalgraphics.job.progress.CgProgress;
 
 import javax.annotation.Nullable;

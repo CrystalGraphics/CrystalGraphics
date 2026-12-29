@@ -1,8 +1,8 @@
 package com.crystalgraphics.api.canvas;
 
-import com.crystalgraphics.image.CgImage;
-import com.crystalgraphics.image.CgImages;
-import com.crystalgraphics.image.codec.webp.CgWebpMux;
+import com.crystalgraphics.media.image.CgImage;
+import com.crystalgraphics.media.image.CgImages;
+import com.crystalgraphics.media.image.codec.webp.CgWebpMux;
 import com.crystalgraphics.platform.rhi.nulldrv.CgNullRHI;
 import com.crystalgraphics.platform.rhi.CgRHI;
 import org.junit.After;

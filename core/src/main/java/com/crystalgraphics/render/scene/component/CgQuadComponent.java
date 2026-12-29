@@ -1,6 +1,6 @@
 package com.crystalgraphics.render.scene.component;
 
-import com.crystalgraphics.image.CgImagePlayback;
+import com.crystalgraphics.media.image.frames.CgImagePlayback;
 import com.crystalgraphics.render.precache.CgPipelineList;
 import java.util.Objects;
 

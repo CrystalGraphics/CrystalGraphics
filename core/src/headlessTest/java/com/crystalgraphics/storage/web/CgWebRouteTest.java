@@ -1,8 +1,8 @@
 package com.crystalgraphics.storage.web;
 
-import com.crystalgraphics.image.codec.CgImageCaps;
-import com.crystalgraphics.image.codec.CgDecodeRequest;
-import com.crystalgraphics.image.codec.CgImageCodecs;
+import com.crystalgraphics.media.image.codec.CgImageCaps;
+import com.crystalgraphics.media.image.codec.CgDecodeRequest;
+import com.crystalgraphics.media.image.codec.CgImageCodecs;
 import com.crystalgraphics.job.CgJob;
 import com.crystalgraphics.job.CgJobLoop;
 import com.crystalgraphics.net.CgNetwork;

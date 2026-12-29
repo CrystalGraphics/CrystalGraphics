@@ -1,8 +1,8 @@
 package com.crystalgraphics.sequence.sound;
 
 import com.crystalgraphics.asset.load.CgAssetPreparer;
-import com.crystalgraphics.audio.CgAudioEngine;
-import com.crystalgraphics.audio.CgSoundRef;
+import com.crystalgraphics.media.audio.CgAudioEngine;
+import com.crystalgraphics.media.audio.library.CgSoundRef;
 import com.crystalgraphics.sequence.definition.CgSequenceDefinition;
 import com.crystalgraphics.sequence.definition.CgSequenceSection;
 import com.crystalgraphics.sequence.definition.CgSequenceTrack;

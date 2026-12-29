@@ -83,7 +83,7 @@ public final class CgChannels {
     /** Minecraft drawing its own objects into pictures at the draw point ({@code CgHostPictures}). */
     public static final CgTraceChannel PICTURES = CgTrace.channel("crystalgraphics.pictures");
 
-    /** Pictures decoded, encoded and uploaded ({@code com.crystalgraphics.image}). */
+    /** Pictures decoded, encoded and uploaded ({@code com.crystalgraphics.media.image}). */
     public static final CgTraceChannel IMAGE = CgTrace.channel("crystalgraphics.image");
 
     /** Web files fetched and revalidated ({@code com.crystalgraphics.storage.web}). */

@@ -634,4 +634,4 @@ mixer.start(click, 1f, true, mixer.rendered() + 1000);               // 1000 fra
 | `sequence.sound.CgSequenceSoundEvaluator` | a sequence's `sound` track |
 | `platform.audio.CgAudioOutput`, `CgAudioDecoder`, `CgHostVolume`, `CgHostDuck` | what a host provides: the output, the decoder, the sliders, the duck of its own sounds |
 
-Package guide: `audio/CLAUDE.md`.
+Package guide: `media/audio/CLAUDE.md`.

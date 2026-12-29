@@ -10,10 +10,10 @@ import javax.annotation.Nullable;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import com.crystalgraphics.audio.CgAudioEngine;
-import com.crystalgraphics.audio.CgSoundRef;
-import com.crystalgraphics.audio.CgSubtitleStyle;
-import com.crystalgraphics.audio.CgSubtitles;
+import com.crystalgraphics.media.audio.CgAudioEngine;
+import com.crystalgraphics.media.audio.library.CgSoundRef;
+import com.crystalgraphics.media.audio.subtitle.CgSubtitleStyle;
+import com.crystalgraphics.media.audio.subtitle.CgSubtitles;
 import com.crystalgraphics.i18n.CgKitStrings;
 import com.crystalgraphics.sequence.CgSequenceEvaluator;
 import com.crystalgraphics.sequence.CgSequencePlayer;

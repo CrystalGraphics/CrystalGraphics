@@ -1,7 +1,7 @@
 package com.crystalgraphics.api.canvas;
 
 import com.crystalgraphics.render.ui.effect.CgEffectPaintQuads;
-import com.crystalgraphics.image.CgImagePlayback;
+import com.crystalgraphics.media.image.frames.CgImagePlayback;
 import com.crystalgraphics.render.ui.CgCanvasTables;
 import com.crystalgraphics.render.ui.path.CgCurveRecords;
 import java.util.Arrays;

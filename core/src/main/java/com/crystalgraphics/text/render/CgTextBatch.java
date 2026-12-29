@@ -9,7 +9,7 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 import lombok.Getter;
 import static com.crystalgraphics.render.ui.effect.CgEffectQuads.*;
-import com.crystalgraphics.image.CgImage;
+import com.crystalgraphics.media.image.CgImage;
 import com.crystalgraphics.render.ui.effect.CgEffectPaintQuads;
 import com.crystalgraphics.api.material.CgMaterialDefinition;
 import com.crystalgraphics.material.CgMaterialProxy;

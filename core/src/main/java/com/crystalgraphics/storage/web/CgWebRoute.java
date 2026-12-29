@@ -1,8 +1,8 @@
 package com.crystalgraphics.storage.web;
 
 import com.crystalgraphics.job.progress.CgProgress;
-import com.crystalgraphics.image.cache.CgWebpConversions;
-import com.crystalgraphics.image.codec.CgDecodeRequest;
+import com.crystalgraphics.media.image.cache.CgWebpConversions;
+import com.crystalgraphics.media.image.codec.CgDecodeRequest;
 import com.crystalgraphics.job.CgJob;
 import com.crystalgraphics.job.reply.CgReply;
 import com.crystalgraphics.net.CgNetwork;

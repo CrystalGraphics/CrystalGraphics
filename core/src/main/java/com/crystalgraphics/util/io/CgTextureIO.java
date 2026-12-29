@@ -1,9 +1,9 @@
 package com.crystalgraphics.util.io;
 
-import com.crystalgraphics.image.codec.CgDecodeRequest;
-import com.crystalgraphics.image.codec.CgFrameReader;
-import com.crystalgraphics.image.codec.CgImageCodecs;
-import com.crystalgraphics.image.codec.CgImageFormat;
+import com.crystalgraphics.media.image.codec.CgDecodeRequest;
+import com.crystalgraphics.media.image.codec.CgFrameReader;
+import com.crystalgraphics.media.image.codec.CgImageCodecs;
+import com.crystalgraphics.media.image.codec.CgImageFormat;
 import com.github.bsideup.jabel.Desugar;
 
 

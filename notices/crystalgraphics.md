@@ -705,7 +705,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## image-rs: the png, image, gif, weezl and image-webp crates (MIT)
 
-`com/crystalgraphics/image/codec` ports PNG decoding from the `png` crate, GIF from the `gif` and `weezl` crates,
+`com/crystalgraphics/media/image/codec` ports PNG decoding from the `png` crate, GIF from the `gif` and `weezl` crates,
 WebP from the `image-webp` crate and the animation compositing from the `image` crate. All are MIT or Apache 2.0, taken as MIT. `png` and `gif`: Copyright (c) 2015 nwin. `weezl`: Copyright (c) HeroicKatora 2020. `image` and `image-webp`:
 Copyright (c) the image-rs developers.
 
@@ -727,7 +727,7 @@ IN THE SOFTWARE.
 
 ## libwebp (BSD-3-Clause)
 
-`com/crystalgraphics/image/codec` follows libwebp's non-premultiplied frame blending (`src/demux/anim_decode.c`) and
+`com/crystalgraphics/media/image/codec` follows libwebp's non-premultiplied frame blending (`src/demux/anim_decode.c`) and
 its fancy chroma upsampling and colour conversion. Copyright (c) 2010, Google Inc. All rights reserved.
 
 ```

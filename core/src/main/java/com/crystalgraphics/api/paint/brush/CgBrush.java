@@ -7,7 +7,7 @@ import javax.annotation.Nullable;
 import com.crystalgraphics.api.material.CgMaterialDefinition;
 import com.crystalgraphics.api.material.CgMaterialDomain;
 import com.crystalgraphics.asset.tree.CgAssetException;
-import com.crystalgraphics.image.CgImage;
+import com.crystalgraphics.media.image.CgImage;
 import com.crystalgraphics.api.paint.CgColor;
 import com.crystalgraphics.api.paint.CgPaint;
 import com.crystalgraphics.api.texture.CgSampler;
