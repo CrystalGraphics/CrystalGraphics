@@ -70,7 +70,7 @@ rootProject.name = "CrystalGraphics"
 include(":loader", ":desktop", "freetype-msdfgen-harfbuzz-bindings")
 project(":loader").projectDir = file("natives/loader")
 project(":desktop").projectDir = file("natives/desktop")
-project(":freetype-msdfgen-harfbuzz-bindings").projectDir = file("natives/freetype-msdfgen-harfbuzz")
+project(":freetype-msdfgen-harfbuzz-bindings").projectDir = file("natives/fonts")
 
 // What every loader variant in the single jar shares: the mixin config plugin that decides whose
 // mixins may apply, and the loader probe under it. Java 8, one dependency (Mixin, compileOnly), and

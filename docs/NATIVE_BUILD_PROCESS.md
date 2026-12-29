@@ -25,7 +25,7 @@ new pin, never as an edit to the old release:
 4. If the Java API changed, the same commit moves the module pointer: the jar's Java side and the natives are one version.
 
 **Rebuilding them — after changing the C++ or a dependency — is that module's
-[`AGENTS.md`](../natives/freetype-msdfgen-harfbuzz/AGENTS.md)**: the Gradle properties, the tasks
+[`AGENTS.md`](../natives/fonts/AGENTS.md)**: the Gradle properties, the tasks
 (`downloadZig`, `downloadNativeDeps`, `buildNatives`), the target table, and troubleshooting.
 
 ```bash
@@ -34,6 +34,6 @@ cd natives                                      # a build of its own, with its o
 ./gradlew :freetype-msdfgen-harfbuzz-bindings:buildNatives -PnativeBuild.targets=x86_64-windows
 ```
 
-The Java side of each API: [`FREETYPE_API.md`](../natives/freetype-msdfgen-harfbuzz/docs/FREETYPE_API.md),
-[`HARFBUZZ_API.md`](../natives/freetype-msdfgen-harfbuzz/docs/HARFBUZZ_API.md),
-[`MSDFGEN_INTEGRATION_GUIDE.md`](../natives/freetype-msdfgen-harfbuzz/docs/MSDFGEN_INTEGRATION_GUIDE.md).
+The Java side of each API: [`FREETYPE_API.md`](../natives/fonts/docs/FREETYPE_API.md),
+[`HARFBUZZ_API.md`](../natives/fonts/docs/HARFBUZZ_API.md),
+[`MSDFGEN_INTEGRATION_GUIDE.md`](../natives/fonts/docs/MSDFGEN_INTEGRATION_GUIDE.md).
