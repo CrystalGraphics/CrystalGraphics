@@ -2,8 +2,10 @@ package com.crystalgraphics.desktophost;
 
 import com.crystalgraphics.desktop.DesktopClipboard;
 import com.crystalgraphics.desktop.DesktopDrag;
+import com.crystalgraphics.desktop.DesktopFileDialog;
 import com.crystalgraphics.desktop.DesktopIcons;
 import com.crystalgraphics.platform.CgDesktopLibrary;
+import com.crystalgraphics.platform.CgFileDialog;
 import com.crystalgraphics.platform.CgFileIcons;
 import com.crystalgraphics.platform.CgPlatform;
 import com.crystalgraphics.platform.input.CgClipboard;
@@ -14,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.LongSupplier;
 
 /**
@@ -42,6 +45,43 @@ public final class DesktopLibraryHost implements CgDesktopLibrary {
         CgPlatform.provide(CgClipboard.HOST, new Clipboard());
         CgPlatform.provide(CgDragDrop.HOST, new Drops(nativeWindow, nativeDisplay));
         CgPlatform.provide(CgFileIcons.HOST, new Icons());
+        if (DesktopFileDialog.isAvailable()) CgPlatform.provide(CgFileDialog.HOST, new Dialogs(nativeWindow));
+    }
+
+    private static final class Dialogs implements CgFileDialog.Host {
+
+        private final LongSupplier window;
+
+        Dialogs(LongSupplier window) {
+            this.window = window;
+        }
+
+        @Override
+        public boolean isAvailable() {
+            return true;
+        }
+
+        @Override
+        public CompletableFuture<List<String>> show(CgFileDialog asked) {
+            final DesktopFileDialog dialog = new DesktopFileDialog(asked.title(), asked.start(), asked.picksFolders(),
+                    asked.picksMany(), asked.filters());
+            CompletableFuture<List<String>> answer = new CompletableFuture<>();
+            // Read here, on the caller's thread, which is the window's
+            final long owner = window.getAsLong();
+            Thread showing = new Thread(() -> {
+                try {
+                    answer.complete(dialog.show(owner));
+                } catch (Throwable failed) {
+                    answer.completeExceptionally(failed);
+                }
+            }, "crystal-file-dialog");
+            showing.setDaemon(true);
+            showing.start();
+            answer.whenComplete((paths, failed) -> {
+                if (answer.isCancelled()) dialog.close();
+            });
+            return answer;
+        }
     }
 
     private static final class Icons implements CgFileIcons.Host {

@@ -4,6 +4,29 @@ com/crystalgraphics/platform/CgDesktopLibrary
   extends java/lang/Object
   method public,abstract install (Ljava/util/function/LongSupplier;Ljava/util/function/LongSupplier;)V
   method public,static installIfPresent (Ljava/util/function/LongSupplier;Ljava/util/function/LongSupplier;)V
+com/crystalgraphics/platform/CgFileDialog
+  access public,final
+  extends java/lang/Object
+  field public,static,final HOST Lcom/crystalgraphics/platform/CgService;
+  method public filter (Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/platform/CgFileDialog;
+  method public filters ()[Ljava/lang/String;
+  method public in (Ljava/lang/String;)Lcom/crystalgraphics/platform/CgFileDialog;
+  method public picksFolders ()Z
+  method public picksMany ()Z
+  method public show ()Ljava/util/concurrent/CompletableFuture;
+  method public start ()Ljava/lang/String;
+  method public title ()Ljava/lang/String;
+  method public title (Ljava/lang/String;)Lcom/crystalgraphics/platform/CgFileDialog;
+  method public,static file ()Lcom/crystalgraphics/platform/CgFileDialog;
+  method public,static files ()Lcom/crystalgraphics/platform/CgFileDialog;
+  method public,static folder ()Lcom/crystalgraphics/platform/CgFileDialog;
+  method public,static isAvailable ()Z
+com/crystalgraphics/platform/CgFileDialog$Host
+  access public,abstract,interface
+  extends java/lang/Object
+  field public,static,final NONE Lcom/crystalgraphics/platform/CgFileDialog$Host;
+  method public,abstract isAvailable ()Z
+  method public,abstract show (Lcom/crystalgraphics/platform/CgFileDialog;)Ljava/util/concurrent/CompletableFuture;
 com/crystalgraphics/platform/CgFileIcons
   access public,final
   extends java/lang/Object
