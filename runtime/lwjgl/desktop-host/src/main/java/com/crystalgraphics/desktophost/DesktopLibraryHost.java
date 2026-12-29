@@ -56,7 +56,9 @@ public final class DesktopLibraryHost implements CgDesktopLibrary {
         }
 
         private static CgFileIcons.Picture picture(DesktopIcons.Picture from) {
-            return from == null ? null : new CgFileIcons.Picture(from.width, from.height, from.rgba);
+            if (from == null) return null;
+            return from.svg != null ? new CgFileIcons.Picture(from.width, from.svg)
+                    : new CgFileIcons.Picture(from.width, from.height, from.rgba);
         }
     }
 

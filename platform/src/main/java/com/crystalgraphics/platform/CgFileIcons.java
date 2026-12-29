@@ -24,16 +24,28 @@ package com.crystalgraphics.platform;
  */
 public final class CgFileIcons {
 
-    /** RGBA rows from the top, alpha not premultiplied. */
+    /**
+     * RGBA rows from the top, alpha not premultiplied; or, from a theme drawn in SVG, the file's bytes in {@link #svg}
+     * and {@link #rgba} null.
+     */
     public static final class Picture {
         public final int width;
         public final int height;
         public final byte[] rgba;
+        public final byte[] svg;
 
         public Picture(int width, int height, byte[] rgba) {
             this.width = width;
             this.height = height;
             this.rgba = rgba;
+            this.svg = null;
+        }
+
+        public Picture(int size, byte[] svg) {
+            this.width = size;
+            this.height = size;
+            this.rgba = null;
+            this.svg = svg;
         }
     }
 

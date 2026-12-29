@@ -22,8 +22,10 @@ com/crystalgraphics/platform/CgFileIcons$Picture
   extends java/lang/Object
   field public,final height I
   field public,final rgba [B
+  field public,final svg [B
   field public,final width I
   method public <init> (II[B)V
+  method public <init> (I[B)V
 com/crystalgraphics/platform/CgPlatform
   access public,final
   extends java/lang/Object
