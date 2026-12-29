@@ -21353,6 +21353,7 @@ com/crystalgraphics/storage/web/CgWebResource
   method public onChange (Ljava/util/function/Consumer;)Lcom/crystalgraphics/storage/web/CgWebResource;
   method public onFailure (Ljava/util/function/Consumer;)Lcom/crystalgraphics/storage/web/CgWebResource;
   method public picture (III)V
+  method public progress ()Lcom/crystalgraphics/job/progress/CgProgressState;
   method public raise (Lcom/crystalgraphics/storage/web/CgWeb$Priority;)Lcom/crystalgraphics/storage/web/CgWebResource;
   method public release ()V
   method public state ()Lcom/crystalgraphics/storage/web/CgWebResource$State;
@@ -21407,6 +21408,7 @@ com/crystalgraphics/storage/web/CgWebTransport
   method public ifNoneMatch (Ljava/lang/String;)Lcom/crystalgraphics/storage/web/CgWebTransport;
   method public kind (Lcom/crystalgraphics/storage/web/CgWeb$Kind;)Lcom/crystalgraphics/storage/web/CgWebTransport;
   method public policy (Lcom/crystalgraphics/storage/web/CgWebPolicy;)Lcom/crystalgraphics/storage/web/CgWebTransport;
+  method public progress (Lcom/crystalgraphics/job/progress/CgProgress;)Lcom/crystalgraphics/storage/web/CgWebTransport;
   method public send ()Lcom/crystalgraphics/storage/web/CgWebResponse;
   method public,static request (Lcom/crystalgraphics/storage/web/CgWebUrl;)Lcom/crystalgraphics/storage/web/CgWebTransport;
 com/crystalgraphics/storage/web/CgWebTrust

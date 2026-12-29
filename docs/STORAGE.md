@@ -389,6 +389,14 @@ your own that never calls the job loop hears nothing.
 A thread that ends takes its listeners with it, as a closed UI document does: what must outlive it asks from a worker
 (`CgJob.executor`).
 
+A slow one can be shown filling: `progress()` is null until the body starts arriving, and its fraction is negative
+where the site gives no length.
+
+```java
+CgProgressState now = rules.progress();
+if (now != null) bar.set(now.fraction());      // now.summary(): "1.2 MB of 4.8 MB · 3s left"
+```
+
 | `kind(...)` | Largest body | For |
 |---|---|---|
 | `IMAGE` (the default) | 32 MB | pictures |

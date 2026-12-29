@@ -70,7 +70,7 @@ public class CgWebRouteTest {
             this.index = index;
             this.route = new CgWebRoute.Client(() -> rig.client(index).connection(), () -> routed, () -> allows[0]);
             this.scheduler = new CgWebScheduler(CgWebCache::inMemory, threads, threads, System::currentTimeMillis,
-                    CgWebPolicy::client, (url, kind, policy, held, cancelled) -> {
+                    CgWebPolicy::client, (url, kind, policy, held, cancelled, progress) -> {
                 throw new AssertionError("a client went to the site itself: " + url);
             }, route);
         }

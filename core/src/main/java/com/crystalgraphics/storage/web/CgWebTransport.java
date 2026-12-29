@@ -1,5 +1,7 @@
 package com.crystalgraphics.storage.web;
 
+import com.crystalgraphics.job.progress.CgProgress;
+
 import javax.annotation.Nullable;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -36,6 +38,7 @@ import java.util.zip.InflaterInputStream;
  *         .ifNoneMatch(etag)                          // a 304 if it has not changed
  *         .header("X-Api-Key", key)                   // not sent on to another origin
  *         .cancelledWhen(job::isCancelled)
+ *         .progress(job.progress())                   // bytes of the body, as they arrive
  *         .send();
  * }</pre>
  *
@@ -53,6 +56,7 @@ public final class CgWebTransport {
 
     private static final String AGENT = agent();
     private static final AtomicLong OPENED = new AtomicLong();
+    private static final int REPORT_BYTES = 16 * 1024;
 
     /** How many connections to sites this process has opened. */
     static long opened() {
@@ -64,6 +68,7 @@ public final class CgWebTransport {
     private CgWeb.Kind kind = CgWeb.Kind.IMAGE;
     private CgWebPolicy policy = CgWebPolicy.client();
     private BooleanSupplier cancelled = () -> false;
+    private CgProgress progress = CgProgress.NONE;
     @Nullable private String ifNoneMatch;
     @Nullable private String ifModifiedSince;
     private int readTimeout = CgWebPolicy.READ_TIMEOUT_MS;
@@ -124,6 +129,14 @@ public final class CgWebTransport {
     /** Polled between reads; true stops the transfer with an {@link InterruptedIOException}. */
     public CgWebTransport cancelledWhen(BooleanSupplier cancelled) {
         this.cancelled = cancelled;
+        return this;
+    }
+
+    /**
+     * Where the body's bytes are reported: its length, or -1 where the server gives none, then how many have arrived.
+     */
+    public CgWebTransport progress(CgProgress progress) {
+        this.progress = progress;
         return this;
     }
 
@@ -203,15 +216,21 @@ public final class CgWebTransport {
             ByteArrayOutputStream out = new ByteArrayOutputStream(
                     plain && declared > 0 ? (int) declared : 16 * 1024);
             byte[] buffer = new byte[16 * 1024];
+            // A compressed length counts other bytes than the ones counted here, so it is no total
+            long total = plain && declared > 0 ? declared : -1;
+            progress.begin("Downloading", total, CgProgress.Unit.BYTES);
+            long step = Math.max(REPORT_BYTES, total / 100), reported = 0;
             for (int n; (n = in.read(buffer)) >= 0; ) {
                 // The cap is on what comes out, so a declared length and a compression ratio count for nothing
                 if (out.size() + n > cap) throw tooLarge(at);
                 out.write(buffer, 0, n);
+                if (out.size() - reported >= step) progress.advance(reported = out.size());
                 stopIfCancelled();
                 if (System.nanoTime() > deadline) throw new CgWebException(at + ": the body took too long");
             }
             // The JVM ends a body cut short without a word
             if (plain && declared >= 0 && out.size() < declared) throw new CgWebException(at + ": the body was cut off");
+            progress.advance(out.size());
             return out.toByteArray();
         }
     }
