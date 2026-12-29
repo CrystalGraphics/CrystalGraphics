@@ -57,6 +57,9 @@ public final class CgInput {
         /** Whether the game holds the cursor (it is the camera), so a pointer event is over nothing. */
         boolean pointerGrabbed();
 
+        /** Whether the window has the keyboard: false while another program, or the desktop, does. */
+        boolean windowFocused();
+
         /** The toolkit's key {@code toolkitKey} as a {@link CgKeyCodes} code, {@code KEY_NONE} for one it lacks. */
         int key(int toolkitKey);
 
@@ -81,6 +84,7 @@ public final class CgInput {
             @Override public int modifiers() { return 0; }
             @Override public int mouseButtons() { return 0; }
             @Override public boolean pointerGrabbed() { return false; }
+            @Override public boolean windowFocused() { return true; }
             @Override public int key(int toolkitKey) { return CgKeyCodes.KEY_NONE; }
             @Override public int mouseButton(int toolkitButton) { return CgMouseCodes.NONE; }
             @Override public void grabPointer() { }
@@ -117,6 +121,11 @@ public final class CgInput {
     /** How many buttons the mouse has. */
     public static int mouseButtons() {
         return host().mouseButtons();
+    }
+
+    /** Whether the window has the keyboard. */
+    public static boolean windowFocused() {
+        return host().windowFocused();
     }
 
     /** Whether the game holds the cursor. */

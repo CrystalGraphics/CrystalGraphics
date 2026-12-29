@@ -25,6 +25,7 @@ final class InputModern implements CgInput.Host {
     @Override public boolean isMouseDown(int button) { return toolkit.isMouseDown(button); }
     @Override public int modifiers() { return toolkit.modifiers(); }
     @Override public int mouseButtons() { return toolkit.mouseButtons(); }
+    @Override public boolean windowFocused() { return toolkit.windowFocused(); }
     @Override public int key(int toolkitKey) { return toolkit.key(toolkitKey); }
     @Override public int mouseButton(int toolkitButton) { return toolkit.mouseButton(toolkitButton); }
     @Override public void movePointer(int x, int y) { toolkit.movePointer(x, y); }

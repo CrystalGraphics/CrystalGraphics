@@ -1496,6 +1496,7 @@ com/crystalgraphics/platform/input/CgInput
   method public,static movePointer (II)V
   method public,static pointerGrabbed ()Z
   method public,static pointerPosition ([F)Z
+  method public,static windowFocused ()Z
 com/crystalgraphics/platform/input/CgInput$Host
   access public,abstract,interface
   extends java/lang/Object
@@ -1510,6 +1511,7 @@ com/crystalgraphics/platform/input/CgInput$Host
   method public,abstract movePointer (II)V
   method public,abstract pointerGrabbed ()Z
   method public,abstract pointerPosition ([F)Z
+  method public,abstract windowFocused ()Z
 com/crystalgraphics/platform/input/CgInputListener
   access public,abstract,interface
   extends java/lang/Object

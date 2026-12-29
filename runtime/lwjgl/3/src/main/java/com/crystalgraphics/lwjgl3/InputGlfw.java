@@ -60,6 +60,12 @@ public final class InputGlfw implements CgInput.Host {
         return held;
     }
 
+    @Override
+    public boolean windowFocused() {
+        long window = window();
+        return window == 0L || GLFW.glfwGetWindowAttrib(window, GLFW.GLFW_FOCUSED) == GLFW.GLFW_TRUE;
+    }
+
     /** Whether the window's cursor is disabled, as Minecraft and the harness grab it. */
     @Override
     public boolean pointerGrabbed() {
