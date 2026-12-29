@@ -24,7 +24,9 @@ import java.util.concurrent.CompletableFuture;
  *   <li>The answer arrives on the dialog's own thread: hand it to yours before touching anything.</li>
  *   <li>Cancelling the future closes the dialog.</li>
  *   <li>It picks files or folders, never both, and filters mean nothing for a folder.</li>
- *   <li>Where {@link #isAvailable()} is false it answers empty at once: Windows only, so far.</li>
+ *   <li>macOS has no list of types to pick from: every filter's files are allowed at once.</li>
+ *   <li>Where {@link #isAvailable()} is false it answers empty at once: no desktop library, or a Linux session with no
+ *       XDG portal.</li>
  * </ul>
  */
 public final class CgFileDialog {
