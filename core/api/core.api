@@ -9738,6 +9738,7 @@ com/crystalgraphics/easing/CgStepsEasing
   extends java/lang/Object
   implements com/crystalgraphics/easing/CgEasing
   method public ease (D)D
+  method public ease (DZ)D
   method public equals (Ljava/lang/Object;)Z
   method public getCount ()I
   method public getJump ()Lcom/crystalgraphics/easing/CgStepsEasing$Jump;
