@@ -4,6 +4,26 @@ com/crystalgraphics/platform/CgDesktopLibrary
   extends java/lang/Object
   method public,abstract install (Ljava/util/function/LongSupplier;)V
   method public,static installIfPresent (Ljava/util/function/LongSupplier;)V
+com/crystalgraphics/platform/CgFileIcons
+  access public,final
+  extends java/lang/Object
+  field public,static,final HOST Lcom/crystalgraphics/platform/CgService;
+  method public,static forExtension (Ljava/lang/String;I)Lcom/crystalgraphics/platform/CgFileIcons$Picture;
+  method public,static forFile (Ljava/lang/String;I)Lcom/crystalgraphics/platform/CgFileIcons$Picture;
+  method public,static isAvailable ()Z
+com/crystalgraphics/platform/CgFileIcons$Host
+  access public,abstract,interface
+  extends java/lang/Object
+  field public,static,final NONE Lcom/crystalgraphics/platform/CgFileIcons$Host;
+  method public,abstract forExtension (Ljava/lang/String;I)Lcom/crystalgraphics/platform/CgFileIcons$Picture;
+  method public,abstract forFile (Ljava/lang/String;I)Lcom/crystalgraphics/platform/CgFileIcons$Picture;
+com/crystalgraphics/platform/CgFileIcons$Picture
+  access public,final
+  extends java/lang/Object
+  field public,final height I
+  field public,final rgba [B
+  field public,final width I
+  method public <init> (II[B)V
 com/crystalgraphics/platform/CgPlatform
   access public,final
   extends java/lang/Object
