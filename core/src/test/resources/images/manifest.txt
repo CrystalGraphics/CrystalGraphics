@@ -99,3 +99,8 @@ ico-24.ico	13	11	1	0	0	ok
 ico-32.ico	13	11	1	0	0	ok
 ico-png.ico	40	30	1	0	0	ok
 ico-hotspot.cur	13	11	1	0	0	ok
+jxl-rgb.jxl	13	11	1	0	0	ok
+jxl-alpha.jxl	13	11	1	0	0	ok
+jxl-container.jxl	40	30	1	0	0	ok
+jxl-lossy.jxl	64	48	1	0	96	ok
+jxl-anim.jxl	24	16	3	100,150,200,250	0	ok

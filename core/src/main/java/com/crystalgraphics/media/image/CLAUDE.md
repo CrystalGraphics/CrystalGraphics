@@ -1,6 +1,6 @@
 # image — pictures, still and animated
 
-Every picture the engine reads from a file: PNG, APNG, GIF, WebP, AVIF, JPEG, BMP, ICO, CUR, decoded on workers, headless-safe.
+Every picture the engine reads from a file: PNG, APNG, GIF, WebP, AVIF, JPEG, JPEG XL, BMP, ICO, CUR, decoded on workers, headless-safe.
 
 ```java
 CgImage image = CgImages.of("mymod:textures/emoji/party.gif");   // shared, reference counted
@@ -53,11 +53,11 @@ CgImages.of("mymod:textures/gui/panel.png").loadNow(1 << 20);     // a small sti
 - **A format is declared once**, on `CgImageFormat` with its extensions and MIME types. Anything asking whether a
   name or a type is a picture, which icon or MIME type it has, or what to list in a dialog or an `Accept` header asks
   `CgImageTypes` (every format, and SVG) and keeps no list of its own, here or in a consumer.
-- **AVIF is the one native codec** (`media`: libavif and dav1d), and its natives ship in the jar. A decode there
-  cannot be stopped part way, and a crash in it takes the JVM: fuzz it after raising either library.
+- **AVIF and JPEG XL are native** (`media`: libavif and dav1d; libjxl), and their natives ship in the jar. A decode there
+  cannot be stopped part way, and a crash in it takes the JVM: fuzz it after raising a library.
 - **A web picture** reads nothing until `CgWeb` hands its bytes over: `SOON` for its size, `VISIBLE` for a draw.
   Meanwhile it counts as loading, and its size comes from the web cache's index (`CgWeb.cachedPicture`). Newer
   bytes swap in place, keeping what shows until they decode; asking for a held path again revalidates it. A failure
   is in `error()` and the next `of` retries, within `CgWebFailures`' backoff.
-- **Delays of 10 ms or less play as 100 ms** (GIF, APNG and AVIF, as browsers).
+- **Delays of 10 ms or less play as 100 ms** (GIF, APNG, AVIF and JPEG XL, as browsers).
 - Fixtures: `src/test/resources/images`, with `manifest.txt`.

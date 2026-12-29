@@ -51,6 +51,11 @@ public class CgImageFuzzTest {
     }
 
     @Test
+    public void jxl() throws IOException {
+        fuzz("jxl");
+    }
+
+    @Test
     public void jpegAndBmp() throws IOException {
         fuzz("jpg", "bmp");
     }

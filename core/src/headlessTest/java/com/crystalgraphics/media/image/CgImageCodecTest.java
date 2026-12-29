@@ -26,7 +26,7 @@ import static org.junit.Assert.assertTrue;
 /** Every fixture of a format the codecs read, against its reference frames. */
 public class CgImageCodecTest {
 
-    private static final String[] READ = {"png", "jpg", "bmp", "gif", "webp", "avif", "ico", "cur"};
+    private static final String[] READ = {"png", "jpg", "bmp", "gif", "webp", "avif", "ico", "cur", "jxl"};
 
 
     @Test

@@ -25,7 +25,8 @@ public enum CgImageFormat {
     GIF("GIF", List.of("image/gif"), "gif"),
     AVIF("AVIF", List.of("image/avif"), "avif"),
     /** Windows icons and cursors. */
-    ICO("ICO", List.of("image/x-icon", "image/vnd.microsoft.icon"), "ico", "cur");
+    ICO("ICO", List.of("image/x-icon", "image/vnd.microsoft.icon"), "ico", "cur"),
+    JXL("JPEG XL", List.of("image/jxl"), "jxl");
 
     private final String title;
     private final List<String> mimeTypes;
@@ -71,6 +72,8 @@ public enum CgImageFormat {
         if (matches(head, 0, 'R', 'I', 'F', 'F') && matches(head, 8, 'W', 'E', 'B', 'P')) return WEBP;
         if (matches(head, 0, 0xFF, 0xD8, 0xFF)) return JPEG;
         if (matches(head, 0, 'B', 'M')) return BMP;
+        // A bare codestream, or one in its box container
+        if (matches(head, 0, 0xFF, 0x0A) || matches(head, 0, 0, 0, 0, 0x0C, 'J', 'X', 'L', ' ', '\r', '\n', 0x87, '\n')) return JXL;
         if (matches(head, 4, 'f', 't', 'y', 'p') && avifBrand(head)) return AVIF;
         // An icon or cursor: a type, at least one entry, and that entry's reserved byte
         if ((matches(head, 0, 0, 0, 1, 0) || matches(head, 0, 0, 0, 2, 0)) && head.remaining() > 9

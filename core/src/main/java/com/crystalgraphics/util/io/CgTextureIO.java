@@ -71,7 +71,7 @@ public final class CgTextureIO {
             stream.reset();
             CgImageFormat format = CgImageFormat.sniff(ByteBuffer.wrap(head, 0, read));
             if (format == CgImageFormat.GIF || format == CgImageFormat.WEBP || format == CgImageFormat.AVIF
-                    || format == CgImageFormat.ICO) {
+                    || format == CgImageFormat.ICO || format == CgImageFormat.JXL) {
                 return firstFrame(stream, path);
             }
             BufferedImage src = ImageIO.read(stream);

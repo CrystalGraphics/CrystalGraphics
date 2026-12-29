@@ -1,6 +1,7 @@
 package com.crystalgraphics.media.image.codec.avif;
 
 import com.crystalgraphics.media.image.codec.CgDecodeRequest;
+import com.crystalgraphics.media.image.codec.CgDecodeThreads;
 import com.crystalgraphics.media.image.codec.CgFrameReader;
 import com.crystalgraphics.media.image.codec.CgImageCaps;
 import com.crystalgraphics.media.image.codec.CgImageCodec;
@@ -12,7 +13,6 @@ import com.crystalgraphics.media.avif.AvifDecoder;
 import javax.annotation.Nullable;
 import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * AVIF: still or animated, with alpha and grids, 8 to 12 bits, decoded to 8. Read by libavif and dav1d, from the
@@ -27,12 +27,6 @@ import java.util.concurrent.atomic.AtomicInteger;
  * </ul>
  */
 public final class CgAvifCodec implements CgImageCodec {
-
-    private static final int CORES = Runtime.getRuntime().availableProcessors();
-    // The most one picture takes
-    private static final int THREADS = Math.max(1, Math.min(4, CORES / 2));
-    // What open readers hold between them: a page of animations shares the machine, one thread each past that
-    private static final AtomicInteger HELD = new AtomicInteger();
 
     @Override
     public CgImageFormat format() {
@@ -59,10 +53,15 @@ public final class CgAvifCodec implements CgImageCodec {
 
     @Override
     public CgFrameReader open(byte[] file, CgImageInfo info, CgDecodeRequest request) throws CgImageException {
-        int threads = Math.max(1, Math.min(THREADS, CORES - HELD.get()));
-        AvifDecoder avif = decoder(file, request, threads);
-        HELD.addAndGet(threads);
-        return new Reader(avif, threads, info, request);
+        int threads = CgDecodeThreads.take();
+        boolean opened = false;
+        try {
+            Reader reader = new Reader(decoder(file, request, threads), threads, info, request);
+            opened = true;
+            return reader;
+        } finally {
+            if (!opened) CgDecodeThreads.give(threads);
+        }
     }
 
     /** For the header and timings: nothing is decoded, so no threads. */
@@ -182,7 +181,7 @@ public final class CgAvifCodec implements CgImageCodec {
         public void close() {
             if (closed) return;
             closed = true;
-            HELD.addAndGet(-threads);
+            CgDecodeThreads.give(threads);
             avif.close();
         }
     }

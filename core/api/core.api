@@ -12010,6 +12010,11 @@ com/crystalgraphics/media/image/codec/CgDecodeRequest
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
   method public,static of (Ljava/lang/String;)Lcom/crystalgraphics/media/image/codec/CgDecodeRequest;
+com/crystalgraphics/media/image/codec/CgDecodeThreads
+  access public,final
+  extends java/lang/Object
+  method public,static give (I)V
+  method public,static take ()I
 com/crystalgraphics/media/image/codec/CgDecodedImage
   access public,final,record
   extends java/lang/Record
@@ -12104,6 +12109,7 @@ com/crystalgraphics/media/image/codec/CgImageFormat
   field public,static,final GIF Lcom/crystalgraphics/media/image/codec/CgImageFormat;
   field public,static,final ICO Lcom/crystalgraphics/media/image/codec/CgImageFormat;
   field public,static,final JPEG Lcom/crystalgraphics/media/image/codec/CgImageFormat;
+  field public,static,final JXL Lcom/crystalgraphics/media/image/codec/CgImageFormat;
   field public,static,final PNG Lcom/crystalgraphics/media/image/codec/CgImageFormat;
   field public,static,final WEBP Lcom/crystalgraphics/media/image/codec/CgImageFormat;
   method public extensions ()Ljava/util/List;
@@ -12172,6 +12178,15 @@ com/crystalgraphics/media/image/codec/jpeg/CgImageIoCodec
   extends java/lang/Object
   implements com/crystalgraphics/media/image/codec/CgImageCodec
   method public <init> (Lcom/crystalgraphics/media/image/codec/CgImageFormat;)V
+  method public format ()Lcom/crystalgraphics/media/image/codec/CgImageFormat;
+  method public info ([BLcom/crystalgraphics/media/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/media/image/codec/CgImageInfo;
+  method public open ([BLcom/crystalgraphics/media/image/codec/CgImageInfo;Lcom/crystalgraphics/media/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/media/image/codec/CgFrameReader;
+com/crystalgraphics/media/image/codec/jxl/CgJxlCodec
+  access public,final
+  extends java/lang/Object
+  implements com/crystalgraphics/media/image/codec/CgImageCodec
+  method public <init> ()V
+  method public durations ([BLcom/crystalgraphics/media/image/codec/CgImageInfo;Lcom/crystalgraphics/media/image/codec/CgDecodeRequest;)[I
   method public format ()Lcom/crystalgraphics/media/image/codec/CgImageFormat;
   method public info ([BLcom/crystalgraphics/media/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/media/image/codec/CgImageInfo;
   method public open ([BLcom/crystalgraphics/media/image/codec/CgImageInfo;Lcom/crystalgraphics/media/image/codec/CgDecodeRequest;)Lcom/crystalgraphics/media/image/codec/CgFrameReader;
