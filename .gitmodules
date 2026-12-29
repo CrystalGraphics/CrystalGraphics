@@ -1,4 +1,4 @@
 [submodule "natives"]
 	path = natives
-	url = https://github.com/CrystalGraphics/Font-Bindings.git
+	url = https://github.com/CrystalGraphics/Natives.git
 	branch = master

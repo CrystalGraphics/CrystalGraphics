@@ -43,7 +43,7 @@ CgDownloads.located("font-natives/windows-x64/freetype_msdfgen_harfbuzz_jni.dll"
 ## The text library
 
 `freetype_msdfgen_harfbuzz_jni`: FreeType, HarfBuzz, msdfgen and OTS in one JNI library per platform, a release of
-[`CrystalGraphics/Font-Bindings`](https://github.com/CrystalGraphics/Font-Bindings) (files named
+[`CrystalGraphics/Natives`](https://github.com/CrystalGraphics/Natives) (files named
 `<platform>-<library file>`, with the licences as `NOTICE.md`). Platforms: `windows-x64`, `linux-x64`, `linux-aarch64`,
 `macos-x64`, `macos-aarch64`.
 
