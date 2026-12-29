@@ -6,6 +6,7 @@ import com.crystalgraphics.platform.CgDesktopLibrary;
 import com.crystalgraphics.platform.CgPlatform;
 import com.crystalgraphics.platform.input.CgClipboard;
 import com.crystalgraphics.platform.input.CgDragDrop;
+import com.crystalgraphics.platform.input.CgModifiers;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
@@ -138,6 +139,15 @@ public final class DesktopLibraryHost implements CgDesktopLibrary {
         @Override
         public float y() {
             return from.y();
+        }
+
+        @Override
+        public int modifiers() {
+            int keys = from.keys(), held = CgModifiers.NONE;
+            if ((keys & DesktopDrag.SHIFT) != 0) held |= CgModifiers.SHIFT;
+            if ((keys & DesktopDrag.CONTROL) != 0) held |= CgModifiers.CTRL;
+            if ((keys & DesktopDrag.ALT) != 0) held |= CgModifiers.ALT;
+            return held;
         }
     }
 }

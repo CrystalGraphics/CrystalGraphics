@@ -1466,6 +1466,7 @@ com/crystalgraphics/platform/input/CgDragDrop$Incoming
   access public,abstract,interface
   extends java/lang/Object
   method public,abstract formats ()Ljava/util/List;
+  method public,abstract modifiers ()I
   method public,abstract read (Ljava/lang/String;)[B
   method public,abstract x ()F
   method public,abstract y ()F

@@ -54,6 +54,9 @@ public final class CgDragDrop {
         float x();
 
         float y();
+
+        /** The modifier keys held, as {@link CgModifiers} bits: the other program has the keyboard. */
+        int modifiers();
     }
 
     /** What takes a window's drops. */
