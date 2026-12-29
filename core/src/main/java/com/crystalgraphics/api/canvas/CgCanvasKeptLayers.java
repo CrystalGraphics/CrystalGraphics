@@ -1,6 +1,6 @@
 package com.crystalgraphics.api.canvas;
 
-import com.crystalgraphics.media.image.frames.CgImagePlayback;
+import com.crystalgraphics.media.clock.CgMediaTimeline;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -107,7 +107,7 @@ final class CgCanvasKeptLayers {
         kept.walkedDensity = density;
         kept.walkedX = x0;
         kept.walkedY = y0;
-        if (kept.playbackEpoch >= 0 && kept.playbackEpoch != CgImagePlayback.epoch()) kept.invalidate();
+        if (kept.playbackEpoch >= 0 && kept.playbackEpoch != CgMediaTimeline.epoch()) kept.invalidate();
         // Held, unless a picture it drew moved since: then it walks again, damaged only where that picture lies
         boolean held = kept.holds(revision, pw, ph);
         boolean moved = held && kept.picturesMoved();
@@ -146,7 +146,7 @@ final class CgCanvasKeptLayers {
         walk.incompleteAtOpen = cv.incompleteDraws();
         walk.liveAtOpen = cv.liveDraws();
         walk.playbackAtOpen = cv.playbackDraws();
-        walk.epochAtOpen = CgImagePlayback.epoch();
+        walk.epochAtOpen = CgMediaTimeline.epoch();
         if (moved && !full) kept.damageMoved();
         CgCanvasLayer l = cv.layers.open(Float.NaN, 0f, 0f, 0f);
         l.kept = walk;

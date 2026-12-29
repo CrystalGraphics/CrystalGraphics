@@ -1,7 +1,7 @@
 package com.crystalgraphics.api.canvas;
 
+import com.crystalgraphics.media.clock.CgMediaTimeline;
 import com.crystalgraphics.render.ui.effect.CgEffectPaintQuads;
-import com.crystalgraphics.media.image.frames.CgImagePlayback;
 import com.crystalgraphics.render.ui.CgCanvasTables;
 import com.crystalgraphics.render.ui.path.CgCurveRecords;
 import java.util.Arrays;
@@ -275,7 +275,7 @@ public final class CgPaintChunk {
      */
     boolean replay(CgCanvas canvas, CgRecording recording, int clip, int node, int effect, CgTextGamma gamma) {
         if (!kept) return false;
-        if (pictureEpoch >= 0 && pictureEpoch != CgImagePlayback.epoch()) {
+        if (pictureEpoch >= 0 && pictureEpoch != CgMediaTimeline.epoch()) {
             clear();
             refusal = Refusal.STALE_PICTURES;
             return false;

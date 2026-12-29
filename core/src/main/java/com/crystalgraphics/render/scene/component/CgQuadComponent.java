@@ -1,6 +1,6 @@
 package com.crystalgraphics.render.scene.component;
 
-import com.crystalgraphics.media.image.frames.CgImagePlayback;
+import com.crystalgraphics.media.clock.CgMediaTimeline;
 import com.crystalgraphics.render.precache.CgPipelineList;
 import java.util.Objects;
 
@@ -318,7 +318,7 @@ public final class CgQuadComponent extends CgPrimitiveComponent<CgQuadComponent>
         int width = Math.max(1, Math.min(MAX_PICTURE * 2, (int) Math.round(height * aspect)));
         boolean resized = picture == null || picture.height() != height || picture.width() != width;
         if (!resized && paintedRevision == revision
-                && (paintedEpoch < 0 || paintedEpoch == CgImagePlayback.epoch())) return;
+                && (paintedEpoch < 0 || paintedEpoch == CgMediaTimeline.epoch())) return;
         if (resized) {
             if (picture != null) picture.release();
             picture = CgRenderTarget.create("quad_picture", width, height, CgRenderTarget.Format.RGBA16F)
@@ -330,7 +330,7 @@ public final class CgQuadComponent extends CgPrimitiveComponent<CgQuadComponent>
         try (CgExecutor.Into ignored = CgExecutor.into(picture.beginDraw(false))) {
             canvas.beginNow(width, height);
             long degraded = canvas.degradedDraws(), live = canvas.liveDraws(), playback = canvas.playbackDraws();
-            int epoch = CgImagePlayback.epoch();
+            int epoch = CgMediaTimeline.epoch();
             painter.paint(canvas, width, height);
             again = canvas.degradedDraws() != degraded || canvas.liveDraws() != live;
             paintedEpoch = canvas.playbackDraws() != playback ? epoch : -1;

@@ -1,5 +1,6 @@
 package com.crystalgraphics.media.image;
 
+import com.crystalgraphics.media.clock.CgMediaTimeline;
 import com.crystalgraphics.media.image.frames.CgImageFrames;
 import com.crystalgraphics.media.image.frames.CgImagePlayback;
 import com.crystalgraphics.media.image.frames.CgImageStream;
@@ -181,7 +182,7 @@ public final class CgImage {
 
     /**
      * Whether it is a web picture, whose file may be replaced while it is held: keep a drawing of it as you would an
-     * animation's, redrawn when {@link CgImagePlayback#epoch()} moves.
+     * animation's, redrawn when {@link CgMediaTimeline#epoch()} moves.
      */
     public boolean remote() {
         return source.remote();
@@ -518,7 +519,7 @@ public final class CgImage {
             kept = attachment;
         }
         // Newer frames in place of others: what kept a drawing of them draws it again
-        if (replaced) CgImagePlayback.moved();
+        if (replaced) CgMediaTimeline.moved();
         // Outside the lock: it reads this handle back, under its own
         if (kept != null) kept.changed();
     }

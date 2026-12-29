@@ -11842,6 +11842,33 @@ com/crystalgraphics/media/audio/subtitle/CgSubtitles$Cue
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/media/clock/CgMediaTimeline
+  access public
+  extends java/lang/Object
+  method public <init> (Lcom/crystalgraphics/media/clock/CgTimeSource;)V
+  method public elapsedMs (D)J
+  method public loop (Z)V
+  method public pause ()V
+  method public pause (D)V
+  method public paused ()Z
+  method public play ()V
+  method public play (D)V
+  method public plays (I)I
+  method public positionMs ()J
+  method public restart ()V
+  method public revision ()I
+  method public seek (J)V
+  method public seek (JDZ)V
+  method public speed ()D
+  method public speed (D)V
+  method public speed (DD)V
+  method public,static epoch ()I
+  method public,static moved ()V
+com/crystalgraphics/media/clock/CgTimeSource
+  access public,abstract,interface
+  extends java/lang/Object
+  field public,static,final FRAME Lcom/crystalgraphics/media/clock/CgTimeSource;
+  method public,abstract seconds ()D
 com/crystalgraphics/media/image/CgImage
   access public,final
   extends java/lang/Object
@@ -12140,26 +12167,8 @@ com/crystalgraphics/media/image/frames/CgImageFrames
   method public width ()I
 com/crystalgraphics/media/image/frames/CgImagePlayback
   access public,final
-  extends java/lang/Object
+  extends com/crystalgraphics/media/clock/CgMediaTimeline
   method public <init> ()V
-  method public elapsedMs (D)J
-  method public loop (Z)V
-  method public pause ()V
-  method public pause (D)V
-  method public paused ()Z
-  method public play ()V
-  method public play (D)V
-  method public plays (I)I
-  method public positionMs ()J
-  method public restart ()V
-  method public revision ()I
-  method public seek (J)V
-  method public seek (JDZ)V
-  method public speed ()D
-  method public speed (D)V
-  method public speed (DD)V
-  method public,static epoch ()I
-  method public,static moved ()V
 com/crystalgraphics/media/image/frames/CgImageStream
   access public,final
   extends java/lang/Object

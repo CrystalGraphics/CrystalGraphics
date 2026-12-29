@@ -1,5 +1,6 @@
 package com.crystalgraphics.text.render;
 
+import com.crystalgraphics.media.clock.CgMediaTimeline;
 import com.crystalgraphics.api.paint.effect.CgBevel;
 import com.crystalgraphics.gpu.resource.CgTexture2DArray;
 import com.crystalgraphics.svg.SvgPicture;
@@ -264,7 +265,7 @@ public final class CgTextBatch {
 
     /**
      * Draws holding an animated picture, playing or not. Whoever keeps a drawing that counted one draws it again when
-     * {@code CgImagePlayback.epoch()} moves. Rises only.
+     * {@code CgMediaTimeline.epoch()} moves. Rises only.
      */
     public long playbackDraws() {
         return playbackDraws;

@@ -29,7 +29,7 @@ CgImages.of("mymod:textures/gui/panel.png").loadNow(1 << 20);     // a small sti
 
 - **Nothing outside `gpu/` touches the GPU or the host**: it runs on a dedicated server and in `headlessTest`.
   `gpu/` reaches a handle only through `CgImageAttachment`.
-- **A drawing that stops changing is still kept**: `CgImagePlayback.epoch()` moves with every control and the player's
+- **A drawing that stops changing is still kept**: `CgMediaTimeline.epoch()` moves with every control and the player's
   `ANIMATE_PICTURES`, and whatever keeps a drawing that counted `CgCanvas.playbackDraws()` redraws it then (paint
   chunks, kept layers, quad components). A new cache of canvas drawing does the same.
 - **`loadNow` reads on the caller**: only a still within its pixel cap decodes there; anything else goes to a worker.

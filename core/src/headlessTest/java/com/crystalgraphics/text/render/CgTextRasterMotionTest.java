@@ -16,7 +16,7 @@ public class CgTextRasterMotionTest {
     @Test
     public void aSteadyDrawIsExact() {
         CgTextRasterMotion m = new CgTextRasterMotion();
-        for (int f = 0; f < 100; f++) assertEquals(37, m.resolve(37, f));
+        for (int f = 0; f < 100; f++) assertEquals(37, m.resolve(37, f), 0f);
         assertFalse(m.moving(100));
     }
 
@@ -25,15 +25,15 @@ public class CgTextRasterMotionTest {
     public void oneChangeStaysExact() {
         CgTextRasterMotion m = new CgTextRasterMotion();
         m.resolve(37, 0);
-        assertEquals(38, m.resolve(38, 1));
-        assertEquals(38, m.resolve(38, 2));
+        assertEquals(38, m.resolve(38, 1), 0f);
+        assertEquals(38, m.resolve(38, 2), 0f);
     }
 
     /** A scale animation walking 34..66 a pixel a frame lands on a handful of sizes, not 33. */
     @Test
     public void aMovingDrawUsesTheLadder() {
         CgTextRasterMotion m = new CgTextRasterMotion();
-        Set<Integer> sizes = new HashSet<>();
+        Set<Float> sizes = new HashSet<>();
         int frame = 0;
         for (int px = 34; px <= 66; px++) sizes.add(m.resolve(px, frame++));
         assertTrue("the first changes are exact, then the ladder: " + sizes, sizes.size() <= 8);
@@ -47,8 +47,8 @@ public class CgTextRasterMotionTest {
         int frame = 0;
         for (int px = 34; px <= 50; px++) m.resolve(px, frame++);
         int last = frame - 1;
-        assertEquals(CgTextRasterMotion.ladder(50), m.resolve(50, last + CgTextRasterMotion.SETTLE - 1));
-        assertEquals(50, m.resolve(50, last + CgTextRasterMotion.SETTLE));
+        assertEquals(CgTextRasterMotion.ladder(50), m.resolve(50, last + CgTextRasterMotion.SETTLE - 1), 0f);
+        assertEquals(50, m.resolve(50, last + CgTextRasterMotion.SETTLE), 0f);
         assertFalse(m.moving(last + CgTextRasterMotion.SETTLE));
     }
 
@@ -58,16 +58,16 @@ public class CgTextRasterMotionTest {
         CgTextRasterMotion m = new CgTextRasterMotion();
         m.resolve(40, 0);
         m.resolve(41, 100);
-        assertEquals(42, m.resolve(42, 200));
+        assertEquals(42, m.resolve(42, 200), 0f);
     }
 
     @Test
     public void theLadderIsCoarseMonotoneAndKeepsSmallSizes() {
-        assertEquals(12, CgTextRasterMotion.ladder(12));
-        int previous = 0;
-        Set<Integer> rungs = new HashSet<>();
+        assertEquals(12, CgTextRasterMotion.ladder(12), 0f);
+        float previous = 0;
+        Set<Float> rungs = new HashSet<>();
         for (int px = 17; px <= 256; px++) {
-            int rung = CgTextRasterMotion.ladder(px);
+            float rung = CgTextRasterMotion.ladder(px);
             assertTrue(rung >= previous);
             assertTrue("within a step of " + px + ": " + rung, Math.abs(rung - px) <= px * 0.11 + 1);
             previous = rung;
@@ -78,8 +78,8 @@ public class CgTextRasterMotionTest {
 
     @Test
     public void shadowCellsMoveOnAGridCoarserThanTheGlyphs() {
-        assertEquals(12, CgTextRasterMotion.shadowRung(12));
-        Set<Integer> glyphRungs = new HashSet<>(), shadowRungs = new HashSet<>();
+        assertEquals(12, CgTextRasterMotion.shadowRung(12), 0f);
+        Set<Float> glyphRungs = new HashSet<>(), shadowRungs = new HashSet<>();
         for (int px = 33; px <= 69; px++) {
             glyphRungs.add(CgTextRasterMotion.ladder(px));
             shadowRungs.add(CgTextRasterMotion.shadowRung(px));
