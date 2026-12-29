@@ -2,7 +2,9 @@ package com.crystalgraphics.desktophost;
 
 import com.crystalgraphics.desktop.DesktopClipboard;
 import com.crystalgraphics.desktop.DesktopDrag;
+import com.crystalgraphics.desktop.DesktopIcons;
 import com.crystalgraphics.platform.CgDesktopLibrary;
+import com.crystalgraphics.platform.CgFileIcons;
 import com.crystalgraphics.platform.CgPlatform;
 import com.crystalgraphics.platform.input.CgClipboard;
 import com.crystalgraphics.platform.input.CgDragDrop;
@@ -16,7 +18,8 @@ import java.util.function.LongSupplier;
 
 /**
  * The adapter between the engine and the Natives {@code desktop} library: answers {@link CgClipboard} with
- * {@link DesktopClipboard}, and {@link CgDragDrop} with {@link DesktopDrag}.
+ * {@link DesktopClipboard}, {@link CgDragDrop} with {@link DesktopDrag}
+ * and {@link CgFileIcons} with {@link DesktopIcons}.
  *
  * <p>Nothing calls it by name. It is listed as a {@link CgDesktopLibrary} service, so putting this module on a
  * classpath is what turns it on:</p>
@@ -38,6 +41,23 @@ public final class DesktopLibraryHost implements CgDesktopLibrary {
         if (!DesktopClipboard.isAvailable()) return;
         CgPlatform.provide(CgClipboard.HOST, new Clipboard());
         CgPlatform.provide(CgDragDrop.HOST, new Drops(nativeWindow));
+        CgPlatform.provide(CgFileIcons.HOST, new Icons());
+    }
+
+    private static final class Icons implements CgFileIcons.Host {
+        @Override
+        public CgFileIcons.Picture forExtension(String extension, int size) {
+            return picture(DesktopIcons.forExtension(extension, size));
+        }
+
+        @Override
+        public CgFileIcons.Picture forFile(String path, int size) {
+            return picture(DesktopIcons.forFile(path, size));
+        }
+
+        private static CgFileIcons.Picture picture(DesktopIcons.Picture from) {
+            return from == null ? null : new CgFileIcons.Picture(from.width, from.height, from.rgba);
+        }
     }
 
     private static final class Clipboard implements CgClipboard.Host {
