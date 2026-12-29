@@ -80,6 +80,8 @@ public final class CgImageCodecs {
         List<ByteBuffer> frames = new ArrayList<>();
         int[] durations = new int[16];
         try (CgFrameReader reader = codec.open(file, info, request)) {
+            boolean scaled = (width < info.width() || height < info.height()) && reader.scale(width, height);
+            int from = scaled ? width : info.width(), fromHeight = scaled ? height : info.height();
             while (reader.next()) {
                 // The header's count is what was checked: a file that holds more is held to the same caps
                 if (frames.size() >= request.caps().maxFrames() || (frames.size() + 1) * bytes > most) {
@@ -87,7 +89,7 @@ public final class CgImageCodecs {
                 }
                 if (frames.size() == durations.length) durations = grow(durations);
                 durations[frames.size()] = reader.durationMs();
-                frames.add(copy(reader.pixels(), info.width(), info.height(), width, height));
+                frames.add(copy(reader.pixels(), from, fromHeight, width, height));
             }
             if (frames.isEmpty()) {
                 String problem = reader.problem();

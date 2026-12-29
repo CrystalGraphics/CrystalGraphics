@@ -96,6 +96,8 @@ public final class CgImageStream {
     // The decoding job's own, one at a time
     @Nullable
     private CgFrameReader reader;
+    /** Whether {@link #reader} answers at this stream's size. */
+    private boolean scaled;
     private int next;
     @Nullable
     private byte[] canvas;
@@ -282,6 +284,7 @@ public final class CgImageStream {
             if (at < 0) {
                 closeReader();
                 reader = CgImageCodecs.open(file, request);
+                scaled = reader.scale(width, height);
                 at = Math.max(0, reader.seek(to));
             }
             next = at;
@@ -355,7 +358,7 @@ public final class CgImageStream {
     private void copy(ByteBuffer slot) {
         byte[] pixels = reader.pixels();
         int sw = reader.info().width(), sh = reader.info().height();
-        if (sw == width && sh == height) {
+        if (scaled || sw == width && sh == height) {
             slot.clear();
             slot.put(pixels, 0, width * height * 4);
             return;

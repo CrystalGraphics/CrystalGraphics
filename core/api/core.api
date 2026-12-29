@@ -11962,6 +11962,7 @@ com/crystalgraphics/media/image/codec/CgFrameReader
   access public,abstract,interface
   extends java/lang/Object
   implements java/lang/AutoCloseable
+  method public scale (II)Z
   method public seek (I)I
   method public,abstract close ()V
   method public,abstract durationMs ()I

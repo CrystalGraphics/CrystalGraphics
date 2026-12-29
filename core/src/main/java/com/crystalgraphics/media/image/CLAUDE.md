@@ -40,6 +40,8 @@ CgImages.of("mymod:textures/gui/panel.png").loadNow(1 << 20);     // a small sti
 - **A held picture** (`CgCanvas.hold(CgFrameHold)`, CSS's `image-animation: paused`/`stopped`) draws one layer, so it is neither live nor counted in `playbackDraws`: what is kept with it is not redrawn when playback moves. A streamed animation (one layer, always the frame now) cannot be held and plays on.
 - **Materials** (`env/handed/image.glsl`): the CPU writes the frame showing into the table, so a material matches the
   canvas in any scene; only `CG_IMAGE_FRAME_AT` computes in the shader. Checked by the harness's `animated-pictures`.
+- **A large animation must decode faster than it plays.** A reader that can answer at the drawn size does
+  (`CgFrameReader.scale`: AVIF, in YUV); the rest are resized per frame by `CgTextureIO.resize`, which is on that budget.
 - **A size is a half-octave bucket** of the longer side, never above the file's. A still is resident whatever its size;
   an animation streams past `residentBytes` or 256 frames (a texture array's layers).
 - **Every file is untrusted**: sizes checked against `CgImageCaps` before allocating, a cancel checkpoint per frame,

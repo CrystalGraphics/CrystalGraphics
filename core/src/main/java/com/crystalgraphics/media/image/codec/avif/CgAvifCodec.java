@@ -12,6 +12,7 @@ import com.crystalgraphics.media.avif.AvifDecoder;
 import javax.annotation.Nullable;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * AVIF: still or animated, with alpha and grids, 8 to 12 bits, decoded to 8. Read by libavif and dav1d, from the
@@ -27,8 +28,11 @@ import java.nio.ByteBuffer;
  */
 public final class CgAvifCodec implements CgImageCodec {
 
-    // Per picture, and several pictures decode at once
-    private static final int THREADS = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
+    private static final int CORES = Runtime.getRuntime().availableProcessors();
+    // The most one picture takes
+    private static final int THREADS = Math.max(1, Math.min(4, CORES / 2));
+    // What open readers hold between them: a page of animations shares the machine, one thread each past that
+    private static final AtomicInteger HELD = new AtomicInteger();
 
     @Override
     public CgImageFormat format() {
@@ -55,14 +59,22 @@ public final class CgAvifCodec implements CgImageCodec {
 
     @Override
     public CgFrameReader open(byte[] file, CgImageInfo info, CgDecodeRequest request) throws CgImageException {
-        return new Reader(decoder(file, request), info, request);
+        int threads = Math.max(1, Math.min(THREADS, CORES - HELD.get()));
+        AvifDecoder avif = decoder(file, request, threads);
+        HELD.addAndGet(threads);
+        return new Reader(avif, threads, info, request);
     }
 
+    /** For the header and timings: nothing is decoded, so no threads. */
     private static AvifDecoder decoder(byte[] file, CgDecodeRequest request) throws CgImageException {
+        return decoder(file, request, 1);
+    }
+
+    private static AvifDecoder decoder(byte[] file, CgDecodeRequest request, int threads) throws CgImageException {
         CgImageCaps caps = request.caps();
         int maxPixels = (int) Math.max(1, Math.min(caps.maxDecodedBytes() / 4, Integer.MAX_VALUE));
         try {
-            return AvifDecoder.open(file, THREADS, maxPixels, caps.maxFrames());
+            return AvifDecoder.open(file, threads, maxPixels, caps.maxFrames());
         } catch (IOException e) {
             throw failure(request, e.getMessage());
         } catch (UnsatisfiedLinkError e) {
@@ -83,6 +95,8 @@ public final class CgAvifCodec implements CgImageCodec {
     private static final class Reader implements CgFrameReader {
 
         private final AvifDecoder avif;
+        private final int threads;
+        private boolean closed;
         private final CgImageInfo info;
         private final CgDecodeRequest request;
         private ByteBuffer decoded;
@@ -90,11 +104,26 @@ public final class CgAvifCodec implements CgImageCodec {
         private int next;
         private int duration;
         private String problem;
+        /** What {@link #pixels} are: the file's, or a smaller {@link #scale}. */
+        private int width, height;
 
-        Reader(AvifDecoder avif, CgImageInfo info, CgDecodeRequest request) {
+        Reader(AvifDecoder avif, int threads, CgImageInfo info, CgDecodeRequest request) {
             this.avif = avif;
+            this.threads = threads;
             this.info = info;
             this.request = request;
+            width = info.width();
+            height = info.height();
+        }
+
+        @Override
+        public boolean scale(int width, int height) {
+            // libyuv filters alpha apart from colour, which fringes a soft edge
+            if (avif.hasAlpha() || width > info.width() || height > info.height()) return false;
+            this.width = width;
+            this.height = height;
+            canvas = null;
+            return true;
         }
 
         @Override
@@ -108,12 +137,12 @@ public final class CgAvifCodec implements CgImageCodec {
             long deadline = request.deadline();
             request.checkpoint(CgImageFormat.AVIF, deadline);
             if (canvas == null) {
-                decoded = ByteBuffer.allocateDirect(info.width() * info.height() * 4);
+                decoded = ByteBuffer.allocateDirect(width * height * 4);
                 canvas = new byte[decoded.capacity()];
             }
             try {
                 duration = played(avif, next);
-                avif.decode(next, decoded);
+                avif.decode(next, decoded, width, height);
             } catch (IOException e) {
                 problem = e.getMessage();
                 return false;
@@ -151,6 +180,9 @@ public final class CgAvifCodec implements CgImageCodec {
 
         @Override
         public void close() {
+            if (closed) return;
+            closed = true;
+            HELD.addAndGet(-threads);
             avif.close();
         }
     }

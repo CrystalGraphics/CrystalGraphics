@@ -32,7 +32,15 @@ public interface CgFrameReader extends AutoCloseable {
         return -1;
     }
 
-    /** The current frame: RGBA8, rows top first, straight alpha, at the file's size. */
+    /**
+     * Asks for {@link #pixels()} at {@code width} x {@code height}, no larger than the file, from the next frame on.
+     * True where the reader does it, cheaper than resizing afterwards; false leaves them at the file's size.
+     */
+    default boolean scale(int width, int height) {
+        return false;
+    }
+
+    /** The current frame: RGBA8, rows top first, straight alpha, at the file's size or what {@link #scale} took. */
     byte[] pixels();
 
     /** How long the current frame shows, as it plays; 0 for a still. */
