@@ -165,7 +165,7 @@ public class CgLineBreaker {
             float remainingWidth = maxWidth > 0 ? limit - currentWidth : Float.MAX_VALUE;
 
             if (maxWidth > 0 && run.totalAdvance() - hangs(context, run) - spaces(context, run) - edgeGap(context, run, run.sourceEnd())
-                    > remainingWidth) {
+                    > remainingWidth && !allHangs(context, run)) {
                 // Try to split the run against the CURRENT line's remaining space first —
                 // finalizing the line before even attempting a split (the old behavior) threw
                 // away however much of the run would still have fit, leaving the line short of
@@ -238,7 +238,7 @@ public class CgLineBreaker {
                         // The space a piece ends with hangs past the edge, as it did where the split was chosen
                         if (maxWidth > 0 && fragment.totalAdvance() - hangs(context, fragment) - spaces(context, fragment)
                                 - edgeGap(context, fragment, fragment.sourceEnd())
-                                > fragRemaining
+                                > fragRemaining && !allHangs(context, fragment)
                                 && !currentLine.isEmpty()) {
                             lines.add(reorderVisually(currentLine));
                             lineTop += heightOf == null ? lineHeight : (float) heightOf.applyAsDouble(currentLine);
@@ -787,10 +787,24 @@ public class CgLineBreaker {
         return c == ' ' || c == '\t' || c == '\u3000';
     }
 
+    /** Whether every character of {@code run} hangs, and there is one. */
+    static boolean hanging(String source, CgShapedRun run) {
+        int at = run.sourceStart();
+        while (at < run.sourceEnd() && hangs(source.charAt(at))) at++;
+        return at == run.sourceEnd() && at > run.sourceStart();
+    }
+
+    /** Whether {@code run} is nothing but hanging space, which fits however full its line is. */
+    private boolean allHangs(CgReshapeContext context, CgShapedRun run) {
+        return !breakSpaces && context != null && !run.rtl() && hanging(context.sourceText(), run);
+    }
+
     /** The advance of the spaces ending {@code run} that hang outside its line. */
     private float spaces(CgReshapeContext context, CgShapedRun run) {
         if (breakSpaces || context == null || run.rtl()) return 0f;
         float[] advances = run.advancesX();
+        // A tab is a run of its own with no glyph
+        if (advances.length == 0 && hanging(context.sourceText(), run)) return run.totalAdvance();
         float width = 0f;
         // A space is one glyph of its own
         for (int at = run.sourceEnd(), glyph = advances.length - 1;

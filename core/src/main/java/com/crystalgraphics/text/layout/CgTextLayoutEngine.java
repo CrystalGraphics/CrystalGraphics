@@ -275,8 +275,11 @@ public final class CgTextLayoutEngine {
                     }
                     allLines.add(line);
                     justifiableByLine.add(computeJustifiable(paragraph, lineBreakBoundaries, line));
-                    // The space a line wraps at takes no room
-                    lineWidths.add(lineWidth(line) - (i < paraLines.size() - 1 ? hanging(line, slice.context(), flow) : 0f));
+                    // The space a line wraps at takes no room. On a paragraph's last line it takes what fits, as CSS's
+                    // conditionally hanging spaces do: so the narrowest a paragraph can be doesn't count it
+                    float full = lineWidth(line), hung = hanging(line, slice.context(), flow);
+                    lineWidths.add(i < paraLines.size() - 1 ? full - hung
+                            : maxWidth > 0 ? Math.max(full - hung, Math.min(full, maxWidth)) : full);
                     // Alignment shares out what the line leaves, so what is taken on the right counts as used
                     inkedWidths.add(taken + lineWidth(line) - hanging(line, slice.context(), flow) - hangingEnd(line, slice.context(),
                             cjk, p == slices.size() - 1 && i == paraLines.size() - 1, maxWidth));
@@ -494,15 +497,31 @@ public final class CgTextLayoutEngine {
     /** The advance of the spaces a line ends with that hang past it. */
     private static float hanging(List<CgShapedRun> line, CgReshapeContext context, CgTextFlow flow) {
         if (line.isEmpty() || context == null || flow.breakSpaces()) return 0f;
-        // The run the line's text ends in: a mark of the other direction can stand after it
-        CgShapedRun last = line.get(0);
-        for (CgShapedRun run : line) if (run.sourceEnd() > last.sourceEnd()) last = run;
-        float[] advances = last.advancesX();
-        if (last.rtl() || advances == null) return 0f;
+        String source = context.sourceText();
+        // Back from where the line's text ends, run by run: a mark of the other direction can stand after it
+        int end = 0;
+        for (CgShapedRun run : line) end = Math.max(end, run.sourceEnd());
         float width = 0f;
-        for (int at = last.sourceEnd() - 1, glyph = advances.length - 1;
-             at >= last.sourceStart() && glyph >= 0 && CgLineBreaker.hangs(context.sourceText().charAt(at)); at--, glyph--) {
-            width += advances[glyph];
+        for (boolean more = true; more; ) {
+            more = false;
+            for (CgShapedRun run : line) {
+                if (run.sourceEnd() != end || run.sourceStart() >= end) continue;
+                float[] advances = run.advancesX();
+                if (run.rtl() || advances == null) return width;
+                // A tab is a run of its own with no glyph: its whole advance hangs
+                if (advances.length == 0) {
+                    if (!CgLineBreaker.hanging(source, run)) return width;
+                    width += run.totalAdvance();
+                    end = run.sourceStart();
+                } else {
+                    for (int glyph = advances.length - 1;
+                         glyph >= 0 && end > run.sourceStart() && CgLineBreaker.hangs(source.charAt(end - 1)); glyph--, end--) {
+                        width += advances[glyph];
+                    }
+                }
+                more = end == run.sourceStart();
+                break;
+            }
         }
         return width;
     }
