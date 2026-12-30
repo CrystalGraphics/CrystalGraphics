@@ -11413,6 +11413,7 @@ com/crystalgraphics/media/CgMediaPicture
   extends java/lang/Record
   method public <init> (II[B)V
   method public bitmap ()[B
+  method public fitted (I)Lcom/crystalgraphics/media/CgMediaPicture;
   method public height ()I
   method public png ()[B
   method public rgba ()[B
