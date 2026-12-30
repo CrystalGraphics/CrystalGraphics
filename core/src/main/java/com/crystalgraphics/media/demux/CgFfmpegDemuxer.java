@@ -9,12 +9,17 @@ import com.crystalgraphics.media.ffmpeg.FfSurface;
 import com.crystalgraphics.media.gpu.CgVideoTexture;
 import com.crystalgraphics.media.video.CgVideoSurface;
 import com.crystalgraphics.gpu.CgDeferral;
+import com.crystalgraphics.platform.rhi.CgRHI;
+import com.crystalgraphics.platform.rhi.resource.CgGpuTexture;
+import com.crystalgraphics.platform.rhi.resource.CgTextureRegion;
 import com.crystalgraphics.media.ffmpeg.FfInput;
 import com.crystalgraphics.media.ffmpeg.FfPacket;
 import com.crystalgraphics.media.ffmpeg.FfStream;
 import com.crystalgraphics.media.video.CgVideoFrame;
 import com.crystalgraphics.storage.web.CgByteSource;
 import com.crystalgraphics.variable.CgVar;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import javax.annotation.Nullable;
 
 import java.io.IOException;
@@ -22,9 +27,11 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * {@link CgDemuxer} over FFmpeg and a {@link CgByteSource}. The source stays its opener's to close.
@@ -39,6 +46,8 @@ import java.util.Set;
  * <p>{@link CgMediaCaps} bound what it opens: {@link CgMediaCaps#strict()} unless others are given.</p>
  */
 public final class CgFfmpegDemuxer implements CgDemuxer {
+
+    private static final Logger LOGGER = LogManager.getLogger("CgFfmpegDemuxer");
 
     private enum Hardware { AUTO, ON, OFF }
 
@@ -238,7 +247,8 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
     @Nullable
     private VideoDecoder decoder(int threads, long most, boolean gpu) throws IOException {
         if (info.videoTrack() < 0) return null;
-        FfSurface.sharing(CgVideoTexture.takesSurfaces());
+        boolean shares = CgVideoTexture.takesSurfaces();
+        FfSurface.sharing(shares, shares ? CgRHI.get().d3d11Adapter() : 0);
         return new Pictures(FfDecoder.video(file, file.streams().get(info.videoTrack()), threads, Math.min(most, maxPixels), gpu));
     }
 
@@ -300,6 +310,8 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
         private final FfFrame frame = new FfFrame();
 
         private boolean unsharable;
+        /** Surfaces taken from a frame while the card was still copying from them. */
+        private final List<SharedSurface> spares = new ArrayList<>();
 
         private Pictures(FfDecoder decoder) {
             this.decoder = decoder;
@@ -318,13 +330,29 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
                 surface.release();
                 surface = null;
             }
-            if (surface == null) surface = new SharedSurface(into);
+            if (surface != null && surface.held()) {
+                spares.add(surface);
+                surface = null;
+            }
+            if (surface == null) surface = spare(into);
             if (!surface.surface.take(decoder)) {
                 surface.release();
                 return false;
             }
             into.surface(surface);
             return true;
+        }
+
+        /** A free surface of {@code like}'s size: a spare one the card is done with, or a new one. */
+        private SharedSurface spare(CgVideoFrame like) {
+            for (int i = spares.size() - 1; i >= 0; i--) {
+                SharedSurface spare = spares.get(i);
+                if (spare.held()) continue;
+                spares.remove(i);
+                if (spare.fits(like)) return spare;
+                spare.release();
+            }
+            return new SharedSurface(like);
         }
 
         @Override
@@ -370,6 +398,8 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
         public void close() {
             decoder.close();
             frame.close();
+            for (SharedSurface spare : spares) spare.release();
+            spares.clear();
         }
     }
 
@@ -379,6 +409,9 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
         private final CgDeferral device = new CgDeferral();
         private final int width, height, bitDepth;
         private volatile boolean released;
+        private final AtomicInteger holds = new AtomicInteger();
+        /** The planes as a Vulkan device's textures, made at its first copy. Device thread. */
+        private CgGpuTexture[] imported;
 
         private SharedSurface(CgVideoFrame like) {
             width = like.width();
@@ -391,9 +424,45 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
         }
 
         @Override
-        public boolean copy(int lumaName, int chromaName) {
+        public void hold() {
+            holds.incrementAndGet();
+        }
+
+        @Override
+        public void letGo() {
+            holds.decrementAndGet();
+        }
+
+        @Override
+        public boolean held() {
+            return holds.get() > 0;
+        }
+
+        @Override
+        public boolean copy(CgGpuTexture luma, CgGpuTexture chroma) {
             // A release that ran first leaves nothing to draw, which is not the driver refusing
-            return released || surface.copy(lumaName, chromaName);
+            if (released) return true;
+            CgRHI rhi = CgRHI.get();
+            if (rhi.namesTextures()) return surface.copy(rhi.textureName(luma), rhi.textureName(chroma));
+            try {
+                if (imported == null) imported = new CgGpuTexture[2];
+                for (int i = 0; i < 2; i++) {
+                    CgGpuTexture into = i == 0 ? luma : chroma;
+                    CgGpuTexture.Desc desc = into.desc();
+                    if (imported[i] == null) {
+                        long handle = surface.handle(i);
+                        if (handle == 0) return false;
+                        imported[i] = rhi.importD3D11(handle, new CgGpuTexture.Desc("video.shared", CgGpuTexture.Kind.D2,
+                                desc.format(), desc.width(), desc.height(), 1, 1, 1, EnumSet.of(CgGpuTexture.Usage.COPY_SRC)));
+                    }
+                    CgTextureRegion all = CgTextureRegion.of2D(0, 0, 0, desc.width(), desc.height());
+                    rhi.encoder().copyTexture(imported[i], all, into, all);
+                }
+                return true;
+            } catch (RuntimeException e) {
+                LOGGER.warn("A decoded picture could not be imported", e);
+                return false;
+            }
         }
 
         @Override
@@ -404,7 +473,13 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
         @Override
         public void release() {
             released = true;
-            device.run(surface::close);
+            device.run(() -> {
+                for (int i = 0; imported != null && i < 2; i++) {
+                    if (imported[i] != null) CgRHI.get().release(imported[i]);
+                }
+                imported = null;
+                surface.close();
+            });
         }
     }
 

@@ -12794,7 +12794,10 @@ com/crystalgraphics/media/video/CgVideoOverlay
 com/crystalgraphics/media/video/CgVideoSurface
   access public,abstract,interface
   extends java/lang/Object
-  method public,abstract copy (II)Z
+  method public,abstract copy (Lcom/crystalgraphics/platform/rhi/resource/CgGpuTexture;Lcom/crystalgraphics/platform/rhi/resource/CgGpuTexture;)Z
+  method public,abstract held ()Z
+  method public,abstract hold ()V
+  method public,abstract letGo ()V
   method public,abstract read (Ljava/nio/ByteBuffer;)Z
   method public,abstract release ()V
 com/crystalgraphics/net/CgAudience

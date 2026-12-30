@@ -66,7 +66,7 @@ public final class CgVideoTexture {
     }
 
     private static final CgVar.Bool ZERO_COPY = CgVar.bool("crystalgraphics.media.zeroCopy", true,
-            "Video the GPU decodes stays on it: no copy through memory. Windows, on OpenGL.");
+            "Video the GPU decodes stays on it: no copy through memory. Windows.");
     /** The driver would not share once, or the device names no textures: frames come through memory from then on. */
     private static volatile boolean refused;
     private static final boolean WINDOWS = System.getProperty("os.name", "").startsWith("Windows");
@@ -123,7 +123,10 @@ public final class CgVideoTexture {
             }
         }
         pixels.clear();
-        if (!same && surface != null) device.run(() -> fromSurface(frame, surface));
+        if (!same && surface != null) {
+            surface.hold();
+            device.run(() -> fromSurface(frame, surface));
+        }
         colour = sized(colour, "media.picture", across, down, CgFormat.RGBA8_UNORM);
         uniforms(frame, wide);
 
@@ -137,16 +140,25 @@ public final class CgVideoTexture {
 
     /** Whether the device can copy pictures a decoder keeps on the card: what a decoder is asked before it keeps one. */
     public static boolean takesSurfaces() {
-        return WINDOWS && !refused && ZERO_COPY.get() && CgRHI.installed() && CgRHI.get().namesTextures();
+        if (!WINDOWS || refused || !ZERO_COPY.get() || !CgRHI.installed()) return false;
+        CgRHI rhi = CgRHI.get();
+        return rhi.namesTextures() || rhi.d3d11Adapter() != 0;
     }
 
     /** Device thread. */
     private synchronized void fromSurface(CgVideoFrame frame, CgVideoSurface surface) {
-        if (planes[0] == null || planes[1] == null) return;
+        if (planes[0] == null || planes[1] == null) {
+            surface.letGo();
+            return;
+        }
         CgRHI rhi = CgRHI.get();
-        if (surface.copy(rhi.textureName(planes[0].rhiTexture()), rhi.textureName(planes[1].rhiTexture()))) return;
+        boolean copied = surface.copy(planes[0].rhiTexture(), planes[1].rhiTexture());
+        // OpenGL has its own copy by now; a recorded one runs when the frame does
+        if (rhi.namesTextures()) surface.letGo();
+        else rhi.whenRetired(rhi.frameIndex(), surface::letGo);
+        if (copied) return;
         refused = true;
-        LOGGER.warn("The video's pictures cannot be shared with OpenGL: they come through memory from now on");
+        LOGGER.warn("The video's pictures cannot be shared with the GPU: they come through memory from now on");
         ByteBuffer pixels = frame.pixels(frame.bytes());
         if (!surface.read(pixels)) return;
         for (int i = 0; i < 2; i++) {

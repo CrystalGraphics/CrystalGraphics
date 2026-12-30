@@ -59,6 +59,16 @@ import org.lwjgl.vulkan.VkDescriptorSetLayoutBinding;
 import org.lwjgl.vulkan.VkWriteDescriptorSet;
 import org.lwjgl.vulkan.VkDescriptorSetLayoutCreateInfo;
 import org.lwjgl.vulkan.VkDevice;
+import org.lwjgl.vulkan.VkPhysicalDeviceIDProperties;
+import org.lwjgl.vulkan.VkPhysicalDeviceExternalImageFormatInfo;
+import org.lwjgl.vulkan.VkPhysicalDeviceImageFormatInfo2;
+import org.lwjgl.vulkan.VkExternalImageFormatProperties;
+import org.lwjgl.vulkan.VkImageFormatProperties2;
+import org.lwjgl.vulkan.VkExternalMemoryImageCreateInfo;
+import org.lwjgl.vulkan.VkMemoryWin32HandlePropertiesKHR;
+import org.lwjgl.vulkan.VkMemoryDedicatedAllocateInfo;
+import org.lwjgl.vulkan.VkImportMemoryWin32HandleInfoKHR;
+import org.lwjgl.vulkan.VkMemoryAllocateInfo;
 import org.lwjgl.vulkan.VkGraphicsPipelineCreateInfo;
 import org.lwjgl.vulkan.VkImageCreateInfo;
 import org.lwjgl.vulkan.VkPhysicalDeviceLimits;
@@ -126,7 +136,11 @@ import static org.lwjgl.vulkan.VK12.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
 import static org.lwjgl.vulkan.EXTDebugUtils.vkSetDebugUtilsObjectNameEXT;
 import static org.lwjgl.vulkan.EXTLineRasterization.VK_LINE_RASTERIZATION_MODE_BRESENHAM_EXT;
 import static org.lwjgl.vulkan.KHRPushDescriptor.VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
+import static org.lwjgl.vulkan.KHRExternalMemoryWin32.vkGetMemoryWin32HandlePropertiesKHR;
 import static org.lwjgl.vulkan.VK10.*;
+import static org.lwjgl.vulkan.VK11.VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT;
+import static org.lwjgl.vulkan.VK11.VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT;
+import static org.lwjgl.vulkan.VK11.vkGetPhysicalDeviceImageFormatProperties2;
 import static org.lwjgl.vulkan.VK11.VK_FORMAT_FEATURE_TRANSFER_DST_BIT;
 import static org.lwjgl.vulkan.VK11.VK_FORMAT_FEATURE_TRANSFER_SRC_BIT;
 import static org.lwjgl.vulkan.VK11.vkGetPhysicalDeviceProperties2;
@@ -175,6 +189,8 @@ public final class CgVulkanDevice implements CgRHI, AutoCloseable {
     private final VulkanFormats formats;
     private final CgRHI.Globals info;
     private final float timestampPeriod;
+    /** The card's LUID where D3D11 textures can be imported, else 0. */
+    private final long d3d11Adapter;
     private final int maxPushDescriptors;
     private final Thread owner = Thread.currentThread();
     private final Map<CgGpuSampler.Desc, VulkanSampler> samplers = new HashMap<>();
@@ -231,8 +247,10 @@ public final class CgVulkanDevice implements CgRHI, AutoCloseable {
 
             VkPhysicalDevicePushDescriptorPropertiesKHR push = VkPhysicalDevicePushDescriptorPropertiesKHR.calloc(stack)
                     .sType$Default();
+            VkPhysicalDeviceIDProperties id = VkPhysicalDeviceIDProperties.calloc(stack).sType$Default()
+                    .pNext(push.address());
             VkPhysicalDeviceSubgroupProperties subgroups = VkPhysicalDeviceSubgroupProperties.calloc(stack)
-                    .sType$Default().pNext(push.address());
+                    .sType$Default().pNext(id.address());
             VkPhysicalDeviceProperties2 props2 = VkPhysicalDeviceProperties2.calloc(stack).sType$Default()
                     .pNext(subgroups.address());
             vkGetPhysicalDeviceProperties2(host.physicalDevice(), props2);
@@ -240,6 +258,8 @@ public final class CgVulkanDevice implements CgRHI, AutoCloseable {
             VkPhysicalDeviceProperties props = props2.properties();
             timestampPeriod = props.limits().timestampPeriod();
             info = info(props, subgroups, host);
+            d3d11Adapter = host.externalMemoryWin32() && id.deviceLUIDValid() && importsD3D11Format(stack)
+                    ? id.deviceLUID().order(ByteOrder.nativeOrder()).getLong(0) : 0;
 
             pipelineCacheFile = cacheDir == null ? null : cacheDir.resolve("pipelines-" + hex(props.pipelineCacheUUID()) + ".bin");
             ByteBuffer kept = readPipelineCache(props);
@@ -548,6 +568,74 @@ public final class CgVulkanDevice implements CgRHI, AutoCloseable {
             t.unlaid = false;
         }
         t.transferOnly = false;
+    }
+
+    @Override
+    public long d3d11Adapter() {
+        return d3d11Adapter;
+    }
+
+    private boolean importsD3D11Format(MemoryStack stack) {
+        VkPhysicalDeviceExternalImageFormatInfo external = VkPhysicalDeviceExternalImageFormatInfo.calloc(stack)
+                .sType$Default().handleType(VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT);
+        VkPhysicalDeviceImageFormatInfo2 asked = VkPhysicalDeviceImageFormatInfo2.calloc(stack).sType$Default()
+                .pNext(external.address()).format(VK_FORMAT_R8_UNORM).type(VK_IMAGE_TYPE_2D)
+                .tiling(VK_IMAGE_TILING_OPTIMAL).usage(VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
+        VkExternalImageFormatProperties answer = VkExternalImageFormatProperties.calloc(stack).sType$Default();
+        VkImageFormatProperties2 properties = VkImageFormatProperties2.calloc(stack).sType$Default().pNext(answer.address());
+        return vkGetPhysicalDeviceImageFormatProperties2(host.physicalDevice(), asked, properties) == VK_SUCCESS
+                && (answer.externalMemoryProperties().externalMemoryFeatures()
+                & VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT) != 0;
+    }
+
+    /** A dedicated allocation of its own, as D3D11 memory is only imported so. */
+    @Override
+    public CgGpuTexture importD3D11(long handle, CgGpuTexture.Desc desc) {
+        if (d3d11Adapter == 0) return CgRHI.super.importD3D11(handle, desc);
+        int format = formats.vk(desc.format());
+        int aspect = formats.aspectOf(desc.format());
+        try (MemoryStack stack = stackPush()) {
+            VkExternalMemoryImageCreateInfo external = VkExternalMemoryImageCreateInfo.calloc(stack).sType$Default()
+                    .handleTypes(VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT);
+            VkImageCreateInfo ici = VkImageCreateInfo.calloc(stack).sType$Default().pNext(external.address())
+                    .imageType(VK_IMAGE_TYPE_2D).format(format).mipLevels(1).arrayLayers(1).samples(VK_SAMPLE_COUNT_1_BIT)
+                    .tiling(VK_IMAGE_TILING_OPTIMAL).usage(VK_IMAGE_USAGE_TRANSFER_SRC_BIT)
+                    .sharingMode(VK_SHARING_MODE_EXCLUSIVE).initialLayout(VK_IMAGE_LAYOUT_UNDEFINED);
+            ici.extent().set(desc.width(), desc.height(), 1);
+            LongBuffer lp = stack.mallocLong(1);
+            check(vkCreateImage(device, ici, null, lp), "vkCreateImage " + desc.label());
+            long image = lp.get(0), memory = 0;
+            boolean done = false;
+            try {
+                VkMemoryRequirements need = VkMemoryRequirements.malloc(stack);
+                vkGetImageMemoryRequirements(device, image, need);
+                VkMemoryWin32HandlePropertiesKHR of = VkMemoryWin32HandlePropertiesKHR.calloc(stack).sType$Default();
+                check(vkGetMemoryWin32HandlePropertiesKHR(device, VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT,
+                        handle, of), "vkGetMemoryWin32HandlePropertiesKHR " + desc.label());
+                int types = need.memoryTypeBits() & of.memoryTypeBits();
+                if (types == 0) throw new IllegalStateException(desc.label() + ": no memory type takes the D3D11 texture");
+                VkMemoryDedicatedAllocateInfo dedicated = VkMemoryDedicatedAllocateInfo.calloc(stack).sType$Default()
+                        .image(image);
+                VkImportMemoryWin32HandleInfoKHR from = VkImportMemoryWin32HandleInfoKHR.calloc(stack).sType$Default()
+                        .pNext(dedicated.address()).handleType(VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT)
+                        .handle(handle);
+                VkMemoryAllocateInfo ai = VkMemoryAllocateInfo.calloc(stack).sType$Default().pNext(from.address())
+                        .allocationSize(need.size()).memoryTypeIndex(Integer.numberOfTrailingZeros(types));
+                check(vkAllocateMemory(device, ai, null, lp), "vkAllocateMemory " + desc.label());
+                memory = lp.get(0);
+                check(vkBindImageMemory(device, image, memory, 0), "vkBindImageMemory " + desc.label());
+                name(stack, VK_OBJECT_TYPE_IMAGE, image, desc.label());
+                VulkanTexture t = VulkanTexture.imported(desc, image, memory, format, aspect);
+                live.add(t);
+                done = true;
+                return t;
+            } finally {
+                if (!done) {
+                    vkDestroyImage(device, image, null);
+                    if (memory != 0) vkFreeMemory(device, memory, null);
+                }
+            }
+        }
     }
 
     /**
@@ -932,7 +1020,10 @@ public final class CgVulkanDevice implements CgRHI, AutoCloseable {
             if (bindless != null) bindless.forget(t);
             t.destroyViews(device);
             if (t.placed) vkDestroyImage(device, t.image, null);
-            else if (!t.borrowed()) vmaDestroyImage(vma, t.image, t.allocation);
+            else if (t.importedMemory != 0) {
+                vkDestroyImage(device, t.image, null);
+                vkFreeMemory(device, t.importedMemory, null);
+            } else if (!t.borrowed()) vmaDestroyImage(vma, t.image, t.allocation);
         } else if (o instanceof VulkanHeap h) {
             vmaFreeMemory(vma, h.allocation);
         } else if (o instanceof VulkanShaderModule m) {

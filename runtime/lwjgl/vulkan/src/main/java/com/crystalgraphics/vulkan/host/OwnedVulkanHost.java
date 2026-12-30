@@ -71,6 +71,7 @@ import static org.lwjgl.vulkan.EXTLineRasterization.VK_EXT_LINE_RASTERIZATION_EX
 import static org.lwjgl.vulkan.EXTLayerSettings.VK_EXT_LAYER_SETTINGS_EXTENSION_NAME;
 import static org.lwjgl.vulkan.EXTLayerSettings.VK_LAYER_SETTING_TYPE_BOOL32_EXT;
 import static org.lwjgl.vulkan.KHRDynamicRendering.VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME;
+import static org.lwjgl.vulkan.KHRExternalMemoryWin32.VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME;
 import static org.lwjgl.vulkan.KHRPortabilityEnumeration.VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
 import static org.lwjgl.vulkan.KHRPortabilityEnumeration.VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME;
 import static org.lwjgl.vulkan.KHRPortabilitySubset.VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME;
@@ -140,7 +141,7 @@ public final class OwnedVulkanHost implements CgVulkanHost, AutoCloseable {
     private final VkPhysicalDevice physical;
     private final VkDevice device;
     private final int family;
-    private boolean bresenhamLines;
+    private boolean bresenhamLines, externalMemoryWin32;
     private boolean multiDrawIndirect, indirectCount, indirectFirstInstance, drawParameters, independentBlend,
             textureCompressionBC, bindless, checkpoints, deviceFault, bufferAddresses;
     private final VkQueue queue;
@@ -260,6 +261,7 @@ public final class OwnedVulkanHost implements CgVulkanHost, AutoCloseable {
     @Override public boolean namesObjects() { return messenger != VK_NULL_HANDLE; }
 
     @Override public boolean bresenhamLines() { return bresenhamLines; }
+    @Override public boolean externalMemoryWin32() { return externalMemoryWin32; }
     @Override public boolean multiDrawIndirect() { return multiDrawIndirect; }
     @Override public boolean indirectCount() { return indirectCount; }
     @Override public boolean indirectFirstInstance() { return indirectFirstInstance; }
@@ -1101,6 +1103,8 @@ public final class OwnedVulkanHost implements CgVulkanHost, AutoCloseable {
                 VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME, VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME));
         if (extensions(stack, physical).contains(VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME))
             names.add(VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME);
+        externalMemoryWin32 = extensions(stack, physical).contains(VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME);
+        if (externalMemoryWin32) names.add(VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME);
         if (bresenhamLines) names.add(VK_EXT_LINE_RASTERIZATION_EXTENSION_NAME);
         if (sync2) names.add(VK_KHR_SYNCHRONIZATION_2_EXTENSION_NAME);
         if (checkpoints) names.add(VK_NV_DEVICE_DIAGNOSTIC_CHECKPOINTS_EXTENSION_NAME);

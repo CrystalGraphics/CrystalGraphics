@@ -62,10 +62,15 @@ player.release();
   which filters exactly.
 - `CgVideoPixels` (CPU: snapshots, thumbnails) is a port of `yuv.shader`. Change one, change both.
 
-### Zero copy (Windows, OpenGL)
+### Zero copy (Windows)
 
 - A GPU-decoded picture stays on the card (`video/CgVideoSurface`; natives' `ffmpeg/shim/d3d_share.c`): split into
   planes there, then copied into ours on the device thread.
+- OpenGL copies from the D3D11 planes by texture name. Vulkan imports them by NT handle (`CgRHI.importD3D11`), where
+  `d3d11Adapter()` is not 0: the host enabled `VK_KHR_external_memory_win32`.
+- Vulkan's copy runs when its frame does, so the surface is held (`hold`, `letGo`) until that frame retires, and the
+  decoder takes a spare meanwhile. A loop that ends no frames gets a new surface for every picture.
+- The split is waited for on the decoder thread: nothing else orders D3D11's work before Vulkan's.
 - Such a frame has no pixels in memory: **check `surface()` before `pixels()`.**
 - `-Dcrystalgraphics.media.zeroCopy=false` turns it off.
 

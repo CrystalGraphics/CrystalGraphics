@@ -1933,7 +1933,9 @@ com/crystalgraphics/platform/rhi/CgRHI
   method public bindlessReference (Lcom/crystalgraphics/platform/rhi/resource/CgTextureView;Lcom/crystalgraphics/platform/rhi/resource/CgGpuSampler;)I
   method public bindlessSet ()Lcom/crystalgraphics/platform/rhi/binding/CgBindingSet;
   method public createsOnAnyThread ()Z
+  method public d3d11Adapter ()J
   method public fromHost ()V
+  method public importD3D11 (JLcom/crystalgraphics/platform/rhi/resource/CgGpuTexture$Desc;)Lcom/crystalgraphics/platform/rhi/resource/CgGpuTexture;
   method public namesTextures ()Z
   method public prepareProgram (Lcom/crystalgraphics/platform/rhi/pipeline/CgPipelineLayout;[Lcom/crystalgraphics/platform/rhi/shader/CgShaderModule;)Z
   method public releaseBindlessReference (I)V
