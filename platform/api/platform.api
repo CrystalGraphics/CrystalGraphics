@@ -49,6 +49,45 @@ com/crystalgraphics/platform/CgFileIcons$Picture
   field public,final width I
   method public <init> (II[B)V
   method public <init> (I[B)V
+com/crystalgraphics/platform/CgMediaControls
+  access public,final
+  extends java/lang/Object
+  field public,static,final HOST Lcom/crystalgraphics/platform/CgService;
+  field public,static,final PAUSE I
+  field public,static,final PLAY I
+  field public,static,final SEEK I
+  field public,static,final STOP I
+  method public,static clear ()V
+  method public,static poll ()Lcom/crystalgraphics/platform/CgMediaControls$Press;
+  method public,static show (Lcom/crystalgraphics/platform/CgMediaControls$Showing;)V
+com/crystalgraphics/platform/CgMediaControls$Host
+  access public,abstract,interface
+  extends java/lang/Object
+  field public,static,final NONE Lcom/crystalgraphics/platform/CgMediaControls$Host;
+  method public,abstract clear ()V
+  method public,abstract poll ()Lcom/crystalgraphics/platform/CgMediaControls$Press;
+  method public,abstract show (Lcom/crystalgraphics/platform/CgMediaControls$Showing;)V
+com/crystalgraphics/platform/CgMediaControls$Press
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (ID)V
+  method public button ()I
+  method public position ()D
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/platform/CgMediaControls$Showing
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Ljava/lang/String;Ljava/lang/String;ZDD)V
+  method public artist ()Ljava/lang/String;
+  method public duration ()D
+  method public playing ()Z
+  method public position ()D
+  method public title ()Ljava/lang/String;
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/platform/CgPlatform
   access public,final
   extends java/lang/Object

@@ -4,9 +4,11 @@ import com.crystalgraphics.desktop.DesktopClipboard;
 import com.crystalgraphics.desktop.DesktopDrag;
 import com.crystalgraphics.desktop.DesktopFileDialog;
 import com.crystalgraphics.desktop.DesktopIcons;
+import com.crystalgraphics.desktop.DesktopMediaControls;
 import com.crystalgraphics.platform.CgDesktopLibrary;
 import com.crystalgraphics.platform.CgFileDialog;
 import com.crystalgraphics.platform.CgFileIcons;
+import com.crystalgraphics.platform.CgMediaControls;
 import com.crystalgraphics.platform.CgPlatform;
 import com.crystalgraphics.platform.input.CgClipboard;
 import com.crystalgraphics.platform.input.CgDragDrop;
@@ -21,8 +23,8 @@ import java.util.function.LongSupplier;
 
 /**
  * The adapter between the engine and the Natives {@code desktop} library: answers {@link CgClipboard} with
- * {@link DesktopClipboard}, {@link CgDragDrop} with {@link DesktopDrag}
- * and {@link CgFileIcons} with {@link DesktopIcons}.
+ * {@link DesktopClipboard}, {@link CgDragDrop} with {@link DesktopDrag}, {@link CgFileIcons} with {@link DesktopIcons}
+ * and {@link CgMediaControls} with {@link DesktopMediaControls}.
  *
  * <p>Nothing calls it by name. It is listed as a {@link CgDesktopLibrary} service, so putting this module on a
  * classpath is what turns it on:</p>
@@ -45,6 +47,7 @@ public final class DesktopLibraryHost implements CgDesktopLibrary {
         CgPlatform.provide(CgClipboard.HOST, new Clipboard());
         CgPlatform.provide(CgDragDrop.HOST, new Drops(nativeWindow, nativeDisplay));
         CgPlatform.provide(CgFileIcons.HOST, new Icons());
+        if (DesktopMediaControls.isAvailable()) CgPlatform.provide(CgMediaControls.HOST, new Media(nativeWindow));
         if (DesktopFileDialog.isAvailable()) CgPlatform.provide(CgFileDialog.HOST, new Dialogs(nativeWindow));
     }
 
@@ -81,6 +84,35 @@ public final class DesktopLibraryHost implements CgDesktopLibrary {
                 if (answer.isCancelled()) dialog.close();
             });
             return answer;
+        }
+    }
+
+    private static final class Media implements CgMediaControls.Host {
+
+        private final LongSupplier window;
+
+        Media(LongSupplier window) {
+            this.window = window;
+        }
+
+        @Override
+        public void show(CgMediaControls.Showing showing) {
+            long now = window.getAsLong();
+            if (now == 0) return;
+            DesktopMediaControls.show(now, showing.title(), showing.artist(), showing.playing(), showing.position(),
+                    showing.duration());
+        }
+
+        @Override
+        public void clear() {
+            DesktopMediaControls.clear();
+        }
+
+        @Override
+        public CgMediaControls.Press poll() {
+            DesktopMediaControls.Press press = DesktopMediaControls.poll();
+            // The two libraries' button constants are the same numbers
+            return press == null ? null : new CgMediaControls.Press(press.button, press.position);
         }
     }
 
