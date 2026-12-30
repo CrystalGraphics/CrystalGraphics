@@ -584,6 +584,8 @@ public final class SvgReader {
                     }
                 }
                 default -> {
+                    // XML's names are case-sensitive, CSS's are not: FiLl="red" is no fill. The camelCase ones are above
+                    if (!name.equals(name.toLowerCase(Locale.ROOT))) continue;
                     boolean server = (name.equals("fill") || name.equals("stroke")) && PAINT_REFERENCE.matcher(value).lookingAt();
                     // A paint server, or the paint of what a marker is on, is the shorthand's image; a colour is its colour
                     String property = server ? name : name.equals("fill") ? "fill-color" : name.equals("stroke") ? "stroke-color" : name;
