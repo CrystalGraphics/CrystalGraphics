@@ -9,6 +9,8 @@ import com.crystalgraphics.media.video.CgVideoOverlay;
 import javax.annotation.Nullable;
 import java.io.IOException;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 
@@ -18,8 +20,8 @@ import java.util.function.Consumer;
  */
 final class CgMediaVideo {
 
-    /** One shown and four ahead. */
-    private static final int FRAMES = 5;
+    /** One shown and four ahead; one more each time the decode falls behind, up to the most. */
+    private static final int FRAMES = 5, MOST_FRAMES = 12;
     private static final double LATE = 0.1;
 
     private final CgMediaPlayer player;
@@ -31,7 +33,7 @@ final class CgMediaVideo {
     volatile boolean suspended;
     private final Executor executor;
     private final ArrayDeque<CgVideoFrame> free = new ArrayDeque<>();
-    private final CgVideoFrameChooser chooser = new CgVideoFrameChooser(FRAMES, free::add);
+    private final CgVideoFrameChooser chooser = new CgVideoFrameChooser(MOST_FRAMES, free::add);
     private final Runnable job = this::decode;
     private volatile boolean running, drained, blocked;
     private volatile int generation = -1;
@@ -48,7 +50,8 @@ final class CgMediaVideo {
     /** The frame last shown: as the chooser's front, untouched until another choice or a clear. */
     @Nullable
     private CgVideoFrame last;
-    private final CgVideoFrame[] frames = new CgVideoFrame[FRAMES];
+    private final List<CgVideoFrame> frames = new ArrayList<>(MOST_FRAMES);
+    private int underflows;
     /** A GPU draws this: frames are staged for upload as they are decoded. */
     volatile boolean staging;
 
@@ -62,7 +65,13 @@ final class CgMediaVideo {
         this.decoder = decoder;
         this.reopen = reopen;
         this.executor = executor;
-        for (int i = 0; i < FRAMES; i++) free.add(frames[i] = new CgVideoFrame());
+        for (int i = 0; i < FRAMES; i++) addFrame();
+    }
+
+    private void addFrame() {
+        CgVideoFrame frame = new CgVideoFrame();
+        frames.add(frame);
+        free.add(frame);
     }
 
     /** Starts a decode where there is room and something to decode. The media thread's. */
@@ -121,6 +130,10 @@ final class CgMediaVideo {
     synchronized boolean choose(long now, long interval, long media, double rate, boolean moving, Consumer<CgVideoFrame> show) {
         if (generation != player.videoGeneration()) return false;
         CgVideoFrame frame = chooser.choose(now, now + interval, media, rate, moving);
+        if (chooser.underflows() != underflows) {
+            underflows = chooser.underflows();
+            if (!drained && frames.size() < MOST_FRAMES) addFrame();
+        }
         if (frame == null) return false;
         shownAt = frame.time();
         last = frame;

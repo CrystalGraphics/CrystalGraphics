@@ -81,6 +81,21 @@ public class CgVideoFrameChooserTest {
     }
 
     @Test
+    public void runningDryWhilePlayingCountsOnce() {
+        for (int i = 0; i < 3; i++) {
+            CgVideoFrame frame = new CgVideoFrame();
+            frame.describe(i * 40_000, 40_000, 2, 2, 8);
+            chooser.add(frame);
+        }
+        // Nothing more is decoded while the clock goes on
+        for (int i = 0; i < 20; i++) {
+            long now = 1_000_000 + i * 16_666;
+            chooser.choose(now, now + 16_666, i * 16_666, 1, true);
+        }
+        assertEquals(1, chooser.underflows());
+    }
+
+    @Test
     public void pausedItHoldsTheFirstFrame() {
         for (int i = 0; i < 3; i++) {
             CgVideoFrame frame = new CgVideoFrame();

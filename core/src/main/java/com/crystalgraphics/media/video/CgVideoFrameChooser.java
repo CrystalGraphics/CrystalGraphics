@@ -43,6 +43,8 @@ public final class CgVideoFrameChooser {
     private double rate = 1;
     private boolean moving, wasMoving, chosen, first = true, averaged;
     private long dropped;
+    private int underflows;
+    private boolean fed;
 
     public CgVideoFrameChooser(int capacity, Consumer<CgVideoFrame> release) {
         queue = new Ready[capacity];
@@ -53,6 +55,11 @@ public final class CgVideoFrameChooser {
 
     public int size() {
         return size;
+    }
+
+    /** How often playing has run down to one passed frame after having three or more: the decode did not keep up. */
+    public int underflows() {
+        return underflows;
     }
 
     /** Frames never shown since it was made, not counting those the cadence skips. */
@@ -100,7 +107,7 @@ public final class CgVideoFrameChooser {
         renderIntervals.reset();
         frameDurations.reset();
         maxDrift = START_DRIFT;
-        chosen = averaged = wasMoving = false;
+        chosen = averaged = wasMoving = fed = false;
         first = true;
     }
 
@@ -116,6 +123,11 @@ public final class CgVideoFrameChooser {
         this.mediaTime = mediaTime;
         this.rate = rate;
         this.moving = moving;
+        if (size >= 3) fed = true;
+        else if (fed && moving && size == 1 && queue[0].frame.time() + queue[0].frame.duration() < mediaTime) {
+            fed = false;
+            underflows++;
+        }
         if (size == 0) return null;
         chosen = true;
         interval = deadlineMax - deadlineMin;
