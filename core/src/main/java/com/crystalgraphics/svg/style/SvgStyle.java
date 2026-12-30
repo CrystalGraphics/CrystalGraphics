@@ -298,7 +298,12 @@ public interface SvgStyle {
     }
 
     /** A length that is a pixel count, a percentage of the viewport (as a fraction), or {@code auto}. */
-    record Size(Kind kind, float value) {
+    record Size(Kind kind, float value, float offset) {
+        /** A size of one kind alone: {@code offset} is the pixels a {@code calc()} adds to a percentage. */
+        public Size(Kind kind, float value) {
+            this(kind, value, 0f);
+        }
+
         /** Whether a size is a length, a percentage or {@code auto}. */
         public enum Kind { LENGTH, PERCENT, AUTO }
 
@@ -316,7 +321,7 @@ public interface SvgStyle {
         public float resolve(float reference) {
             return switch (kind) {
                 case LENGTH -> value;
-                case PERCENT -> value * reference;
+                case PERCENT -> value * reference + offset;
                 default -> Float.NaN;
             };
         }
