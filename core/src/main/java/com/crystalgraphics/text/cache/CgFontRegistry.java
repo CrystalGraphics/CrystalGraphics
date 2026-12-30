@@ -1677,27 +1677,29 @@ public class CgFontRegistry {
         }
     }
 
-    /**
-     * Normalizes FreeType bitmap data into a tightly-packed byte array.
-     *
-     * <p>FreeType bitmaps may have pitch (row stride) larger than width due to
-     * alignment, or negative pitch for bottom-up storage.  This method produces
-     * a width×height byte array with no padding, suitable for GL upload.</p>
-     */
-    private byte[] normalizeBitmapBuffer(FTBitmap bitmap) {
+    /** {@code bitmap} as one coverage byte a pixel, tightly packed and top row first. */
+    static byte[] normalizeBitmapBuffer(FTBitmap bitmap) {
         byte[] source = bitmap.getBuffer();
         int width = bitmap.getWidth();
         int height = bitmap.getHeight();
         int pitch = bitmap.getPitch();
-        if (pitch == width) {
+        // A font's own 1-bit strikes (Cambria's) come back packed eight pixels a byte
+        boolean mono = bitmap.getPixelMode() == FTBitmap.PIXEL_MODE_MONO;
+        if (pitch == width && !mono) {
             return source;
         }
 
         byte[] packed = new byte[width * height];
         int absPitch = Math.abs(pitch);
         for (int row = 0; row < height; row++) {
-            int srcRow = pitch >= 0 ? row : (height - 1 - row);
-            System.arraycopy(source, srcRow * absPitch, packed, row * width, width);
+            int from = (pitch >= 0 ? row : height - 1 - row) * absPitch;
+            if (!mono) {
+                System.arraycopy(source, from, packed, row * width, width);
+                continue;
+            }
+            for (int x = 0; x < width; x++) {
+                if ((source[from + (x >> 3)] & 0x80 >> (x & 7)) != 0) packed[row * width + x] = -1;
+            }
         }
         return packed;
     }

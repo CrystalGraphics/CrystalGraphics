@@ -88,7 +88,7 @@ final class CgWorkerFontContext {
                     job.getBitmapRasterKey());
         }
 
-        byte[] pixels = normalizeBitmapBuffer(bitmap);
+        byte[] pixels = CgFontRegistry.normalizeBitmapBuffer(bitmap);
         // Bearing/size MUST come from this bitmap's own left/top/width/height, NOT from
         // FTGlyphMetrics (the outline's sub-pixel-precise bounding box). FreeType hints/
         // grid-fits the outline to the pixel grid during rendering -- a per-glyph, per-size,
@@ -281,7 +281,7 @@ final class CgWorkerFontContext {
         int width = bitmap.getWidth();
         int height = bitmap.getHeight();
         if (width == 0 || height == 0) return null;
-        return new CgShadowCoverage(normalizeBitmapBuffer(bitmap), width, height, bitmap.getLeft(), bitmap.getTop(), 1);
+        return new CgShadowCoverage(CgFontRegistry.normalizeBitmapBuffer(bitmap), width, height, bitmap.getLeft(), bitmap.getTop(), 1);
     }
 
     private static void loadGlyphOrFallback(FTFace face, int glyphIndex, int loadFlags) {
@@ -290,23 +290,5 @@ final class CgWorkerFontContext {
         } catch (FreeTypeException e) {
             face.loadGlyph(0, loadFlags);
         }
-    }
-
-    private static byte[] normalizeBitmapBuffer(FTBitmap bitmap) {
-        byte[] source = bitmap.getBuffer();
-        int width = bitmap.getWidth();
-        int height = bitmap.getHeight();
-        int pitch = bitmap.getPitch();
-        if (pitch == width) {
-            return source;
-        }
-
-        byte[] packed = new byte[width * height];
-        int absPitch = Math.abs(pitch);
-        for (int row = 0; row < height; row++) {
-            int srcRow = pitch >= 0 ? row : (height - 1 - row);
-            System.arraycopy(source, srcRow * absPitch, packed, row * width, width);
-        }
-        return packed;
     }
 }
