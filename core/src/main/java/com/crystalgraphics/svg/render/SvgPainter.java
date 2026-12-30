@@ -659,11 +659,31 @@ public final class SvgPainter {
             int lines = style.decorations();
             float reach = lines == 0 ? 0f : reach(run, i + 1 < runs.size() ? runs.get(i + 1) : null, style);
             if (lines != 0) decorate(run, style, reach, lines & ~SvgStyle.LINE_THROUGH);
-            if (fill == null && line == null) drawString(run, style, null);
+            if (fill == null && line == null) {
+                drawString(run, style, fillContext == null && lineContext == null ? null
+                        : fromContext(run.owner(), style, fillContext, lineContext));
+            }
             else drawPainted(run, style, SvgTextLayout.bounds(runs), fill, line, fillContext, lineContext);
             if (lines != 0) decorate(run, style, reach, lines & SvgStyle.LINE_THROUGH);
             if (faded != null) faded.close();
         }
+    }
+
+    /** A run's letters in the plain colours {@code context-fill} and {@code context-stroke} give it, which its CSS has not. */
+    private CgEffect fromContext(SvgNode run, SvgStyle style, @Nullable Context fill, @Nullable Context line) {
+        List<CgEffect.Step.Builder> steps = new ArrayList<>(2);
+        int argb = faded(paintOf(fill, style.fill(), run, style).argb(), style.fillOpacity());
+        if (argb >>> 24 != 0) steps.add(CgEffect.fill("fill").paint(argb));
+        float width = style.strokeWidth(SvgPaths.diagonal(vw, vh));
+        argb = faded(paintOf(line, style.stroke(), run, style).argb(), style.strokeOpacity());
+        if (argb >>> 24 != 0 && width > 0f) {
+            steps.add(CgEffect.stroke("stroke").width(width).align(CgEffect.Align.CENTRE).paint(argb));
+        }
+        return CgEffect.of(steps.toArray(new CgEffect.Step.Builder[0]));
+    }
+
+    private static int faded(int argb, float opacity) {
+        return Math.round((argb >>> 24) * Math.max(0f, Math.min(1f, opacity))) << 24 | argb & 0xFFFFFF;
     }
 
     /** How long {@code g}'s lines are: over the room {@code letter-spacing} or {@code textLength} left after it, too. */
