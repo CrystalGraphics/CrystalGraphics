@@ -106,7 +106,7 @@ public final class SvgClipPath extends SvgTypedNode<SvgClipPath> {
                 continue;
             }
             SvgStyle style = shape.svgStyle();
-            if (style.hidden()) continue;
+            if (style.hidden() || !ruled.visible()) continue;
             CgVectorPath path = shape.geometry(style, vw, vh);
             if (path.isEmpty()) continue;
             Matrix4f own = style.transform(path, vw, vh);
