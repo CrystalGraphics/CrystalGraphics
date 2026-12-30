@@ -12115,6 +12115,7 @@ com/crystalgraphics/media/demux/CgDemuxer
   extends java/lang/Object
   implements java/io/Closeable
   method public audio (III)Lcom/crystalgraphics/media/demux/CgDemuxer$AudioDecoder;
+  method public cheapSeeks ()Z
   method public softwareVideo (IJ)Lcom/crystalgraphics/media/demux/CgDemuxer$VideoDecoder;
   method public tracks ()Ljava/util/List;
   method public,abstract audio (II)Lcom/crystalgraphics/media/demux/CgDemuxer$AudioDecoder;
@@ -12179,10 +12180,108 @@ com/crystalgraphics/media/demux/CgFfmpegDemuxer
   method public read (Lcom/crystalgraphics/media/demux/CgDemuxer$Packet;)Z
   method public seek (J)V
   method public softwareVideo (IJ)Lcom/crystalgraphics/media/demux/CgDemuxer$VideoDecoder;
+  method public startAt (J)V
+  method public startTime ()J
   method public tracks ()Ljava/util/List;
   method public video (IJ)Lcom/crystalgraphics/media/demux/CgDemuxer$VideoDecoder;
+  method public,static numberFrom (Lcom/crystalgraphics/media/demux/CgDemuxer$Packet;I)V
   method public,static open (Lcom/crystalgraphics/storage/web/CgByteSource;)Lcom/crystalgraphics/media/demux/CgFfmpegDemuxer;
   method public,static open (Lcom/crystalgraphics/storage/web/CgByteSource;Lcom/crystalgraphics/media/CgMediaCaps;)Lcom/crystalgraphics/media/demux/CgFfmpegDemuxer;
+com/crystalgraphics/media/demux/hls/CgHlsDemuxer
+  access public,final
+  extends java/lang/Object
+  implements com/crystalgraphics/media/demux/CgDemuxer
+  method public audio (II)Lcom/crystalgraphics/media/demux/CgDemuxer$AudioDecoder;
+  method public audio (III)Lcom/crystalgraphics/media/demux/CgDemuxer$AudioDecoder;
+  method public cheapSeeks ()Z
+  method public close ()V
+  method public info ()Lcom/crystalgraphics/media/demux/CgDemuxer$Info;
+  method public packet ()Lcom/crystalgraphics/media/demux/CgDemuxer$Packet;
+  method public read (Lcom/crystalgraphics/media/demux/CgDemuxer$Packet;)Z
+  method public seek (J)V
+  method public stop ()V
+  method public tracks ()Ljava/util/List;
+  method public video (IJ)Lcom/crystalgraphics/media/demux/CgDemuxer$VideoDecoder;
+  method public,static open (Lcom/crystalgraphics/media/demux/hls/CgHlsSource;Lcom/crystalgraphics/media/CgMediaCaps;Ljava/util/function/Consumer;)Lcom/crystalgraphics/media/demux/hls/CgHlsDemuxer;
+com/crystalgraphics/media/demux/hls/CgHlsPlaylist
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Ljava/util/List;Ljava/util/List;Ljava/util/List;JDZ)V
+  method public audio ()Ljava/util/List;
+  method public ended ()Z
+  method public master ()Z
+  method public segments ()Ljava/util/List;
+  method public sequence ()J
+  method public targetDuration ()D
+  method public variants ()Ljava/util/List;
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+  method public,static looksLike ([BI)Z
+  method public,static parse (Ljava/lang/String;)Lcom/crystalgraphics/media/demux/hls/CgHlsPlaylist;
+com/crystalgraphics/media/demux/hls/CgHlsPlaylist$Range
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Ljava/lang/String;JJ)V
+  method public length ()J
+  method public offset ()J
+  method public uri ()Ljava/lang/String;
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/media/demux/hls/CgHlsPlaylist$Rendition
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V
+  method public group ()Ljava/lang/String;
+  method public isDefault ()Z
+  method public language ()Ljava/lang/String;
+  method public name ()Ljava/lang/String;
+  method public uri ()Ljava/lang/String;
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/media/demux/hls/CgHlsPlaylist$Segment
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Lcom/crystalgraphics/media/demux/hls/CgHlsPlaylist$Range;DLcom/crystalgraphics/media/demux/hls/CgHlsPlaylist$Range;Ljava/lang/String;[BJ)V
+  method public at ()Lcom/crystalgraphics/media/demux/hls/CgHlsPlaylist$Range;
+  method public duration ()D
+  method public iv ()[B
+  method public key ()Ljava/lang/String;
+  method public map ()Lcom/crystalgraphics/media/demux/hls/CgHlsPlaylist$Range;
+  method public sequence ()J
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/media/demux/hls/CgHlsPlaylist$Variant
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Ljava/lang/String;JIILjava/lang/String;Ljava/lang/String;)V
+  method public audioGroup ()Ljava/lang/String;
+  method public bandwidth ()J
+  method public codecs ()Ljava/lang/String;
+  method public height ()I
+  method public uri ()Ljava/lang/String;
+  method public width ()I
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/media/demux/hls/CgHlsSource
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Ljava/lang/String;Lcom/crystalgraphics/media/demux/hls/CgHlsSource$Fetch;)V
+  method public beside (Ljava/lang/String;)Lcom/crystalgraphics/media/demux/hls/CgHlsSource;
+  method public fetch ()Lcom/crystalgraphics/media/demux/hls/CgHlsSource$Fetch;
+  method public load ()Lcom/crystalgraphics/media/demux/hls/CgHlsPlaylist;
+  method public url ()Ljava/lang/String;
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/media/demux/hls/CgHlsSource$Fetch
+  access public,abstract,interface
+  extends java/lang/Object
+  method public,abstract open (Ljava/lang/String;)Lcom/crystalgraphics/storage/web/CgByteSource;
 com/crystalgraphics/media/gpu/CgVideoColour
   access public,final
   extends java/lang/Object

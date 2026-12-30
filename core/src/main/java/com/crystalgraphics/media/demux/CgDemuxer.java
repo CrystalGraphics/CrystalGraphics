@@ -34,6 +34,11 @@ public interface CgDemuxer extends Closeable {
     /** An empty packet to read into; reused, and closed by whoever made it. */
     Packet packet();
 
+    /** Whether a seek costs little enough to be made just to look: not over a stream of segments. */
+    default boolean cheapSeeks() {
+        return true;
+    }
+
     /** Fills {@code into} with the next packet; false at the end. */
     boolean read(Packet into) throws IOException;
 

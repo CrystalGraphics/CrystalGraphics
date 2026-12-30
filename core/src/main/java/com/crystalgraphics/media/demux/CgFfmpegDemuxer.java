@@ -46,7 +46,7 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
 
     private final FfDemuxer file;
     private final Info info;
-    private final long start;
+    private long start;
     private final long maxPixels;
 
     private CgFfmpegDemuxer(FfDemuxer file, long maxPixels) {
@@ -104,6 +104,21 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
             if (first == null) first = stream;
         }
         return first;
+    }
+
+    /** The file's own first timestamp, in microseconds, which every time here counts from. */
+    public long startTime() {
+        return start;
+    }
+
+    /** Counts times from another file's first: for a stream read in pieces. Before any packet or decoder is made. */
+    public void startAt(long micros) {
+        start = micros;
+    }
+
+    /** Numbers a packet's track from {@code base}: for a stream read from two files at once. */
+    public static void numberFrom(Packet packet, int base) {
+        ((Held) packet).base = base;
     }
 
     @Override
@@ -181,6 +196,7 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
     private static final class Held implements Packet {
         private final FfPacket packet = new FfPacket();
         private final long start;
+        private int base;
 
         private Held(long start) {
             this.start = start;
@@ -205,7 +221,7 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
 
         @Override
         public int track() {
-            return packet.stream();
+            return base + packet.stream();
         }
 
         @Override

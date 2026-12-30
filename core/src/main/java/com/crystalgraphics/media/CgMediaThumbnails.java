@@ -125,7 +125,8 @@ public final class CgMediaThumbnails {
     private CgTexture2D picture(long micros) throws IOException {
         if (opened == null) {
             opened = opener.open(open -> bytes = open);
-            decoder = opened.demuxer().softwareVideo(1, CgMediaCaps.local().maxPixels());
+            CgDemuxer demuxer = opened.demuxer();
+            decoder = demuxer.cheapSeeks() ? demuxer.softwareVideo(1, CgMediaCaps.local().maxPixels()) : null;
             packet = opened.demuxer().packet();
         }
         if (decoder == null) return null;

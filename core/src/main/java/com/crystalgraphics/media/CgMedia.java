@@ -2,12 +2,18 @@ package com.crystalgraphics.media;
 
 import com.crystalgraphics.job.CgJobLoop;
 import com.crystalgraphics.media.demux.CgFfmpegDemuxer;
+import com.crystalgraphics.media.demux.hls.CgHlsDemuxer;
+import com.crystalgraphics.media.demux.hls.CgHlsPlaylist;
+import com.crystalgraphics.media.demux.hls.CgHlsSource;
 import com.crystalgraphics.storage.web.CgByteSource;
+import com.crystalgraphics.storage.web.CgWeb;
 
+import javax.annotation.Nullable;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 
 /**
- * Plays sound and video from a file, a resource id, a {@code data:} URL or a web address.
+ * Plays sound and video from a file, a resource id, a {@code data:} URL or a web address, an HLS playlist included.
  *
  * <pre>{@code
  * CgMediaPlayer music = CgMedia.open("mymod:music/theme.ogg");
@@ -38,12 +44,16 @@ public final class CgMedia {
     }
 
     public static CgMediaPlayer open(String url) {
-        return player(() -> CgByteSource.open(url), CgMediaCaps.forPath(url));
+        CgHlsSource at = CgWeb.isOfServer(url.trim())
+                ? new CgHlsSource(CgWeb.address(url.trim()), CgByteSource::openFromServer)
+                : new CgHlsSource(url.trim(), CgByteSource::open);
+        return player(() -> CgByteSource.open(url), CgMediaCaps.forPath(url), at);
     }
 
     /** An address a server's UI named: fetched by the server and sent over the game's connection. */
     public static CgMediaPlayer openFromServer(String url) {
-        return player(() -> CgByteSource.openFromServer(url), CgMediaCaps.strict());
+        return player(() -> CgByteSource.openFromServer(url), CgMediaCaps.strict(),
+                new CgHlsSource(CgWeb.address(url.trim()), CgByteSource::openFromServer));
     }
 
     /**
@@ -59,7 +69,7 @@ public final class CgMedia {
         return player(() -> {
             if (bytes.length == 0) throw new IOException(name + " is empty");
             return CgByteSource.of(bytes);
-        }, CgMediaCaps.strict());
+        }, CgMediaCaps.strict(), null);
     }
 
     private static volatile boolean gamePaused;
@@ -77,12 +87,18 @@ public final class CgMedia {
         CgByteSource open() throws IOException;
     }
 
-    private static CgMediaPlayer player(Opener source, CgMediaCaps caps) {
+    /** {@code playlists} is how a playlist's neighbours are read, or null where it has none to name. */
+    private static CgMediaPlayer player(Opener source, CgMediaCaps caps, @Nullable CgHlsSource playlists) {
         CgJobLoop caller = CgJobLoop.current();
         CgMediaPlayer player = new CgMediaPlayer(opening -> {
             CgByteSource bytes = source.open();
             opening.accept(bytes);
             try {
+                if (playlists != null && isPlaylist(bytes)) {
+                    bytes.close();
+                    CgHlsDemuxer stream = CgHlsDemuxer.open(playlists, caps, opening);
+                    return new CgMediaPlayer.Opened(stream, stream::stop);
+                }
                 return new CgMediaPlayer.Opened(CgFfmpegDemuxer.open(bytes, caps), bytes);
             } catch (IOException | RuntimeException | UnsatisfiedLinkError e) {
                 bytes.close();
@@ -92,5 +108,12 @@ public final class CgMedia {
         CgMediaThread.add(player);
         player.startDemuxing();
         return player;
+    }
+
+    private static boolean isPlaylist(CgByteSource bytes) throws IOException {
+        ByteBuffer head = ByteBuffer.allocate(10);
+        while (head.hasRemaining() && bytes.read(head.position(), head) > 0) {
+        }
+        return CgHlsPlaylist.looksLike(head.array(), head.position());
     }
 }

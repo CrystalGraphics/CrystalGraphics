@@ -38,3 +38,5 @@ Lock order is player, then video (`CgMediaVideo`), then picture: never take the 
   by the demux thread.
 - Pixels on the CPU (`snapshot()`, `CgMediaThumbnails`) come from `gpu/CgVideoPixels`, a port of `yuv.shader`'s maths:
   change the shader and change it too; the `media` scene compares them.
+- HLS: `demux/hls`. FFmpeg reads a playlist's segments as one forward-only file, and a seek opens a new demuxer at the
+  segment holding the time; decoders outlive it. `CgHlsDemuxer.stop` must never wait on a fetch.
