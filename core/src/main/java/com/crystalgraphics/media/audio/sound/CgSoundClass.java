@@ -37,6 +37,9 @@ public final class CgSoundClass {
     /** Menus: plays on while the game is paused. */
     public static final CgSoundClass UI = new CgSoundClass("crystalgraphics:ui", MASTER)
             .host(CgHostVolume.Category.UI).submix("ui").pausesWithGame(false);
+    /** Videos and music a UI plays ({@code CgMedia}): its {@link #volume} is over every player's. */
+    public static final CgSoundClass MEDIA = new CgSoundClass("crystalgraphics:media", MASTER)
+            .submix("media").pausesWithGame(false);
 
     private final String id;
     @Nullable

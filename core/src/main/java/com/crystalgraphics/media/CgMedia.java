@@ -61,6 +61,17 @@ public final class CgMedia {
         });
     }
 
+    private static volatile boolean gamePaused;
+
+    /** For the host's audio engine: holds the players that {@link CgMediaPlayer#pausesWithGame(boolean)}. */
+    public static void gamePaused(boolean paused) {
+        gamePaused = paused;
+    }
+
+    static boolean gamePaused() {
+        return gamePaused;
+    }
+
     interface Opener {
         CgByteSource open() throws IOException;
     }

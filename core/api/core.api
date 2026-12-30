@@ -11352,6 +11352,7 @@ com/crystalgraphics/material/shader/syntax/CgShaderTokens
 com/crystalgraphics/media/CgMedia
   access public,final
   extends java/lang/Object
+  method public,static gamePaused (Z)V
   method public,static open (Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public,static open (Ljava/lang/String;[B)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public,static openFromServer (Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaPlayer;
@@ -11385,6 +11386,7 @@ com/crystalgraphics/media/CgMediaEvent
   field public,static,final PAUSE Lcom/crystalgraphics/media/CgMediaEvent;
   field public,static,final PLAY Lcom/crystalgraphics/media/CgMediaEvent;
   field public,static,final PLAYING Lcom/crystalgraphics/media/CgMediaEvent;
+  field public,static,final RATECHANGE Lcom/crystalgraphics/media/CgMediaEvent;
   field public,static,final SEEKED Lcom/crystalgraphics/media/CgMediaEvent;
   field public,static,final SEEKING Lcom/crystalgraphics/media/CgMediaEvent;
   field public,static,final TIMEUPDATE Lcom/crystalgraphics/media/CgMediaEvent;
@@ -11414,7 +11416,10 @@ com/crystalgraphics/media/CgMediaPlayer
   method public onEvent (Ljava/util/function/Consumer;)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public pause ()Lcom/crystalgraphics/media/CgMediaPlayer;
   method public paused ()Z
+  method public pausesWithGame (Z)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public play ()Lcom/crystalgraphics/media/CgMediaPlayer;
+  method public playbackRate ()D
+  method public playbackRate (D)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public readyState ()Lcom/crystalgraphics/media/CgMediaPlayer$ReadyState;
   method public release ()V
   method public seek (D)Lcom/crystalgraphics/media/CgMediaPlayer;
@@ -11869,6 +11874,7 @@ com/crystalgraphics/media/audio/sound/CgSoundClass
   extends java/lang/Object
   field public,static,final AMBIENT Lcom/crystalgraphics/media/audio/sound/CgSoundClass;
   field public,static,final MASTER Lcom/crystalgraphics/media/audio/sound/CgSoundClass;
+  field public,static,final MEDIA Lcom/crystalgraphics/media/audio/sound/CgSoundClass;
   field public,static,final MUSIC Lcom/crystalgraphics/media/audio/sound/CgSoundClass;
   field public,static,final SFX Lcom/crystalgraphics/media/audio/sound/CgSoundClass;
   field public,static,final UI Lcom/crystalgraphics/media/audio/sound/CgSoundClass;

@@ -339,6 +339,81 @@ public class CgMediaPlayerTest {
         assertEquals(0.1, player.duration(), 0.01);
     }
 
+    @Test
+    public void aStretchedToneKeepsItsPitch() {
+        for (double rate : new double[] {0.5, 1, 2}) {
+            CgTimeStretch stretch = new CgTimeStretch();
+            float[] in = new float[960 * 2], out = new float[CgTimeStretch.HOP * 2];
+            int fed = 0, made = 0, crossings = 0;
+            float last = 0;
+            while (made < 48_000) {
+                if (stretch.hop(out, rate)) {
+                    for (int i = 0; i < CgTimeStretch.HOP; i++) {
+                        float sample = out[i * 2];
+                        if (rate == 1) assertEquals(tone(made + i), sample, 1e-4f);
+                        if (last < 0 && sample >= 0) crossings++;
+                        last = sample;
+                    }
+                    made += CgTimeStretch.HOP;
+                    continue;
+                }
+                assertTrue(stretch.writable() >= 960);
+                for (int i = 0; i < 960; i++) in[i * 2] = in[i * 2 + 1] = tone(fed + i);
+                stretch.write(in, 0, 960);
+                fed += 960;
+            }
+            assertEquals("pitch at " + rate, 440, crossings, 9);
+            assertEquals("input used at " + rate, 48_000 * rate, fed, 4000);
+        }
+    }
+
+    private static float tone(int frame) {
+        return (float) (0.5 * Math.sin(2 * Math.PI * 440 * frame / 48_000));
+    }
+
+    @Test
+    public void aRateMovesItsTimeFaster() {
+        byte[] bytes = wav(48_000, 48_000 * 8);
+        CgMediaPlayer player = player(opening -> {
+            CgByteSource source = CgByteSource.of(bytes);
+            return new CgMediaPlayer.Opened(CgFfmpegDemuxer.open(source), source);
+        });
+        player.play();
+        run(player, 1);
+        double before = player.currentTime();
+        player.playbackRate(2);
+        run(player, 2);
+        // Up to half a second already written plays at the old rate
+        assertEquals(before + 4, player.currentTime(), 0.6);
+        double at = player.currentTime();
+        run(player, 0.5);
+        assertEquals(at + 1, player.currentTime(), 0.05);
+    }
+
+    @Test
+    public void aGamePauseHoldsOnlyThoseThatAsked() {
+        byte[] bytes = wav(48_000, 48_000 * 4);
+        CgMediaPlayer player = player(opening -> {
+            CgByteSource source = CgByteSource.of(bytes);
+            return new CgMediaPlayer.Opened(CgFfmpegDemuxer.open(source), source);
+        });
+        player.pausesWithGame(true).play();
+        run(player, 0.5);
+        CgMedia.gamePaused(true);
+        try {
+            run(player, 0.1);
+            double at = player.currentTime();
+            run(player, 1);
+            assertEquals(at, player.currentTime(), 0.001);
+            assertFalse(player.paused());
+        } finally {
+            CgMedia.gamePaused(false);
+        }
+        double at = player.currentTime();
+        run(player, 0.5);
+        assertEquals(at + 0.5, player.currentTime(), 0.05);
+    }
+
     /** Mono 16-bit silence with a WAV header. */
     private static byte[] wav(int rate, int frames) {
         ByteBuffer out = ByteBuffer.allocate(44 + frames * 2).order(ByteOrder.LITTLE_ENDIAN);

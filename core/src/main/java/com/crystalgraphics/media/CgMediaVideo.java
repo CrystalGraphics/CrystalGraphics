@@ -79,9 +79,9 @@ final class CgMediaVideo {
     }
 
     /** Shows the frame for this redraw to {@code show}, which must have copied it by the time it returns. */
-    synchronized boolean choose(long now, long interval, long media, boolean moving, Consumer<CgVideoFrame> show) {
+    synchronized boolean choose(long now, long interval, long media, double rate, boolean moving, Consumer<CgVideoFrame> show) {
         if (generation != player.videoGeneration()) return false;
-        CgVideoFrame frame = chooser.choose(now, now + interval, media, 1, moving);
+        CgVideoFrame frame = chooser.choose(now, now + interval, media, rate, moving);
         if (frame == null) return false;
         show.accept(frame);
         return true;

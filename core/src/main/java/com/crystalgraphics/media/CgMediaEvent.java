@@ -23,6 +23,7 @@ public enum CgMediaEvent {
     TIMEUPDATE,
     ENDED,
     VOLUMECHANGE,
+    RATECHANGE,
     /** It cannot go on; {@link CgMediaPlayer#error()} says why. */
     ERROR
 }

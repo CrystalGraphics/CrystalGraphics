@@ -1,5 +1,6 @@
 package com.crystalgraphics.media.audio;
 
+import com.crystalgraphics.media.CgMedia;
 import com.crystalgraphics.media.audio.active.CgActiveSounds;
 import com.crystalgraphics.media.audio.active.CgAudioListener;
 import com.crystalgraphics.media.audio.device.CgAudioDevice;
@@ -518,6 +519,7 @@ public final class CgAudioEngine extends CgWorldSubsystem {
         if (paused != postedPaused) {
             postedPaused = paused;
             queue.paused(paused);
+            CgMedia.gamePaused(paused);
         }
         // After SHAKE: the camera system's pose where it has the camera, else the host's own view of this frame.
         CgCameraSystem cameras = world().subsystem(CgCameraSystem.class);

@@ -4,6 +4,7 @@ import com.crystalgraphics.media.audio.mixer.CgPcmRing;
 import com.crystalgraphics.media.audio.mixer.CgPcmVoice;
 import com.crystalgraphics.api.texture.CgTexture;
 import com.crystalgraphics.media.demux.CgDemuxer;
+import com.crystalgraphics.media.audio.sound.CgSoundClass;
 import com.crystalgraphics.media.gpu.CgVideoTexture;
 import com.crystalgraphics.media.video.CgVideoFrame;
 import javax.annotation.Nullable;
@@ -28,6 +29,7 @@ import java.util.function.LongSupplier;
  * player.play();
  * player.seek(12.5);
  * player.volume(0.5f);
+ * player.playbackRate(1.5);    // at the same pitch
  * player.release();
  * }</pre>
  *
@@ -48,6 +50,9 @@ import java.util.function.LongSupplier;
  *   <li>Commands and getters are safe from any thread. Times are seconds.</li>
  *   <li>{@link #duration()} is NaN until {@link CgMediaEvent#LOADEDMETADATA}, and where the file does not say.</li>
  *   <li>{@link #play()} on one that ended starts it again.</li>
+ *   <li>A new {@link #playbackRate} is heard within half a second.</li>
+ *   <li>A game pause stops only those that asked for it ({@link #pausesWithGame(boolean)}).</li>
+ *   <li>{@code CgSoundClass.MEDIA.volume} is over every player's.</li>
  *   <li>A video nothing has drawn for a second keeps its sound and stops decoding pictures.</li>
  * </ul>
  */
@@ -59,7 +64,9 @@ public final class CgMediaPlayer implements AutoCloseable {
     private static final int RATE = CgMediaSink.RATE, CHANNELS = CgMediaSink.CHANNELS;
     private static final int RING = RATE * 2;
     /** Sound ready before it starts, grown after each time it runs dry. */
-    private static final int FIRST_TARGET = RATE / 10, MOST_TARGET = RATE * 3 / 2, ENOUGH = RATE;
+    private static final int FIRST_TARGET = RATE / 10, MOST_TARGET = RATE * 3 / 2, ENOUGH = RATE * 2 / 5;
+    /** As far ahead as it writes, so that a new rate is soon heard. */
+    private static final int AHEAD = RATE / 2;
     /** What each packet queue reads ahead to; both may run over while the other still wants more, to the cap. */
     private static final int AUDIO_PACKETS = 256, VIDEO_PACKETS = 60, AUDIO_BYTES = 2 << 20, QUEUE_CAP = 48 << 20;
     private static final long UNSEEN_NANOS = 1_000_000_000L, MAX_PIXELS = 4096L * 2304;
@@ -87,6 +94,10 @@ public final class CgMediaPlayer implements AutoCloseable {
     private volatile boolean released;
     private boolean disposed, demuxing, paused = true, ended, seeking, waiting, muted, loop;
     private float volume = 1;
+    private double playbackRate = 1;
+    private boolean pausesWithGame, gameHeld;
+    private float sentGain;
+    private final CgRateMap timeline = new CgRateMap();
     private ReadyState state = ReadyState.HAVE_NOTHING;
     @Nullable
     private CgMediaError error;
@@ -125,9 +136,13 @@ public final class CgMediaPlayer implements AutoCloseable {
     private CgDemuxer.Packet held;
     private CgPcmVoice voice;
     private boolean voiceStarted;
-    private double base;
+    /** Made the first time the rate is not 1. */
+    @Nullable
+    private CgTimeStretch stretch;
+    @Nullable
+    private float[] raw;
     private int target = FIRST_TARGET, starved;
-    /** The media sample the ring has been written up to. */
+    /** Frames written into the voice's ring. */
     private long written;
     private long timeupdateAt;
     private boolean canPlayThrough, loadedData;
@@ -180,6 +195,29 @@ public final class CgMediaPlayer implements AutoCloseable {
     public synchronized CgMediaPlayer loop(boolean on) {
         loop = on;
         return this;
+    }
+
+    /** Held while the game is paused, without being {@link #paused()}. Off unless asked. */
+    public synchronized CgMediaPlayer pausesWithGame(boolean on) {
+        pausesWithGame = on;
+        return this;
+    }
+
+    /** 0.25 to 4, at the same pitch. */
+    public CgMediaPlayer playbackRate(double times) {
+        synchronized (this) {
+            double next = Math.max(0.25, Math.min(4, times));
+            if (next != playbackRate) {
+                playbackRate = next;
+                emit(CgMediaEvent.RATECHANGE);
+            }
+        }
+        wake.run();
+        return this;
+    }
+
+    public synchronized double playbackRate() {
+        return playbackRate;
     }
 
     /** 0 to 1. */
@@ -269,7 +307,7 @@ public final class CgMediaPlayer implements AutoCloseable {
     /** How far from the start is decoded and ready, in seconds. */
     public synchronized double buffered() {
         double at = currentTime();
-        double ahead = voice == null || seeking ? 0 : voice.ring().queued() / (double) RATE;
+        double ahead = voice == null || seeking ? 0 : voice.ring().queued() / (double) RATE * playbackRate;
         return Double.isNaN(duration()) ? at + ahead : Math.min(duration(), at + ahead);
     }
 
@@ -503,17 +541,19 @@ public final class CgMediaPlayer implements AutoCloseable {
         CgMediaVideo frames;
         long now, interval, media;
         boolean moving;
+        double rate;
         synchronized (this) {
             frames = video;
             if (frames == null || released) return false;
             now = lastSeen = nanos.getAsLong();
             // Asked twice in one redraw, it answers the same frame
             interval = lastChosen == 0 ? 16_666_667 : Math.max(2_000_000, Math.min(50_000_000, now - lastChosen));
-            moving = !paused && !waiting && !seeking && !ended && now - lastChosen >= 2_000_000;
+            moving = !paused && !waiting && !seeking && !ended && !gameHeld && now - lastChosen >= 2_000_000;
             lastChosen = now;
             media = (long) (clock(now) * 1e6);
+            rate = playbackRate;
         }
-        boolean shown = frames.choose(now / 1000, interval / 1000, media, moving, show);
+        boolean shown = frames.choose(now / 1000, interval / 1000, media, rate, moving, show);
         wake.run();
         return shown;
     }
@@ -542,8 +582,8 @@ public final class CgMediaPlayer implements AutoCloseable {
     /** {@link #position()} between the output's steps: it runs with the wall clock and is drawn towards it. */
     private double clock(long now) {
         double target = currentTime();
-        double predicted = clockMedia + (now - clockNanos) / 1e9;
-        if (paused || waiting || seeking || ended || Math.abs(target - predicted) > 0.05) predicted = target;
+        double predicted = clockMedia + (now - clockNanos) / 1e9 * playbackRate;
+        if (paused || waiting || seeking || ended || gameHeld || Math.abs(target - predicted) > 0.05) predicted = target;
         else predicted += (target - predicted) * 0.1;
         clockMedia = predicted;
         clockNanos = now;
@@ -560,23 +600,34 @@ public final class CgMediaPlayer implements AutoCloseable {
         }
         CgMediaVideo frames = video;
         boolean pumped = frames != null && frames.pump();
+        if (stretch == null && playbackRate() != 1) {
+            stretch = new CgTimeStretch();
+            raw = new float[pcm.length];
+        }
         CgPcmRing ring = voice.ring();
         if (ring.ended()) return pumped;
         try {
             if (pcmAt < pcmFrames) return write(ring) || pumped;
+            if (stretch != null && stretched(ring)) return true;
             if (decoder == null || soundDone) return silence() || pumped;
-            int count = decoder.decode(pcm);
+            if (stretch != null && stretch.writable() < raw.length / CHANNELS) return pumped;
+            float[] into = stretch == null ? pcm : raw;
+            int count = decoder.decode(into);
             if (count > 0) {
-                pcmFrames = count;
-                pcmAt = 0;
-                skip(decoder.time());
-                write(ring);
+                int from = skipped(decoder.time(), count);
+                if (stretch == null) {
+                    pcmFrames = count;
+                    pcmAt = from;
+                    write(ring);
+                } else {
+                    stretch.write(raw, from, count - from);
+                }
                 return true;   // though a seek may have dropped all of it
             }
             if (count < 0) {
                 // A track shorter than the pictures goes on as silence
-                if (video != null && info.duration() >= 0 && written < endSample()) soundDone = true;
-                else ring.end();
+                if (video != null && info.duration() >= 0 && writtenTo() < endSample()) soundDone = true;
+                else end(ring);
                 return true;
             }
             return feed() || pumped;
@@ -584,6 +635,35 @@ public final class CgMediaPlayer implements AutoCloseable {
             fail(CgMediaError.Code.DECODE, e.getMessage());
             return false;
         }
+    }
+
+    /** A hop at the current rate, if the stretcher holds enough. */
+    private boolean stretched(CgPcmRing ring) {
+        double rate;
+        synchronized (this) {
+            rate = playbackRate;
+            if (rate != timeline.rate()) timeline.change(written / (double) RATE, rate);
+        }
+        if (!stretch.hop(pcm, rate)) return false;
+        pcmFrames = CgTimeStretch.HOP;
+        pcmAt = 0;
+        write(ring);
+        return true;
+    }
+
+    /** No more sound: the ring ends once the stretcher has given up what it holds. */
+    private void end(CgPcmRing ring) {
+        if (stretch == null) {
+            ring.end();
+            return;
+        }
+        stretch.finish();
+        if (!stretched(ring)) ring.end();
+    }
+
+    /** The media sample written up to. */
+    private synchronized long writtenTo() {
+        return (long) (timeline.media(written / (double) RATE) * RATE);
     }
 
     /** A new ring and voice for where a seek, or the start, goes. */
@@ -595,25 +675,26 @@ public final class CgMediaPlayer implements AutoCloseable {
         held = null;
         voice = new CgPcmVoice(new CgPcmRing(CHANNELS, RING), RATE, RATE, 1);
         voiceStarted = false;
-        base = seekTo;
+        timeline.reset(seekTo, 1);
+        if (stretch != null) stretch.reset();
         skipBefore = (long) (seekTo * 1e6);
-        written = (long) (seekTo * RATE);
+        written = 0;
         pcmAt = pcmFrames = 0;
         sentEnd = soundDone = canPlayThrough = false;
         starved = 0;
     }
 
     /** Sound before where a seek asked for is decoded and dropped. */
-    private void skip(long time) {
-        if (time == Long.MIN_VALUE || time >= skipBefore) return;
-        pcmAt = (int) Math.min(pcmFrames, (skipBefore - time) * RATE / 1_000_000);
+    private int skipped(long time, int frames) {
+        if (time == Long.MIN_VALUE || time >= skipBefore) return 0;
+        return (int) Math.min(frames, (skipBefore - time) * RATE / 1_000_000);
     }
 
     private boolean write(CgPcmRing ring) {
         int wrote = 0;
         while (pcmAt < pcmFrames) {
-            int n = Math.min(pcmFrames - pcmAt, ring.writable());
-            if (n == 0) break;
+            int n = Math.min(Math.min(pcmFrames - pcmAt, ring.writable()), Math.max(AHEAD, target + AHEAD / 2) - ring.queued());
+            if (n <= 0) break;
             System.arraycopy(pcm, pcmAt * CHANNELS, ring.data(), ring.writeAt() * CHANNELS, n * CHANNELS);
             ring.wrote(n);
             pcmAt += n;
@@ -630,8 +711,9 @@ public final class CgMediaPlayer implements AutoCloseable {
     /** A file with no sound plays silence, which is its clock; never far ahead of pictures that are being watched. */
     private boolean silence() {
         long end = endSample();
-        if (written >= end) {
-            voice.ring().end();
+        long at = writtenTo();
+        if (at >= end) {
+            end(voice.ring());
             return true;
         }
         CgMediaVideo frames = video;
@@ -639,9 +721,16 @@ public final class CgMediaPlayer implements AutoCloseable {
         if (frames != null && !unseen() && frames.decodedUpTo() != Long.MAX_VALUE) {
             limit = Math.min(end, frames.decodedUpTo() * RATE / 1_000_000 + RATE / 4);
         }
-        pcmFrames = (int) Math.max(0, Math.min(pcm.length / CHANNELS, limit - written));
-        if (pcmFrames == 0) return false;
-        Arrays.fill(pcm, 0, pcmFrames * CHANNELS, 0);
+        float[] into = stretch == null ? pcm : raw;
+        int room = stretch == null ? pcm.length / CHANNELS : Math.min(raw.length / CHANNELS, stretch.writable());
+        int quiet = (int) Math.max(0, Math.min(room, limit - at));
+        if (quiet == 0) return false;
+        Arrays.fill(into, 0, quiet * CHANNELS, 0);
+        if (stretch != null) {
+            stretch.write(raw, 0, quiet);
+            return true;
+        }
+        pcmFrames = quiet;
         pcmAt = 0;
         return write(voice.ring());
     }
@@ -689,6 +778,12 @@ public final class CgMediaPlayer implements AutoCloseable {
     }
 
     private void advance() {
+        boolean held = pausesWithGame && CgMedia.gamePaused();
+        if (held != gameHeld) {
+            gameHeld = held;
+            voice.hold(held || paused || waiting || seeking);
+        }
+        if (voiceStarted && gain() != sentGain) sink.gain(voice, sentGain = gain());
         CgPcmRing ring = voice.ring();
         int queued = ring.queued();
         boolean all = ring.ended();
@@ -718,7 +813,7 @@ public final class CgMediaPlayer implements AutoCloseable {
             state = ReadyState.HAVE_ENOUGH_DATA;
             emit(CgMediaEvent.CANPLAYTHROUGH);
         }
-        if (paused) return;
+        if (paused || gameHeld) return;
         if (all && (voice.done() || queued <= 1)) {
             finish();
             return;
@@ -741,10 +836,10 @@ public final class CgMediaPlayer implements AutoCloseable {
     }
 
     private void begin() {
-        voice.hold(false);
+        voice.hold(gameHeld);
         if (!voiceStarted) {
             voiceStarted = true;
-            sink.play(voice, gain());
+            sink.play(voice, sentGain = gain());
         }
         timeupdateAt = nanos.getAsLong();
         emit(CgMediaEvent.PLAYING);
@@ -782,18 +877,18 @@ public final class CgMediaPlayer implements AutoCloseable {
 
     private double position() {
         if (voice == null || decodeGeneration != generation) return seekTo;
-        double played = voice.played() - (paused || waiting ? 0 : sink.latency());
-        double at = base + Math.max(0, played);
+        double played = voice.played() - (paused || waiting || gameHeld ? 0 : sink.latency());
+        double at = timeline.media(Math.max(0, played));
         double length = duration();
         return Double.isNaN(length) ? at : Math.min(at, length);
     }
 
     private float gain() {
-        return muted ? 0 : volume;
+        return muted ? 0 : volume * CgSoundClass.MEDIA.volume();
     }
 
     private void regain() {
-        if (voiceStarted) sink.gain(voice, gain());
+        if (voiceStarted) sink.gain(voice, sentGain = gain());
         emit(CgMediaEvent.VOLUMECHANGE);
     }
 

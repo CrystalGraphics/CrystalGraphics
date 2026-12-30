@@ -24,3 +24,8 @@
   A sample of more than 8 bits is two bytes in `RG8`, which filters exactly. Change either and run the harness's `media`
   scene on both devices.
 - A project file or anything held in memory opens with `CgMedia.open(name, bytes)`; `CgWaveform` reads its peaks.
+- `playbackRate`: `CgTimeStretch` (WSOLA) sits between the decoder and the ring, and `CgRateMap` turns the voice's
+  seconds into media time. The ring is kept half a second full, so a new rate is heard soon.
+- A loop is a seek to 0, as in a browser. A game pause holds only players that ask (`pausesWithGame`), as told by
+  `CgMedia.gamePaused`.
+- `CgMediaSyncTest` is the sync gate: a flash-and-beep clip, pictures within 20 ms of their beeps at any rate.
