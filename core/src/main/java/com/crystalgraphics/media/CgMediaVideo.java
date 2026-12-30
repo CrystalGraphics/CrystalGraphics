@@ -12,6 +12,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 /**
@@ -22,6 +23,9 @@ final class CgMediaVideo {
 
     /** One shown and four ahead; one more each time the decode falls behind, up to the most. */
     private static final int FRAMES = 5, MOST_FRAMES = 12;
+    /** The bytes every player's added frames may hold between them, so that many behind at once do not all deepen. */
+    private static final long GROWTH_BUDGET = 96L << 20;
+    private static final AtomicLong GROWN = new AtomicLong();
     private static final double LATE = 0.1;
 
     private final CgMediaPlayer player;
@@ -52,6 +56,7 @@ final class CgMediaVideo {
     private CgVideoFrame last;
     private final List<CgVideoFrame> frames = new ArrayList<>(MOST_FRAMES);
     private int underflows;
+    private long grown;
     /** A GPU draws this: frames are staged for upload as they are decoded. */
     volatile boolean staging;
 
@@ -132,7 +137,12 @@ final class CgMediaVideo {
         CgVideoFrame frame = chooser.choose(now, now + interval, media, rate, moving);
         if (chooser.underflows() != underflows) {
             underflows = chooser.underflows();
-            if (!drained && frames.size() < MOST_FRAMES) addFrame();
+            long bytes = last == null ? 0 : last.bytes();
+            if (!drained && frames.size() < MOST_FRAMES && GROWN.get() + bytes <= GROWTH_BUDGET) {
+                GROWN.addAndGet(bytes);
+                grown += bytes;
+                addFrame();
+            }
         }
         if (frame == null) return false;
         shownAt = frame.time();
@@ -298,6 +308,8 @@ final class CgMediaVideo {
         if (held != null) held.close();
         held = null;
         for (CgVideoFrame frame : frames) frame.unstage();
+        GROWN.addAndGet(-grown);
+        grown = 0;
         if (decoder != null) decoder.close();
         decoder = null;
     }
