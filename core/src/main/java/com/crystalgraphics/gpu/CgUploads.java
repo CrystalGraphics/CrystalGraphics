@@ -32,7 +32,8 @@ import java.util.EnumSet;
  *       texture or buffer copies from on the GPU.
  *       A block is made on the render thread only, so a lease off it that finds no room takes direct memory (a miss),
  *       and the next frame grows the pool by what missed, up to {@code -Dcrystalgraphics.uploads.cap} bytes (128 MB).
- *       A block is reused once nothing is leased from it and the last frame that read it has retired.</li>
+ *       A block is reused once nothing is leased from it and the last frame that read it has retired. Direct blocks a
+ *       miss made are pooled too, and those past the cap are let go once idle.</li>
  *   <li>{@link Tier#DIRECT}: pooled direct memory, made on any thread, written by the device at the call.
  *       {@code -Dcrystalgraphics.uploads.tier=direct} forces it.</li>
  * </ul>
@@ -50,7 +51,7 @@ public final class CgUploads {
             CgVar.DEV | CgVar.RESTART, "Bytes in an upload block; a lease over half a block gets one of its own.").get();
     private static final long CAP = CgVar.integer("crystalgraphics.uploads.cap", 128 << 20, 0, Integer.MAX_VALUE,
             CgVar.DEV | CgVar.RESTART, "Bytes the unpack pool grows to: past it a lease finding no room takes direct memory,"
-                    + " and direct blocks are not pooled.").get();
+                    + " which is pooled, and past these bytes again let go once idle.").get();
     /**
      * What the first tick makes, ahead of a load's uploads: each new block's mapping waits for a threaded driver's queue,
      * deepest behind the loading screen's compiles (two blocks grown mid-load held it 478 and 392 ms, Forge 1.20.1).
@@ -60,6 +61,9 @@ public final class CgUploads {
     private static final boolean FORCE_DIRECT = CgVar.choice("crystalgraphics.uploads.tier", Tier.UNPACK,
             CgVar.DEV | CgVar.RESTART, "unpack: leases from persistently mapped device buffers, copied on the GPU."
                     + " direct: from direct memory, which the device writes at the call.").get() == Tier.DIRECT;
+
+    /** Frames a direct block past the cap lies free before it is left to the collector. */
+    static final int IDLE_FRAMES = 600;
 
     private static final int LEASES = CgTrace.name("upload.leases");
     private static final int LEASE_BYTES = CgTrace.name("upload.lease-bytes");
@@ -79,6 +83,8 @@ public final class CgUploads {
         int cursor, outstanding;
         /** The newest frame an upload read it in; -1 if none since it was last reused. */
         long lastUse = -1;
+        /** The frame it last went free in. */
+        long freed;
 
         Block(CgGpuBuffer buffer, ByteBuffer memory, int capacity, int generation) {
             this.buffer = buffer;
@@ -179,6 +185,7 @@ public final class CgUploads {
                 reuse(b);
             }
             if (tier == Tier.UNPACK && (missedBytes > 0 || unpackBytes == 0)) grow();
+            if (directBytes > CAP) trim();
         }
         CgTrace.counter(CgChannels.GL, POOL_BYTES, unpackBytes + directBytes);
     }
@@ -300,11 +307,29 @@ public final class CgUploads {
     private static void reuse(Block b) {
         b.cursor = 0;
         b.lastUse = -1;
-        if (b.buffer == null && directBytes > CAP) {
-            directBytes -= b.capacity;   // over the cap: left to the collector
-            return;
-        }
+        b.freed = CgFrameRing.frame();
         free.add(b);
+    }
+
+    /**
+     * Lets idle direct blocks past the cap go. Not as soon as they are free: a steady demand above the cap would then
+     * allocate its blocks again every few frames, gigabytes left to the collector.
+     */
+    private static void trim() {
+        long idle = CgFrameRing.frame() - IDLE_FRAMES;
+        for (int i = free.size() - 1; i >= 0 && directBytes > CAP; i--) {
+            Block b = free.get(i);
+            if (b.buffer != null || b.freed > idle) continue;
+            free.remove(i);
+            directBytes -= b.capacity;
+        }
+    }
+
+    /** Bytes of direct blocks held. */
+    static long directBytes() {
+        synchronized (LOCK) {
+            return directBytes;
+        }
     }
 
     private static void release(CgGpuBuffer buffer) {
