@@ -394,6 +394,29 @@ public class CgMediaPlayerTest {
         assertEquals(0, file.openPackets);
     }
 
+    /** Silence is written only a little past the pictures decoded, so no more than that may be waited for. */
+    @Test
+    public void picturesAloneComeBackFromEveryStall() {
+        file.pictures = true;
+        file.sounds = false;
+        file.packets = 3000;
+        CgMediaPlayer player = player();
+        player.play();
+        for (int stall = 1; stall <= 6; stall++) {
+            watch(player, 1);
+            // Drawn on with nothing read, until it runs dry
+            for (int i = 0; i < 30 * 60; i++) {
+                step(player, false);
+                player.picture(frame -> { });
+                nanos += 16_666_667;
+                sink.tick();
+            }
+            double stuck = player.currentTime();
+            watch(player, 1);
+            assertTrue("stall " + stall + " at " + stuck, player.currentTime() > stuck + 0.5);
+        }
+    }
+
     @Test
     public void aWaveformOfHeldBytes() {
         byte[] bytes = wav(8000, 8000);

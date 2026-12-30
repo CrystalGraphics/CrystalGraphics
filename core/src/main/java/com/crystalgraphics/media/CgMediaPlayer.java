@@ -1184,7 +1184,10 @@ public final class CgMediaPlayer implements AutoCloseable {
             }
         }
         if (waiting && voice.starved() == starved && queued <= 1 && !all) return;
-        boolean ready = (all || queued >= target) && (video == null || unseen() || video.ready());
+        // Silence goes only a little past the pictures decoded, which wait on this clock: a target grown by stalls
+        // could never be reached
+        int wanted = decoder == null || soundDone ? FIRST_TARGET : target;
+        boolean ready = (all || queued >= wanted) && (video == null || unseen() || video.ready());
         if (ready && (state.compareTo(ReadyState.HAVE_FUTURE_DATA) < 0 || seeking)) {
             state = ReadyState.HAVE_FUTURE_DATA;
             waiting = false;
