@@ -33,6 +33,13 @@ public final class CgVideoFrame {
 
     private static final AtomicLong SERIALS = new AtomicLong();
 
+    /**
+     * What every frame's leases may hold between them. Past the upload pool's cap each lease is direct memory of its
+     * own, freed only by the collector: many players queueing frames would allocate gigabytes of it.
+     */
+    private static final long STAGE_BUDGET = 64L << 20;
+    private static final AtomicLong STAGED = new AtomicLong();
+
     private long serial, time, duration;
     private int width, height, planes, bitDepth, matrix, primaries, transfer, chromaLocation;
     private boolean semiPlanar, fullRange;
@@ -114,9 +121,13 @@ public final class CgVideoFrame {
 
     /**
      * Copies the filled planes into upload leases, on the thread that filled them, so whoever draws only hands them on.
-     * Each is taken once by {@link #takeStaged}; what is not taken goes back at the next {@link #describe}.
+     * Each is taken once by {@link #takeStaged}; what is not taken goes back at the next {@link #describe}. Does nothing
+     * where the frames waiting already hold {@link #STAGE_BUDGET}.
      */
     public void stage() {
+        unstage();
+        if (STAGED.get() + bytes() > STAGE_BUDGET) return;
+        STAGED.addAndGet(bytes());
         for (int i = 0; i < planes; i++) {
             int from = planeOffset(i);
             pixels.limit(from + planeBytes[i]).position(from);
@@ -129,14 +140,15 @@ public final class CgVideoFrame {
     @Nullable
     public CgUploadLease takeStaged(int plane) {
         CgUploadLease lease = staged[plane];
+        if (lease != null) STAGED.addAndGet(-planeBytes[plane]);
         staged[plane] = null;
         return lease;
     }
 
     public void unstage() {
         for (int i = 0; i < PLANES; i++) {
-            if (staged[i] != null) staged[i].release();
-            staged[i] = null;
+            CgUploadLease lease = takeStaged(i);
+            if (lease != null) lease.release();
         }
     }
 
