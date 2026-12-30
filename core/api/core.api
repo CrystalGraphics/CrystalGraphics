@@ -22283,6 +22283,8 @@ com/crystalgraphics/svg/SvgNode
   method public,final shadowed (Ljava/lang/String;)Ljava/lang/Object;
   method public,final source (Ljava/lang/String;)Ljava/lang/String;
   method public,final source (Ljava/lang/String;Ljava/lang/String;)V
+  method public,final sourceIndex ()I
+  method public,final sourceIndex (I)V
   method public,final svgStyle ()Lcom/crystalgraphics/svg/style/SvgStyle;
   method public,final systemLanguage ()Ljava/lang/String;
   method public,final tabIndex ()Ljava/lang/Integer;
@@ -22992,6 +22994,7 @@ com/crystalgraphics/svg/parse/SvgPathData
 com/crystalgraphics/svg/parse/SvgReader
   access public,final
   extends java/lang/Object
+  field public,static,final ADDED Ljava/lang/String;
   method public,static angleOf (Ljava/lang/String;)F
   method public,static numbersOf (Ljava/lang/String;)[F
   method public,static parse (Ljava/lang/String;Lcom/crystalgraphics/svg/style/SvgStyleSource;)Lcom/crystalgraphics/svg/SvgDocument;

@@ -47,6 +47,7 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.NamedNodeMap;
 import org.w3c.dom.Node;
+import org.w3c.dom.NodeList;
 import org.xml.sax.InputSource;
 import org.xml.sax.SAXParseException;
 import org.xml.sax.helpers.DefaultHandler;
@@ -127,6 +128,7 @@ public final class SvgReader {
         if (!"svg".equals(root.getLocalName())) {
             throw new IllegalArgumentException("the document's root is '" + root.getLocalName() + "', not svg");
         }
+        number(root);
         SvgReader reader = new SvgReader();
         reader.maxElements = maxElements;
         reader.outside = maxElements != Integer.MAX_VALUE;
@@ -142,6 +144,21 @@ public final class SvgReader {
     /** The runs that keep their spaces, under {@code xml:space="preserve"}. */
     private final Set<SvgText> preserving = Collections.newSetFromMap(new IdentityHashMap<>());
 
+    /** An attribute marking an element that was added to the text before it was read, which the file does not have. */
+    public static final String ADDED = "data-cg-added";
+
+    private static final String SOURCE_INDEX = "cg-source-index";
+
+    /** Each element of the file, numbered in the order their start tags come. */
+    private static void number(Element root) {
+        NodeList all = root.getElementsByTagName("*");
+        root.setUserData(SOURCE_INDEX, 0, null);
+        for (int i = 0, at = 1; i < all.getLength(); i++) {
+            Element each = (Element) all.item(i);
+            if (!each.hasAttribute(ADDED)) each.setUserData(SOURCE_INDEX, at++, null);
+        }
+    }
+
     private String css(String written) {
         return outside ? SvgOutsideCss.clean(written) : written;
     }
@@ -151,7 +168,9 @@ public final class SvgReader {
         if (++elements > maxElements) throw new IllegalArgumentException("over " + maxElements + " elements");
         if (++depth > maxDepth) throw new IllegalArgumentException("nested over " + maxDepth + " deep");
         try {
-            return readElement(e, root);
+            SvgNode made = readElement(e, root);
+            if (made != null && e.getUserData(SOURCE_INDEX) instanceof Integer at) made.sourceIndex(at);
+            return made;
         } finally {
             depth--;
         }

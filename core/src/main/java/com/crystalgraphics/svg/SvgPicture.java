@@ -241,7 +241,7 @@ public final class SvgPicture {
             String at = href.indexOf(':') >= 0 ? href : path.substring(0, Math.max(path.lastIndexOf('/'), path.indexOf(':')) + 1) + href;
             String css = CgIO.loadSource(at);
             if (css == null) SvgLog.warn("svg {}: its stylesheet {} could not be read", path, href);
-            else styles.append("<style><![CDATA[").append(css).append("]]></style>");
+            else styles.append("<style ").append(SvgReader.ADDED).append("=\"\"><![CDATA[").append(css).append("]]></style>");
         }
         int open = text.indexOf("<svg");
         int end = open < 0 ? -1 : text.indexOf('>', open);

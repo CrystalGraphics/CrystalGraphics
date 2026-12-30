@@ -63,6 +63,7 @@ public abstract class SvgNode {
     private SvgDocument document;
     @Nullable
     private Object host;
+    private int sourceIndex = -1;
 
     protected SvgNode(String tag) {
         this.tag = tag;
@@ -71,6 +72,23 @@ public abstract class SvgNode {
     /** The element's name: {@code circle}, {@code g}, {@code lineargradient}. */
     public final String tag() {
         return tag;
+    }
+
+    /**
+     * Which element of the file this was read from, counting every element in the order its start tag comes, the root 0;
+     * -1 for a node made in code. What links a shape to its line in an editor.
+     *
+     * <pre>{@code
+     * int at = SvgHit.shapeAt(picture.document(), x, y).sourceIndex();   // the at-th start tag in the text
+     * }</pre>
+     */
+    public final int sourceIndex() {
+        return sourceIndex;
+    }
+
+    /** Set by what reads a file. */
+    public final void sourceIndex(int index) {
+        sourceIndex = index;
     }
 
     /** The {@code id}, or empty. */
