@@ -456,7 +456,7 @@ public final class SvgPicture {
 
     /** Whether its styles ask the size it is drawn at. */
     public boolean asksSize() {
-        return missing.contains("@media");
+        return missing.contains("@media") || missing.contains("viewport units");
     }
 
     /** Whether it moves: a place that draws it draws it again each frame. */
