@@ -82,7 +82,7 @@ public final class SvgText extends SvgTypedNode<SvgText> {
         dxs = dx == null ? NONE : dx.clone();
         dys = dy == null ? NONE : dy.clone();
         rotates = rotate == null ? NONE : rotate.clone();
-        percents.clear();
+        units.clear();
         repaint();
         return this;
     }
@@ -100,39 +100,43 @@ public final class SvgText extends SvgTypedNode<SvgText> {
     }
 
     /**
-     * Which entries of the {@code x}, {@code y}, {@code dx} or {@code dy} list are percentages of the viewport, as
-     * {@code x="50%"} is. Setting the list again takes them for units.
+     * The unit each entry of the {@code x}, {@code y}, {@code dx} or {@code dy} list is in, where it is not the user
+     * unit: {@code %} of the viewport, as {@code x="50%"} is, {@code e} for {@code em} and {@code x} for {@code ex}.
+     * Setting the list again takes its entries for user units.
      *
      * <pre>{@code
-     * text.lists(new float[] {50}, new float[] {20}, null, null, null).percentages("x", new boolean[] {true});
+     * text.lists(new float[] {50}, new float[] {3}, null, null, null).units("x", "%").units("y", "e");
      * }</pre>
      */
-    public SvgText percentages(String name, boolean[] which) {
-        percents.put(name, which.clone());
+    public SvgText units(String name, String each) {
+        units.put(name, each);
         repaint();
         return this;
     }
 
-    /** {@link #list} in units, a percentage taken of {@code whole}: the viewport's width or height. */
-    public float[] list(String name, float whole) {
+    /** {@link #list} in user units: {@code whole} is the viewport's width or height, {@code em} and {@code ex} the font's. */
+    public float[] list(String name, float whole, float em, float ex) {
         float[] values = list(name);
-        boolean[] percent = percents.isEmpty() ? null : percents.get(name);
-        if (percent == null) return values;
+        String each = units.isEmpty() ? null : units.get(name);
+        if (each == null) return values;
         float[] out = values.clone();
-        for (int i = 0; i < out.length && i < percent.length; i++) {
-            if (percent[i]) out[i] *= whole / 100f;
+        for (int i = 0; i < out.length && i < each.length(); i++) {
+            char unit = each.charAt(i);
+            if (unit == '%') out[i] *= whole / 100f;
+            else if (unit == 'e') out[i] *= em;
+            else if (unit == 'x') out[i] *= ex;
         }
         return out;
     }
 
-    private final Map<String, boolean[]> percents = new HashMap<>(0);
+    private final Map<String, String> units = new HashMap<>(0);
 
     /** Sets one of {@code x y dx dy rotate}, copying into the array it has where the count is the same. */
     public SvgText list(String name, float[] values) {
         float[] had = list(name);
         float[] now = values.length == 0 ? NONE : had.length == values.length && had != NONE ? had : new float[values.length];
         System.arraycopy(values, 0, now, 0, values.length);
-        percents.remove(name);
+        units.remove(name);
         switch (name) {
             case "x" -> xs = now;
             case "y" -> ys = now;

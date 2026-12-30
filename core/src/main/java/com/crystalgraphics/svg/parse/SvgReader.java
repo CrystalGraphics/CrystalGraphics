@@ -346,7 +346,7 @@ public final class SvgReader {
                 text.content(collapsed);
                 if (!written.equals(collapsed)) text.preserved(written);
                 text.lists(list(e, "x"), list(e, "y"), list(e, "dx"), list(e, "dy"), list(e, "rotate"));
-                for (String name : new String[] {"x", "y", "dx", "dy"}) percentages(e, text, name);
+                for (String name : new String[] {"x", "y", "dx", "dy"}) units(e, text, name);
                 if (e.hasAttribute("textLength")) {
                     text.textLength(number(e, "textLength"), "spacingAndGlyphs".equals(e.getAttribute("lengthAdjust")));
                 }
@@ -676,13 +676,16 @@ public final class SvgReader {
         return n.length == 0 ? 0f : value.trim().endsWith("%") ? n[0] / 100f : n[0];
     }
 
-    private static void percentages(Element e, SvgText text, String name) {
-        String written = e.getAttribute(name);
-        if (written.indexOf('%') < 0) return;
-        String[] each = written.trim().split("[\\s,]+");
-        boolean[] percent = new boolean[each.length];
-        for (int i = 0; i < each.length; i++) percent[i] = each[i].endsWith("%");
-        text.percentages(name, percent);
+    private static void units(Element e, SvgText text, String name) {
+        String written = e.getAttribute(name).trim().toLowerCase(Locale.ROOT);
+        StringBuilder units = new StringBuilder();
+        boolean any = false;
+        for (String each : written.split("[\\s,]+")) {
+            char unit = each.endsWith("%") ? '%' : each.endsWith("em") ? 'e' : each.endsWith("ex") ? 'x' : ' ';
+            any |= unit != ' ';
+            units.append(unit);
+        }
+        if (any) text.units(name, units.toString());
     }
 
     private static float[] list(Element e, String name) {

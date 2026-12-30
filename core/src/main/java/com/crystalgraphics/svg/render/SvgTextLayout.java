@@ -194,8 +194,8 @@ public final class SvgTextLayout {
             int cp = content.codePointAt(at);
             at += Character.charCount(cp);
             int i = index++;
-            float x = listed(i, t -> t.list("x", vw), false), y = listed(i, t -> t.list("y", vh), false);
-            float shiftX = listed(i, t -> t.list("dx", vw), false), shiftY = listed(i, t -> t.list("dy", vh), false);
+            float x = listed(i, t -> inUnits(t, "x", vw), false), y = listed(i, t -> inUnits(t, "y", vh), false);
+            float shiftX = listed(i, t -> inUnits(t, "dx", vw), false), shiftY = listed(i, t -> inUnits(t, "dy", vh), false);
             float turned = listed(i, SvgText::rotates, true);
             boolean placed = gap != 0f || !Float.isNaN(x) || !Float.isNaN(y) || !Float.isNaN(shiftX) && shiftX != 0f
                     || !Float.isNaN(shiftY) && shiftY != 0f || !Float.isNaN(turned) && turned != 0f;
@@ -473,6 +473,11 @@ public final class SvgTextLayout {
             if (shift == 0f) continue;
             for (int k = from; k < to; k++) glyphs.set(k, glyphs.get(k).moved(vertical ? 0f : shift, vertical ? shift : 0f));
         }
+    }
+
+    private float[] inUnits(SvgText text, String name, float whole) {
+        CgFontFamily font = styles.apply(text).font();
+        return text.list(name, whole, font.getTargetPx(), font.getLayoutMetrics().getXHeight());
     }
 
     /** The value of a per-character list for the character at {@code at}: the innermost element's that has one. */
