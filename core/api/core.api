@@ -11467,6 +11467,8 @@ com/crystalgraphics/media/CgMediaPlayer
   method public step (I)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public textTrack ()I
   method public textTrack (I)Lcom/crystalgraphics/media/CgMediaPlayer;
+  method public subtitleLift ()F
+  method public subtitleLift (F)V
   method public textTracks ()Ljava/util/List;
   method public thumbnails ()Lcom/crystalgraphics/media/CgMediaThumbnails;
   method public title ()Ljava/lang/String;
@@ -12782,15 +12784,20 @@ com/crystalgraphics/media/video/CgVideoOverlay
   method public <init> ()V
   method public clear ()V
   method public content ()J
-  method public height ()I
+  field public,static,final MOST I
+  method public count ()I
+  method public height (I)I
+  method public lift ()F
+  method public canvasHeight ()I
+  method public canvasWidth ()I
   method public pixels ()Ljava/nio/ByteBuffer;
   method public pixels (I)Ljava/nio/ByteBuffer;
   method public revision ()J
-  method public set (Ljava/lang/Object;JIIIIJ)V
+  method public set (Ljava/lang/Object;JIIF[IJ)V
   method public source ()Ljava/lang/Object;
-  method public width ()I
-  method public x ()I
-  method public y ()I
+  method public width (I)I
+  method public x (I)I
+  method public y (I)I
 com/crystalgraphics/media/video/CgVideoSurface
   access public,abstract,interface
   extends java/lang/Object

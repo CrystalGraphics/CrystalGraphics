@@ -163,6 +163,7 @@ public final class CgMediaPlayer implements AutoCloseable {
 
     /** Device pixels the picture is shown at, as last told; 0 for the video's own. */
     private volatile int shownWidth, shownHeight;
+    private volatile float subtitleLift;
     // The drawing thread's
     @Nullable
     private volatile CgVideoTexture screen;
@@ -930,6 +931,24 @@ public final class CgMediaPlayer implements AutoCloseable {
         picture(show);
         this.into = null;
         return screen.texture();
+    }
+
+    /**
+     * Draws the ASS lines a script leaves at the bottom higher up, clear of controls over the picture: the share of the
+     * picture's height they cover, 0 where nothing does. Signs a script places itself stay put.
+     *
+     * <pre>{@code
+     * player.subtitleLift(barShown ? barOverPicture / pictureHeight : 0);   // before frame(), each redraw
+     * }</pre>
+     *
+     * <p>WebVTT and SubRip are the view's to move: it lays {@link #activeCues} out.</p>
+     */
+    public void subtitleLift(float fraction) {
+        subtitleLift = Math.max(0, Math.min(1, fraction));
+    }
+
+    public float subtitleLift() {
+        return subtitleLift;
     }
 
     int shownWidth() {

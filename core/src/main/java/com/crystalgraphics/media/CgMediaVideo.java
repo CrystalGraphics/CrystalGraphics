@@ -254,13 +254,15 @@ final class CgMediaVideo {
         CgVideoOverlay overlay = frame.overlay();
         if (ass == null || !ass.ready()) return overlay.source() != null;
         return overlay.source() != ass || overlay.canvasWidth() != canvasWidth(frame)
-                || overlay.canvasHeight() != canvasHeight(frame) || !moving && overlay.revision() != ass.revision();
+                || overlay.canvasHeight() != canvasHeight(frame) || overlay.lift() != player.subtitleLift()
+                || !moving && overlay.revision() != ass.revision();
     }
 
     private void subtitle(CgVideoFrame frame) {
         CgMediaAss ass = player.ass();
         if (ass == null || !ass.ready()) frame.overlay().clear();
-        else ass.draw(frame.time(), canvasWidth(frame), canvasHeight(frame), frame.width(), frame.height(), frame.overlay());
+        else ass.draw(frame.time(), canvasWidth(frame), canvasHeight(frame), frame.width(), frame.height(),
+                player.subtitleLift(), frame.overlay());
     }
 
     /** Subtitles are drawn at the size the picture is shown where that is larger, else the frame's. */

@@ -81,6 +81,8 @@ player.release();
   it only when the track or size changed, or a paused picture got events.
 - It is drawn at the size a view passes to `frame(into, width, height)`, where that is larger than the video.
 - libass reads its fonts on a background job (`CgMediaAss.start`). Until then no subtitle draws.
+- A view with controls over the picture sets `subtitleLift` before `frame()`: ASS moves its unplaced bottom lines up.
+  WebVTT and SRT are the view's own to move.
 
 ### HLS
 
