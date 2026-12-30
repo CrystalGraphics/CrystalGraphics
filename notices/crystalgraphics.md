@@ -31,6 +31,7 @@ JOML is **not** in this jar. It ships in `crystalgraphics-joml-<version>.jar`, w
 | **libavif** 1.4.2 | `natives/*/*crystal_avif*` | BSD-2-Clause — © 2019 Joe Drago and contributors | Licence below, under AVIF |
 | **libyuv** | `natives/*/*crystal_avif*` (compiled in) | BSD-3-Clause — © 2011 The LibYuv Project Authors | Licence below, under AVIF |
 | **libjxl** 0.13.0 | `natives/*/*crystal_jxl*` | BSD-3-Clause — © the JPEG XL Project Authors | Licence below, under JPEG XL |
+| **FFmpeg** n9.1 (`74e4393`), unmodified | `natives/*/*_crystal-*` | LGPL-2.1-or-later — © the FFmpeg developers | Text: `licenses/ffmpeg/` in the jar. Source: <https://git.ffmpeg.org/ffmpeg.git> at that commit; configuration: `natives/media/ffmpeg/build.sh`. Libraries of their own, replaceable |
 | **highway** | `natives/*/*crystal_jxl*` (compiled in) | BSD-3-Clause — © 2019 Google LLC | Licence below, under JPEG XL |
 | **Brotli** decoder | `natives/*/*crystal_jxl*` (compiled in) | MIT — © 2009–2016 the Brotli Authors | Licence below, under JPEG XL |
 | **Chromium (Blink)** font fallback | `com/crystalgraphics/text/font/ScriptFallbacks` | BSD-3-Clause — © 2006–2012 Google Inc. | Ported source, modified. Licence below |
