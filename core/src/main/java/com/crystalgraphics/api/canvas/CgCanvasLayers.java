@@ -226,6 +226,7 @@ final class CgCanvasLayers {
         l.cullX1 = cv.cullX1;
         l.cullY1 = cv.cullY1;
         l.outerBase = cv.base;
+        l.whole = cv.unculled >= 0;
         owner(l);
         cv.save();
         l.saveDepth = cv.depth;
@@ -325,6 +326,13 @@ final class CgCanvasLayers {
      * grown by what that layer's filter may bring in from past it.
      */
     private void shown(CgCanvasLayer l) {
+        // Moved on screen with nothing drawn again, so its own bounds are what it holds
+        if (l.whole && l.boundX1 + l.reach[0] + l.reach[2] - l.boundX0 <= MAX_SIDE
+                && l.boundY1 + l.reach[1] + l.reach[3] - l.boundY0 <= MAX_SIDE) {
+            shown[0] = shown[1] = -Float.MAX_VALUE;
+            shown[2] = shown[3] = Float.MAX_VALUE;
+            return;
+        }
         shown[0] = shown[1] = 0f;
         shown[2] = canvas.camera.width();
         shown[3] = canvas.camera.height();

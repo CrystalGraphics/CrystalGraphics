@@ -92,6 +92,8 @@ public final class CgCanvasLayer implements AutoCloseable {
     float ownerX, ownerY;
 
     boolean opened, live, evenIfEmpty;
+    /** Opened under {@link CgCanvas#uncull}: its picture is not cut to what shows. */
+    boolean whole;
     /** Its picture's region in the outer base's space, whole pixels. */
     int x0, y0, w, h;
     @Nullable CgGraphTexture texture;

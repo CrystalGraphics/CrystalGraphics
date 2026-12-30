@@ -162,6 +162,8 @@ public final class CgCanvas {
     /** Pictures this recording asked for that held nothing yet: {@link #picturesPending}. */
     private int picturesPending;
     int depth;
+    /** The save depth {@link #uncull} holds from; -1 outside one. */
+    int unculled = -1;
 
     /**
      * What this canvas draws ahead of its first frame: the element under each blend it composites with, glass in every
@@ -275,6 +277,7 @@ public final class CgCanvas {
         recording = null;
         target = null;
         depth = 0;
+        unculled = -1;
         if (drawn != null) CgRenderer.executeNow(drawn);
     }
 
@@ -288,6 +291,7 @@ public final class CgCanvas {
         chunking = false;
         executeAtEnd = false;
         depth = 0;
+        unculled = -1;
     }
 
     /**
@@ -381,6 +385,7 @@ public final class CgCanvas {
             throw new IllegalStateException("restore() past an open layer's opening: close the layer first");
         }
         int o = --depth * SAVED;
+        if (unculled > depth) unculled = -1;
         boolean moved = a != stack[o] || b != stack[o + 1] || c != stack[o + 2] || d != stack[o + 3]
                 || tx != stack[o + 4] || ty != stack[o + 5];
         a = stack[o];
@@ -586,6 +591,25 @@ public final class CgCanvas {
         cullY0 = Math.max(cullY0, y0);
         cullX1 = Math.max(cullX0, Math.min(cullX1, x1));
         cullY1 = Math.max(cullY0, Math.min(cullY1, y1));
+    }
+
+    /**
+     * Stops culling to what shows until the matching {@link #restore}, for what a compositor moves without a new
+     * recording: what is recorded is kept whole, so moving it onto the screen shows all of it. Clips still apply.
+     *
+     * <pre>{@code
+     * canvas.save();
+     * canvas.translate(0, slideY).movable();   // half off the screen now, slid fully on by a replay
+     * canvas.uncull();
+     * paintBar(canvas);
+     * canvas.restore();
+     * }</pre>
+     */
+    public CgCanvas uncull() {
+        cullX0 = cullY0 = -Float.MAX_VALUE;
+        cullX1 = cullY1 = Float.MAX_VALUE;
+        if (unculled < 0) unculled = depth;
+        return this;
     }
 
     /**
