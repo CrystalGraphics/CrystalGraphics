@@ -1119,7 +1119,12 @@ public final class SvgPainter {
     @Nullable
     private SvgMarker marker(@Nullable String id) {
         if (id != null) root.expect(id, "a marker");
-        return id != null && root.find(id) instanceof SvgMarker marker ? marker : null;
+        SvgNode found = id == null ? null : root.find(id);
+        // A data: file is read off this thread: drawn at a later frame
+        if (found == null && id != null && CgDataUrl.is(id) && SvgPicture.loading(id.substring(0, id.indexOf('#')))) {
+            canvas.loading();
+        }
+        return found instanceof SvgMarker marker ? marker : null;
     }
 
     private void drawMarker(SvgMarker marker, float x, float y, float radians, float strokeWidth, boolean atStart) {
