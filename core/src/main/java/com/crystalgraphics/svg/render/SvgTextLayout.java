@@ -235,11 +235,11 @@ public final class SvgTextLayout {
                 penX += w;
             } else if (upright(text, cp)) {
                 float em = face.getPrimarySource().getKey().getTargetPx();
-                glyphs.add(new Glyph(text, glyph, i, penX, penY, turn, em, 1f, -w / 2f, 0f, w, height));
+                glyphs.add(new Glyph(text, glyph, i, penX + baselineShift(style, text, height), penY, turn, em, 1f, -w / 2f, 0f, w, height));
                 penY += em;
             } else {
                 // On its side, its middle on the line
-                glyphs.add(new Glyph(text, glyph, i, penX, penY, turn + QUARTER, w, 1f, 0f, -height / 2f, w, height));
+                glyphs.add(new Glyph(text, glyph, i, penX + baselineShift(style, text, height), penY, turn + QUARTER, w, 1f, 0f, -height / 2f, w, height));
                 penY += w;
             }
         }
