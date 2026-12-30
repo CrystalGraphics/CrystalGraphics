@@ -1,5 +1,7 @@
 package com.crystalgraphics.svg.element;
 
+import java.util.Map;
+import java.util.HashMap;
 import com.crystalgraphics.svg.SvgTypedNode;
 import javax.annotation.Nullable;
 import com.crystalgraphics.svg.SvgNode;
@@ -80,6 +82,7 @@ public final class SvgText extends SvgTypedNode<SvgText> {
         dxs = dx == null ? NONE : dx.clone();
         dys = dy == null ? NONE : dy.clone();
         rotates = rotate == null ? NONE : rotate.clone();
+        percents.clear();
         repaint();
         return this;
     }
@@ -96,11 +99,40 @@ public final class SvgText extends SvgTypedNode<SvgText> {
         };
     }
 
+    /**
+     * Which entries of the {@code x}, {@code y}, {@code dx} or {@code dy} list are percentages of the viewport, as
+     * {@code x="50%"} is. Setting the list again takes them for units.
+     *
+     * <pre>{@code
+     * text.lists(new float[] {50}, new float[] {20}, null, null, null).percentages("x", new boolean[] {true});
+     * }</pre>
+     */
+    public SvgText percentages(String name, boolean[] which) {
+        percents.put(name, which.clone());
+        repaint();
+        return this;
+    }
+
+    /** {@link #list} in units, a percentage taken of {@code whole}: the viewport's width or height. */
+    public float[] list(String name, float whole) {
+        float[] values = list(name);
+        boolean[] percent = percents.isEmpty() ? null : percents.get(name);
+        if (percent == null) return values;
+        float[] out = values.clone();
+        for (int i = 0; i < out.length && i < percent.length; i++) {
+            if (percent[i]) out[i] *= whole / 100f;
+        }
+        return out;
+    }
+
+    private final Map<String, boolean[]> percents = new HashMap<>(0);
+
     /** Sets one of {@code x y dx dy rotate}, copying into the array it has where the count is the same. */
     public SvgText list(String name, float[] values) {
         float[] had = list(name);
         float[] now = values.length == 0 ? NONE : had.length == values.length && had != NONE ? had : new float[values.length];
         System.arraycopy(values, 0, now, 0, values.length);
+        percents.remove(name);
         switch (name) {
             case "x" -> xs = now;
             case "y" -> ys = now;

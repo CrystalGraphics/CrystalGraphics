@@ -194,8 +194,8 @@ public final class SvgTextLayout {
             int cp = content.codePointAt(at);
             at += Character.charCount(cp);
             int i = index++;
-            float x = listed(i, SvgText::xs, false), y = listed(i, SvgText::ys, false);
-            float shiftX = listed(i, SvgText::dxs, false), shiftY = listed(i, SvgText::dys, false);
+            float x = listed(i, t -> t.list("x", vw), false), y = listed(i, t -> t.list("y", vh), false);
+            float shiftX = listed(i, t -> t.list("dx", vw), false), shiftY = listed(i, t -> t.list("dy", vh), false);
             float turned = listed(i, SvgText::rotates, true);
             boolean placed = gap != 0f || !Float.isNaN(x) || !Float.isNaN(y) || !Float.isNaN(shiftX) && shiftX != 0f
                     || !Float.isNaN(shiftY) && shiftY != 0f || !Float.isNaN(turned) && turned != 0f;
