@@ -6,6 +6,7 @@ import com.crystalgraphics.api.mesh.CgMesh;
 import com.crystalgraphics.api.mesh.CgMeshTopology;
 import com.crystalgraphics.api.texture.CgSampler;
 import com.crystalgraphics.api.texture.CgTexture;
+import com.crystalgraphics.gpu.resource.CgTexture2D;
 import com.crystalgraphics.gpu.resource.CgTextureDesc;
 import com.crystalgraphics.media.video.CgVideoFrame;
 import com.crystalgraphics.platform.rhi.format.CgFormat;
@@ -21,8 +22,8 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
  * A video frame as an ordinary RGBA texture: its planes are uploaded as they are and one full-screen pass converts
- * them, with the stream's matrix, range and transfer (HDR is tone mapped). Both are recorded, so this works on any
- * thread that records; client only.
+ * them, with the stream's matrix, range and transfer (HDR is tone mapped). The planes go straight to their textures
+ * and the pass is recorded, so this works on any thread that records; client only.
  *
  * <pre>{@code
  * CgVideoTexture picture = new CgVideoTexture();
@@ -42,14 +43,15 @@ public final class CgVideoTexture {
     private static final String SHADER = "crystalgraphics:shaders/media/yuv.shader";
     private static final CgMesh FULLSCREEN = CgMesh.vertices(3, CgMeshTopology.TRIANGLES);
     private static final String[] SAMPLERS = {"_Luma", "_Cb", "_Cr", "_Alpha"};
-    /** Releasing is recorded too: what waits for a recording to go in. */
+    /** A graph texture is released by a recording: what waits for one. */
     private static final ConcurrentLinkedQueue<CgGraphTexture> DOOMED = new ConcurrentLinkedQueue<>();
 
     static {
         CgPipelinePrecache.register("crystalgraphics:media", pipelines -> pipelines.addPass(SHADER));
     }
 
-    private final CgGraphTexture[] planes = new CgGraphTexture[CgVideoFrame.PLANES];
+    private final CgTexture2D[] planes = new CgTexture2D[CgVideoFrame.PLANES];
+    private final CgFormat[] formats = new CgFormat[CgVideoFrame.PLANES];
     private final float[] rows = new float[12];
     @Nullable
     private CgMaterialInstance material;
@@ -69,11 +71,17 @@ public final class CgVideoTexture {
             CgFormat format = wide ? pair ? CgFormat.RGBA8_UNORM : CgFormat.RG8_UNORM
                     : pair ? CgFormat.RG8_UNORM : CgFormat.R8_UNORM;
             int width = frame.planeWidth(i), height = frame.planeHeight(i);
-            planes[i] = sized(planes[i], "media.plane", width, height, format);
-            material.sampler(SAMPLERS[i], i, planes[i], CgSampler.BILINEAR_CLAMP);
+            CgTexture2D plane = planes[i];
+            if (plane == null || plane.getWidth() != width || plane.getHeight() != height || formats[i] != format) {
+                if (plane != null) plane.release();
+                plane = planes[i] = CgTexture2D.create("crystalgraphics.video.plane", CgTextureDesc.of(width, height, format));
+                formats[i] = format;
+                material.sampler(SAMPLERS[i], i, plane, CgSampler.BILINEAR_CLAMP);
+            }
             int from = frame.planeOffset(i);
             pixels.limit(from + frame.planeBytes(i)).position(from);
-            into.update(planes[i], 0, 0, 0, width, height, pixels);
+            // Copied into a pooled upload lease, on whichever thread this is
+            plane.write(0, 0, 0, width, height, format, pixels);
         }
         pixels.clear();
         colour = sized(colour, "media.picture", frame.width(), frame.height(), CgFormat.RGBA8_UNORM);
@@ -100,7 +108,7 @@ public final class CgVideoTexture {
     /** Any thread. */
     public synchronized void release() {
         for (int i = 0; i < planes.length; i++) {
-            if (planes[i] != null) DOOMED.add(planes[i]);
+            if (planes[i] != null) planes[i].release();
             planes[i] = null;
         }
         if (colour != null) DOOMED.add(colour);
