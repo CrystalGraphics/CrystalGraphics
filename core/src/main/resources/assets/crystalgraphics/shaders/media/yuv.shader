@@ -25,8 +25,8 @@ struct v2f { vec2 uv; };
 
 void vertex(out v2f o) {
     vec2 corner = vec2(float((CG_VERTEX_ID & 1) << 1), float(CG_VERTEX_ID & 2));
-    // Planes are stored top row first
-    o.uv = vec2(corner.x, 1.0 - corner.y);
+    // Unflipped: planes hold the top row first, and so must the picture, as a loaded image does
+    o.uv = corner;
     gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
 }
 
