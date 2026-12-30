@@ -842,10 +842,8 @@ public final class SvgPainter {
             if (style.pixelated()) brush = brush.sampler(CgSampler.NEAREST_CLAMP);
         }
         if (!(iw > 0f) || !(ih > 0f)) return;
-        float w = node.width(style, vw), h = node.height(style, vh);
-        // One side given: the other keeps the picture's shape
-        if (!(w > 0f)) w = h > 0f && !windowed ? h * iw / ih : nw;
-        if (!(h > 0f)) h = !windowed ? w * ih / iw : nh;
+        float[] size = SvgImage.size(node.width(style, vw), node.height(style, vh), iw, ih, nw, nh, windowed);
+        float w = size[0], h = size[1];
         if (windowed) {
             iw = w;
             ih = h;

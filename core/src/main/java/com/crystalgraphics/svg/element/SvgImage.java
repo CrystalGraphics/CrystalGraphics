@@ -3,6 +3,8 @@ package com.crystalgraphics.svg.element;
 import com.crystalgraphics.svg.style.SvgStyle;
 import com.crystalgraphics.svg.SvgTypedNode;
 import com.crystalgraphics.media.image.CgImages;
+import com.crystalgraphics.media.image.CgImage;
+import com.crystalgraphics.storage.web.CgDataUrl;
 import com.crystalgraphics.svg.SvgPicture;
 import com.crystalgraphics.svg.SvgNode;
 
@@ -101,6 +103,50 @@ public final class SvgImage extends SvgTypedNode<SvgImage> {
     /** The height, or 0 for the picture's. */
     public float height() {
         return height;
+    }
+
+    /**
+     * The rectangle's size as it is drawn, {@code {width, height}}, in a view {@code vw} by {@code vh}: what painting,
+     * clicking and measuring all use. A side not given comes from the picture, and stays 0 until it has loaded.
+     *
+     * <pre>{@code
+     * float[] size = image.size(image.svgStyle(), 100, 100);
+     * boolean inside = x <= image.x() + size[0] && y <= image.y() + size[1];
+     * }</pre>
+     */
+    public float[] size(SvgStyle style, float vw, float vh) {
+        float w = width(style, vw), h = height(style, vh);
+        if (w > 0f && h > 0f || href.isEmpty()) return new float[] {w, h};
+        if (href.startsWith("#")) {
+            float[] box = document() == null ? null : document().viewBox();
+            return new float[] {w > 0f ? w : box == null ? vw : box[2], h > 0f ? h : box == null ? vh : box[3]};
+        }
+        String source = source();
+        if (!CgDataUrl.is(source) && source.contains("://")) return new float[] {w, h};
+        if (SvgPicture.named(source)) {
+            SvgPicture picture = SvgPicture.of(source);
+            if (picture != null) {
+                boolean windowed = picture.document().viewBox() == null && !picture.sized();
+                return size(w, h, picture.width(), picture.height(), picture.naturalWidth(), picture.naturalHeight(),
+                        windowed);
+            }
+            if (SvgPicture.loading(source)) return new float[] {w, h};
+        }
+        CgImage picture = CgImages.of(source);
+        if (!picture.ready()) return new float[] {w, h};
+        return size(w, h, picture.width(), picture.height(), picture.width(), picture.height(), false);
+    }
+
+    /**
+     * {@link #size(SvgStyle, float, float)} once the picture is in hand: {@code w} and {@code h} as given, the picture's
+     * size {@code iw} by {@code ih}, its natural size {@code nw} by {@code nh}. One side given, the other keeps the
+     * picture's shape. {@code windowed} is an SVG with no {@code viewBox} and no size, which has no shape to keep.
+     */
+    public static float[] size(float w, float h, float iw, float ih, float nw, float nh, boolean windowed) {
+        if (!(iw > 0f) || !(ih > 0f)) return new float[] {w, h};
+        if (!(w > 0f)) w = h > 0f && !windowed ? h * iw / ih : nw;
+        if (!(h > 0f)) h = !windowed ? w * ih / iw : nh;
+        return new float[] {w, h};
     }
 
     /** The {@code preserveAspectRatio} as written. */

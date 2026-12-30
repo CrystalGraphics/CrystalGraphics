@@ -1,11 +1,7 @@
 package com.crystalgraphics.svg.render;
 
-import com.crystalgraphics.storage.web.CgDataUrl;
 import com.crystalgraphics.svg.element.SvgText;
 import com.crystalgraphics.svg.element.SvgImage;
-import com.crystalgraphics.media.image.CgImages;
-import com.crystalgraphics.svg.SvgPicture;
-import com.crystalgraphics.media.image.CgImage;
 import com.crystalgraphics.svg.SvgGeometry;
 import com.crystalgraphics.svg.SvgDocument;
 import com.crystalgraphics.svg.SvgNode;
@@ -248,23 +244,8 @@ public final class SvgHit {
     private boolean over(SvgImage image, SvgStyle style, float x, float y) {
         SvgStyle.SvgPointerEvents events = style.pointerEvents();
         if (events == SvgStyle.SvgPointerEvents.NONE || !answers(events, style.visible(), true, false)) return false;
-        float w = image.width(style, vw), h = image.height(style, vh);
-        if ((w <= 0f || h <= 0f) && !image.href().isEmpty() && (CgDataUrl.is(image.href()) || !image.href().contains("://"))) {
-            if (SvgPicture.named(image.source())) {
-                SvgPicture picture = SvgPicture.of(image.source());
-                if (picture != null) {
-                    if (w <= 0f) w = picture.width();
-                    if (h <= 0f) h = picture.height();
-                }
-            } else {
-                CgImage picture = CgImages.of(image.source());
-                if (picture.ready()) {
-                    if (w <= 0f) w = picture.width();
-                    if (h <= 0f) h = picture.height();
-                }
-            }
-        }
-        return x >= image.x() && y >= image.y() && x <= image.x() + w && y <= image.y() + h;
+        float[] size = image.size(style, vw, vh);
+        return x >= image.x() && y >= image.y() && x <= image.x() + size[0] && y <= image.y() + size[1];
     }
 
     /** Whether something painted only in part answers: text and images have no separate fill and stroke to hit. */
