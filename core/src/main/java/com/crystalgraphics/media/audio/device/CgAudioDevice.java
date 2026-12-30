@@ -70,6 +70,7 @@ public final class CgAudioDevice implements AutoCloseable {
     private volatile int underruns, opens;
     private volatile long buffers;
     private volatile long longestStall;
+    private volatile double latency;
 
     /** On {@code output}: the harness's, or a test's. The host's is {@link #shared()}. */
     public CgAudioDevice(CgAudioOutput output) {
@@ -144,6 +145,11 @@ public final class CgAudioDevice implements AutoCloseable {
     /** The main gain: the host's master slider, as last read; -1 before. */
     public float main() {
         return main;
+    }
+
+    /** Seconds from a buffer's write to its sound, as the output last told it: what a clock takes off. */
+    public double latency() {
+        return latency;
     }
 
     /** Underruns since it was made, over every stream it opened. */
@@ -263,7 +269,10 @@ public final class CgAudioDevice implements AutoCloseable {
                     }
                     buffers++;
                 }
-                if (stream != null) underruns = before + stream.underruns();
+                if (stream != null) {
+                    underruns = before + stream.underruns();
+                    latency = stream.latency();
+                }
                 LockSupport.parkNanos(half);
             }
         } catch (RuntimeException e) {

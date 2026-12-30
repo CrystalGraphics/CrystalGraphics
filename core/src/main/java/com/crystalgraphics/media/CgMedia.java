@@ -1,0 +1,68 @@
+package com.crystalgraphics.media;
+
+import com.crystalgraphics.job.CgJobLoop;
+import com.crystalgraphics.media.demux.CgFfmpegDemuxer;
+import com.crystalgraphics.storage.web.CgByteSource;
+
+import java.io.IOException;
+
+/**
+ * Plays sound and video from a file, a resource id, a {@code data:} URL or a web address.
+ *
+ * <pre>{@code
+ * CgMediaPlayer music = CgMedia.open("mymod:music/theme.ogg");
+ * music.loop(true);
+ * music.play();
+ * ...
+ * music.release();
+ * }</pre>
+ *
+ * <pre>{@code
+ * CgMediaPlayer clip = CgMedia.openFromServer(urlFromTheServer);   // read through that server, never directly
+ * clip.on(CgMediaEvent.LOADEDMETADATA, () -> title.text(clip.title()));
+ * clip.on(CgMediaEvent.ERROR, () -> log(clip.error().message()));
+ * }</pre>
+ *
+ * <ul>
+ *   <li>Opening returns at once; the file is read on threads of the player's own.</li>
+ *   <li>Events arrive on the thread that opened it, as its job loop drains: a client's frame thread does. Register
+ *       them straight after opening.</li>
+ *   <li>With no audio output it plays silently and keeps time.</li>
+ *   <li>Release it. Nothing else frees its decoders.</li>
+ * </ul>
+ */
+public final class CgMedia {
+
+    private CgMedia() {
+    }
+
+    public static CgMediaPlayer open(String url) {
+        return player(() -> CgByteSource.open(url));
+    }
+
+    /** An address a server's UI named: fetched by the server and sent over the game's connection. */
+    public static CgMediaPlayer openFromServer(String url) {
+        return player(() -> CgByteSource.openFromServer(url));
+    }
+
+    private interface Opener {
+        CgByteSource open() throws IOException;
+    }
+
+    private static CgMediaPlayer player(Opener source) {
+        CgJobLoop caller = CgJobLoop.current();
+        CgMediaPlayer player = new CgMediaPlayer(opening -> {
+            CgByteSource bytes = source.open();
+            opening.accept(bytes);
+            try {
+                return new CgMediaPlayer.Opened(CgFfmpegDemuxer.open(bytes), bytes);
+            } catch (IOException | RuntimeException | UnsatisfiedLinkError e) {
+                bytes.close();
+                throw e;
+            }
+        }, CgMediaThread.sink(), System::nanoTime, caller::post, CgMediaThread::wake);
+        CgMediaThread.add(player);
+        player.startDemuxing();
+        return player;
+    }
+}

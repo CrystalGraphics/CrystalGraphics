@@ -20,7 +20,7 @@ public class CgPcmVoice implements CgAudioSource {
     private final int sourceRate;
     private final double baseStep;
     private double step;
-    private volatile boolean done;
+    private volatile boolean done, held;
     private double pos;
     private int starved;
 
@@ -41,6 +41,7 @@ public class CgPcmVoice implements CgAudioSource {
 
     @Override
     public boolean render(float[] out, int offset, int count, int outChannels, int sampleRate, float gain) {
+        if (held) return true;
         // Read before the frames: a writer ends only after its last frames are in.
         boolean ended = ring.ended();
         long have = ring.written();
@@ -65,6 +66,11 @@ public class CgPcmVoice implements CgAudioSource {
         ring.read((long) pos);
         if (dry) starved++;
         return true;
+    }
+
+    /** Holds where it is, silent, until let go: a player's pause. From any thread. */
+    public void hold(boolean on) {
+        held = on;
     }
 
     @Override

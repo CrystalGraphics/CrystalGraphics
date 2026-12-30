@@ -1,0 +1,84 @@
+package com.crystalgraphics.media.demux;
+
+import javax.annotation.Nullable;
+
+import java.io.Closeable;
+import java.io.IOException;
+
+/**
+ * An opened media file as the player reads it: what it holds, its compressed packets in order, and decoders for them.
+ * {@link CgFfmpegDemuxer} is the real one; a test gives the player its own.
+ *
+ * <pre>{@code
+ * CgDemuxer file = CgFfmpegDemuxer.open(CgByteSource.open(url));
+ * CgDemuxer.AudioDecoder sound = file.audio(48_000, 2);     // before the first read
+ * CgDemuxer.Packet packet = file.packet();
+ * while (file.read(packet)) {
+ *     if (packet.track() == file.info().audioTrack()) sound.send(packet);
+ * }
+ * }</pre>
+ *
+ * <ul>
+ *   <li>Opening, {@link #read} and {@link #seek} are one thread's; a decoder may run on another.</li>
+ *   <li>Times are microseconds from the start of the media.</li>
+ * </ul>
+ */
+public interface CgDemuxer extends Closeable {
+
+    Info info();
+
+    /** An empty packet to read into; reused, and closed by whoever made it. */
+    Packet packet();
+
+    /** Fills {@code into} with the next packet; false at the end. */
+    boolean read(Packet into) throws IOException;
+
+    /** To the keyframe at or before {@code micros}. */
+    void seek(long micros) throws IOException;
+
+    /** A decoder of the audio track, or null where it has none. Call before the first read. */
+    @Nullable
+    AudioDecoder audio(int sampleRate, int channels) throws IOException;
+
+    @Override
+    void close();
+
+    /**
+     * @param duration   in microseconds, -1 where the file does not say
+     * @param audioTrack the track played, -1 where there is none
+     * @param videoTrack as {@code audioTrack}
+     */
+    record Info(long duration, int audioTrack, int videoTrack, int width, int height, String title) {
+    }
+
+    interface Packet extends AutoCloseable {
+
+        int track();
+
+        int size();
+
+        @Override
+        void close();
+    }
+
+    interface AudioDecoder extends AutoCloseable {
+
+        /** Null says no more are coming. False when it is full: take frames, then send this one again. */
+        boolean send(@Nullable Packet packet) throws IOException;
+
+        /**
+         * The next decoded sound, interleaved, into the start of {@code into}: the frames written, 0 when it needs
+         * another packet, -1 once it is drained.
+         */
+        int decode(float[] into) throws IOException;
+
+        /** When the sound {@link #decode} last wrote starts, or {@link Long#MIN_VALUE} where unknown. */
+        long time();
+
+        /** After a seek. */
+        void flush();
+
+        @Override
+        void close();
+    }
+}

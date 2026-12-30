@@ -1,0 +1,185 @@
+package com.crystalgraphics.media.demux;
+
+import com.crystalgraphics.media.ffmpeg.FfDecoder;
+import com.crystalgraphics.media.ffmpeg.FfDemuxer;
+import com.crystalgraphics.media.ffmpeg.FfFrame;
+import com.crystalgraphics.media.ffmpeg.FfInput;
+import com.crystalgraphics.media.ffmpeg.FfPacket;
+import com.crystalgraphics.media.ffmpeg.FfStream;
+import com.crystalgraphics.storage.web.CgByteSource;
+import javax.annotation.Nullable;
+
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.FloatBuffer;
+
+/**
+ * {@link CgDemuxer} over FFmpeg and a {@link CgByteSource}. The source stays its opener's to close.
+ *
+ * <pre>{@code
+ * try (CgByteSource source = CgByteSource.open("https://example.com/clip.webm");
+ *      CgDemuxer file = CgFfmpegDemuxer.open(source)) {
+ *     ...
+ * }
+ * }</pre>
+ */
+public final class CgFfmpegDemuxer implements CgDemuxer {
+
+    private final FfDemuxer file;
+    private final Info info;
+    private final long start;
+
+    private CgFfmpegDemuxer(FfDemuxer file) {
+        this.file = file;
+        FfStream audio = pick(FfStream.Type.AUDIO);
+        FfStream video = pick(FfStream.Type.VIDEO);
+        this.start = file.startTime() == FfDemuxer.NO_TIME ? 0 : file.startTime();
+        this.info = new Info(file.duration() == FfDemuxer.NO_TIME ? -1 : file.duration(),
+                audio == null ? -1 : audio.index(), video == null ? -1 : video.index(),
+                video == null ? 0 : video.width(), video == null ? 0 : video.height(), file.tag("title"));
+    }
+
+    public static CgFfmpegDemuxer open(final CgByteSource source) throws IOException {
+        FfDemuxer file = FfDemuxer.open(new FfInput() {
+            @Override
+            public int read(long position, ByteBuffer into) throws IOException {
+                return source.read(position, into);
+            }
+
+            @Override
+            public long length() {
+                return source.length();
+            }
+
+            @Override
+            public boolean seekable() {
+                return source.seekable();
+            }
+        });
+        CgFfmpegDemuxer opened = new CgFfmpegDemuxer(file);
+        if (opened.info.audioTrack() < 0 && opened.info.videoTrack() < 0) {
+            file.close();
+            throw new IOException("Nothing in it that can be played");
+        }
+        return opened;
+    }
+
+    /** The file's default track of {@code type} that decodes, else its first that does. */
+    @Nullable
+    private FfStream pick(FfStream.Type type) {
+        FfStream first = null;
+        for (FfStream stream : file.streams()) {
+            if (stream.type() != type || stream.isAttachedPicture() || !stream.decodable()) continue;
+            if (stream.isDefault()) return stream;
+            if (first == null) first = stream;
+        }
+        return first;
+    }
+
+    @Override
+    public Info info() {
+        return info;
+    }
+
+    @Override
+    public Packet packet() {
+        return new Held();
+    }
+
+    @Override
+    public boolean read(Packet into) throws IOException {
+        return file.read(((Held) into).packet);
+    }
+
+    @Override
+    public void seek(long micros) throws IOException {
+        file.seek(start + micros);
+    }
+
+    @Override
+    @Nullable
+    public AudioDecoder audio(int sampleRate, int channels) throws IOException {
+        if (info.audioTrack() < 0) return null;
+        return new Sound(FfDecoder.audio(file, file.streams().get(info.audioTrack()), sampleRate, channels), channels);
+    }
+
+    @Override
+    public void close() {
+        file.close();
+    }
+
+    private static final class Held implements Packet {
+        private final FfPacket packet = new FfPacket();
+
+        @Override
+        public int track() {
+            return packet.stream();
+        }
+
+        @Override
+        public int size() {
+            return packet.size();
+        }
+
+        @Override
+        public void close() {
+            packet.close();
+        }
+    }
+
+    private final class Sound implements AudioDecoder {
+        private final FfDecoder decoder;
+        private final FfFrame frame = new FfFrame();
+        private final ByteBuffer pcm;
+        private final FloatBuffer floats;
+        private final int channels;
+        private long time = Long.MIN_VALUE;
+        /** The resampler may still hold sound of the last frame. */
+        private boolean holding;
+
+        private Sound(FfDecoder decoder, int channels) {
+            this.decoder = decoder;
+            this.channels = channels;
+            this.pcm = ByteBuffer.allocateDirect(8192 * channels * 4).order(ByteOrder.nativeOrder());
+            this.floats = pcm.asFloatBuffer();
+        }
+
+        @Override
+        public boolean send(@Nullable Packet packet) throws IOException {
+            return decoder.send(packet == null ? null : ((Held) packet).packet);
+        }
+
+        @Override
+        public int decode(float[] into) throws IOException {
+            int frames = holding ? decoder.samples(null, pcm) : 0;
+            while (frames == 0) {
+                if (!decoder.receive(frame)) return decoder.drained() ? -1 : 0;
+                time = frame.pts() == FfDemuxer.NO_TIME ? Long.MIN_VALUE : frame.pts() - start;
+                frames = decoder.samples(frame, pcm);
+            }
+            holding = frames == pcm.capacity() / (channels * 4);
+            floats.clear();
+            floats.get(into, 0, frames * channels);
+            return frames;
+        }
+
+        @Override
+        public long time() {
+            return time;
+        }
+
+        @Override
+        public void flush() {
+            decoder.flush();
+            holding = false;
+            time = Long.MIN_VALUE;
+        }
+
+        @Override
+        public void close() {
+            decoder.close();
+            frame.close();
+        }
+    }
+}
