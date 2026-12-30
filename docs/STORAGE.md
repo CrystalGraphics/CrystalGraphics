@@ -440,6 +440,26 @@ In `config/crystalgraphics/web.toml`:
 | `http` | off | plain `http:` links |
 | `cache_mb` | 0 | the most disk the cache keeps; 0 takes a share of the free space |
 
+### Reading part of a file
+
+A video is not fetched whole. `CgByteSource` reads any range of a path, a resource id, a `data:` URL or a web
+address, and the media player reads through it:
+
+```java
+try (CgByteSource video = CgByteSource.open("https://example.com/clip.webm")) {
+    ByteBuffer into = ByteBuffer.allocateDirect(32 * 1024);
+    int n = video.read(0, into);                  // blocks: a worker's work, never the frame thread's
+    long size = video.length();                   // -1 where nobody says
+}
+CgByteSource.openFromServer(url);                 // a server UI's address: read through that server
+```
+
+- A read answers up to one 32 KB block; loop to fill a larger buffer.
+- What was read is kept to seek back over, 32 MB in all (`-Dcrystalgraphics.media.cacheMb`). Files are left to the
+  operating system.
+- A site that takes no range requests can only be read forward cheaply.
+- Nothing is written to disk. `close()` never waits and ends a read in progress.
+
 ### What a server's UI links to
 
 A player who joins a server has not agreed to talk to every site its UIs name. So an address that **came from the

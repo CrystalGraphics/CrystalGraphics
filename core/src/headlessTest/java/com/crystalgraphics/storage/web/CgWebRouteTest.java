@@ -31,13 +31,17 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 /** A client fetching through its server: only what was sent to it, from one cache, over the game connection. */
@@ -120,7 +124,8 @@ public class CgWebRouteTest {
         serving = new CgWebScheduler(() -> shared, threads, threads, System::currentTimeMillis, CgWebPolicy::client,
                 CgWebScheduler.HTTP);
         was = CgWebRoute.Serving.SERVER;
-        CgWebRoute.Serving.SERVER = new CgWebRoute.Serving(() -> serving, () -> serves[0], () -> minute[0]);
+        CgWebRoute.Serving.SERVER = new CgWebRoute.Serving(() -> serving, () -> serves[0], () -> minute[0],
+                CgWebPolicy::client);
         players.add(new Player(0));
         players.add(new Player(1));
         rig.tick(5);
@@ -201,6 +206,27 @@ public class CgWebRouteTest {
         assertArrayEquals(picture, await(first).bytes());
         assertArrayEquals(picture, await(second).bytes());
         assertEquals(1, hits("large.png"));
+    }
+
+    @Test
+    public void aStreamedFileIsReadThroughTheServerAPieceAtATime() throws Exception {
+        byte[] video = noise(CgWebRoute.RANGE_PIECE * 3 + 11);
+        files.put("v.webm", video);
+        players.get(0).allow(url("v.webm"));
+        CgByteSource source = new CgStreamByteSource(
+                players.get(0).route.upstream(CgWebUrl.parse(url("v.webm"))));
+        Future<byte[]> whole = threads.submit(() -> CgByteSourceTest.read(source, 0, video.length + 1));
+        long deadline = System.nanoTime() + 20_000_000_000L;
+        while (!whole.isDone() && System.nanoTime() < deadline) step();
+        assertArrayEquals(video, whole.get(1, TimeUnit.SECONDS));
+        assertEquals(video.length, source.length());
+        source.close();
+
+        Future<byte[]> refused = threads.submit(() -> CgByteSourceTest.read(
+                new CgStreamByteSource(players.get(1).route.upstream(CgWebUrl.parse(url("v.webm")))), 0, 10));
+        while (!refused.isDone() && System.nanoTime() < deadline) step();
+        ExecutionException why = assertThrows(ExecutionException.class, () -> refused.get(1, TimeUnit.SECONDS));
+        assertTrue(why.getCause().getMessage(), why.getCause().getMessage().contains("did not send this link"));
     }
 
     @Test
@@ -399,7 +425,8 @@ public class CgWebRouteTest {
         List<Runnable> held = new ArrayList<>();
         CgWebScheduler stuck = new CgWebScheduler(CgWebCache::inMemory, held::add, held::add,
                 System::currentTimeMillis, CgWebPolicy::client, CgWebScheduler.HTTP);
-        CgWebRoute.Serving server = new CgWebRoute.Serving(() -> stuck, () -> true, () -> minute[0]);
+        CgWebRoute.Serving server = new CgWebRoute.Serving(() -> stuck, () -> true, () -> minute[0],
+                CgWebPolicy::client);
         List<String> refused = new ArrayList<>();
         CgRequest.Reply<CgWebRoute.Answer> reply = new Replies(refused);
         List<String> urls = new ArrayList<>();

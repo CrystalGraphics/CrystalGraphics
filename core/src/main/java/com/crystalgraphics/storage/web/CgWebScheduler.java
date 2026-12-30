@@ -252,7 +252,7 @@ final class CgWebScheduler {
     }
 
     /** {@code namespace:path}, which resolves inside the game's assets; not a drive letter, and no way out. */
-    private static boolean isResourceId(String url) {
+    static boolean isResourceId(String url) {
         return RESOURCE_ID.matcher(url).matches() && !url.contains("..");
     }
 

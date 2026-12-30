@@ -238,6 +238,13 @@ public final class CgWeb {
         CgTrace.counter(CgChannels.WEB, "web-in-flight", scheduler.inFlight.get());
     }
 
+    /** The player's policy, or a refusal where they have web files turned off. */
+    static CgWebPolicy clientPolicy() throws CgWebException {
+        CgWebPolicy policy = Shared.policy();
+        if (policy == null) throw new CgWebException("web files are turned off in the settings");
+        return policy;
+    }
+
     /** A scheduler on the engine's job and network threads. */
     static CgWebScheduler scheduler(Supplier<CgWebCache> cache,
                                     Supplier<CgWebPolicy> policy,
@@ -274,7 +281,7 @@ public final class CgWeb {
     }
 
     /** Transfers wait on sockets: on the job pool they would starve the CPU work queued behind them. */
-    private static ThreadPoolExecutor threads() {
+    static ThreadPoolExecutor threads() {
         AtomicInteger count = new AtomicInteger();
         ThreadPoolExecutor pool = new ThreadPoolExecutor(CgWebScheduler.OVERALL, CgWebScheduler.OVERALL, 10,
                 TimeUnit.SECONDS, new LinkedBlockingQueue<>(), work -> {

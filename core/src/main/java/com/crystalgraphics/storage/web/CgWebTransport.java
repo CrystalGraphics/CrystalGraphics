@@ -4,7 +4,9 @@ import com.crystalgraphics.media.image.codec.CgImageTypes;
 import com.crystalgraphics.job.progress.CgProgress;
 
 import javax.annotation.Nullable;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InterruptedIOException;
@@ -148,6 +150,92 @@ public final class CgWebTransport {
     }
 
     public CgWebResponse send() throws IOException {
+        Answered answered = connect(-1);
+        HttpURLConnection connection = answered.connection;
+        CgWebUrl at = answered.at;
+        boolean done = false;
+        try {
+            int status = answered.status;
+            boolean unchanged = status == 304 && (ifNoneMatch != null || ifModifiedSince != null);
+            if (status != 200 && status != 203 && !unchanged) {
+                throw new CgWebException(at + ": HTTP " + status, status);
+            }
+            byte[] body = unchanged ? new byte[0] : read(connection, at);
+            done = true;
+            return new CgWebResponse(status, at, kept(connection), body, answered.sent, answered.received);
+        } finally {
+            // A connection read to its end is left for reuse; any other is dropped
+            if (!done) connection.disconnect();
+        }
+    }
+
+    /**
+     * The body as a stream from byte {@code from}, or from 0 where the site takes no ranges. No size cap and no
+     * compression; closing the stream drops the connection.
+     */
+    CgStreamByteSource.Opened open(long from) throws IOException {
+        Answered answered = connect(from);
+        HttpURLConnection connection = answered.connection;
+        boolean done = false;
+        try {
+            int status = answered.status;
+            String range = connection.getHeaderField("Content-Range");
+            // Past the end
+            if (status == 416) {
+                done = true;
+                connection.disconnect();
+                return new CgStreamByteSource.Opened(new ByteArrayInputStream(new byte[0]), from, total(range), true);
+            }
+            if (status != 200 && status != 203 && status != 206) {
+                throw new CgWebException(answered.at + ": HTTP " + status, status);
+            }
+            String encoding = connection.getContentEncoding();
+            if (encoding != null && !encoding.trim().equalsIgnoreCase("identity")) {
+                throw new CgWebException(answered.at + ": sent as " + encoding + ", which is not read");
+            }
+            long at = 0, length = connection.getContentLengthLong();
+            if (status == 206) {
+                at = first(range);
+                if (at < 0 || at > from) throw new CgWebException(answered.at + ": another range than the one asked");
+                length = total(range);
+            }
+            InputStream body = new FilterInputStream(connection.getInputStream()) {
+                @Override
+                public void close() {
+                    connection.disconnect();
+                }
+            };
+            done = true;
+            return new CgStreamByteSource.Opened(body, at, length, status == 206);
+        } finally {
+            if (!done) connection.disconnect();
+        }
+    }
+
+    /** {@code bytes 100-199/1000}'s 100, or -1. */
+    private static long first(@Nullable String range) {
+        if (range == null || !range.startsWith("bytes ")) return -1;
+        return number(range.substring(6, Math.max(6, range.indexOf('-'))));
+    }
+
+    /** {@code bytes 100-199/1000}'s 1000, or -1. */
+    private static long total(@Nullable String range) {
+        return range == null ? -1 : number(range.substring(range.indexOf('/') + 1));
+    }
+
+    private static long number(String digits) {
+        try {
+            return Long.parseLong(digits.trim());
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    private record Answered(HttpURLConnection connection, CgWebUrl at, int status, long sent, long received) {
+    }
+
+    /** Follows redirects to the answer. {@code from} is -1 for the whole body. */
+    private Answered connect(long from) throws IOException {
         CgWebUrl at = url;
         boolean ownHeaders = true;
         for (int hop = 0; ; hop++) {
@@ -160,7 +248,7 @@ public final class CgWebTransport {
             Cookieless.FETCHING.set(Boolean.TRUE);
             try {
                 long sent = System.currentTimeMillis();
-                connection = open(at, ownHeaders);
+                connection = open(at, ownHeaders, from);
                 int status = connection.getResponseCode();
                 long received = System.currentTimeMillis();
                 if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
@@ -172,22 +260,16 @@ public final class CgWebTransport {
                     at = next;
                     continue;
                 }
-                boolean unchanged = status == 304 && (ifNoneMatch != null || ifModifiedSince != null);
-                if (status != 200 && status != 203 && !unchanged) {
-                    throw new CgWebException(at + ": HTTP " + status, status);
-                }
-                byte[] body = unchanged ? new byte[0] : read(connection, at);
                 done = true;
-                return new CgWebResponse(status, at, kept(connection), body, sent, received);
+                return new Answered(connection, at, status, sent, received);
             } finally {
-                // A connection read to its end is left for reuse; any other is dropped
                 if (!done && connection != null) connection.disconnect();
                 Cookieless.FETCHING.remove();
             }
         }
     }
 
-    private HttpURLConnection open(CgWebUrl at, boolean ownHeaders) throws IOException {
+    private HttpURLConnection open(CgWebUrl at, boolean ownHeaders, long from) throws IOException {
         OPENED.incrementAndGet();
         HttpURLConnection connection = (HttpURLConnection) openWithoutCookies(new URL(at.toString()));
         CgWebTrust.apply(connection);
@@ -196,9 +278,10 @@ public final class CgWebTransport {
         connection.setConnectTimeout(CgWebPolicy.CONNECT_TIMEOUT_MS);
         connection.setReadTimeout(readTimeout);
         connection.setRequestProperty("User-Agent", AGENT);
-        connection.setRequestProperty("Accept", kind == CgWeb.Kind.IMAGE
+        connection.setRequestProperty("Accept", from < 0 && kind == CgWeb.Kind.IMAGE
                 ? CgImageTypes.accept() : "*/*");
-        connection.setRequestProperty("Accept-Encoding", kind.compressed() ? "gzip, deflate" : "identity");
+        connection.setRequestProperty("Accept-Encoding", from < 0 && kind.compressed() ? "gzip, deflate" : "identity");
+        if (from >= 0) connection.setRequestProperty("Range", "bytes=" + from + "-");
         if (ifNoneMatch != null) connection.setRequestProperty("If-None-Match", ifNoneMatch);
         if (ifModifiedSince != null) connection.setRequestProperty("If-Modified-Since", ifModifiedSince);
         if (ownHeaders) headers.forEach(connection::setRequestProperty);

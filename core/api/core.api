@@ -21407,6 +21407,16 @@ com/crystalgraphics/storage/download/CgDownloads$Request
   method public verifying (Ljava/lang/String;)Lcom/crystalgraphics/storage/download/CgDownloads$Request;
 com/crystalgraphics/storage/web/CgDataUrl
   access public,final
+com/crystalgraphics/storage/web/CgByteSource
+  access public,abstract,interface
+  extends java/lang/Object
+  implements java/io/Closeable
+  method public,abstract close ()V
+  method public,abstract length ()J
+  method public,abstract read (JLjava/nio/ByteBuffer;)I
+  method public,abstract seekable ()Z
+  method public,static open (Ljava/lang/String;)Lcom/crystalgraphics/storage/web/CgByteSource;
+  method public,static openFromServer (Ljava/lang/String;)Lcom/crystalgraphics/storage/web/CgByteSource;
   extends java/lang/Object
   method public body ()[B
   method public mimeType ()Ljava/lang/String;

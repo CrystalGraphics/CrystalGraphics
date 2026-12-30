@@ -4,6 +4,7 @@ import com.crystalgraphics.job.progress.CgProgress;
 import com.crystalgraphics.media.image.cache.CgWebpConversions;
 import com.crystalgraphics.media.image.codec.CgDecodeRequest;
 import com.crystalgraphics.job.CgJob;
+import com.crystalgraphics.job.CgJobLoop;
 import com.crystalgraphics.job.reply.CgReply;
 import com.crystalgraphics.net.CgNetwork;
 import com.crystalgraphics.net.CgPeer;
@@ -21,8 +22,10 @@ import org.apache.logging.log4j.Logger;
 
 import javax.annotation.Nullable;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InterruptedIOException;
 import java.lang.ref.WeakReference;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -30,13 +33,20 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
@@ -130,8 +140,34 @@ public final class CgWebRoute {
             // The server's own fetch may take its whole body timeout
             .timeout(150_000);
 
+    /** A piece of a file read as it plays: {@code url} from {@code offset}. */
+    record RangeAsk(String url, long offset) {
+        static final CgCodec<RangeAsk> CODEC = CgCodecs.record(
+                CgCodecs.field("u", CgCodecs.STRING, RangeAsk::url),
+                CgCodecs.field("o", CgCodecs.LONG, RangeAsk::offset),
+                RangeAsk::new);
+    }
+
+    /** The piece, empty past the end, and the whole file's size or -1. */
+    record RangeAnswer(long length, byte[] body) {
+        static final CgCodec<RangeAnswer> CODEC = CgCodecs.record(
+                CgCodecs.field("s", CgCodecs.LONG, RangeAnswer::length),
+                CgCodecs.field("b", CgCodecs.BYTES, RangeAnswer::body),
+                RangeAnswer::new);
+    }
+
+    static final CgRequest<RangeAsk, RangeAnswer> RANGE = CgRequest
+            .toServer("crystalgraphics:web/range", RangeAsk.CODEC, RangeAnswer.CODEC)
+            .timeout(90_000);
+
+    /** One piece of a streamed file. */
+    static final int RANGE_PIECE = 512 << 10;
+    /** The files one player may be reading at once. */
+    static final int MAX_STREAMS = 4;
+
     static {
         FETCH.onServer((peer, ask, reply) -> Serving.SERVER.serve(peer, ask, reply));
+        RANGE.onServer((peer, ask, reply) -> Serving.SERVER.range(peer, ask, reply));
     }
 
     private CgWebRoute() {
@@ -213,9 +249,25 @@ public final class CgWebRoute {
             }
         };
         int outstanding;
+        /** The files this player is reading, the least recently asked for first. */
+        private final LinkedHashMap<String, CgByteSource> streams = new LinkedHashMap<>(8, 0.75f, true);
         private int asks;
         private long bytes;
         private long windowStart;
+
+        CgByteSource stream(CgWebUrl url, Supplier<CgWebPolicy> policy) {
+            String key = url.toString();
+            CgByteSource open = streams.get(key);
+            if (open != null) return open;
+            if (streams.size() >= MAX_STREAMS) {
+                Iterator<CgByteSource> eldest = streams.values().iterator();
+                eldest.next().close();
+                eldest.remove();
+            }
+            open = new CgStreamByteSource(from -> CgWebTransport.request(url).policy(policy.get()).open(from));
+            streams.put(key, open);
+            return open;
+        }
 
         synchronized void allow(String url, boolean sheet) {
             allowed.put(url, sheet || sheet(url));
@@ -304,13 +356,18 @@ public final class CgWebRoute {
     static final class Serving {
 
         static Serving SERVER = new Serving(Lazy.SCHEDULER, CgGraphicsSettings.WEB_ROUTE::get,
-                System::currentTimeMillis);
+                System::currentTimeMillis, Serving::serverPolicy);
 
         private final Supplier<CgWebScheduler> scheduler;
         private final BooleanSupplier on;
         private final LongSupplier clock;
 
-        Serving(Supplier<CgWebScheduler> scheduler, BooleanSupplier on, LongSupplier clock) {
+        /** What a streamed file's requests are held to. */
+        private final Supplier<CgWebPolicy> policy;
+
+        Serving(Supplier<CgWebScheduler> scheduler, BooleanSupplier on, LongSupplier clock,
+                Supplier<CgWebPolicy> policy) {
+            this.policy = policy;
             this.scheduler = scheduler;
             this.on = on;
             this.clock = clock;
@@ -390,6 +447,71 @@ public final class CgWebRoute {
                     reply.fail(FAILED + " " + why);
                 });
             }
+        }
+
+        /** Server thread. */
+        void range(CgPeer peer, RangeAsk ask, CgRequest.Reply<RangeAnswer> reply) {
+            CgProtocolConnection<Object> connection = CgNetwork.forPlayer(peer.id());
+            if (connection != null) range(connection, ask, reply);
+        }
+
+        void range(CgProtocolConnection<Object> connection, RangeAsk ask, CgRequest.Reply<RangeAnswer> reply) {
+            if (!on.getAsBoolean()) {
+                reply.fail(OFF);
+                return;
+            }
+            CgWebUrl url;
+            try {
+                if (ask.url().length() > MAX_LINK || ask.offset() < 0) throw new IllegalArgumentException("not an ask");
+                url = CgWebUrl.parse(ask.url());
+            } catch (CgWebException | IllegalArgumentException bad) {
+                reply.fail(NOT_SENT);
+                return;
+            }
+            Served served = served(connection);
+            if (!served.admit(clock.getAsLong())) {
+                reply.fail(BUSY);
+                return;
+            }
+            if (!served.allows(url.toString())) {
+                served.outstanding--;
+                LOG.warn("Web route: {} asked for a URL no UI sent them: {}", connection.peer(), url);
+                reply.fail(NOT_SENT);
+                return;
+            }
+            CgByteSource source = served.stream(url, policy);
+            CgJobLoop loop = CgJobLoop.current();
+            // A socket's wait, so on the web's threads; answered back on this one
+            Shared.READS.execute(() -> {
+                try {
+                    ByteBuffer piece = ByteBuffer.allocate(RANGE_PIECE);
+                    while (piece.hasRemaining() && source.read(ask.offset() + piece.position(), piece) >= 0) {
+                        // Until full, or the end
+                    }
+                    byte[] body = Arrays.copyOf(piece.array(), piece.position());
+                    long length = source.length();
+                    loop.post(() -> {
+                        served.outstanding--;
+                        served.sent(body.length);
+                        reply.ok(new RangeAnswer(length, body));
+                    });
+                } catch (IOException failed) {
+                    loop.post(() -> {
+                        served.outstanding--;
+                        reply.fail(FAILED + " " + failed.getMessage());
+                    });
+                }
+            });
+        }
+
+        /** Public addresses only, or a client could aim the server inward. */
+        static CgWebPolicy serverPolicy() {
+            return (LOCAL ? CgWebPolicy.client() : CgWebPolicy.server()).allowHttp(CgGraphicsSettings.WEB_HTTP.get());
+        }
+
+        /** Where a range's reads wait, made at the first. */
+        private static final class Shared {
+            static final ThreadPoolExecutor READS = CgWeb.threads();
         }
 
         /** What is to be sent, and its SHA-256. */
@@ -530,8 +652,7 @@ public final class CgWebRoute {
                         Path directory = CgCacheDirectory.of("web-served");
                         CgWebCache cache = directory == null ? CgWebCache.inMemory() : CgWebCache.open(directory);
                         Runtime.getRuntime().addShutdownHook(new Thread(cache::flush, "crystalgraphics-web-served"));
-                        made = CgWeb.scheduler(() -> cache, () -> (LOCAL ? CgWebPolicy.client() : CgWebPolicy.server())
-                                .allowHttp(CgGraphicsSettings.WEB_HTTP.get()), null);
+                        made = CgWeb.scheduler(() -> cache, Serving::serverPolicy, null);
                     }
                     return made;
                 }
@@ -640,8 +761,109 @@ public final class CgWebRoute {
             waiting.add(new Send(url, kind, held, cancelled, progress, done));
         }
 
+        private record Piece(String url, long offset, CompletableFuture<RangeAnswer> answer) {
+        }
+
+        private final ConcurrentLinkedQueue<Piece> pieces = new ConcurrentLinkedQueue<>();
+
+        /** A file read through the server a piece at a time. Read off the client thread, which sends the asks. */
+        CgStreamByteSource.Upstream upstream(CgWebUrl url) {
+            return from -> {
+                String refused = refusal();
+                if (refused != null) throw new CgWebException(url + ": " + refused);
+                Routed in = new Routed(url.toString(), from);
+                long length = in.fetch();
+                return new CgStreamByteSource.Opened(in, from, length, true);
+            };
+        }
+
+        /** The stream of one run of pieces; closing it gives up the one in flight. */
+        private final class Routed extends InputStream {
+
+            private final String url;
+            private long next;
+            private byte[] piece = new byte[0];
+            private int taken;
+            @Nullable
+            private volatile CompletableFuture<RangeAnswer> asked;
+            private volatile boolean closed;
+
+            Routed(String url, long from) {
+                this.url = url;
+                this.next = from;
+            }
+
+            /** Waits for the next piece; the whole file's length. */
+            long fetch() throws IOException {
+                CompletableFuture<RangeAnswer> answer = new CompletableFuture<>();
+                asked = answer;
+                if (closed) throw new InterruptedIOException("closed");
+                pieces.add(new Piece(url, next, answer));
+                try {
+                    RangeAnswer got = answer.get(100, TimeUnit.SECONDS);
+                    piece = got.body();
+                    taken = 0;
+                    next += piece.length;
+                    return got.length();
+                } catch (CancellationException | InterruptedException e) {
+                    throw new InterruptedIOException("closed");
+                } catch (ExecutionException e) {
+                    throw new CgWebException(url + ": " + e.getCause().getMessage());
+                } catch (TimeoutException e) {
+                    throw new IOException(url + ": the server did not answer");
+                }
+            }
+
+            @Override
+            public int read(byte[] into, int off, int len) throws IOException {
+                if (taken == piece.length) {
+                    // A short piece was the last
+                    if (piece.length < RANGE_PIECE) return -1;
+                    fetch();
+                    if (piece.length == 0) return -1;
+                }
+                int count = Math.min(len, piece.length - taken);
+                System.arraycopy(piece, taken, into, off, count);
+                taken += count;
+                return count;
+            }
+
+            @Override
+            public int read() throws IOException {
+                byte[] one = new byte[1];
+                return read(one, 0, 1) < 0 ? -1 : one[0] & 255;
+            }
+
+            @Override
+            public void close() {
+                closed = true;
+                CompletableFuture<RangeAnswer> waiting = asked;
+                if (waiting != null) waiting.cancel(false);
+            }
+        }
+
+        private void send(Piece piece) {
+            CgProtocolConnection<Object> now = connection.get();
+            if (now == null || now.isClosed()) {
+                piece.answer.completeExceptionally(new IOException("not connected to a server"));
+                return;
+            }
+            RANGE.ask(now, new RangeAsk(piece.url, piece.offset))
+                    .then(answer -> {
+                        if (answer.body().length > RANGE_PIECE) {
+                            piece.answer.completeExceptionally(new IOException("the server's answer is no file"));
+                        } else {
+                            piece.answer.complete(answer);
+                        }
+                    })
+                    .onError(error -> piece.answer.completeExceptionally(new IOException(words(error.code()))));
+        }
+
         /** Client thread. */
         void tick() {
+            for (Piece piece; (piece = pieces.poll()) != null; ) {
+                if (!piece.answer.isDone()) send(piece);
+            }
             for (int i = asked.size() - 1; i >= 0; i--) {
                 Send send = asked.get(i);
                 if (!send.over && send.cancelled.getAsBoolean()) {
