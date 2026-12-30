@@ -86,6 +86,17 @@ final class CgHlsAbr {
         slow.sample(seconds, bits);
     }
 
+    /**
+     * Goes down to the best variant whose segment arrives in about a second, as after a seek, with nothing left to play.
+     * A variant somebody asked for is kept.
+     *
+     * @param seconds a segment's length
+     */
+    void hurry(double seconds) {
+        if (fixed >= 0 || !adaptive || seconds <= 0) return;
+        level = Math.min(level, fitting(estimate() / seconds));
+    }
+
     /** Takes up the estimate: the highest variant that fits, with less to spare to stay than to climb. */
     int choose() {
         if (fixed >= 0) return level = fixed;

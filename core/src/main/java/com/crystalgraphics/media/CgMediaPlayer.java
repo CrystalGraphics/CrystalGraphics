@@ -663,6 +663,7 @@ public final class CgMediaPlayer implements AutoCloseable {
 
     /** Opens, seeks or reads one packet; false when there is nothing to do yet. */
     boolean demuxStep() {
+        int asked = -1;
         try {
             CgDemuxer file;
             CgDemuxer.Packet packet;
@@ -672,7 +673,7 @@ public final class CgMediaPlayer implements AutoCloseable {
             synchronized (this) {
                 if (released || error != null) return false;
                 file = demuxer;
-                mine = generation;
+                mine = asked = generation;
                 to = seekTo;
                 if (file != null) at = (long) (position() * 1e6);
                 if (file != null && demuxGeneration == mine) {
@@ -707,12 +708,19 @@ public final class CgMediaPlayer implements AutoCloseable {
             wake.run();
             return true;
         } catch (IOException e) {
+            if (soughtSince(asked)) return true;
             if (!released) fail(demuxer == null ? CgMediaError.Code.SRC_NOT_SUPPORTED : CgMediaError.Code.NETWORK,
                     e.getMessage());
         } catch (RuntimeException | UnsatisfiedLinkError e) {
+            if (soughtSince(asked)) return true;
             if (!released) fail(CgMediaError.Code.SRC_NOT_SUPPORTED, e.toString());
         }
         return false;
+    }
+
+    /* A read a seek cut short failed for nothing wrong with the media */
+    private synchronized boolean soughtSince(int asked) {
+        return !released && demuxer != null && asked != generation;
     }
 
     /** Opens the decoder a change of audio track asked for: the demuxer is this thread's. */
@@ -1277,6 +1285,8 @@ public final class CgMediaPlayer implements AutoCloseable {
     private void seekLocked(double seconds) {
         seekTo = seconds;
         generation++;
+        // A stream's fetch for where it was is a second or more the new place would wait for
+        if (demuxer != null) demuxer.interrupt();
         ended = false;
         seeking = true;
         waiting = false;

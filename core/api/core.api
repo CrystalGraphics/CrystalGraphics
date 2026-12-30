@@ -12135,6 +12135,7 @@ com/crystalgraphics/media/demux/CgDemuxer
   method public cheapSeeks ()Z
   method public codecData (I)[B
   method public fonts ()Ljava/util/List;
+  method public interrupt ()V
   method public playingAt (J)V
   method public playingQuality ()I
   method public qualities ()Ljava/util/List;
@@ -12237,6 +12238,7 @@ com/crystalgraphics/media/demux/hls/CgHlsDemuxer
   method public codecData (I)[B
   method public fonts ()Ljava/util/List;
   method public info ()Lcom/crystalgraphics/media/demux/CgDemuxer$Info;
+  method public interrupt ()V
   method public packet ()Lcom/crystalgraphics/media/demux/CgDemuxer$Packet;
   method public playingAt (J)V
   method public playingQuality ()I

@@ -445,8 +445,19 @@ public final class CgHlsDemuxer implements CgDemuxer {
     @Override
     public synchronized void seek(long micros) throws IOException {
         if (live) return;
+        // Nothing is left to play, so the quality that arrives soonest first; it climbs again after a segment
+        if (abr != null) abr.hurry(main.playlist.targetDuration());
         main.seek(micros);
         if (sound != null) sound.seek(micros);
+    }
+
+    /** A live stream stays where it is, so its fetch carries on. */
+    @Override
+    public void interrupt() {
+        if (live) return;
+        synchronized (streams) {
+            for (CgHlsStream stream : streams) stream.close();
+        }
     }
 
     /** Any thread: ends a fetch or a wait in progress. {@link #close} frees the rest, on the reading thread. */

@@ -48,6 +48,13 @@ public interface CgDemuxer extends Closeable {
         return List.of();
     }
 
+    /**
+     * Any thread, and never waits: a seek is about to be asked for, so a fetch in progress may be given up. What was
+     * being read then ends or throws, and the {@link #seek} that must follow starts again.
+     */
+    default void interrupt() {
+    }
+
     /** Whether a seek costs little enough to be made just to look: not over a stream of segments. */
     default boolean cheapSeeks() {
         return true;
