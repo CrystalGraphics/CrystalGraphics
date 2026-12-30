@@ -143,11 +143,11 @@ public final class CgHlsDemuxer implements CgDemuxer {
 
     private static CgHlsPlaylist.Variant pick(List<CgHlsPlaylist.Variant> variants) {
         CgHlsPlaylist.Variant best = null, smallest = null;
-        boolean windows = System.getProperty("os.name", "").startsWith("Windows");
+        boolean linux = System.getProperty("os.name", "").startsWith("Linux");
         for (CgHlsPlaylist.Variant v : variants) {
             String codecs = v.codecs();
-            // Dolby Vision is not decoded, and H.265 only by a Windows GPU
-            if (codecs.contains("dvh") || !windows && (codecs.contains("hvc1") || codecs.contains("hev1"))) continue;
+            // Dolby Vision is not decoded. Linux often has no H.265, where Windows and macOS mostly do
+            if (codecs.contains("dvh") || linux && (codecs.contains("hvc1") || codecs.contains("hev1"))) continue;
             if (smallest == null || v.bandwidth() < smallest.bandwidth()) smallest = v;
             if (v.height() <= MOST_HEIGHT && (best == null || v.bandwidth() > best.bandwidth())) best = v;
         }
