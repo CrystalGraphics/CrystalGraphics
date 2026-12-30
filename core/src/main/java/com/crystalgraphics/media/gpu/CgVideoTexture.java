@@ -6,6 +6,7 @@ import com.crystalgraphics.api.mesh.CgMesh;
 import com.crystalgraphics.api.mesh.CgMeshTopology;
 import com.crystalgraphics.api.texture.CgSampler;
 import com.crystalgraphics.api.texture.CgTexture;
+import com.crystalgraphics.gpu.CgUploadLease;
 import com.crystalgraphics.gpu.resource.CgTexture2D;
 import com.crystalgraphics.gpu.resource.CgTextureDesc;
 import com.crystalgraphics.media.video.CgVideoFrame;
@@ -78,10 +79,14 @@ public final class CgVideoTexture {
                 formats[i] = format;
                 material.sampler(SAMPLERS[i], i, plane, CgSampler.BILINEAR_CLAMP);
             }
-            int from = frame.planeOffset(i);
-            pixels.limit(from + frame.planeBytes(i)).position(from);
-            // Copied into a pooled upload lease, on whichever thread this is
-            plane.write(0, 0, 0, width, height, format, pixels);
+            CgUploadLease staged = frame.takeStaged(i);
+            if (staged != null) {
+                plane.write(0, 0, 0, width, height, format, staged);
+            } else {
+                int from = frame.planeOffset(i);
+                pixels.limit(from + frame.planeBytes(i)).position(from);
+                plane.write(0, 0, 0, width, height, format, pixels);
+            }
         }
         pixels.clear();
         colour = sized(colour, "media.picture", frame.width(), frame.height(), CgFormat.RGBA8_UNORM);

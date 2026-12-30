@@ -771,6 +771,7 @@ public final class CgMediaPlayer implements AutoCloseable {
             show = frame -> screen.show(frame, this.into);
         }
         this.into = into;
+        video.staging = true;
         picture(show);
         this.into = null;
         return screen.texture();

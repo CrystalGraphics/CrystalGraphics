@@ -1,5 +1,8 @@
 package com.crystalgraphics.media.video;
 
+import com.crystalgraphics.gpu.CgUploadLease;
+import com.crystalgraphics.gpu.CgUploads;
+import javax.annotation.Nullable;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.concurrent.atomic.AtomicLong;
@@ -35,9 +38,11 @@ public final class CgVideoFrame {
     private boolean semiPlanar, fullRange;
     private final int[] planeWidth = new int[PLANES], planeHeight = new int[PLANES], planeBytes = new int[PLANES];
     private ByteBuffer pixels = ByteBuffer.allocateDirect(0);
+    private final CgUploadLease[] staged = new CgUploadLease[PLANES];
 
     /** Starts it again with no planes. */
     public void describe(long time, long duration, int width, int height, int bitDepth) {
+        unstage();
         serial = SERIALS.incrementAndGet();
         this.time = time;
         this.duration = duration;
@@ -78,11 +83,40 @@ public final class CgVideoFrame {
 
     /** Gives its buffer back until it is filled again. */
     public void discard() {
+        unstage();
         if (pixels.capacity() > 0) pixels = ByteBuffer.allocateDirect(0);
     }
 
     public ByteBuffer pixels() {
         return pixels;
+    }
+
+    /**
+     * Copies the filled planes into upload leases, on the thread that filled them, so whoever draws only hands them on.
+     * Each is taken once by {@link #takeStaged}; what is not taken goes back at the next {@link #describe}.
+     */
+    public void stage() {
+        for (int i = 0; i < planes; i++) {
+            int from = planeOffset(i);
+            pixels.limit(from + planeBytes[i]).position(from);
+            staged[i] = CgUploads.copyOf(pixels, false);
+        }
+        pixels.clear();
+    }
+
+    /** The lease {@link #stage} made of a plane, the caller's to write or release; null if there is none. */
+    @Nullable
+    public CgUploadLease takeStaged(int plane) {
+        CgUploadLease lease = staged[plane];
+        staged[plane] = null;
+        return lease;
+    }
+
+    public void unstage() {
+        for (int i = 0; i < PLANES; i++) {
+            if (staged[i] != null) staged[i].release();
+            staged[i] = null;
+        }
     }
 
     /** Different for every picture it has held. */

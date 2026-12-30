@@ -39,12 +39,15 @@ final class CgMediaVideo {
     private boolean sentEnd;
 
     private long shownAt = -1;
+    private final CgVideoFrame[] frames = new CgVideoFrame[FRAMES];
+    /** A GPU draws this: frames are staged for upload as they are decoded. */
+    volatile boolean staging;
 
     CgMediaVideo(CgMediaPlayer player, CgDemuxer.VideoDecoder decoder, Executor executor) {
         this.player = player;
         this.decoder = decoder;
         this.executor = executor;
-        for (int i = 0; i < FRAMES; i++) free.add(new CgVideoFrame());
+        for (int i = 0; i < FRAMES; i++) free.add(frames[i] = new CgVideoFrame());
     }
 
     /** Starts a decode where there is room and something to decode. The media thread's. */
@@ -166,6 +169,7 @@ final class CgMediaVideo {
         long end = frame.time() + frame.duration();
         decodedUpTo = Math.max(decodedUpTo, end);
         decoder.hurry(end < player.lateBefore(LATE));
+        if (staging && end > player.videoFrom()) frame.stage();
         long from = player.videoFrom(); // never the player's lock under this one: the media thread holds them in that order
         synchronized (this) {
             if (before != null) free.add(before);
@@ -200,6 +204,7 @@ final class CgMediaVideo {
     void close() {
         if (held != null) held.close();
         held = null;
+        for (CgVideoFrame frame : frames) frame.unstage();
         decoder.close();
     }
 }
