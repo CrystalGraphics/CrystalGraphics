@@ -1,5 +1,7 @@
 package com.crystalgraphics.svg.element;
 
+import java.util.Map;
+import java.util.HashMap;
 import com.crystalgraphics.svg.SvgTypedNode;
 import javax.annotation.Nullable;
 import com.crystalgraphics.svg.SvgNode;
@@ -80,6 +82,7 @@ public final class SvgText extends SvgTypedNode<SvgText> {
         dxs = dx == null ? NONE : dx.clone();
         dys = dy == null ? NONE : dy.clone();
         rotates = rotate == null ? NONE : rotate.clone();
+        units.clear();
         repaint();
         return this;
     }
@@ -96,11 +99,44 @@ public final class SvgText extends SvgTypedNode<SvgText> {
         };
     }
 
+    /**
+     * The unit each entry of the {@code x}, {@code y}, {@code dx} or {@code dy} list is in, where it is not the user
+     * unit: {@code %} of the viewport, as {@code x="50%"} is, {@code e} for {@code em} and {@code x} for {@code ex}.
+     * Setting the list again takes its entries for user units.
+     *
+     * <pre>{@code
+     * text.lists(new float[] {50}, new float[] {3}, null, null, null).units("x", "%").units("y", "e");
+     * }</pre>
+     */
+    public SvgText units(String name, String each) {
+        units.put(name, each);
+        repaint();
+        return this;
+    }
+
+    /** {@link #list} in user units: {@code whole} is the viewport's width or height, {@code em} and {@code ex} the font's. */
+    public float[] list(String name, float whole, float em, float ex) {
+        float[] values = list(name);
+        String each = units.isEmpty() ? null : units.get(name);
+        if (each == null) return values;
+        float[] out = values.clone();
+        for (int i = 0; i < out.length && i < each.length(); i++) {
+            char unit = each.charAt(i);
+            if (unit == '%') out[i] *= whole / 100f;
+            else if (unit == 'e') out[i] *= em;
+            else if (unit == 'x') out[i] *= ex;
+        }
+        return out;
+    }
+
+    private final Map<String, String> units = new HashMap<>(0);
+
     /** Sets one of {@code x y dx dy rotate}, copying into the array it has where the count is the same. */
     public SvgText list(String name, float[] values) {
         float[] had = list(name);
         float[] now = values.length == 0 ? NONE : had.length == values.length && had != NONE ? had : new float[values.length];
         System.arraycopy(values, 0, now, 0, values.length);
+        units.remove(name);
         switch (name) {
             case "x" -> xs = now;
             case "y" -> ys = now;

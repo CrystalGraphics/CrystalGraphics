@@ -57,6 +57,7 @@ public final class SvgFilter extends SvgTypedNode<SvgFilter> {
 
     private float rx = -0.1f, ry = -0.1f, rw = 1.2f, rh = 1.2f;
     private boolean userSpace, primitiveBox, pending;
+    private int viewportSides;
 
     /** A {@code <filter>} with no primitives yet. */
     public SvgFilter() {
@@ -77,10 +78,26 @@ public final class SvgFilter extends SvgTypedNode<SvgFilter> {
         return this;
     }
 
+    /**
+     * Which of the {@code userSpace} region's {@code x y width height} are fractions of the viewport, as
+     * {@code x="-50%"} is: bit 0 is {@code x}, bit 3 {@code height}. Call after {@link #region}.
+     *
+     * <pre>{@code
+     * filter.region(-0.5f, -0.5f, 2f, 2f, true).regionOfViewport(0b1111);
+     * }</pre>
+     */
+    public SvgFilter regionOfViewport(int sides) {
+        viewportSides = sides;
+        return this;
+    }
+
     /** The region for a shape whose bounds are {@code bounds} (null: the whole svg {@code vw} by {@code vh}), as x y w h. */
     public float[] regionFor(@Nullable CgVectorPath bounds, float vw, float vh) {
         if (userSpace || bounds == null || bounds.isEmpty()) {
-            return userSpace ? new float[] {rx, ry, rw, rh} : new float[] {0f, 0f, vw, vh};
+            if (!userSpace) return new float[] {0f, 0f, vw, vh};
+            int of = viewportSides;
+            return new float[] {(of & 1) != 0 ? rx * vw : rx, (of & 2) != 0 ? ry * vh : ry,
+                    (of & 4) != 0 ? rw * vw : rw, (of & 8) != 0 ? rh * vh : rh};
         }
         float bx = bounds.minX(), by = bounds.minY(), bw = bounds.maxX() - bx, bh = bounds.maxY() - by;
         return new float[] {bx + rx * bw, by + ry * bh, rw * bw, rh * bh};

@@ -111,6 +111,14 @@ public final class SvgShape extends SvgTypedNode<SvgShape> {
         return shape;
     }
 
+    /**
+     * An {@code <ellipse>} with no attribute written: a radius left out is {@code auto}, the other one's. Written as 0 it
+     * would be 0.
+     */
+    public static SvgShape ellipse() {
+        return new SvgShape(Kind.ELLIPSE);
+    }
+
     /** {@code <ellipse>}. */
     public static SvgShape ellipse(float cx, float cy, float rx, float ry) {
         SvgShape shape = new SvgShape(Kind.ELLIPSE);

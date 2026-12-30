@@ -227,6 +227,20 @@ public interface SvgStyle {
         return 0;
     }
 
+    /**
+     * The lines this node declares itself, as bits. A line is painted as the node declaring it is, across the text
+     * inside it.
+     *
+     * <pre>{@code
+     * // <text text-decoration="underline" fill="blue"><tspan fill="red">a</tspan></text>
+     * textStyle.ownDecorations();  // UNDERLINE: a blue line
+     * spanStyle.ownDecorations();  // 0
+     * }</pre>
+     */
+    default int ownDecorations() {
+        return 0;
+    }
+
     // -- paint servers, filters and masks
 
     int stopColor();
@@ -298,7 +312,12 @@ public interface SvgStyle {
     }
 
     /** A length that is a pixel count, a percentage of the viewport (as a fraction), or {@code auto}. */
-    record Size(Kind kind, float value) {
+    record Size(Kind kind, float value, float offset) {
+        /** A size of one kind alone: {@code offset} is the pixels a {@code calc()} adds to a percentage. */
+        public Size(Kind kind, float value) {
+            this(kind, value, 0f);
+        }
+
         /** Whether a size is a length, a percentage or {@code auto}. */
         public enum Kind { LENGTH, PERCENT, AUTO }
 
@@ -316,7 +335,7 @@ public interface SvgStyle {
         public float resolve(float reference) {
             return switch (kind) {
                 case LENGTH -> value;
-                case PERCENT -> value * reference;
+                case PERCENT -> value * reference + offset;
                 default -> Float.NaN;
             };
         }

@@ -231,8 +231,9 @@ public final class SvgGradient extends SvgTypedNode<SvgGradient> {
         if (stops.size() == 1) {
             return CgPaint.color(scale(SvgPainter.multiply(stops.get(0)[0], tint), opacity));
         }
-        // Between two stops in linear light, the colours a browser would pass through, as stops of their own
-        int between = linear ? 8 : 1;
+        // Between two stops, the colours a browser passes through that CgGradient's own mix does not, as stops of their
+        // own: in linear light, and where both colour and opacity change, which SVG mixes unpremultiplied
+        int between = linear || fades(stops) ? 8 : 1;
         float[] positions = new float[(offsets.size() - 1) * between + 1];
         int[] colours = new int[positions.length];
         float last = 0f;
@@ -242,7 +243,7 @@ public final class SvgGradient extends SvgTypedNode<SvgGradient> {
             for (int k = 1; n > 0 && k < between; k++, n++) {
                 float share = k / (float) between;
                 positions[n] = last + (at - last) * share;
-                colours[n] = mixLinear(colours[n - k], colour, share);
+                colours[n] = mix(colours[n - k], colour, share, linear ? 2.2d : 1d);
             }
             positions[n] = at;
             colours[n++] = colour;
@@ -285,11 +286,20 @@ public final class SvgGradient extends SvgTypedNode<SvgGradient> {
         return g.stops(positions, colours).spread(writing(SPREAD).spread);
     }
 
-    private static int mixLinear(int a, int b, float t) {
+    private static boolean fades(List<int[]> stops) {
+        for (int i = 1; i < stops.size(); i++) {
+            int a = stops.get(i - 1)[0], b = stops.get(i)[0];
+            if (a >>> 24 != b >>> 24 && (a & 0xFFFFFF) != (b & 0xFFFFFF)) return true;
+        }
+        return false;
+    }
+
+    /** Colour and alpha each mixed on its own, the colour raised to {@code gamma} first. */
+    private static int mix(int a, int b, float t, double gamma) {
         int out = Math.round((a >>> 24) + ((b >>> 24) - (a >>> 24)) * t) << 24;
         for (int shift = 0; shift <= 16; shift += 8) {
-            double x = Math.pow(((a >> shift) & 255) / 255d, 2.2), y = Math.pow(((b >> shift) & 255) / 255d, 2.2);
-            out |= (int) Math.round(Math.pow(x + (y - x) * t, 1d / 2.2) * 255d) << shift;
+            double x = Math.pow(((a >> shift) & 255) / 255d, gamma), y = Math.pow(((b >> shift) & 255) / 255d, gamma);
+            out |= (int) Math.round(Math.pow(x + (y - x) * t, 1d / gamma) * 255d) << shift;
         }
         return out;
     }
@@ -377,6 +387,13 @@ public final class SvgGradient extends SvgTypedNode<SvgGradient> {
     private Matrix4f matrix() {
         String text = gradientTransform();
         return text.isEmpty() ? null : SvgTransforms.parse(text);
+    }
+
+    /** Whether it has a stop, its own or one its {@code href} brings: with none it paints nothing, not its fallback. */
+    public boolean hasStops(SvgDocument root) {
+        List<int[]> stops = new ArrayList<>();
+        collect(root, 0, new ArrayList<>(), stops);
+        return !stops.isEmpty();
     }
 
     private void collect(SvgDocument root, int depth, List<Float> offsets, List<int[]> stops) {

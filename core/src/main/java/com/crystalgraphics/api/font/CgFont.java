@@ -757,6 +757,10 @@ public class CgFont {
             // and the face it was made over is already back at this size
             if (hbFont != null && !hbFont.isDestroyed() && variations.isEmpty()) {
                 FreeTypeHarfBuzzIntegration.syncFontMetrics(hbFont, ftFace);
+                // The sync takes the scale from the face's whole pixels to the em, which a font may force: 17.33px
+                // would shape as 17px from the second restore on
+                int scale = Math.round(key.getTargetPx() * 64);
+                hbFont.setScale(scale, scale);
             }
         }
     }

@@ -314,7 +314,9 @@ public final class SvgDocument extends SvgTypedNode<SvgDocument> {
     /** The document at {@code path}, beside this one; null where there is none or it may not be reached. */
     @Nullable
     private SvgDocument external(String path) {
-        String resolved = base == null || path.isEmpty() || CgDataUrl.is(path) ? null : beside(path);
+        // A data: address is its own file, so it needs no place to be beside
+        String resolved = CgDataUrl.is(path) ? SvgPicture.named(path) ? path : null
+                : base == null || path.isEmpty() ? null : beside(path);
         if (resolved == null) return null;
         SvgPicture picture = SvgPicture.of(resolved);
         return picture == null ? null : picture.document();

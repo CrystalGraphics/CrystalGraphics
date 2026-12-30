@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.render;
 
+import com.crystalgraphics.api.text.CgTextLayout;
 import com.crystalgraphics.storage.web.CgDataUrl;
 import com.crystalgraphics.svg.style.SvgMaskLayer;
 import com.crystalgraphics.svg.SvgGeometry;
@@ -356,7 +357,7 @@ public final class SvgPainter {
         if (style.hidden()) return;
         canvas.save();
         pushCtm();
-        CgCanvasLayer layer = null, maskLayer = null, blendLayer = null, paintLayer = null, crispLayer = null;
+        CgCanvasLayer layer = null, maskLayer = null, blendLayer = null, paintLayer = null;
         try {
             CgVectorPath geometry = node instanceof SvgShape shape ? shape.geometry(style, vw, vh) : null;
             Matrix4f own = SvgGeometry.transform(node, style, geometry, vw, vh);
@@ -371,7 +372,6 @@ public final class SvgPainter {
             if (opacity < 1f && !inPaint) layer = canvas.layer().opacity(Math.max(0f, opacity));
             SvgClipPath textClip = clip(style, area);
             if (textClip != null) paintLayer = canvas.layer();
-            if (node instanceof SvgShape && style.crispEdges()) crispLayer = canvas.layer().filter(CRISP);
             List<SvgMaskLayer> masking = maskLayersOf(node, style, geometry);
             if (!masking.isEmpty()) maskLayer = canvas.layer();
             SvgMask mask = mask(style);
@@ -379,7 +379,15 @@ public final class SvgPainter {
             if (mask != null && maskLayer == null) maskLayer = canvas.layer();
             CgCanvasLayer filterLayer = filter(style, area);
             try {
-                if (node instanceof SvgShape shape) draw(shape, style, geometry, inPaint ? Math.max(0f, opacity) : 1f);
+                if (node instanceof SvgShape shape) {
+                    // Inside the filter: it rounds alpha, which is only coverage for an opaque paint
+                    CgCanvasLayer crisp = style.crispEdges() && !inPaint && opaque(style) ? canvas.layer().filter(CRISP) : null;
+                    try {
+                        draw(shape, style, geometry, inPaint ? Math.max(0f, opacity) : 1f);
+                    } finally {
+                        if (crisp != null) crisp.close();
+                    }
+                }
                 else if (node instanceof SvgText text) {
                     if (underText != null) underText.accept(text);
                     drawText(text);
@@ -395,7 +403,6 @@ public final class SvgPainter {
             if (textClip != null) applyClip(textClip, area);
             if (!masking.isEmpty()) applyMaskLayers(masking, style.maskAlpha());
         } finally {
-            if (crispLayer != null) crispLayer.close();
             if (maskLayer != null) maskLayer.close();
             if (paintLayer != null) paintLayer.close();
             if (layer != null) layer.close();
@@ -465,7 +472,7 @@ public final class SvgPainter {
         CgPaint fillPaint = server(fillServer, geometry, fillBox, fillSpace, fillOpacity);
         SvgPattern.Tile pattern = tile(fillServer);
         int fill = fillPaint != null ? 0xFFFFFFFF
-                : pattern != null ? 0 : paintArgb(fillPaintSpec, fillOpacity);
+                : pattern != null || stopless(fillServer) ? 0 : paintArgb(fillPaintSpec, fillOpacity);
         SvgShape own = shape instanceof SvgShape s ? s : null;
         CgStroke stroke = own != null ? own.stroke(this, style, geometry, diagonal) : stroke(style, geometry, diagonal);
         String lineServer = flat ? null : linePaintSpec.server();
@@ -480,7 +487,7 @@ public final class SvgPainter {
                 : server(lineServer, outline != null ? outline : geometry, lineAway ? lineBox : null, lineSpace,
                         strokeOpacity);
         SvgPattern.Tile strokePattern = stroke == null ? null : tile(lineServer);
-        int line = stroke == null ? 0 : linePaint != null ? 0xFFFFFFFF : strokePattern != null ? 0
+        int line = stroke == null ? 0 : linePaint != null ? 0xFFFFFFFF : strokePattern != null || stopless(lineServer) ? 0
                 : paintArgb(linePaintSpec, strokeOpacity);
         CgFillRule rule = style.evenOdd() ? CgFillRule.EVEN_ODD : CgFillRule.NON_ZERO;
         CgVectorPath filled = own != null ? own.filled(style, geometry, rule) : geometry.fillRule(rule);
@@ -639,18 +646,50 @@ public final class SvgPainter {
         for (int i = 0; i < runs.size(); i++) {
             SvgTextLayout.Glyph run = runs.get(i);
             SvgStyle style = styleOf(run.owner());
-            if (!style.visible() || style.textHidden() || run.text().isBlank()) continue;
+            if (!style.visible() || style.textHidden()) continue;
+            int lines = style.decorations();
+            float reach = lines == 0 ? 0f : reach(run, i + 1 < runs.size() ? runs.get(i + 1) : null, style);
+            // A space has no letters to draw, but the line declared over it still crosses it
+            if (run.text().isBlank()) {
+                if (lines != 0) decorate(text, run, run.owner(), reach, ~0);
+                continue;
+            }
             Context fillContext = contextOf(run.owner().contextPaint("fill"), style.fill());
             Context lineContext = contextOf(run.owner().contextPaint("stroke"), style.stroke());
             SvgNode fill = textServer(paintOf(fillContext, style.fill(), run.owner(), style));
             SvgNode line = textServer(paintOf(lineContext, style.stroke(), run.owner(), style));
-            int lines = style.decorations();
-            float reach = lines == 0 ? 0f : reach(run, i + 1 < runs.size() ? runs.get(i + 1) : null, style);
-            if (lines != 0) decorate(run, style, reach, lines & ~SvgStyle.LINE_THROUGH);
-            if (fill == null && line == null) drawString(run, style, null);
+            // A run's opacity, and that of each run it is inside: the text's own is its box's
+            float opacity = 1f;
+            for (SvgNode each = run.owner(); each != null && each != text; each = each.parent()) {
+                opacity *= Math.max(0f, styleOf(each).opacity());
+            }
+            CgCanvasLayer faded = opacity < 1f ? canvas.layer().opacity(opacity) : null;
+            if (lines != 0) decorate(text, run, run.owner(), reach, ~SvgStyle.LINE_THROUGH);
+            if (fill == null && line == null) {
+                drawString(run, style, fillContext == null && lineContext == null ? null
+                        : fromContext(run.owner(), style, fillContext, lineContext));
+            }
             else drawPainted(run, style, SvgTextLayout.bounds(runs), fill, line, fillContext, lineContext);
-            if (lines != 0) decorate(run, style, reach, lines & SvgStyle.LINE_THROUGH);
+            if (lines != 0) decorate(text, run, run.owner(), reach, SvgStyle.LINE_THROUGH);
+            if (faded != null) faded.close();
         }
+    }
+
+    /** A run's letters in the plain colours {@code context-fill} and {@code context-stroke} give it, which its CSS has not. */
+    private CgEffect fromContext(SvgNode run, SvgStyle style, @Nullable Context fill, @Nullable Context line) {
+        List<CgEffect.Step.Builder> steps = new ArrayList<>(2);
+        int argb = faded(paintOf(fill, style.fill(), run, style).argb(), style.fillOpacity());
+        if (argb >>> 24 != 0) steps.add(CgEffect.fill("fill").paint(argb));
+        float width = style.strokeWidth(SvgPaths.diagonal(vw, vh));
+        argb = faded(paintOf(line, style.stroke(), run, style).argb(), style.strokeOpacity());
+        if (argb >>> 24 != 0 && width > 0f) {
+            steps.add(CgEffect.stroke("stroke").width(width).align(CgEffect.Align.CENTRE).paint(argb));
+        }
+        return CgEffect.of(steps.toArray(new CgEffect.Step.Builder[0]));
+    }
+
+    private static int faded(int argb, float opacity) {
+        return Math.round((argb >>> 24) * Math.max(0f, Math.min(1f, opacity))) << 24 | argb & 0xFFFFFF;
     }
 
     /** How long {@code g}'s lines are: over the room {@code letter-spacing} or {@code textLength} left after it, too. */
@@ -660,8 +699,19 @@ public final class SvgPainter {
         return Math.max(g.width(), (next.x() - g.x()) / g.scale());
     }
 
-    private void decorate(SvgTextLayout.Glyph g, SvgStyle style, float reach, int lines) {
+    /**
+     * The lines of {@code kinds} crossing {@code g}, one for each element from the outermost down to {@code at} that
+     * declares one, painted as it is. A line declared above the text is painted as the text.
+     */
+    private void decorate(SvgText text, SvgTextLayout.Glyph g, SvgNode at, float reach, int kinds) {
+        SvgNode up = at.parent();
+        if (up != null) decorate(text, g, up, reach, kinds);
+        int lines = styleOf(at).ownDecorations() & kinds;
         if (lines == 0) return;
+        boolean above = true;
+        for (SvgNode each = at; each != null; each = each.parent()) above &= each != text;
+        SvgNode painted = above ? text : at;
+        SvgStyle style = styleOf(painted);
         // At least a pixel on the screen, which is not one unit of a small viewBox
         float shown = (float) Math.sqrt(Math.abs(ctm.m00() * ctm.m11() - ctm.m10() * ctm.m01()));
         float auto = Math.max(shown > 0f ? 1f / shown : 0f, style.font().getTargetPx() / 10f);
@@ -670,22 +720,19 @@ public final class SvgPainter {
         pushCtm();
         try {
             concat(step.identity().translate(g.x(), g.y(), 0f).rotateZ(g.rotate()).scale(g.scale(), 1f, 1f));
-            // Browsers size these by the em rather than the face's own underline: a tenth thick, half that below
-            if ((lines & SvgStyle.UNDERLINE) != 0) strip(g, style, reach, auto / 2f, auto);
-            if ((lines & SvgStyle.OVERLINE) != 0) strip(g, style, reach, -font.getAscender(), auto);
-            if ((lines & SvgStyle.LINE_THROUGH) != 0) {
-                float thick = font.getStrikeoutThickness() > 0f ? font.getStrikeoutThickness() : auto;
-                float centre = font.getStrikeoutThickness() > 0f ? font.getStrikeoutOffset() : -font.getXHeight() / 2f;
-                strip(g, style, reach, centre - thick / 2f, thick);
-            }
+            // Browsers size these by the em rather than the face's own lines: a tenth thick, half that below
+            if ((lines & SvgStyle.UNDERLINE) != 0) strip(painted, g, style, reach, auto / 2f, auto);
+            if ((lines & SvgStyle.OVERLINE) != 0) strip(painted, g, style, reach, -font.getAscender(), auto);
+            // Blink's: a third of the ascent above the baseline
+            if ((lines & SvgStyle.LINE_THROUGH) != 0) strip(painted, g, style, reach, -font.getAscender() / 3f - auto / 2f, auto);
         } finally {
             popCtm();
             canvas.restore();
         }
     }
 
-    private void strip(SvgTextLayout.Glyph g, SvgStyle style, float reach, float top, float thick) {
-        draw(g.owner(), style, CgVectorPath.builder().addRect(g.left(), top, reach, thick).build(), 1f);
+    private void strip(SvgNode painted, SvgTextLayout.Glyph g, SvgStyle style, float reach, float top, float thick) {
+        draw(painted, style, CgVectorPath.builder().addRect(g.left(), top, reach, thick).build(), 1f);
     }
 
     /** The gradient or pattern a run's paint names, or null: a colour is the CSS text style's. */
@@ -766,7 +813,8 @@ public final class SvgPainter {
         var face = style.font();
         CgTextDraw draw = canvas.textDraw().text(SvgTextLayout.ordered(style, g.text())).family(face);
         style.applyText(draw, face);
-        return draw;
+        CgTextLayout standing = SvgTextLayout.standing(g, face);
+        return standing == null ? draw : draw.layout(standing);
     }
 
     /**
@@ -842,10 +890,8 @@ public final class SvgPainter {
             if (style.pixelated()) brush = brush.sampler(CgSampler.NEAREST_CLAMP);
         }
         if (!(iw > 0f) || !(ih > 0f)) return;
-        float w = node.width(style, vw), h = node.height(style, vh);
-        // One side given: the other keeps the picture's shape
-        if (!(w > 0f)) w = h > 0f && !windowed ? h * iw / ih : nw;
-        if (!(h > 0f)) h = !windowed ? w * ih / iw : nh;
+        float[] size = SvgImage.size(node.width(style, vw), node.height(style, vh), iw, ih, nw, nh, windowed);
+        float w = size[0], h = size[1];
         if (windowed) {
             iw = w;
             ih = h;
@@ -1114,7 +1160,12 @@ public final class SvgPainter {
     @Nullable
     private SvgMarker marker(@Nullable String id) {
         if (id != null) root.expect(id, "a marker");
-        return id != null && root.find(id) instanceof SvgMarker marker ? marker : null;
+        SvgNode found = id == null ? null : root.find(id);
+        // A data: file is read off this thread: drawn at a later frame
+        if (found == null && id != null && CgDataUrl.is(id) && SvgPicture.loading(id.substring(0, id.indexOf('#')))) {
+            canvas.loading();
+        }
+        return found instanceof SvgMarker marker ? marker : null;
     }
 
     private void drawMarker(SvgMarker marker, float x, float y, float radians, float strokeWidth, boolean atStart) {
@@ -1435,6 +1486,14 @@ public final class SvgPainter {
         }
     }
 
+    private static boolean opaque(SvgStyle style) {
+        return opaque(style.fill(), style.fillOpacity()) && opaque(style.stroke(), style.strokeOpacity());
+    }
+
+    private static boolean opaque(SvgStyle.Paint paint, float opacity) {
+        return paint.server() != null || paint.argb() >>> 24 == 0 || opacity >= 1f && paint.argb() >>> 24 == 255;
+    }
+
     /** Alpha to all or nothing at the half: {@code shape-rendering: crispEdges}. */
     private static final CgFilter CRISP = crisp();
 
@@ -1472,6 +1531,10 @@ public final class SvgPainter {
         Matrix4f own = gradient.space(box);
         if (frame == null) return own;
         return own == null ? new Matrix4f(frame) : new Matrix4f(frame).mul(own);
+    }
+
+    private boolean stopless(@Nullable String id) {
+        return id != null && root.find(id) instanceof SvgGradient gradient && !gradient.hasStops(root);
     }
 
     /** The paint a {@code url(#id)} names among the {@code svg}'s gradients, or null where it names none. */

@@ -73,7 +73,7 @@ public final class SvgReader {
     private static final Pattern NUMBER = Pattern.compile("[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?");
     private static final Pattern FUNCTION = Pattern.compile("([A-Za-z]+)\\s*\\(([^)]*)\\)");
     private static final Set<String> LENGTHS = Set.of("x", "y", "cx", "cy", "r", "rx", "ry", "width", "height",
-            "stroke-width", "stroke-dashoffset", "font-size", "letter-spacing", "word-spacing");
+            "stroke-width", "stroke-dashoffset", "font-size", "letter-spacing", "word-spacing", "baseline-shift");
 
     /** An XML parser feature name, which looks like an address and is not one. */
     private static final String APACHE = "http:" + "//apache.org/xml/features/";
@@ -191,6 +191,9 @@ public final class SvgReader {
         return false;
     }
 
+    private static final Set<String> RESOURCES = Set.of("linearGradient", "radialGradient", "pattern", "clipPath",
+            "mask", "filter", "marker");
+
     /** {@code xml:space="preserve"} here or on the nearest element above that says. */
     private static boolean preservesSpace(Element e) {
         for (Node n = e; n instanceof Element each; n = each.getParentNode()) {
@@ -206,7 +209,11 @@ public final class SvgReader {
         String space = e.getNamespaceURI();
         if (!root && space != null && !space.equals("http://www.w3.org/2000/svg")) return null;
         String tag = e.getLocalName();
-        boolean unmet = !root && !conditionsPass(e);
+        // What is never rendered of itself takes no condition: clipPath, gradient and the rest work all the same
+        boolean resource = RESOURCES.contains(tag);
+        // Among a text's words it is nothing to refer to
+        if (resource && inText(e)) return null;
+        boolean unmet = !root && !resource && !conditionsPass(e);
         // A use still reaches what is inside a failed g
         if (unmet && !tag.equals("g")) return null;
         SvgNode made;
@@ -269,7 +276,7 @@ public final class SvgReader {
             case "path" -> made = SvgShape.path("");
             case "rect" -> made = SvgShape.rect(0, 0, 0, 0);
             case "circle" -> made = SvgShape.circle(0, 0, 0);
-            case "ellipse" -> made = SvgShape.ellipse(0, 0, 0, 0);
+            case "ellipse" -> made = SvgShape.ellipse();
             case "line" -> {
                 float[] ends = {number(e, "x1"), number(e, "y1"), number(e, "x2"), number(e, "y2")};
                 made = SvgShape.line(ends[0], ends[1], ends[2], ends[3]);
@@ -315,10 +322,17 @@ public final class SvgReader {
                 SvgFilter filter = new SvgFilter();
                 boolean user = "userSpaceOnUse".equals(e.getAttribute("filterUnits"));
                 if (e.hasAttribute("x") || e.hasAttribute("y") || e.hasAttribute("width") || e.hasAttribute("height") || user) {
-                    filter.region(e.hasAttribute("x") ? fractionOf(e, "x") : user ? 0f : -0.1f,
-                            e.hasAttribute("y") ? fractionOf(e, "y") : user ? 0f : -0.1f,
+                    filter.region(e.hasAttribute("x") ? fractionOf(e, "x") : -0.1f,
+                            e.hasAttribute("y") ? fractionOf(e, "y") : -0.1f,
                             e.hasAttribute("width") ? fractionOf(e, "width") : 1.2f,
                             e.hasAttribute("height") ? fractionOf(e, "height") : 1.2f, user);
+                    // A side left out is a percentage too
+                    int sides = 0, bit = 1;
+                    for (String side : new String[] {"x", "y", "width", "height"}) {
+                        if (user && (!e.hasAttribute(side) || e.getAttribute(side).trim().endsWith("%"))) sides |= bit;
+                        bit <<= 1;
+                    }
+                    filter.regionOfViewport(sides);
                 }
                 filter.primitiveBox("objectBoundingBox".equals(e.getAttribute("primitiveUnits")));
                 made = filter;
@@ -351,6 +365,7 @@ public final class SvgReader {
                 text.content(collapsed);
                 if (!written.equals(collapsed)) text.preserved(written);
                 text.lists(list(e, "x"), list(e, "y"), list(e, "dx"), list(e, "dy"), list(e, "rotate"));
+                for (String name : new String[] {"x", "y", "dx", "dy"}) units(e, text, name);
                 if (e.hasAttribute("textLength")) {
                     text.textLength(number(e, "textLength"), "spacingAndGlyphs".equals(e.getAttribute("lengthAdjust")));
                 }
@@ -558,6 +573,8 @@ public final class SvgReader {
                     // read with the element, or nothing to style
                 }
                 case "href", "xlink:href", "gradientUnits", "spreadMethod", "gradientTransform" -> {
+                    // href wins where both are written
+                    if (all.item(i).getNodeName().equals("xlink:href") && e.hasAttribute("href")) continue;
                     if (node instanceof SvgGroup link && (name.equals("href") || name.equals("xlink:href"))) link.href(value);
                     if (node instanceof SvgGradient gradient) {
                         switch (name) {
@@ -586,6 +603,8 @@ public final class SvgReader {
                     }
                 }
                 default -> {
+                    // XML's names are case-sensitive, CSS's are not: FiLl="red" is no fill. The camelCase ones are above
+                    if (!name.equals(name.toLowerCase(Locale.ROOT))) continue;
                     boolean server = (name.equals("fill") || name.equals("stroke")) && PAINT_REFERENCE.matcher(value).lookingAt();
                     // A paint server, or the paint of what a marker is on, is the shorthand's image; a colour is its colour
                     String property = server ? name : name.equals("fill") ? "fill-color" : name.equals("stroke") ? "stroke-color" : name;
@@ -676,6 +695,18 @@ public final class SvgReader {
         if (value.isBlank()) return 0f;
         float[] n = numbers(value);
         return n.length == 0 ? 0f : value.trim().endsWith("%") ? n[0] / 100f : n[0];
+    }
+
+    private static void units(Element e, SvgText text, String name) {
+        String written = e.getAttribute(name).trim().toLowerCase(Locale.ROOT);
+        StringBuilder units = new StringBuilder();
+        boolean any = false;
+        for (String each : written.split("[\\s,]+")) {
+            char unit = each.endsWith("%") ? '%' : each.endsWith("em") ? 'e' : each.endsWith("ex") ? 'x' : ' ';
+            any |= unit != ' ';
+            units.append(unit);
+        }
+        if (any) text.units(name, units.toString());
     }
 
     private static float[] list(Element e, String name) {

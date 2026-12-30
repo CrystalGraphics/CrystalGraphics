@@ -1,5 +1,7 @@
 package com.crystalgraphics.svg.render;
 
+import com.crystalgraphics.api.font.CgFontMetrics;
+import com.crystalgraphics.api.text.CgTextOrientation;
 import com.crystalgraphics.api.font.CgFontFamily;
 import java.util.ArrayList;
 import java.util.List;
@@ -8,9 +10,13 @@ import java.util.function.Function;
 
 import javax.annotation.Nullable;
 
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+
 import com.crystalgraphics.api.text.CgShapedRun;
 import com.crystalgraphics.api.text.CgTextLayout;
 import com.crystalgraphics.api.vector.CgVectorPath;
+import com.crystalgraphics.svg.SvgGeometry;
 import com.crystalgraphics.svg.SvgNode;
 import com.crystalgraphics.svg.element.SvgShape;
 import com.crystalgraphics.svg.element.SvgText;
@@ -190,8 +196,8 @@ public final class SvgTextLayout {
             int cp = content.codePointAt(at);
             at += Character.charCount(cp);
             int i = index++;
-            float x = listed(i, SvgText::xs, false), y = listed(i, SvgText::ys, false);
-            float shiftX = listed(i, SvgText::dxs, false), shiftY = listed(i, SvgText::dys, false);
+            float x = listed(i, t -> inUnits(t, "x", vw), false), y = listed(i, t -> inUnits(t, "y", vh), false);
+            float shiftX = listed(i, t -> inUnits(t, "dx", vw), false), shiftY = listed(i, t -> inUnits(t, "dy", vh), false);
             float turned = listed(i, SvgText::rotates, true);
             boolean placed = gap != 0f || !Float.isNaN(x) || !Float.isNaN(y) || !Float.isNaN(shiftX) && shiftX != 0f
                     || !Float.isNaN(shiftY) && shiftY != 0f || !Float.isNaN(turned) && turned != 0f;
@@ -230,12 +236,17 @@ public final class SvgTextLayout {
                 glyphs.add(new Glyph(text, glyph, i, penX, penY, turn, w, 1f, 0f, top, w, height));
                 penX += w;
             } else if (upright(text, cp)) {
-                float em = face.getPrimarySource().getKey().getTargetPx();
-                glyphs.add(new Glyph(text, glyph, i, penX, penY, turn, em, 1f, -w / 2f, 0f, w, height));
-                penY += em;
+                // Shaped down the page, then turned with its line, its central baseline on the line's x
+                CgTextLayout stood = standing(glyph, face);
+                float advance = stood.totalWidth(), across = stood.totalHeight();
+                // The line's baseline is where the first font's central one is on x, as Blink has a fallback's glyph
+                CgFontMetrics own = face.getLayoutMetrics();
+                float top = (own.getAscender() - own.getDescender()) / 2f - ascent(stood);
+                glyphs.add(new Glyph(text, glyph, i, penX + baselineShift(style, text, height), penY, turn + QUARTER, advance, 1f, 0f, top, advance, across));
+                penY += advance;
             } else {
                 // On its side, its middle on the line
-                glyphs.add(new Glyph(text, glyph, i, penX, penY, turn + QUARTER, w, 1f, 0f, -height / 2f, w, height));
+                glyphs.add(new Glyph(text, glyph, i, penX + baselineShift(style, text, height), penY, turn + QUARTER, w, 1f, 0f, -height / 2f, w, height));
                 penY += w;
             }
         }
@@ -284,6 +295,19 @@ public final class SvgTextLayout {
         return style.rtl() ? '\u202B' + text + '\u202C' : text;
     }
 
+    /** {@code text} as a vertical line's upright characters are shaped. */
+    private static CgTextLayout standing(String text, CgFontFamily face) {
+        return CgTextLayout.of(text, face).orientation(CgTextOrientation.UPRIGHT).build();
+    }
+
+    /** {@code g}'s shaping if it stands upright in a vertical line, or null. */
+    @Nullable
+    static CgTextLayout standing(Glyph g, CgFontFamily face) {
+        SvgNode text = g.owner();
+        while (text.tag().equals(SvgText.SPAN) && text.parent() != null) text = text.parent();
+        return vertical(text) && upright(g.owner(), g.text().codePointAt(0)) ? standing(g.text(), face) : null;
+    }
+
     private static boolean upright(SvgText text, int cp) {
         String orientation = text.written("text-orientation");
         if (orientation != null && !orientation.equals("mixed")) return orientation.equals("upright");
@@ -327,6 +351,7 @@ public final class SvgTextLayout {
         CgVectorPath path = pathOf(text);
         if (path == null) return;
         var contours = SvgPaths.flatten(path);
+        moved(text, path, contours);
         if (text.rightSide()) contours = backwards(contours);
         float total = SvgPaths.length(contours);
         if (!(total > 0f)) return;
@@ -403,6 +428,22 @@ public final class SvgTextLayout {
         return shape.geometry(shape.svgStyle(), vw, vh);
     }
 
+    /** Takes the path element's own {@code transform}: the text follows the path where it is drawn, not where written. */
+    private void moved(SvgText text, CgVectorPath path, List<float[][]> contours) {
+        if (text.pathData() != null || text.document() == null
+                || !(text.document().find(text.pathId()) instanceof SvgShape shape)) return;
+        Matrix4f m = SvgGeometry.transform(shape, shape.svgStyle(), path, vw, vh);
+        if (m == null) return;
+        Vector3f p = new Vector3f();
+        for (float[][] contour : contours) {
+            for (float[] point : contour) {
+                m.transformPosition(point[0], point[1], 0f, p);
+                point[0] = p.x;
+                point[1] = p.y;
+            }
+        }
+    }
+
     /** A {@code startOffset} that is no percentage is in the path's {@code pathLength} units, where it declares any. */
     private float alongDeclared(SvgText text, float total) {
         float offset = text.startOffset();
@@ -452,6 +493,11 @@ public final class SvgTextLayout {
             if (shift == 0f) continue;
             for (int k = from; k < to; k++) glyphs.set(k, glyphs.get(k).moved(vertical ? 0f : shift, vertical ? shift : 0f));
         }
+    }
+
+    private float[] inUnits(SvgText text, String name, float whole) {
+        CgFontFamily font = styles.apply(text).font();
+        return text.list(name, whole, font.getTargetPx(), font.getLayoutMetrics().getXHeight());
     }
 
     /** The value of a per-character list for the character at {@code at}: the innermost element's that has one. */
@@ -514,10 +560,10 @@ public final class SvgTextLayout {
         String written = style.baselineShift();
         if (written == null) return 0f;
         String v = written.trim().toLowerCase(Locale.ROOT);
-        if (v.equals("sub")) return -lineHeight * 0.2f;
-        if (v.equals("super")) return lineHeight * 0.33f;
+        if (v.equals("sub")) return -lineHeight / 2f;
+        if (v.equals("super")) return lineHeight / 2f;
         float[] n = SvgReader.numbersOf(v);
         if (n.length == 0) return 0f;
-        return v.endsWith("%") ? n[0] / 100f * lineHeight : n[0];
+        return v.endsWith("%") ? n[0] / 100f * style.font().getTargetPx() : n[0];
     }
 }

@@ -136,11 +136,14 @@ public final class SvgBasicStyleSource implements SvgStyleSource {
         for (SvgNode child : node.children()) scan(child, features);
     }
 
+    private static final Pattern VIEWPORT_UNIT = Pattern.compile("(?i)[0-9.](?:vw|vh|vmin|vmax)\\b");
+
     private static void check(String property, String value, Set<String> features) {
         Matcher m = CASCADE_ONLY.matcher(value);
         if (m.find()) features.add(m.group(1).toLowerCase(Locale.ROOT) + "()");
         if (property.equals("filter") && CSS_FILTER.matcher(value).find()) features.add("CSS filter functions");
         if (CSS_GRADIENT.matcher(value).find()) features.add("CSS gradients");
         if (CSS_ONLY_PROPERTIES.contains(property)) features.add("the " + property + " property");
+        if (VIEWPORT_UNIT.matcher(value).find()) features.add("viewport units");
     }
 }

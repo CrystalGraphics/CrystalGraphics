@@ -51,7 +51,7 @@ final class SvgBasicStyle implements SvgStyle {
 
     private static final Pattern LENGTH = Pattern.compile("([+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?)(px|%|em|rem|pt|pc|mm|cm|in|q)?");
     private static final Pattern FUNCTION = Pattern.compile("([A-Za-z]+)\\s*\\(([^)]*)\\)");
-    private static final Pattern URL = Pattern.compile("(?i)url\\(\\s*['\"]?([^#'\")\\s]*)#([^'\")\\s]+)['\"]?\\s*\\)");
+    private static final Pattern URL = Pattern.compile("(?i)url\\(\\s*(?:['\"]\\s*)?([^#'\")\\s]*)#([^'\")\\s]+)\\s*(?:['\"]\\s*)?\\)");
 
     private final SvgNode node;
     private final SvgBasicStyleSource source;
@@ -788,16 +788,18 @@ final class SvgBasicStyle implements SvgStyle {
     @Override
     public int decorations() {
         int lines = 0;
-        for (SvgNode at = node; at != null; at = at.parent()) {
-            Map<String, String> own = basic(at).own();
-            String written = own.getOrDefault("text-decoration-line", own.get("text-decoration"));
-            if (written == null) continue;
-            String lower = written.toLowerCase(Locale.ROOT);
-            if (lower.contains("underline")) lines |= UNDERLINE;
-            if (lower.contains("overline")) lines |= OVERLINE;
-            if (lower.contains("line-through")) lines |= LINE_THROUGH;
-        }
+        for (SvgNode at = node; at != null; at = at.parent()) lines |= basic(at).ownDecorations();
         return lines;
+    }
+
+    @Override
+    public int ownDecorations() {
+        Map<String, String> own = own();
+        String written = own.getOrDefault("text-decoration-line", own.get("text-decoration"));
+        if (written == null) return 0;
+        String lower = written.toLowerCase(Locale.ROOT);
+        return (lower.contains("underline") ? UNDERLINE : 0) | (lower.contains("overline") ? OVERLINE : 0)
+                | (lower.contains("line-through") ? LINE_THROUGH : 0);
     }
 
     @Override
