@@ -437,7 +437,8 @@ public final class CgMediaPlayer implements AutoCloseable {
      */
     public synchronized CgMediaThumbnails thumbnails() {
         if (thumbnails != null) return thumbnails;
-        CgMediaThumbnails made = new CgMediaThumbnails(opener, duration());
+        CgMediaThumbnails made = new CgMediaThumbnails(opener, duration(),
+                demuxer != null && !demuxer.cheapSeeks());
         if (released) made.release();
         if (duration() > 0 || released) thumbnails = made;
         return made;

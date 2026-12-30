@@ -17,8 +17,8 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 
 /**
- * A seek bar's hover pictures: up to a hundred along a video, each the keyframe at or before its time, {@value #WIDTH}
- * pixels wide. They have their own reader and software decoder, so hovering never touches what is playing; a stream's
+ * A seek bar's hover pictures, {@value #WIDTH} pixels wide: up to a hundred along a file, each the keyframe at or before
+ * its time; along a stream one every two seconds (further apart past twenty minutes), each of its very time. They have their own reader and software decoder, so hovering never touches what is playing; a stream's
  * are read from its smallest variant. From {@link CgMediaPlayer#thumbnails()}; released with the player.
  *
  * <pre>{@code
@@ -36,13 +36,19 @@ public final class CgMediaThumbnails {
 
     public static final int WIDTH = 160;
     private static final int COUNT = 100;
+    /** A stream's, whose seek costs a fetch: decoded to the exact time, so there is something to gain by more. */
+    private static final int STREAM_COUNT = 600;
+    private static final double STREAM_STEP = 2;
+    /** A stream's reader goes on to a time this close ahead of it rather than seeking, in microseconds. */
+    private static final long ON = 8_000_000;
     /** Packets read looking for one picture before giving up: a damaged stretch must not read the file through. */
     private static final int PACKETS = 2000;
 
     private final CgMediaPlayer.Opener opener;
-    private final CgTexture2D[] pictures = new CgTexture2D[COUNT];
+    private final boolean stream;
+    private final CgTexture2D[] pictures;
     /** The ones that could not be made, not asked for again. */
-    private final boolean[] missed = new boolean[COUNT];
+    private final boolean[] missed;
     private int wanted = -1, height;
     private double step;
     private boolean running, released, failed;
@@ -54,13 +60,20 @@ public final class CgMediaThumbnails {
     private CgDemuxer.VideoDecoder decoder;
     @Nullable
     private CgDemuxer.Packet packet;
+    /** A packet the decoder has yet to take, the end of the stream, and the time decoded to; -1 before any. */
+    private boolean held, ended;
+    private long reached = -1;
     private final CgVideoFrame frame = new CgVideoFrame();
     @Nullable
     private volatile Closeable bytes;
 
-    CgMediaThumbnails(CgMediaPlayer.Opener opener, double duration) {
+    CgMediaThumbnails(CgMediaPlayer.Opener opener, double duration, boolean stream) {
         this.opener = opener;
-        step = Math.max(1, duration / COUNT);
+        this.stream = stream;
+        int count = stream ? STREAM_COUNT : COUNT;
+        pictures = new CgTexture2D[count];
+        missed = new boolean[count];
+        step = Math.max(stream ? STREAM_STEP : 1, duration / count);
         if (!(duration > 0)) failed = true;
     }
 
@@ -77,7 +90,10 @@ public final class CgMediaThumbnails {
     @Nullable
     public synchronized CgTexture at(double seconds) {
         if (released) return null;
-        int index = (int) Math.max(0, Math.min(COUNT - 1, seconds / step));
+        int count = pictures.length;
+        // A file's is the keyframe at or before its time; a stream's is of its time, so the nearest one is closest
+        double place = stream ? seconds / step + 0.5 : seconds / step;
+        int index = (int) Math.max(0, Math.min(count - 1, place));
         if (pictures[index] != null) return pictures[index];
         if (!failed && !missed[index]) {
             wanted = index;
@@ -86,9 +102,9 @@ public final class CgMediaThumbnails {
                 CgJob.executor(CgJobLane.BACKGROUND).execute(this::make);
             }
         }
-        for (int away = 1; away < COUNT; away++) {
+        for (int away = 1; away < count; away++) {
             if (index - away >= 0 && pictures[index - away] != null) return pictures[index - away];
-            if (index + away < COUNT && pictures[index + away] != null) return pictures[index + away];
+            if (index + away < count && pictures[index + away] != null) return pictures[index + away];
         }
         return null;
     }
@@ -145,13 +161,26 @@ public final class CgMediaThumbnails {
         }
         CgDemuxer demuxer = opened.demuxer();
         int video = demuxer.info().videoTrack();
-        demuxer.seek(micros);
-        decoder.flush();
-        boolean held = false, ended = false;
+        if (!stream || reached < 0 || micros <= reached || micros - reached > ON) {
+            demuxer.seek(micros);
+            decoder.flush();
+            held = ended = false;
+            reached = -1;
+        }
+        boolean found = false;
         for (int reads = 0; reads < PACKETS; ) {
             int result = decoder.decode(frame);
-            if (result > 0) break;
-            if (result < 0) return null;
+            if (result > 0) {
+                // A file's is the first after the seek; a stream's seek lands at a segment's start, so go on to the time
+                if (stream) reached = frame.time();
+                if (stream && reached < micros) continue;
+                found = true;
+                break;
+            }
+            if (result < 0) {
+                reached = -1;
+                return null;
+            }
             if (!held && !ended) {
                 ended = !demuxer.read(packet);
                 reads++;
@@ -160,7 +189,7 @@ public final class CgMediaThumbnails {
             }
             if (decoder.send(ended ? null : packet)) held = false;
         }
-        if (frame.planes() == 0) return null;
+        if (!found || frame.planes() == 0) return null;
         int tall = Math.max(1, Math.round(WIDTH * frame.height() / (float) frame.width()));
         byte[] rgba = CgVideoPixels.rgba(frame, WIDTH, tall);
         ByteBuffer pixels = ByteBuffer.allocateDirect(rgba.length);
@@ -179,7 +208,7 @@ public final class CgMediaThumbnails {
         synchronized (this) {
             if (released) return;
             released = true;
-            for (int i = 0; i < COUNT; i++) {
+            for (int i = 0; i < pictures.length; i++) {
                 if (pictures[i] != null) pictures[i].release();
                 pictures[i] = null;
             }
