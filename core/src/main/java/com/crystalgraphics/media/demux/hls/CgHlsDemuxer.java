@@ -1,29 +1,36 @@
 package com.crystalgraphics.media.demux.hls;
 
 import com.crystalgraphics.media.CgMediaCaps;
+import com.crystalgraphics.media.CgMediaQuality;
 import com.crystalgraphics.media.CgMediaTrack;
 import com.crystalgraphics.media.demux.CgDemuxer;
 import com.crystalgraphics.media.demux.CgFfmpegDemuxer;
+import com.crystalgraphics.storage.web.CgWebUrl;
 import com.crystalgraphics.variable.CgVar;
 
 import javax.annotation.Nullable;
 import java.io.Closeable;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * An HLS stream as a demuxer, on demand or live: a master playlist's best variant within
+ * An HLS stream as a demuxer, on demand or live: a master playlist's variants within
  * {@code crystalgraphics.media.hls.height}, its separate audio where it has one, its segments read by FFmpeg as one
  * stream. A seek starts again at the segment holding that time, as a browser does.
+ *
+ * <p>Over the web the variant follows the connection ({@link CgHlsAbr}), changing between segments; {@link #quality}
+ * keeps one instead. Elsewhere the best is played.</p>
  *
  * <pre>{@code
  * CgDemuxer stream = CgHlsDemuxer.open(new CgHlsSource(url, CgByteSource::open), CgMediaCaps.forPath(url), c -> { });
  * }</pre>
  *
  * <ul>
- *   <li>One variant for the whole play: no switching with bandwidth.</li>
+ *   <li>Only variants of one video codec are moved between, and the separate audio stays as it was opened.</li>
  *   <li>Not played: SAMPLE-AES, and timestamps that restart at a discontinuity.</li>
  * </ul>
  */
@@ -35,33 +42,108 @@ public final class CgHlsDemuxer implements CgDemuxer {
     private static final int AUDIO_BASE = 1000;
 
     /** One playlist's segments, read through FFmpeg from somewhere in them. */
-    private final class Input implements Closeable {
-        private final CgHlsSource source;
-        private final CgHlsPlaylist playlist;
+    private final class Input implements Closeable, CgHlsStream.Guide {
+        private CgHlsSource source;
+        private CgHlsPlaylist playlist;
+        /** The variants this moves between, null for the separate audio; and the one {@code source} is. */
+        @Nullable
+        private final CgHlsAbr abr;
+        private volatile int level;
+        private int video = -1, audio = -1;
         @Nullable
         private CgHlsStream stream;
         private volatile CgFfmpegDemuxer demuxer;
         private long start = Long.MIN_VALUE, last;
         private boolean ended;
 
-        private Input(CgHlsSource source, CgHlsPlaylist playlist) throws IOException {
+        private Input(CgHlsSource source, CgHlsPlaylist playlist, @Nullable CgHlsAbr abr) throws IOException {
             this.source = source;
             this.playlist = playlist;
+            this.abr = abr;
+            if (abr != null) level = abr.level();
             if (playlist.segments().isEmpty()) throw new IOException("An HLS playlist with nothing in it");
             int size = playlist.segments().size();
             // Live starts three from the end, as the standard asks
             open(playlist.segments().get(playlist.ended() ? 0 : Math.max(0, size - 3)).sequence(), 0);
         }
 
+        /** Starts again at {@code sequence}, on the variant now wanted. */
         private void open(long sequence, long micros) throws IOException {
-            close();
-            stream = new CgHlsStream(source, playlist, sequence);
-            current(stream);
-            demuxer = CgFfmpegDemuxer.open(stream, caps);
-            if (start == Long.MIN_VALUE) start = demuxer.startTime();
-            else demuxer.startAt(start);
-            last = micros;
-            ended = false;
+            while (true) {
+                int want = abr == null ? 0 : abr.level();
+                if (abr != null && want != level) {
+                    CgHlsSource at = master.beside(abr.ladder().get(want).uri());
+                    playlist = at.load();
+                    source = at;
+                    level = want;
+                    switched = true;
+                }
+                CgHlsStream next = new CgHlsStream(source, playlist, sequence, abr == null ? null : this);
+                current(next);
+                CgFfmpegDemuxer opened;
+                try {
+                    opened = CgFfmpegDemuxer.open(next, caps);
+                } catch (IOException e) {
+                    next.close();
+                    // Given up before it had enough to open: the lower variant
+                    if (next.leftAt() >= 0 && !closed) continue;
+                    throw e;
+                }
+                if (start == Long.MIN_VALUE) start = opened.startTime();
+                else opened.startAt(start);
+                if (abr != null) opened.expect(pixels);
+                // Under the lock: a video job may be asking the old one for a decoder
+                synchronized (CgHlsDemuxer.this) {
+                    close();
+                    stream = next;
+                    demuxer = opened;
+                }
+                if (video < 0) video = opened.info().videoTrack();
+                if (audio < 0) audio = opened.info().audioTrack();
+                describeAudio = switched;
+                last = micros;
+                ended = false;
+                return;
+            }
+        }
+
+        /** Reads the next packet, moving to another variant where the stream ended for one. */
+        private boolean read(Packet into) throws IOException {
+            while (!demuxer.read(into)) {
+                long next = stream.leftAt();
+                if (next < 0 || closed) return false;
+                open(next, last);
+            }
+            if (abr != null) CgFfmpegDemuxer.numberFrom(into, 0);
+            return true;
+        }
+
+        /** Gives a packet of this variant the numbers the first one had, and the decoders its codec setup. */
+        private void renumber(Packet into) {
+            Info of = demuxer.info();
+            if (into.track() == of.videoTrack()) {
+                if (switched && into.key()) demuxer.describe(into);
+                CgFfmpegDemuxer.numberFrom(into, video - of.videoTrack());
+            } else if (into.track() == of.audioTrack()) {
+                if (describeAudio) demuxer.describe(into);
+                describeAudio = false;
+                CgFfmpegDemuxer.numberFrom(into, audio - of.audioTrack());
+            }
+        }
+
+        @Override
+        public boolean leave() {
+            return abr.choose() != level;
+        }
+
+        @Override
+        public void fetched(long bytes, long nanos) {
+            abr.sample(bytes, nanos);
+        }
+
+        @Override
+        public boolean abandon(long got, long total, long nanos, double seconds) {
+            return abr.abandon(got, total, nanos, seconds, Math.max(0, last - playing) / 1e6);
         }
 
         private void seek(long micros) throws IOException {
@@ -85,6 +167,15 @@ public final class CgHlsDemuxer implements CgDemuxer {
     }
 
     private final CgMediaCaps caps;
+    /** Where variants are named from. */
+    private final CgHlsSource master;
+    @Nullable
+    private final CgHlsAbr abr;
+    private final List<CgMediaQuality> qualities;
+    /** The largest variant's. */
+    private long pixels;
+    private boolean switched, describeAudio;
+    private volatile long playing;
     private final Input main;
     @Nullable
     private final Input sound;
@@ -96,21 +187,35 @@ public final class CgHlsDemuxer implements CgDemuxer {
     private CgHlsDemuxer(CgHlsSource source, CgMediaCaps caps, Consumer<Closeable> opening) throws IOException {
         this.caps = caps;
         opening.accept(this::stop);
+        master = source;
         CgHlsPlaylist playlist = source.load();
         CgHlsPlaylist.Rendition rendition = null;
+        CgHlsAbr moves = null;
+        List<CgMediaQuality> offered = new ArrayList<>();
+        CgHlsPlaylist.Variant top = null;
         if (playlist.master()) {
-            CgHlsPlaylist.Variant variant = pick(playlist.variants());
+            List<CgHlsPlaylist.Variant> ladder = ladder(playlist.variants());
+            top = ladder.get(ladder.size() - 1);
+            CgHlsPlaylist.Variant variant = top;
+            if (ladder.size() > 1 && CgFfmpegDemuxer.canDescribe()) {
+                moves = new CgHlsAbr(ladder, CgWebUrl.is(source.url()));
+                variant = ladder.get(moves.level());
+                for (CgHlsPlaylist.Variant v : ladder) offered.add(new CgMediaQuality(v.width(), v.height(), v.bandwidth()));
+                pixels = (long) top.width() * top.height();
+            }
             rendition = audioOf(playlist, variant);
             source = source.beside(variant.uri());
             playlist = source.load();
             if (playlist.master()) throw new IOException("An HLS variant that is another master playlist");
         }
-        main = new Input(source, playlist);
+        abr = moves;
+        qualities = Collections.unmodifiableList(offered);
+        main = new Input(source, playlist, moves);
         Input other = null;
         if (rendition != null) {
             CgHlsSource at = source.beside(rendition.uri());
             try {
-                other = new Input(at, at.load());
+                other = new Input(at, at.load(), null);
             } catch (IOException e) {
                 main.close();
                 throw e;
@@ -122,8 +227,10 @@ public final class CgHlsDemuxer implements CgDemuxer {
         for (CgHlsPlaylist.Segment segment : playlist.segments()) seconds += segment.duration();
         Info of = main.demuxer.info();
         int audio = sound == null ? of.audioTrack() : AUDIO_BASE + sound.demuxer.info().audioTrack();
-        info = new Info(live ? -1 : (long) (seconds * 1e6), audio, of.videoTrack(), of.width(), of.height(),
-                of.frameRate(), of.title());
+        // The largest variant's size, so that what lays the picture out does not move with the connection
+        boolean sized = moves != null && top.width() > 0 && of.videoTrack() >= 0;
+        info = new Info(live ? -1 : (long) (seconds * 1e6), audio, of.videoTrack(), sized ? top.width() : of.width(),
+                sized ? top.height() : of.height(), of.frameRate(), of.title());
     }
 
     /** @param opening given what ends the open from another thread, before anything is fetched */
@@ -141,7 +248,9 @@ public final class CgHlsDemuxer implements CgDemuxer {
         }
     }
 
-    private static CgHlsPlaylist.Variant pick(List<CgHlsPlaylist.Variant> variants) {
+    /** The variants that may be played, the lowest first: those of the best one's video codec within the height. */
+    static List<CgHlsPlaylist.Variant> ladder(List<CgHlsPlaylist.Variant> variants) {
+        List<CgHlsPlaylist.Variant> playable = new ArrayList<>(variants.size());
         CgHlsPlaylist.Variant best = null, smallest = null;
         boolean linux = System.getProperty("os.name", "").startsWith("Linux");
         for (CgHlsPlaylist.Variant v : variants) {
@@ -149,10 +258,30 @@ public final class CgHlsDemuxer implements CgDemuxer {
             // Dolby Vision is not decoded. Linux often has no H.265, where Windows and macOS mostly do
             if (codecs.contains("dvh") || linux && (codecs.contains("hvc1") || codecs.contains("hev1"))) continue;
             if (smallest == null || v.bandwidth() < smallest.bandwidth()) smallest = v;
-            if (v.height() <= MOST_HEIGHT && (best == null || v.bandwidth() > best.bandwidth())) best = v;
+            if (v.height() > MOST_HEIGHT) continue;
+            playable.add(v);
+            if (best == null || v.bandwidth() > best.bandwidth()) best = v;
         }
-        if (best != null) return best;
-        return smallest != null ? smallest : variants.get(0);
+        if (best == null) return List.of(smallest != null ? smallest : variants.get(0));
+        String codec = videoCodec(best);
+        playable.removeIf(v -> !videoCodec(v).equals(codec));
+        playable.sort(Comparator.comparingLong(CgHlsPlaylist.Variant::bandwidth));
+        // Two of one bandwidth are one stream on two hosts
+        for (int i = playable.size() - 1; i > 0; i--) {
+            if (playable.get(i).bandwidth() == playable.get(i - 1).bandwidth()) playable.remove(i);
+        }
+        return playable;
+    }
+
+    /** The video codec's family, such as {@code avc1}; empty where the playlist does not say. */
+    private static String videoCodec(CgHlsPlaylist.Variant variant) {
+        for (String codec : variant.codecs().split(",")) {
+            String name = codec.trim();
+            for (String video : new String[] {"avc", "hvc1", "hev1", "av01", "vp09"}) {
+                if (name.startsWith(video)) return name.substring(0, Math.min(4, name.length()));
+            }
+        }
+        return "";
     }
 
     @Nullable
@@ -175,6 +304,32 @@ public final class CgHlsDemuxer implements CgDemuxer {
     @Override
     public boolean cheapSeeks() {
         return false;
+    }
+
+    @Override
+    public List<CgMediaQuality> qualities() {
+        return qualities;
+    }
+
+    @Override
+    public int quality() {
+        return abr == null ? -1 : abr.fixed();
+    }
+
+    /** Taken up at the next segment, or at once by a seek. */
+    @Override
+    public void quality(int index) {
+        if (abr != null) abr.fix(index);
+    }
+
+    @Override
+    public int playingQuality() {
+        return abr == null ? -1 : main.level;
+    }
+
+    @Override
+    public void playingAt(long micros) {
+        playing = micros;
     }
 
     @Override
@@ -210,8 +365,9 @@ public final class CgHlsDemuxer implements CgDemuxer {
 
     @Override
     public synchronized AudioDecoder audio(int stream, int sampleRate, int channels) throws IOException {
-        return stream >= AUDIO_BASE ? sound.demuxer.audio(stream - AUDIO_BASE, sampleRate, channels)
-                : main.demuxer.audio(stream, sampleRate, channels);
+        if (stream >= AUDIO_BASE) return sound.demuxer.audio(stream - AUDIO_BASE, sampleRate, channels);
+        int of = stream == main.audio ? main.demuxer.info().audioTrack() : stream;
+        return main.demuxer.audio(of, sampleRate, channels);
     }
 
     @Override
@@ -228,15 +384,22 @@ public final class CgHlsDemuxer implements CgDemuxer {
     /** Not synchronized: a segment may be long in coming, and a decoder must not wait for it. */
     @Override
     public boolean read(Packet into) throws IOException {
-        if (sound == null) return main.demuxer.read(into);
+        if (sound == null) {
+            if (!main.read(into)) return false;
+            if (abr != null) main.renumber(into);
+            if (into.time() != Long.MIN_VALUE) main.last = into.time();
+            return true;
+        }
         // Whichever is behind, so neither queue runs away from the other
         while (!main.ended || !sound.ended) {
             Input from = sound.ended || !main.ended && main.last <= sound.last ? main : sound;
-            if (!from.demuxer.read(into)) {
+            if (!from.read(into)) {
                 from.ended = true;
                 continue;
             }
-            CgFfmpegDemuxer.numberFrom(into, from == sound ? AUDIO_BASE : 0);
+            if (from == sound) CgFfmpegDemuxer.numberFrom(into, AUDIO_BASE);
+            else if (abr != null) main.renumber(into);
+            else CgFfmpegDemuxer.numberFrom(into, 0);
             if (into.time() != Long.MIN_VALUE) from.last = into.time();
             return true;
         }

@@ -11455,6 +11455,10 @@ com/crystalgraphics/media/CgMediaPlayer
   method public play ()Lcom/crystalgraphics/media/CgMediaPlayer;
   method public playbackRate ()D
   method public playbackRate (D)Lcom/crystalgraphics/media/CgMediaPlayer;
+  method public playingQuality ()I
+  method public qualities ()Ljava/util/List;
+  method public quality ()I
+  method public quality (I)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public readyState ()Lcom/crystalgraphics/media/CgMediaPlayer$ReadyState;
   method public release ()V
   method public seek (D)Lcom/crystalgraphics/media/CgMediaPlayer;
@@ -11482,6 +11486,16 @@ com/crystalgraphics/media/CgMediaPlayer$ReadyState
   field public,static,final HAVE_NOTHING Lcom/crystalgraphics/media/CgMediaPlayer$ReadyState;
   method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaPlayer$ReadyState;
   method public,static values ()[Lcom/crystalgraphics/media/CgMediaPlayer$ReadyState;
+com/crystalgraphics/media/CgMediaQuality
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (IIJ)V
+  method public bandwidth ()J
+  method public height ()I
+  method public width ()I
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/media/CgMediaThumbnails
   access public,final
   extends java/lang/Object
@@ -12118,6 +12132,11 @@ com/crystalgraphics/media/demux/CgDemuxer
   method public cheapSeeks ()Z
   method public codecData (I)[B
   method public fonts ()Ljava/util/List;
+  method public playingAt (J)V
+  method public playingQuality ()I
+  method public qualities ()Ljava/util/List;
+  method public quality ()I
+  method public quality (I)V
   method public softwareVideo (IJ)Lcom/crystalgraphics/media/demux/CgDemuxer$VideoDecoder;
   method public tracks ()Ljava/util/List;
   method public,abstract audio (II)Lcom/crystalgraphics/media/demux/CgDemuxer$AudioDecoder;
@@ -12188,6 +12207,8 @@ com/crystalgraphics/media/demux/CgFfmpegDemuxer
   method public audio (III)Lcom/crystalgraphics/media/demux/CgDemuxer$AudioDecoder;
   method public close ()V
   method public codecData (I)[B
+  method public describe (Lcom/crystalgraphics/media/demux/CgDemuxer$Packet;)V
+  method public expect (J)V
   method public fonts ()Ljava/util/List;
   method public info ()Lcom/crystalgraphics/media/demux/CgDemuxer$Info;
   method public packet ()Lcom/crystalgraphics/media/demux/CgDemuxer$Packet;
@@ -12198,6 +12219,7 @@ com/crystalgraphics/media/demux/CgFfmpegDemuxer
   method public startTime ()J
   method public tracks ()Ljava/util/List;
   method public video (IJ)Lcom/crystalgraphics/media/demux/CgDemuxer$VideoDecoder;
+  method public,static canDescribe ()Z
   method public,static numberFrom (Lcom/crystalgraphics/media/demux/CgDemuxer$Packet;I)V
   method public,static open (Lcom/crystalgraphics/storage/web/CgByteSource;)Lcom/crystalgraphics/media/demux/CgFfmpegDemuxer;
   method public,static open (Lcom/crystalgraphics/storage/web/CgByteSource;Lcom/crystalgraphics/media/CgMediaCaps;)Lcom/crystalgraphics/media/demux/CgFfmpegDemuxer;
@@ -12213,6 +12235,11 @@ com/crystalgraphics/media/demux/hls/CgHlsDemuxer
   method public fonts ()Ljava/util/List;
   method public info ()Lcom/crystalgraphics/media/demux/CgDemuxer$Info;
   method public packet ()Lcom/crystalgraphics/media/demux/CgDemuxer$Packet;
+  method public playingAt (J)V
+  method public playingQuality ()I
+  method public qualities ()Ljava/util/List;
+  method public quality ()I
+  method public quality (I)V
   method public read (Lcom/crystalgraphics/media/demux/CgDemuxer$Packet;)Z
   method public seek (J)V
   method public stop ()V

@@ -81,6 +81,10 @@ player.release();
 
 - FFmpeg reads a playlist's segments as one forward-only file. A seek opens a new demuxer at the segment holding the
   time, and the decoders live on.
+- **Quality follows the connection over the web** (`CgHlsAbr`, hls.js's estimator). A switch ends the stream before a
+  segment and opens a new demuxer on the other variant; the decoders take its codec setup from its packets
+  (`CgFfmpegDemuxer.describe`), so no frame is lost. `info()` reports the largest variant's size throughout.
+- Only variants of one video codec are moved between, and not at all with a native library without `FfPacket.setup`.
 - `CgHlsDemuxer.stop` must never wait on a fetch.
 
 ### Safety

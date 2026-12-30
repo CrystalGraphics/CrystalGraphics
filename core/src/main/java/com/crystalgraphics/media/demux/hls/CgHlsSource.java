@@ -7,7 +7,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.util.function.Consumer;
 
 /**
  * Where a playlist is and how addresses beside it are read, under the same rules as the playlist's own: a web one can
@@ -27,6 +26,15 @@ public record CgHlsSource(String url, Fetch fetch) {
         CgByteSource open(String url) throws IOException;
     }
 
+    /** Follows one read, and may end it by throwing. */
+    interface Watch {
+        void opened(CgByteSource source);
+
+        /** @param total the bytes asked for, or -1 where nobody says */
+        default void got(long got, long total) throws IOException {
+        }
+    }
+
     public CgHlsPlaylist load() throws IOException {
         byte[] text = read(url, 0, -1, MOST_PLAYLIST, source -> {
         });
@@ -38,8 +46,8 @@ public record CgHlsSource(String url, Fetch fetch) {
         return new CgHlsSource(resolve(reference), fetch);
     }
 
-    byte[] fetch(String reference, long offset, long length, int most, Consumer<CgByteSource> opened) throws IOException {
-        return read(resolve(reference), offset, length, most, opened);
+    byte[] fetch(String reference, long offset, long length, int most, Watch watch) throws IOException {
+        return read(resolve(reference), offset, length, most, watch);
     }
 
     String resolve(String reference) throws IOException {
@@ -54,10 +62,10 @@ public record CgHlsSource(String url, Fetch fetch) {
         return url.substring(0, slash + 1) + reference;
     }
 
-    private byte[] read(String at, long offset, long length, int most, Consumer<CgByteSource> opened) throws IOException {
+    private byte[] read(String at, long offset, long length, int most, Watch watch) throws IOException {
         if (length > most) throw new IOException(at + " is over " + most + " bytes");
         try (CgByteSource source = fetch.open(at)) {
-            opened.accept(source);
+            watch.opened(source);
             ByteBuffer block = ByteBuffer.allocate(64 << 10);
             ByteArrayOutputStream out = new ByteArrayOutputStream(length > 0 ? (int) length : block.capacity());
             while (length < 0 || out.size() < length) {
@@ -66,6 +74,7 @@ public record CgHlsSource(String url, Fetch fetch) {
                 int n = source.read(offset + out.size(), block);
                 if (n < 0) break;
                 out.write(block.array(), 0, n);
+                watch.got(out.size(), length >= 0 ? length : source.length());
                 if (out.size() > most) throw new IOException(at + " is over " + most + " bytes");
             }
             if (length >= 0 && out.size() < length) throw new IOException(at + " ended early");

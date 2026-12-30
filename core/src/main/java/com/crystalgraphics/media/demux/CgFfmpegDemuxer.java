@@ -55,6 +55,7 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
     private final Info info;
     private long start;
     private final long maxPixels;
+    private long expected;
 
     private CgFfmpegDemuxer(FfDemuxer file, long maxPixels) {
         this.file = file;
@@ -121,6 +122,26 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
     /** Counts times from another file's first: for a stream read in pieces. Before any packet or decoder is made. */
     public void startAt(long micros) {
         start = micros;
+    }
+
+    /** The video this is one variant of goes up to this many pixels: a decoder made now is chosen for that. */
+    public void expect(long pixels) {
+        expected = pixels;
+    }
+
+    /** Whether {@link #describe} works: a native library built before it has not got it. */
+    public static boolean canDescribe() {
+        return FfPacket.canSetUp();
+    }
+
+    /**
+     * Puts this file's codec setup for a packet's track into the packet, so that a decoder made for another variant of
+     * the stream takes it from here on. Before {@link #numberFrom} moves the packet's track.
+     */
+    public void describe(Packet packet) {
+        Held held = (Held) packet;
+        byte[] setup = file.codecData(held.packet.stream());
+        if (setup.length > 0) held.packet.setup(setup);
     }
 
     /** Numbers a packet's track from {@code base}: for a stream read from two files at once. */
@@ -205,7 +226,7 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
     public VideoDecoder video(int threads, long most) throws IOException {
         Hardware wanted = HARDWARE.get();
         return decoder(threads, most, wanted == Hardware.ON
-                || wanted == Hardware.AUTO && (long) info.width() * info.height() >= HARDWARE_PIXELS);
+                || wanted == Hardware.AUTO && Math.max(expected, (long) info.width() * info.height()) >= HARDWARE_PIXELS);
     }
 
     @Override

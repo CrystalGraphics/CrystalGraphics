@@ -462,6 +462,43 @@ public final class CgMediaPlayer implements AutoCloseable {
     }
 
     /**
+     * The qualities a stream is offered in, the lowest first, for a menu; empty for a file, or where there is one.
+     *
+     * <pre>{@code
+     * menu.item("Auto", () -> player.quality(-1));
+     * for (int i = 0; i < player.qualities().size(); i++) {
+     *     int index = i;
+     *     menu.item(player.qualities().get(i).height() + "p", () -> player.quality(index));
+     * }
+     * }</pre>
+     */
+    public synchronized List<CgMediaQuality> qualities() {
+        return demuxer == null ? List.of() : demuxer.qualities();
+    }
+
+    /** Which of {@link #qualities} is kept, -1 for Auto: the connection decides. */
+    public synchronized int quality() {
+        return demuxer == null ? -1 : demuxer.quality();
+    }
+
+    /** Which of {@link #qualities} is being fetched; it is seen once what was fetched before it has played. */
+    public synchronized int playingQuality() {
+        return demuxer == null ? -1 : demuxer.playingQuality();
+    }
+
+    /** Keeps one of {@link #qualities}, fetching again from where it is; -1 returns to Auto from the next segment. */
+    public CgMediaPlayer quality(int index) {
+        synchronized (this) {
+            if (released || error != null || demuxer == null || index == demuxer.quality()) return this;
+            demuxer.quality(index);
+            boolean live = info.duration() < 0;
+            if (!live && index >= 0 && index != demuxer.playingQuality()) seekLocked(currentTime());
+        }
+        wake.run();
+        return this;
+    }
+
+    /**
      * The file's text tracks, then those added. None shows until asked. An ASS track is drawn into the video's
      * picture by libass, styled as written, and has no {@link #activeCues}.
      *
@@ -624,11 +661,13 @@ public final class CgMediaPlayer implements AutoCloseable {
             CgDemuxer.Packet packet;
             int mine;
             double to;
+            long at = 0;
             synchronized (this) {
                 if (released || error != null) return false;
                 file = demuxer;
                 mine = generation;
                 to = seekTo;
+                if (file != null) at = (long) (position() * 1e6);
                 if (file != null && demuxGeneration == mine) {
                     if (!wantsPackets()) return false;
                 }
@@ -650,6 +689,7 @@ public final class CgMediaPlayer implements AutoCloseable {
                 wake.run();
                 return true;
             }
+            file.playingAt(at);
             if (packet == null) packet = file.packet();
             boolean read = file.read(packet);
             synchronized (this) {

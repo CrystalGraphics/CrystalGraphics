@@ -63,6 +63,7 @@ JOML is **not** in this jar. It ships in `crystalgraphics-joml-<version>.jar`, w
 | **Chromium** ASCII line breaks | `com/crystalgraphics/text/layout/CgWebLineBreaks` | BSD-3-Clause — © The Chromium Authors | Ported source. Licence below, under Chromium |
 | **Unicode** text properties | `com/crystalgraphics/text/unicode/Cg*Data` | Unicode License v3 — © Unicode, Inc. | Generated from the Unicode Character Database. Licence below |
 | **Unicode** bidirectional reference | `com/crystalgraphics/text/unicode/CgBidi` | Unicode License v3 — © IBM, Google, ASMUS, Deepak Jois | Ported source, modified: `BidiReference.java` and `BidiPBAReference.java`. Licence below |
+| **hls.js** bandwidth estimator and quality rules | `com/crystalgraphics/media/demux/hls/CgHlsAbr` | Apache 2.0 — © 2017 Dailymotion | Ported source, modified. Licence text: `META-INF/LICENSE` |
 | **font-rs** coverage rasteriser | `com/crystalgraphics/render/ui/path/CgPathCoverage` | Apache 2.0 — © 2015 Google Inc. | Ported source, modified. Licence text: `META-INF/LICENSE` |
 | **HarfBuzz** cairo backend gradient setup | `com/crystalgraphics/text/color/CgPaintRaster` | "Old MIT" | Ported source, modified. Licence below, under HarfBuzz |
 | **Minecraft-Font** | `assets/crystalgraphics/ui/fonts/Minecraft.otf`, `Minecraft-Bold.otf` | SIL OFL 1.1 — © 2022 Idrees Hassan | **Modified**: Minecraft's spacing, scale and line metrics. Licence: `Minecraft-OFL.txt`, beside it |

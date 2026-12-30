@@ -1,5 +1,6 @@
 package com.crystalgraphics.media.demux;
 
+import com.crystalgraphics.media.CgMediaQuality;
 import com.crystalgraphics.media.CgMediaTrack;
 import com.crystalgraphics.media.video.CgVideoFrame;
 
@@ -50,6 +51,28 @@ public interface CgDemuxer extends Closeable {
     /** Whether a seek costs little enough to be made just to look: not over a stream of segments. */
     default boolean cheapSeeks() {
         return true;
+    }
+
+    /** The qualities a stream is offered in, the lowest first; empty where there is nothing to choose. */
+    default List<CgMediaQuality> qualities() {
+        return List.of();
+    }
+
+    /** The one of {@link #qualities} asked for, or -1 where it follows the connection. Any thread, as its setter. */
+    default int quality() {
+        return -1;
+    }
+
+    default void quality(int index) {
+    }
+
+    /** The one of {@link #qualities} being read, -1 where there are none. Any thread. */
+    default int playingQuality() {
+        return -1;
+    }
+
+    /** Where playing has got to, in microseconds: how much of what was read is still to be played. */
+    default void playingAt(long micros) {
     }
 
     /** Fills {@code into} with the next packet; false at the end. */
