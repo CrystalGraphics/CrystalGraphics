@@ -104,6 +104,12 @@ public final class DesktopLibraryHost implements CgDesktopLibrary {
         }
 
         @Override
+        public void artwork(byte[] image) {
+            long now = window.getAsLong();
+            if (now != 0) DesktopMediaControls.artwork(now, image);
+        }
+
+        @Override
         public void clear() {
             DesktopMediaControls.clear();
         }

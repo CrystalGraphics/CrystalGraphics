@@ -7,6 +7,7 @@ package com.crystalgraphics.platform;
  *
  * <pre>{@code
  * CgMediaControls.show(new CgMediaControls.Showing("Intro.mp4", "", true, 12.5, 90));
+ * CgMediaControls.artwork(png);                         // a picture for the card; null takes it away
  * for (CgMediaControls.Press press; (press = CgMediaControls.poll()) != null; ) {
  *     if (press.button() == CgMediaControls.PAUSE) player.pause();
  *     if (press.button() == CgMediaControls.SEEK) player.seek(press.position());
@@ -44,12 +45,15 @@ public final class CgMediaControls {
     public interface Host {
         void show(Showing showing);
 
+        void artwork(byte[] image);
+
         void clear();
 
         Press poll();
 
         Host NONE = new Host() {
             @Override public void show(Showing showing) { }
+            @Override public void artwork(byte[] image) { }
             @Override public void clear() { }
             @Override public Press poll() { return null; }
         };
@@ -62,6 +66,14 @@ public final class CgMediaControls {
 
     public static void show(Showing showing) {
         CgPlatform.get(HOST).show(showing);
+    }
+
+    /**
+     * The card's picture, as a PNG or JPEG file, or null for none. Kept as the title changes: take it away when what
+     * plays changes.
+     */
+    public static void artwork(byte[] image) {
+        CgPlatform.get(HOST).artwork(image);
     }
 
     public static void clear() {

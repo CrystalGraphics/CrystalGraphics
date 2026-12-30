@@ -57,6 +57,7 @@ com/crystalgraphics/platform/CgMediaControls
   field public,static,final PLAY I
   field public,static,final SEEK I
   field public,static,final STOP I
+  method public,static artwork ([B)V
   method public,static clear ()V
   method public,static poll ()Lcom/crystalgraphics/platform/CgMediaControls$Press;
   method public,static show (Lcom/crystalgraphics/platform/CgMediaControls$Showing;)V
@@ -64,6 +65,7 @@ com/crystalgraphics/platform/CgMediaControls$Host
   access public,abstract,interface
   extends java/lang/Object
   field public,static,final NONE Lcom/crystalgraphics/platform/CgMediaControls$Host;
+  method public,abstract artwork ([B)V
   method public,abstract clear ()V
   method public,abstract poll ()Lcom/crystalgraphics/platform/CgMediaControls$Press;
   method public,abstract show (Lcom/crystalgraphics/platform/CgMediaControls$Showing;)V
