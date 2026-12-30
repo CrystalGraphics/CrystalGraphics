@@ -9,6 +9,8 @@ import com.crystalgraphics.storage.web.CgByteSource;
 import com.crystalgraphics.storage.web.CgWeb;
 
 import javax.annotation.Nullable;
+import java.util.function.Consumer;
+import java.io.Closeable;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 
@@ -94,24 +96,41 @@ public final class CgMedia {
      */
     private static CgMediaPlayer player(Opener source, CgMediaCaps caps, @Nullable CgHlsSource playlists, boolean far) {
         CgJobLoop caller = CgJobLoop.current();
-        CgMediaPlayer player = new CgMediaPlayer(opening -> {
-            CgByteSource bytes = source.open();
-            opening.accept(bytes);
-            try {
-                if (playlists != null && isPlaylist(bytes)) {
-                    bytes.close();
-                    CgHlsDemuxer stream = CgHlsDemuxer.open(playlists, caps, opening);
-                    return new CgMediaPlayer.Opened(stream, stream::stop, far);
-                }
-                return new CgMediaPlayer.Opened(CgFfmpegDemuxer.open(bytes, caps), bytes, far);
-            } catch (IOException | RuntimeException | UnsatisfiedLinkError e) {
-                bytes.close();
-                throw e;
+        CgMediaPlayer.Opener demuxers = new CgMediaPlayer.Opener() {
+            @Override
+            public CgMediaPlayer.Opened open(Consumer<Closeable> opening) throws IOException {
+                return demuxer(source, caps, playlists, far, false, opening);
             }
-        }, CgMediaThread.sink(), System::nanoTime, caller::post, CgMediaThread::wake, CgMediaThread.pictures());
+
+            @Override
+            public CgMediaPlayer.Opened openForPictures(Consumer<Closeable> opening) throws IOException {
+                return demuxer(source, caps, playlists, far, true, opening);
+            }
+        };
+        CgMediaPlayer player = new CgMediaPlayer(demuxers, CgMediaThread.sink(), System::nanoTime, caller::post,
+                CgMediaThread::wake, CgMediaThread.pictures());
         CgMediaThread.add(player);
         player.startDemuxing();
         return player;
+    }
+
+    private static CgMediaPlayer.Opened demuxer(Opener source, CgMediaCaps caps, @Nullable CgHlsSource playlists,
+                                                boolean far, boolean pictures, Consumer<Closeable> opening)
+            throws IOException {
+        CgByteSource bytes = source.open();
+        opening.accept(bytes);
+        try {
+            if (playlists != null && isPlaylist(bytes)) {
+                bytes.close();
+                CgHlsDemuxer stream = pictures ? CgHlsDemuxer.openForPictures(playlists, caps, opening)
+                        : CgHlsDemuxer.open(playlists, caps, opening);
+                return new CgMediaPlayer.Opened(stream, stream::stop, far);
+            }
+            return new CgMediaPlayer.Opened(CgFfmpegDemuxer.open(bytes, caps), bytes, far);
+        } catch (IOException | RuntimeException | UnsatisfiedLinkError e) {
+            bytes.close();
+            throw e;
+        }
     }
 
     private static boolean isPlaylist(CgByteSource bytes) throws IOException {

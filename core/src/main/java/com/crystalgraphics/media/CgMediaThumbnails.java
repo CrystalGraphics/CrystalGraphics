@@ -18,8 +18,8 @@ import java.nio.ByteBuffer;
 
 /**
  * A seek bar's hover pictures: up to a hundred along a video, each the keyframe at or before its time, {@value #WIDTH}
- * pixels wide. They have their own reader and software decoder, so hovering never touches what is playing. From
- * {@link CgMediaPlayer#thumbnails()}; released with the player.
+ * pixels wide. They have their own reader and software decoder, so hovering never touches what is playing; a stream's
+ * are read from its smallest variant. From {@link CgMediaPlayer#thumbnails()}; released with the player.
  *
  * <pre>{@code
  * CgTexture picture = player.thumbnails().at(hoveredSeconds);   // every redraw while hovered
@@ -27,7 +27,8 @@ import java.nio.ByteBuffer;
  * }</pre>
  *
  * <ul>
- *   <li>{@link #at} never waits: null until made, and only the last time asked for is made next.</li>
+ *   <li>{@link #at} never waits: until a time's picture is made it answers the nearest one that is, and null before the
+ *       first. Only the last time asked for is made next.</li>
  *   <li>A file with no video, or one that cannot seek, only ever answers null.</li>
  * </ul>
  */
@@ -40,6 +41,8 @@ public final class CgMediaThumbnails {
 
     private final CgMediaPlayer.Opener opener;
     private final CgTexture2D[] pictures = new CgTexture2D[COUNT];
+    /** The ones that could not be made, not asked for again. */
+    private final boolean[] missed = new boolean[COUNT];
     private int wanted = -1, height;
     private double step;
     private boolean running, released, failed;
@@ -70,17 +73,22 @@ public final class CgMediaThumbnails {
         return height;
     }
 
-    /** The picture for {@code seconds}, or null if it is not made yet: it is then made off this thread. */
+    /** The picture for {@code seconds}, or the nearest made while that one is being made off this thread. */
     @Nullable
     public synchronized CgTexture at(double seconds) {
         if (released) return null;
         int index = (int) Math.max(0, Math.min(COUNT - 1, seconds / step));
         if (pictures[index] != null) return pictures[index];
-        if (failed) return null;
-        wanted = index;
-        if (!running) {
-            running = true;
-            CgJob.executor(CgJobLane.BACKGROUND).execute(this::make);
+        if (!failed && !missed[index]) {
+            wanted = index;
+            if (!running) {
+                running = true;
+                CgJob.executor(CgJobLane.BACKGROUND).execute(this::make);
+            }
+        }
+        for (int away = 1; away < COUNT; away++) {
+            if (index - away >= 0 && pictures[index - away] != null) return pictures[index - away];
+            if (index + away < COUNT && pictures[index + away] != null) return pictures[index + away];
         }
         return null;
     }
@@ -95,7 +103,7 @@ public final class CgMediaThumbnails {
                         break;
                     }
                     pictures[index] = picture;
-                    if (picture == null) failed = true;
+                    if (picture == null) missed[index] = true;
                 }
             }
         } catch (IOException | RuntimeException | UnsatisfiedLinkError e) {
@@ -114,7 +122,7 @@ public final class CgMediaThumbnails {
     private synchronized int next() {
         int index = wanted;
         wanted = -1;
-        if (released || failed || index < 0 || pictures[index] != null) {
+        if (released || failed || index < 0 || pictures[index] != null || missed[index]) {
             running = false;
             return -1;
         }
@@ -124,12 +132,17 @@ public final class CgMediaThumbnails {
     @Nullable
     private CgTexture2D picture(long micros) throws IOException {
         if (opened == null) {
-            opened = opener.open(open -> bytes = open);
+            opened = opener.openForPictures(open -> bytes = open);
             CgDemuxer demuxer = opened.demuxer();
             decoder = demuxer.cheapSeeks() ? demuxer.softwareVideo(1, CgMediaCaps.local().maxPixels()) : null;
             packet = opened.demuxer().packet();
         }
-        if (decoder == null) return null;
+        if (decoder == null) {
+            synchronized (this) {
+                failed = true;
+            }
+            return null;
+        }
         CgDemuxer demuxer = opened.demuxer();
         int video = demuxer.info().videoTrack();
         demuxer.seek(micros);

@@ -41,6 +41,23 @@ public final class CgHlsDemuxer implements CgDemuxer {
     /** The separate audio's tracks are numbered from here. */
     private static final int AUDIO_BASE = 1000;
 
+    /* A picture is the first of a segment. FFmpeg reads a megabyte to open a stream that goes on: several segments */
+    private static final CgHlsStream.Guide ONE_SEGMENT = new CgHlsStream.Guide() {
+        @Override
+        public boolean leave() {
+            return true;
+        }
+
+        @Override
+        public void fetched(long bytes, long nanos) {
+        }
+
+        @Override
+        public boolean abandon(long got, long total, long nanos, double seconds) {
+            return false;
+        }
+    };
+
     /** One playlist's segments, read through FFmpeg from somewhere in them. */
     private final class Input implements Closeable, CgHlsStream.Guide {
         private CgHlsSource source;
@@ -78,7 +95,8 @@ public final class CgHlsDemuxer implements CgDemuxer {
                     level = want;
                     switched = true;
                 }
-                CgHlsStream next = new CgHlsStream(source, playlist, sequence, abr == null ? null : this);
+                CgHlsStream next = new CgHlsStream(source, playlist, sequence,
+                        forPictures ? ONE_SEGMENT : abr == null ? null : this);
                 current(next);
                 CgFfmpegDemuxer opened;
                 try {
@@ -181,11 +199,15 @@ public final class CgHlsDemuxer implements CgDemuxer {
     private final Input sound;
     private final Info info;
     private final boolean live;
+    /** Only looked through: the smallest variant, without its separate audio. */
+    private final boolean forPictures;
     private volatile boolean closed;
     private final List<CgHlsStream> streams = new ArrayList<>(2);
 
-    private CgHlsDemuxer(CgHlsSource source, CgMediaCaps caps, Consumer<Closeable> opening) throws IOException {
+    private CgHlsDemuxer(CgHlsSource source, CgMediaCaps caps, boolean forPictures, Consumer<Closeable> opening)
+            throws IOException {
         this.caps = caps;
+        this.forPictures = forPictures;
         opening.accept(this::stop);
         master = source;
         CgHlsPlaylist playlist = source.load();
@@ -195,15 +217,15 @@ public final class CgHlsDemuxer implements CgDemuxer {
         CgHlsPlaylist.Variant top = null;
         if (playlist.master()) {
             List<CgHlsPlaylist.Variant> ladder = ladder(playlist.variants());
-            top = ladder.get(ladder.size() - 1);
+            top = ladder.get(forPictures ? 0 : ladder.size() - 1);
             CgHlsPlaylist.Variant variant = top;
-            if (ladder.size() > 1 && CgFfmpegDemuxer.canDescribe()) {
+            if (!forPictures && ladder.size() > 1 && CgFfmpegDemuxer.canDescribe()) {
                 moves = new CgHlsAbr(ladder, CgWebUrl.is(source.url()));
                 variant = ladder.get(moves.level());
                 for (CgHlsPlaylist.Variant v : ladder) offered.add(new CgMediaQuality(v.width(), v.height(), v.bandwidth()));
                 pixels = (long) top.width() * top.height();
             }
-            rendition = audioOf(playlist, variant);
+            if (!forPictures) rendition = audioOf(playlist, variant);
             source = source.beside(variant.uri());
             playlist = source.load();
             if (playlist.master()) throw new IOException("An HLS variant that is another master playlist");
@@ -236,7 +258,20 @@ public final class CgHlsDemuxer implements CgDemuxer {
     /** @param opening given what ends the open from another thread, before anything is fetched */
     public static CgHlsDemuxer open(CgHlsSource source, CgMediaCaps caps, Consumer<Closeable> opening)
             throws IOException {
-        return new CgHlsDemuxer(source, caps, opening);
+        return new CgHlsDemuxer(source, caps, false, opening);
+    }
+
+    /**
+     * A reader for a seek bar's pictures: the smallest variant alone, so each seek costs as little as the stream allows.
+     *
+     * <pre>{@code
+     * CgDemuxer glance = CgHlsDemuxer.openForPictures(source, caps, c -> { });
+     * glance.seek(micros);   // fetches from the start of the segment holding it
+     * }</pre>
+     */
+    public static CgHlsDemuxer openForPictures(CgHlsSource source, CgMediaCaps caps, Consumer<Closeable> opening)
+            throws IOException {
+        return new CgHlsDemuxer(source, caps, true, opening);
     }
 
     /** Its own lock, not this: {@link #stop} must not wait for a seek's fetch. */
@@ -300,10 +335,10 @@ public final class CgHlsDemuxer implements CgDemuxer {
         return info;
     }
 
-    /** A seek here fetches a segment, so a seek bar's hover pictures are not made this way. */
+    /** A seek here fetches a segment: too much on the variant that plays, not on the smallest. */
     @Override
     public boolean cheapSeeks() {
-        return false;
+        return forPictures;
     }
 
     @Override

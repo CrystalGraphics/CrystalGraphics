@@ -106,6 +106,11 @@ public final class CgMediaPlayer implements AutoCloseable {
     /** Hands over what a release must close as soon as it has it, so a slow open can be cut short. */
     interface Opener {
         Opened open(Consumer<Closeable> bytes) throws IOException;
+
+        /** A second reader to look through, apart from the one that plays: as small as the source offers. */
+        default Opened openForPictures(Consumer<Closeable> bytes) throws IOException {
+            return open(bytes);
+        }
     }
 
     private final Opener opener;
