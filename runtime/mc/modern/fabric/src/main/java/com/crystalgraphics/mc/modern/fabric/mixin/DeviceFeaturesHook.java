@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
 import java.util.Collection;
 import java.util.Set;
 
-// Our device features beside Minecraft 26.2's, where it creates its Vulkan device: no event reaches device creation.
+// Our device features and extensions beside Minecraft 26.2's, where it creates its Vulkan device: no event reaches device creation.
 @Mixin(value = VulkanBackend.class, remap = false)
 public abstract class DeviceFeaturesHook {
 
@@ -22,6 +22,14 @@ public abstract class DeviceFeaturesHook {
     private Set<VulkanFeature> crystalgraphics$features(Collection<String> extensions, VulkanPhysicalDevice physical,
                                                        Set<VulkanFeature> features) {
         return MinecraftDeviceFeatures.addTo(features, physical);
+    }
+
+    @ModifyArg(method = "createDevice(JLcom/mojang/blaze3d/shaders/ShaderSource;Lcom/mojang/blaze3d/shaders/GpuDebugOptions;Ljava/lang/Runnable;)Lcom/mojang/blaze3d/systems/GpuDevice;",
+            at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vulkan/VulkanBackend;createDevice(Ljava/util/Collection;Lcom/mojang/blaze3d/vulkan/VulkanPhysicalDevice;Ljava/util/Set;)Lorg/lwjgl/vulkan/VkDevice;"),
+            index = 0, require = 1)
+    private Collection<String> crystalgraphics$extensions(Collection<String> extensions, VulkanPhysicalDevice physical,
+                                                         Set<VulkanFeature> features) {
+        return MinecraftDeviceFeatures.addExtensions(extensions, physical);
     }
 }
 *///?} else {
