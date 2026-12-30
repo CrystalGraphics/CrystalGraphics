@@ -18,10 +18,7 @@ Lock order is player, then video (`CgMediaVideo`), then picture: never take the 
 - A release closes the byte source first, which unblocks a read; decoders are freed once the demux thread is gone.
 - Frames are pooled per player: 5, up to 12 once a decode runs dry, the added ones from a shared 96 MB. The chooser's
   front frame is the one shown: nothing else writes it until a later choice or a `clear`, both under `CgMediaVideo`'s lock.
-- While the clock stands still the chooser gives back passed frames, or a full queue of them stops a late decode for good.
-- Frames stage at most 64 MB of upload leases between them (`CgVideoFrame.stage`): past the upload pool's cap a lease is
-  unpooled direct memory.
-- A player nothing has drawn for a second drops video packets and takes up again at a keyframe; its sound goes on.
+- While the clock stands still the chooser gives back passed frames, or a full queue of them stops a late decode for good.- A player nothing has drawn for a second drops video packets and takes up again at a keyframe; its sound goes on.
 - With no output, `CgMediaSink.Silent` keeps time, so a headless test and a server behave as a client does.
 - Tests step `demuxStep`, `decodeStep` and `update` by hand with a fake `CgDemuxer` and clock. Never sleep for one.
 - A dedicated server must not load FFmpeg: nothing outside `CgMedia.open` names `CgFfmpegDemuxer`.
