@@ -115,10 +115,13 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
     public List<CgMediaTrack> tracks() {
         List<CgMediaTrack> tracks = new ArrayList<>();
         for (FfStream stream : file.streams()) {
-            boolean audio = stream.type() == FfStream.Type.AUDIO && stream.decodable();
-            if (!audio && !(stream.type() == FfStream.Type.SUBTITLE && TEXT.contains(stream.codec()))) continue;
-            tracks.add(new CgMediaTrack(stream.index(), audio ? CgMediaTrack.Kind.AUDIO : CgMediaTrack.Kind.TEXT,
-                    stream.codec(), stream.language(), stream.title(), stream.isDefault()));
+            CgMediaTrack.Kind kind;
+            if (stream.index() == info.videoTrack()) kind = CgMediaTrack.Kind.VIDEO;
+            else if (stream.type() == FfStream.Type.AUDIO && stream.decodable()) kind = CgMediaTrack.Kind.AUDIO;
+            else if (stream.type() == FfStream.Type.SUBTITLE && TEXT.contains(stream.codec())) kind = CgMediaTrack.Kind.TEXT;
+            else continue;
+            tracks.add(new CgMediaTrack(stream.index(), kind, stream.codec(), stream.language(), stream.title(),
+                    stream.isDefault()));
         }
         return tracks;
     }
@@ -153,10 +156,20 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
     @Override
     @Nullable
     public VideoDecoder video(int threads, long most) throws IOException {
-        if (info.videoTrack() < 0) return null;
         Hardware wanted = HARDWARE.get();
-        boolean gpu = wanted == Hardware.ON
-                || wanted == Hardware.AUTO && (long) info.width() * info.height() >= HARDWARE_PIXELS;
+        return decoder(threads, most, wanted == Hardware.ON
+                || wanted == Hardware.AUTO && (long) info.width() * info.height() >= HARDWARE_PIXELS);
+    }
+
+    @Override
+    @Nullable
+    public VideoDecoder softwareVideo(int threads, long most) throws IOException {
+        return decoder(threads, most, false);
+    }
+
+    @Nullable
+    private VideoDecoder decoder(int threads, long most, boolean gpu) throws IOException {
+        if (info.videoTrack() < 0) return null;
         return new Pictures(FfDecoder.video(file, file.streams().get(info.videoTrack()), threads, Math.min(most, maxPixels), gpu));
     }
 

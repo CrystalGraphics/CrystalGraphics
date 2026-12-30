@@ -62,6 +62,12 @@ public interface CgDemuxer extends Closeable {
     @Nullable
     VideoDecoder video(int threads, long maxPixels) throws IOException;
 
+    /** As {@link #video}, never on the GPU: for one picture here and there beside whatever plays. */
+    @Nullable
+    default VideoDecoder softwareVideo(int threads, long maxPixels) throws IOException {
+        return video(threads, maxPixels);
+    }
+
     @Override
     void close();
 

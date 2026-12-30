@@ -36,3 +36,5 @@ Lock order is player, then video (`CgMediaVideo`), then picture: never take the 
 - Text tracks: `subtitle/CgSubtitles` reads WebVTT and SRT; an embedded track's packets are read as they arrive,
   shown or not (`CgMediaText`). Layout is the view's. A change of audio track is a seek, with the new decoder opened
   by the demux thread.
+- Pixels on the CPU (`snapshot()`, `CgMediaThumbnails`) come from `gpu/CgVideoPixels`, a port of `yuv.shader`'s maths:
+  change the shader and change it too; the `media` scene compares them.

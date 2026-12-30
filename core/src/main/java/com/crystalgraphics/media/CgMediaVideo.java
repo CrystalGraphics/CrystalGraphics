@@ -39,6 +39,9 @@ final class CgMediaVideo {
     private boolean sentEnd;
 
     private long shownAt = -1;
+    /** The frame last shown: as the chooser's front, untouched until another choice or a clear. */
+    @Nullable
+    private CgVideoFrame last;
     private final CgVideoFrame[] frames = new CgVideoFrame[FRAMES];
     /** A GPU draws this: frames are staged for upload as they are decoded. */
     volatile boolean staging;
@@ -91,6 +94,12 @@ final class CgMediaVideo {
         for (CgVideoFrame frame : free) frame.discard();
     }
 
+    /** The picture on screen, copied; null before one has shown. */
+    @Nullable
+    synchronized CgVideoFrame copyShown() {
+        return last == null ? null : last.copy();
+    }
+
     synchronized long dropped() {
         return chooser.dropped();
     }
@@ -101,6 +110,7 @@ final class CgMediaVideo {
         CgVideoFrame frame = chooser.choose(now, now + interval, media, rate, moving);
         if (frame == null) return false;
         shownAt = frame.time();
+        last = frame;
         show.accept(frame);
         return true;
     }
@@ -132,6 +142,7 @@ final class CgMediaVideo {
             if (before != null) free.add(before);
             before = null;
             shownAt = -1;
+            last = null;
             generation = to;
         }
     }

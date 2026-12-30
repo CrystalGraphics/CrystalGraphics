@@ -1,5 +1,8 @@
 package com.crystalgraphics.media;
 
+import java.nio.ByteBuffer;
+import com.crystalgraphics.media.video.CgVideoFrame;
+import com.crystalgraphics.media.gpu.CgVideoPixels;
 import com.crystalgraphics.media.demux.CgDemuxer;
 import com.crystalgraphics.media.demux.CgFfmpegDemuxer;
 import com.crystalgraphics.media.subtitle.CgSubtitles;
@@ -82,5 +85,26 @@ public class CgMediaTracksTest {
             text.active(1.2, shown);
             assertEquals("second & last", shown.get(0).plain());
         }
+    }
+
+    @Test
+    public void aFramesPixelsAreTheShadersOnTheCpu() {
+        CgVideoFrame frame = new CgVideoFrame();
+        frame.describe(0, 0, 4, 4, 8);
+        frame.colour(1, false, 1, 1, 2);
+        frame.plane(0, 4, 4, 16);
+        frame.plane(1, 2, 2, 4);
+        frame.plane(2, 2, 2, 4);
+        ByteBuffer out = frame.pixels(frame.bytes());
+        // Red in limited-range BT.709
+        for (int i = 0; i < 16; i++) out.put((byte) 63);
+        for (int i = 0; i < 4; i++) out.put((byte) 102);
+        for (int i = 0; i < 4; i++) out.put((byte) 240);
+        out.flip();
+        byte[] small = CgVideoPixels.rgba(frame.copy(), 2, 2);
+        assertEquals(255, small[0] & 0xFF, 2);
+        assertEquals(0, small[1] & 0xFF, 2);
+        assertEquals(0, small[2] & 0xFF, 2);
+        assertEquals(255, small[3] & 0xFF);
     }
 }

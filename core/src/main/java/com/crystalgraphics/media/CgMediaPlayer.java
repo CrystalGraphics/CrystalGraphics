@@ -5,7 +5,9 @@ import com.crystalgraphics.media.audio.mixer.CgPcmVoice;
 import com.crystalgraphics.api.texture.CgTexture;
 import com.crystalgraphics.media.demux.CgDemuxer;
 import com.crystalgraphics.media.audio.sound.CgSoundClass;
+import com.crystalgraphics.media.gpu.CgVideoPixels;
 import com.crystalgraphics.media.gpu.CgVideoTexture;
+import com.crystalgraphics.job.reply.CgReply;
 import com.crystalgraphics.media.video.CgVideoFrame;
 import com.crystalgraphics.render.CgRenderer;
 import com.crystalgraphics.render.graph.CgRecording;
@@ -143,6 +145,9 @@ public final class CgMediaPlayer implements AutoCloseable {
     private long lastSeen, lastChosen;
     private final CgMediaText text = new CgMediaText();
     private long cuesShown;
+    private List<CgMediaTrack> pictured = Collections.emptyList();
+    @Nullable
+    private CgMediaThumbnails thumbnails;
     /** The audio stream played, or being changed to; {@code decoderStream} is the one {@code decoder} reads. */
     private int audioStream = -1, decoderStream = -1;
     /** Opened by the demux thread for a change of track, taken at the next restart. */
@@ -307,6 +312,7 @@ public final class CgMediaPlayer implements AutoCloseable {
             if (released) return;
             released = true;
             PLAYERS.decrementAndGet();
+            if (thumbnails != null) thumbnails.release();
             if (voice != null) sink.stop(voice);
             listeners.clear();
             close = source;
@@ -381,6 +387,47 @@ public final class CgMediaPlayer implements AutoCloseable {
     // -- tracks --------------------------------------------------------------------------------------------------
 
     /** The file's audio tracks; empty before its metadata. */
+    /** The picture's track, for what it says about it ({@code codec()}): empty for sound alone or until metadata. */
+    public synchronized List<CgMediaTrack> videoTracks() {
+        return pictured;
+    }
+
+    /** 0, or -1 with no picture: there is nothing to choose between. */
+    public synchronized int videoTrack() {
+        return pictured.isEmpty() ? -1 : 0;
+    }
+
+    /**
+     * The picture on screen as pixels, converted off-thread; fails where none has been drawn yet. Delivered on this
+     * thread's job loop.
+     *
+     * <pre>{@code
+     * player.snapshot().then(picture -> CgClipboard.write(CgClipboard.BITMAP, picture.bitmap()))
+     *         .onError(e -> toast("Nothing to copy"));
+     * }</pre>
+     */
+    public CgReply<CgMediaPicture> snapshot() {
+        CgMediaVideo frames = video;
+        CgVideoFrame shown = frames == null ? null : frames.copyShown();
+        return CgJob.run(() -> {
+            if (shown == null) throw new IllegalStateException("no picture has shown yet");
+            int width = shown.width(), height = shown.height();
+            return new CgMediaPicture(width, height, CgVideoPixels.rgba(shown, width, height));
+        });
+    }
+
+    /**
+     * A seek bar's hover pictures: the same object each time, released with the player. Ask once {@code duration()} is
+     * known; before that it is made again.
+     */
+    public synchronized CgMediaThumbnails thumbnails() {
+        if (thumbnails != null) return thumbnails;
+        CgMediaThumbnails made = new CgMediaThumbnails(opener, duration());
+        if (released) made.release();
+        if (duration() > 0 || released) thumbnails = made;
+        return made;
+    }
+
     public synchronized List<CgMediaTrack> audioTracks() {
         return audio;
     }
@@ -628,11 +675,13 @@ public final class CgMediaPlayer implements AutoCloseable {
             lastSeen = nanos.getAsLong();
             info = demuxer.info();
             audioStream = decoderStream = info.audioTrack();
-            List<CgMediaTrack> heard = new ArrayList<>();
+            List<CgMediaTrack> heard = new ArrayList<>(), seen = new ArrayList<>(1);
             for (CgMediaTrack track : demuxer.tracks()) {
                 if (track.kind() == CgMediaTrack.Kind.AUDIO) heard.add(track);
-                else text.add(track);
+                else if (track.kind() == CgMediaTrack.Kind.TEXT) text.add(track);
+                else seen.add(track);
             }
+            pictured = Collections.unmodifiableList(seen);
             audio = Collections.unmodifiableList(heard);
             state = ReadyState.HAVE_METADATA;
             emit(CgMediaEvent.DURATIONCHANGE);

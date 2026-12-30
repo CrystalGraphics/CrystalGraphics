@@ -10,5 +10,5 @@ package com.crystalgraphics.media;
  */
 public record CgMediaTrack(int stream, Kind kind, String codec, String language, String label, boolean isDefault) {
 
-    public enum Kind { AUDIO, TEXT }
+    public enum Kind { VIDEO, AUDIO, TEXT }
 }

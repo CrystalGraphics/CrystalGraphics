@@ -81,6 +81,20 @@ public final class CgVideoFrame {
         return pixels;
     }
 
+    /** A frame of its own holding the same picture. */
+    public CgVideoFrame copy() {
+        CgVideoFrame copy = new CgVideoFrame();
+        copy.describe(time, duration, width, height, bitDepth);
+        copy.colour(matrix, fullRange, primaries, transfer, chromaLocation);
+        copy.semiPlanar = semiPlanar;
+        for (int i = 0; i < planes; i++) copy.plane(i, planeWidth[i], planeHeight[i], planeBytes[i]);
+        ByteBuffer to = copy.pixels(bytes());
+        pixels.limit(bytes()).position(0);
+        to.put(pixels).flip();
+        pixels.clear();
+        return copy;
+    }
+
     /** Gives its buffer back until it is filled again. */
     public void discard() {
         unstage();
