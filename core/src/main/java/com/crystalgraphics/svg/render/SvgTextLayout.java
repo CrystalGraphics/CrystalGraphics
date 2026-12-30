@@ -1,5 +1,7 @@
 package com.crystalgraphics.svg.render;
 
+import com.crystalgraphics.api.font.CgFontMetrics;
+import com.crystalgraphics.api.text.CgTextOrientation;
 import com.crystalgraphics.api.font.CgFontFamily;
 import java.util.ArrayList;
 import java.util.List;
@@ -234,9 +236,14 @@ public final class SvgTextLayout {
                 glyphs.add(new Glyph(text, glyph, i, penX, penY, turn, w, 1f, 0f, top, w, height));
                 penX += w;
             } else if (upright(text, cp)) {
-                float em = face.getPrimarySource().getKey().getTargetPx();
-                glyphs.add(new Glyph(text, glyph, i, penX + baselineShift(style, text, height), penY, turn, em, 1f, -w / 2f, 0f, w, height));
-                penY += em;
+                // Shaped down the page, then turned with its line, its central baseline on the line's x
+                CgTextLayout stood = standing(glyph, face);
+                float advance = stood.totalWidth(), across = stood.totalHeight();
+                // The line's baseline is where the first font's central one is on x, as Blink has a fallback's glyph
+                CgFontMetrics own = face.getLayoutMetrics();
+                float top = (own.getAscender() - own.getDescender()) / 2f - ascent(stood);
+                glyphs.add(new Glyph(text, glyph, i, penX + baselineShift(style, text, height), penY, turn + QUARTER, advance, 1f, 0f, top, advance, across));
+                penY += advance;
             } else {
                 // On its side, its middle on the line
                 glyphs.add(new Glyph(text, glyph, i, penX + baselineShift(style, text, height), penY, turn + QUARTER, w, 1f, 0f, -height / 2f, w, height));
@@ -286,6 +293,19 @@ public final class SvgTextLayout {
         // LRO and RLO override, RLE embeds a right-to-left run; PDF closes each
         if (style.bidiOverride()) return (style.rtl() ? '\u202E' : '\u202D') + text + '\u202C';
         return style.rtl() ? '\u202B' + text + '\u202C' : text;
+    }
+
+    /** {@code text} as a vertical line's upright characters are shaped. */
+    private static CgTextLayout standing(String text, CgFontFamily face) {
+        return CgTextLayout.of(text, face).orientation(CgTextOrientation.UPRIGHT).build();
+    }
+
+    /** {@code g}'s shaping if it stands upright in a vertical line, or null. */
+    @Nullable
+    static CgTextLayout standing(Glyph g, CgFontFamily face) {
+        SvgNode text = g.owner();
+        while (text.tag().equals(SvgText.SPAN) && text.parent() != null) text = text.parent();
+        return vertical(text) && upright(g.owner(), g.text().codePointAt(0)) ? standing(g.text(), face) : null;
     }
 
     private static boolean upright(SvgText text, int cp) {

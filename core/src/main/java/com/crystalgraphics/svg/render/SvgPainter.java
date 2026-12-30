@@ -1,5 +1,6 @@
 package com.crystalgraphics.svg.render;
 
+import com.crystalgraphics.api.text.CgTextLayout;
 import com.crystalgraphics.storage.web.CgDataUrl;
 import com.crystalgraphics.svg.style.SvgMaskLayer;
 import com.crystalgraphics.svg.SvgGeometry;
@@ -812,7 +813,8 @@ public final class SvgPainter {
         var face = style.font();
         CgTextDraw draw = canvas.textDraw().text(SvgTextLayout.ordered(style, g.text())).family(face);
         style.applyText(draw, face);
-        return draw;
+        CgTextLayout standing = SvgTextLayout.standing(g, face);
+        return standing == null ? draw : draw.layout(standing);
     }
 
     /**
