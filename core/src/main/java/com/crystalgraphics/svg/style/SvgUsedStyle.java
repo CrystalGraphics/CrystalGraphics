@@ -337,6 +337,11 @@ public final class SvgUsedStyle implements SvgStyle {
     }
 
     @Override
+    public int ownDecorations() {
+        return own.ownDecorations();
+    }
+
+    @Override
     public boolean textHidden() {
         return of(Inherited.FONT).textHidden();
     }

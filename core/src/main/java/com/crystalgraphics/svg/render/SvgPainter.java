@@ -645,7 +645,14 @@ public final class SvgPainter {
         for (int i = 0; i < runs.size(); i++) {
             SvgTextLayout.Glyph run = runs.get(i);
             SvgStyle style = styleOf(run.owner());
-            if (!style.visible() || style.textHidden() || run.text().isBlank()) continue;
+            if (!style.visible() || style.textHidden()) continue;
+            int lines = style.decorations();
+            float reach = lines == 0 ? 0f : reach(run, i + 1 < runs.size() ? runs.get(i + 1) : null, style);
+            // A space has no letters to draw, but the line declared over it still crosses it
+            if (run.text().isBlank()) {
+                if (lines != 0) decorate(text, run, run.owner(), reach, ~0);
+                continue;
+            }
             Context fillContext = contextOf(run.owner().contextPaint("fill"), style.fill());
             Context lineContext = contextOf(run.owner().contextPaint("stroke"), style.stroke());
             SvgNode fill = textServer(paintOf(fillContext, style.fill(), run.owner(), style));
@@ -656,15 +663,13 @@ public final class SvgPainter {
                 opacity *= Math.max(0f, styleOf(each).opacity());
             }
             CgCanvasLayer faded = opacity < 1f ? canvas.layer().opacity(opacity) : null;
-            int lines = style.decorations();
-            float reach = lines == 0 ? 0f : reach(run, i + 1 < runs.size() ? runs.get(i + 1) : null, style);
-            if (lines != 0) decorate(run, style, reach, lines & ~SvgStyle.LINE_THROUGH);
+            if (lines != 0) decorate(text, run, run.owner(), reach, ~SvgStyle.LINE_THROUGH);
             if (fill == null && line == null) {
                 drawString(run, style, fillContext == null && lineContext == null ? null
                         : fromContext(run.owner(), style, fillContext, lineContext));
             }
             else drawPainted(run, style, SvgTextLayout.bounds(runs), fill, line, fillContext, lineContext);
-            if (lines != 0) decorate(run, style, reach, lines & SvgStyle.LINE_THROUGH);
+            if (lines != 0) decorate(text, run, run.owner(), reach, SvgStyle.LINE_THROUGH);
             if (faded != null) faded.close();
         }
     }
@@ -693,8 +698,19 @@ public final class SvgPainter {
         return Math.max(g.width(), (next.x() - g.x()) / g.scale());
     }
 
-    private void decorate(SvgTextLayout.Glyph g, SvgStyle style, float reach, int lines) {
+    /**
+     * The lines of {@code kinds} crossing {@code g}, one for each element from the outermost down to {@code at} that
+     * declares one, painted as it is. A line declared above the text is painted as the text.
+     */
+    private void decorate(SvgText text, SvgTextLayout.Glyph g, SvgNode at, float reach, int kinds) {
+        SvgNode up = at.parent();
+        if (up != null) decorate(text, g, up, reach, kinds);
+        int lines = styleOf(at).ownDecorations() & kinds;
         if (lines == 0) return;
+        boolean above = true;
+        for (SvgNode each = at; each != null; each = each.parent()) above &= each != text;
+        SvgNode painted = above ? text : at;
+        SvgStyle style = styleOf(painted);
         // At least a pixel on the screen, which is not one unit of a small viewBox
         float shown = (float) Math.sqrt(Math.abs(ctm.m00() * ctm.m11() - ctm.m10() * ctm.m01()));
         float auto = Math.max(shown > 0f ? 1f / shown : 0f, style.font().getTargetPx() / 10f);
@@ -703,22 +719,19 @@ public final class SvgPainter {
         pushCtm();
         try {
             concat(step.identity().translate(g.x(), g.y(), 0f).rotateZ(g.rotate()).scale(g.scale(), 1f, 1f));
-            // Browsers size these by the em rather than the face's own underline: a tenth thick, half that below
-            if ((lines & SvgStyle.UNDERLINE) != 0) strip(g, style, reach, auto / 2f, auto);
-            if ((lines & SvgStyle.OVERLINE) != 0) strip(g, style, reach, -font.getAscender(), auto);
-            if ((lines & SvgStyle.LINE_THROUGH) != 0) {
-                float thick = font.getStrikeoutThickness() > 0f ? font.getStrikeoutThickness() : auto;
-                float centre = font.getStrikeoutThickness() > 0f ? font.getStrikeoutOffset() : -font.getXHeight() / 2f;
-                strip(g, style, reach, centre - thick / 2f, thick);
-            }
+            // Browsers size these by the em rather than the face's own lines: a tenth thick, half that below
+            if ((lines & SvgStyle.UNDERLINE) != 0) strip(painted, g, style, reach, auto / 2f, auto);
+            if ((lines & SvgStyle.OVERLINE) != 0) strip(painted, g, style, reach, -font.getAscender(), auto);
+            // Blink's: a third of the ascent above the baseline
+            if ((lines & SvgStyle.LINE_THROUGH) != 0) strip(painted, g, style, reach, -font.getAscender() / 3f - auto / 2f, auto);
         } finally {
             popCtm();
             canvas.restore();
         }
     }
 
-    private void strip(SvgTextLayout.Glyph g, SvgStyle style, float reach, float top, float thick) {
-        draw(g.owner(), style, CgVectorPath.builder().addRect(g.left(), top, reach, thick).build(), 1f);
+    private void strip(SvgNode painted, SvgTextLayout.Glyph g, SvgStyle style, float reach, float top, float thick) {
+        draw(painted, style, CgVectorPath.builder().addRect(g.left(), top, reach, thick).build(), 1f);
     }
 
     /** The gradient or pattern a run's paint names, or null: a colour is the CSS text style's. */

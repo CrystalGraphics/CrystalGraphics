@@ -227,6 +227,20 @@ public interface SvgStyle {
         return 0;
     }
 
+    /**
+     * The lines this node declares itself, as bits. A line is painted as the node declaring it is, across the text
+     * inside it.
+     *
+     * <pre>{@code
+     * // <text text-decoration="underline" fill="blue"><tspan fill="red">a</tspan></text>
+     * textStyle.ownDecorations();  // UNDERLINE: a blue line
+     * spanStyle.ownDecorations();  // 0
+     * }</pre>
+     */
+    default int ownDecorations() {
+        return 0;
+    }
+
     // -- paint servers, filters and masks
 
     int stopColor();

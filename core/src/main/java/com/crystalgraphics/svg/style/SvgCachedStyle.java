@@ -483,6 +483,11 @@ final class SvgCachedStyle implements SvgStyle {
     }
 
     @Override
+    public int ownDecorations() {
+        return in.ownDecorations();
+    }
+
+    @Override
     @Nullable
     public String alignmentBaseline() {
         return in.alignmentBaseline();
