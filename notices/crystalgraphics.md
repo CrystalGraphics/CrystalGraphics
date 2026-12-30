@@ -1148,3 +1148,9 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
+
+## libass, FriBidi
+
+ASS subtitles are drawn by `crystal_ass`: libass (ISC) with FriBidi (LGPL 2.1 or later), FreeType and HarfBuzz (above)
+built in, unmodified, by `natives/media/ass/build.sh`, which holds their pinned sources. Each one's licence text ships in
+the media module under `licenses/`.
