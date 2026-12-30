@@ -51,7 +51,7 @@ final class SvgBasicStyle implements SvgStyle {
 
     private static final Pattern LENGTH = Pattern.compile("([+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?)(px|%|em|rem|pt|pc|mm|cm|in|q)?");
     private static final Pattern FUNCTION = Pattern.compile("([A-Za-z]+)\\s*\\(([^)]*)\\)");
-    private static final Pattern URL = Pattern.compile("(?i)url\\(\\s*['\"]?([^#'\")\\s]*)#([^'\")\\s]+)['\"]?\\s*\\)");
+    private static final Pattern URL = Pattern.compile("(?i)url\\(\\s*(?:['\"]\\s*)?([^#'\")\\s]*)#([^'\")\\s]+)\\s*(?:['\"]\\s*)?\\)");
 
     private final SvgNode node;
     private final SvgBasicStyleSource source;

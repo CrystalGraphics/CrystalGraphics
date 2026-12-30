@@ -465,7 +465,7 @@ public final class SvgPainter {
         CgPaint fillPaint = server(fillServer, geometry, fillBox, fillSpace, fillOpacity);
         SvgPattern.Tile pattern = tile(fillServer);
         int fill = fillPaint != null ? 0xFFFFFFFF
-                : pattern != null ? 0 : paintArgb(fillPaintSpec, fillOpacity);
+                : pattern != null || stopless(fillServer) ? 0 : paintArgb(fillPaintSpec, fillOpacity);
         SvgShape own = shape instanceof SvgShape s ? s : null;
         CgStroke stroke = own != null ? own.stroke(this, style, geometry, diagonal) : stroke(style, geometry, diagonal);
         String lineServer = flat ? null : linePaintSpec.server();
@@ -480,7 +480,7 @@ public final class SvgPainter {
                 : server(lineServer, outline != null ? outline : geometry, lineAway ? lineBox : null, lineSpace,
                         strokeOpacity);
         SvgPattern.Tile strokePattern = stroke == null ? null : tile(lineServer);
-        int line = stroke == null ? 0 : linePaint != null ? 0xFFFFFFFF : strokePattern != null ? 0
+        int line = stroke == null ? 0 : linePaint != null ? 0xFFFFFFFF : strokePattern != null || stopless(lineServer) ? 0
                 : paintArgb(linePaintSpec, strokeOpacity);
         CgFillRule rule = style.evenOdd() ? CgFillRule.EVEN_ODD : CgFillRule.NON_ZERO;
         CgVectorPath filled = own != null ? own.filled(style, geometry, rule) : geometry.fillRule(rule);
@@ -644,12 +644,19 @@ public final class SvgPainter {
             Context lineContext = contextOf(run.owner().contextPaint("stroke"), style.stroke());
             SvgNode fill = textServer(paintOf(fillContext, style.fill(), run.owner(), style));
             SvgNode line = textServer(paintOf(lineContext, style.stroke(), run.owner(), style));
+            // A run's opacity, and that of each run it is inside: the text's own is its box's
+            float opacity = 1f;
+            for (SvgNode each = run.owner(); each != null && each != text; each = each.parent()) {
+                opacity *= Math.max(0f, styleOf(each).opacity());
+            }
+            CgCanvasLayer faded = opacity < 1f ? canvas.layer().opacity(opacity) : null;
             int lines = style.decorations();
             float reach = lines == 0 ? 0f : reach(run, i + 1 < runs.size() ? runs.get(i + 1) : null, style);
             if (lines != 0) decorate(run, style, reach, lines & ~SvgStyle.LINE_THROUGH);
             if (fill == null && line == null) drawString(run, style, null);
             else drawPainted(run, style, SvgTextLayout.bounds(runs), fill, line, fillContext, lineContext);
             if (lines != 0) decorate(run, style, reach, lines & SvgStyle.LINE_THROUGH);
+            if (faded != null) faded.close();
         }
     }
 
@@ -1470,6 +1477,10 @@ public final class SvgPainter {
         Matrix4f own = gradient.space(box);
         if (frame == null) return own;
         return own == null ? new Matrix4f(frame) : new Matrix4f(frame).mul(own);
+    }
+
+    private boolean stopless(@Nullable String id) {
+        return id != null && root.find(id) instanceof SvgGradient gradient && !gradient.hasStops(root);
     }
 
     /** The paint a {@code url(#id)} names among the {@code svg}'s gradients, or null where it names none. */

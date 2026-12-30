@@ -379,6 +379,13 @@ public final class SvgGradient extends SvgTypedNode<SvgGradient> {
         return text.isEmpty() ? null : SvgTransforms.parse(text);
     }
 
+    /** Whether it has a stop, its own or one its {@code href} brings: with none it paints nothing, not its fallback. */
+    public boolean hasStops(SvgDocument root) {
+        List<int[]> stops = new ArrayList<>();
+        collect(root, 0, new ArrayList<>(), stops);
+        return !stops.isEmpty();
+    }
+
     private void collect(SvgDocument root, int depth, List<Float> offsets, List<int[]> stops) {
         if (depth > 8) return;
         for (SvgNode child : children()) {

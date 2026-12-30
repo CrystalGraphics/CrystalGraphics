@@ -172,6 +172,9 @@ public final class SvgReader {
         return false;
     }
 
+    private static final Set<String> RESOURCES = Set.of("linearGradient", "radialGradient", "pattern", "clipPath",
+            "mask", "filter", "marker");
+
     /** {@code xml:space="preserve"} here or on the nearest element above that says. */
     private static boolean preservesSpace(Element e) {
         for (Node n = e; n instanceof Element each; n = each.getParentNode()) {
@@ -187,7 +190,11 @@ public final class SvgReader {
         String space = e.getNamespaceURI();
         if (!root && space != null && !space.equals("http://www.w3.org/2000/svg")) return null;
         String tag = e.getLocalName();
-        boolean unmet = !root && !conditionsPass(e);
+        // What is never rendered of itself takes no condition: clipPath, gradient and the rest work all the same
+        boolean resource = RESOURCES.contains(tag);
+        // Among a text's words it is nothing to refer to
+        if (resource && inText(e)) return null;
+        boolean unmet = !root && !resource && !conditionsPass(e);
         // A use still reaches what is inside a failed g
         if (unmet && !tag.equals("g")) return null;
         SvgNode made;
@@ -546,6 +553,8 @@ public final class SvgReader {
                     // read with the element, or nothing to style
                 }
                 case "href", "xlink:href", "gradientUnits", "spreadMethod", "gradientTransform" -> {
+                    // href wins where both are written
+                    if (all.item(i).getNodeName().equals("xlink:href") && e.hasAttribute("href")) continue;
                     if (node instanceof SvgGroup link && (name.equals("href") || name.equals("xlink:href"))) link.href(value);
                     if (node instanceof SvgGradient gradient) {
                         switch (name) {
