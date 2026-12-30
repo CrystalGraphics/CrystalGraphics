@@ -76,7 +76,7 @@ public final class CgHostWindow {
     }
 
     /**
-     * Makes the window fill its monitor, as the game's own full screen does.
+     * Makes the window fill its monitor, leaving other windows able to come over it where the desktop allows.
      *
      * @return what puts it back: nothing where it already filled the monitor
      */

@@ -21,6 +21,8 @@ import java.util.function.LongSupplier;
  */
 public final class GlfwHostWindow implements CgHostWindow.Host {
 
+    private static final boolean WINDOWS = System.getProperty("os.name", "").startsWith("Windows");
+
     private final LongSupplier window;
 
     public GlfwHostWindow(LongSupplier window) {
@@ -39,25 +41,50 @@ public final class GlfwHostWindow implements CgHostWindow.Host {
         if (handle != 0L) GLFW.glfwShowWindow(handle);
     }
 
+    /**
+     * Borderless on Windows, so another window can be brought over it; the monitor's own full screen elsewhere, where
+     * that is what the desktop already does.
+     */
     @Override
     public Runnable fillMonitor() {
         long handle = window.getAsLong();
         if (handle == 0L || GLFW.glfwGetWindowMonitor(handle) != 0L) return () -> { };
         boolean maximised = GLFW.glfwGetWindowAttrib(handle, GLFW.GLFW_MAXIMIZED) == GLFW.GLFW_TRUE;
+        // A maximised window takes no new size, and the one to come back to is its restored one
+        if (maximised) GLFW.glfwRestoreWindow(handle);
         int[] x = new int[1], y = new int[1], width = new int[1], height = new int[1];
         GLFW.glfwGetWindowPos(handle, x, y);
         GLFW.glfwGetWindowSize(handle, width, height);
         long monitor = monitorOf(x[0] + width[0] / 2, y[0] + height[0] / 2);
         GLFWVidMode mode = monitor == 0L ? null : GLFW.glfwGetVideoMode(monitor);
         if (mode == null) return () -> { };
-        // Left up while another window has the keys, as a film on a second screen is
-        GLFW.glfwSetWindowAttrib(handle, GLFW.GLFW_AUTO_ICONIFY, GLFW.GLFW_FALSE);
-        GLFW.glfwSetWindowMonitor(handle, monitor, 0, 0, mode.width(), mode.height(), mode.refreshRate());
+        boolean borderless = WINDOWS && decorated(handle, false);
+        if (borderless) {
+            int[] left = new int[1], top = new int[1];
+            GLFW.glfwGetMonitorPos(monitor, left, top);
+            GLFW.glfwSetWindowMonitor(handle, 0L, left[0], top[0], mode.width(), mode.height(), GLFW.GLFW_DONT_CARE);
+        } else {
+            GLFW.glfwSetWindowMonitor(handle, monitor, 0, 0, mode.width(), mode.height(), mode.refreshRate());
+        }
         return () -> {
-            if (GLFW.glfwGetWindowMonitor(handle) == 0L) return;
+            // Gone to the game's own full screen since: the frame is owed, the place is not ours to set
+            boolean taken = GLFW.glfwGetWindowMonitor(handle) != 0L;
+            if (borderless) decorated(handle, true);
+            if (borderless && taken) return;
+            if (!borderless && !taken) return;
             GLFW.glfwSetWindowMonitor(handle, 0L, x[0], y[0], width[0], height[0], GLFW.GLFW_DONT_CARE);
             if (maximised) GLFW.glfwMaximizeWindow(handle);
         };
+    }
+
+    /** Gives the window its title bar and border, or takes them; false on a GLFW too old to (Minecraft 1.13's). */
+    private static boolean decorated(long handle, boolean on) {
+        try {
+            GLFW.glfwSetWindowAttrib(handle, GLFW.GLFW_DECORATED, on ? GLFW.GLFW_TRUE : GLFW.GLFW_FALSE);
+            return true;
+        } catch (NoSuchMethodError old) {
+            return false;
+        }
     }
 
     /** The monitor holding {@code (x, y)}, else the primary one. */
