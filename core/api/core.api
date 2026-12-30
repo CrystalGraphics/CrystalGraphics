@@ -20510,8 +20510,11 @@ com/crystalgraphics/shadergraph/CgMainPreviewRenderer
   method public currentTexture ()Lcom/crystalgraphics/render/graph/CgGraphTexture;
   method public delete ()V
   method public hasFailed ()Z
+  method public isPaused ()Z
   method public lastDriverError ()Ljava/lang/String;
+  method public pause (Z)V
   method public render (Lcom/crystalgraphics/shadergraph/CgShaderGraph;Lcom/crystalgraphics/shadergraph/CgMasterNode;Lcom/crystalgraphics/shadergraph/CgPreviewMesh;FFFZFLcom/crystalgraphics/render/graph/CgRecording;)Lcom/crystalgraphics/render/graph/CgGraphTexture;
+  method public renderSource (Ljava/lang/String;Ljava/util/function/Consumer;ILcom/crystalgraphics/shadergraph/CgPreviewMesh;FFFIILcom/crystalgraphics/render/graph/CgRecording;)Lcom/crystalgraphics/render/graph/CgGraphTexture;
   method public size ()I
 com/crystalgraphics/shadergraph/CgMasterNode
   access public,final
@@ -20656,6 +20659,7 @@ com/crystalgraphics/shadergraph/CgPreviewTarget
   access public,final
   extends java/lang/Object
   method public <init> (Ljava/lang/String;II)V
+  method public <init> (Ljava/lang/String;III)V
   method public begin (Lcom/crystalgraphics/render/graph/CgRecording;Lcom/crystalgraphics/render/draw/CgPassConstants;Lcom/crystalgraphics/api/state/CgRenderState;)Lcom/crystalgraphics/render/graph/CgRasterPass;
   method public delete ()V
   method public end (Lcom/crystalgraphics/render/graph/CgRecording;Lcom/crystalgraphics/render/graph/CgRasterPass;)V
@@ -21405,8 +21409,6 @@ com/crystalgraphics/storage/download/CgDownloads$Request
   method public open ()Lcom/crystalgraphics/storage/download/CgDownload;
   method public reporting (Lcom/crystalgraphics/job/progress/CgProgress;)Lcom/crystalgraphics/storage/download/CgDownloads$Request;
   method public verifying (Ljava/lang/String;)Lcom/crystalgraphics/storage/download/CgDownloads$Request;
-com/crystalgraphics/storage/web/CgDataUrl
-  access public,final
 com/crystalgraphics/storage/web/CgByteSource
   access public,abstract,interface
   extends java/lang/Object
@@ -21417,6 +21419,8 @@ com/crystalgraphics/storage/web/CgByteSource
   method public,abstract seekable ()Z
   method public,static open (Ljava/lang/String;)Lcom/crystalgraphics/storage/web/CgByteSource;
   method public,static openFromServer (Ljava/lang/String;)Lcom/crystalgraphics/storage/web/CgByteSource;
+com/crystalgraphics/storage/web/CgDataUrl
+  access public,final
   extends java/lang/Object
   method public body ()[B
   method public mimeType ()Ljava/lang/String;

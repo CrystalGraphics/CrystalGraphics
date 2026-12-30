@@ -142,6 +142,7 @@ public final class CgMainPreviewRenderer {
     public CgMainPreviewRenderer(int size, int samples) {
         this.size = Math.max(1, size);
         this.samples = Math.max(1, samples);
+        this.drawWidth = this.drawHeight = this.size;
         this.targets = CgPreviewPool.forGeometry(this.size, this.samples, CAPACITY);
     }
 
@@ -343,12 +344,14 @@ public final class CgMainPreviewRenderer {
      * <pre>{@code
      * // In paint; `edits` goes up when the values change
      * CgGraphTexture picture = renderer.renderSource(text, m -> m.set1f("_Glow", 2f), edits, CgPreviewMesh.SPHERE,
-     *         yaw, pitch, zoom, aspect, recording);
+     *         yaw, pitch, zoom, deviceWidth, deviceHeight, recording);
      * }</pre>
      *
      * <ul>
      *   <li>Null until a first source has compiled.</li>
-     *   <li>A source that names the time is redrawn every call.</li>
+     *   <li>Drawn at exactly {@code width} by {@code height} pixels: pass the device pixels of the box showing it.
+     *       A new size makes a new target.</li>
+     *   <li>A source that names the time is redrawn every call, unless {@link #pause} holds it.</li>
      * </ul>
      *
      * @param values   sets the material's own values, or null to keep the shader's defaults
@@ -356,21 +359,29 @@ public final class CgMainPreviewRenderer {
      */
     @Nullable
     public CgGraphTexture renderSource(String source, @Nullable Consumer<CgMaterialInstance> values, int revision,
-                                       CgPreviewMesh mesh, float yaw, float pitch, float zoom, float aspect,
+                                       CgPreviewMesh mesh, float yaw, float pitch, float zoom, int width, int height,
                                        CgRecording recording) {
         if (deleted) throw new IllegalStateException("This CgMainPreviewRenderer has been deleted");
-        if (!(aspect > 0f) || !Float.isFinite(aspect)) aspect = 1f;
+        width = Math.max(1, width);
+        height = Math.max(1, height);
+        float aspect = (float) width / height;
         this.recording = recording;
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.SHADERGRAPH, "mainPreview.renderSource")) {
-            CgPreviewTarget acquired = targets.acquire(key);
+            if (sized == null || width != sizedWidth || height != sizedHeight) {
+                if (sized != null) sized.delete();
+                sized = new CgPreviewTarget("cg_preview_source", width, height, samples);
+                sizedWidth = width;
+                sizedHeight = height;
+                target = null;
+            }
+            CgPreviewTarget acquired = sized;
             if (source.equals(failedSource)) {
                 lastDriverError = failedSourceError;
                 return currentTexture();
             }
-            boolean animated = source.contains("cg_Time") || source.contains("CG_TIME");
+            boolean animated = Float.isNaN(pausedAt) && (source.contains("cg_Time") || source.contains("CG_TIME"));
             boolean unchanged = source.equals(renderedSource) && revision == renderedRevision && mesh == renderedMesh
-                    && yaw == renderedYaw && pitch == renderedPitch && zoom == renderedZoom
-                    && aspect == renderedAspect && acquired == target;
+                    && yaw == renderedYaw && pitch == renderedPitch && zoom == renderedZoom && acquired == target;
             if (unchanged && !animated) return target.texture();
             try {
                 CgMaterial material = readyMaterial(source);
@@ -385,7 +396,13 @@ public final class CgMainPreviewRenderer {
                     instanceOf = material;
                     instanceRevision = revision;
                 }
-                drawInto(acquired, instance != null ? instance : material, mesh, yaw, pitch, zoom, aspect);
+                drawWidth = width;
+                drawHeight = height;
+                try {
+                    drawInto(acquired, instance != null ? instance : material, mesh, yaw, pitch, zoom, aspect);
+                } finally {
+                    drawWidth = drawHeight = size;
+                }
                 renderedSource = current ? source : null;
                 renderedRevision = revision;
                 renderedMesh = mesh;
@@ -404,6 +421,22 @@ public final class CgMainPreviewRenderer {
             this.recording = null;
         }
     }
+
+    /** Stops the time a source reads, and lets it run again. */
+    public void pause(boolean paused) {
+        if (paused == isPaused()) return;
+        pausedAt = paused ? (float) CgFrameClock.seconds() : Float.NaN;
+    }
+
+    public boolean isPaused() {
+        return !Float.isNaN(pausedAt);
+    }
+
+    private float pausedAt = Float.NaN;
+    @Nullable
+    private CgPreviewTarget sized;
+    private int sizedWidth, sizedHeight;
+    private int drawWidth, drawHeight;
 
     @Nullable
     private CgMaterialInstance instance;
@@ -568,7 +601,7 @@ public final class CgMainPreviewRenderer {
         // triangle winding, which makes back-face culling keep the opposite set -- so it cancels its own
         // effect on the depth test and changes nothing on screen. See CgPreviewRenderer.applyCamera.
         CgCamera.orthographicMatrix(camera.projection, -rx, rx, -ry, ry, -128f, 128f);
-        camera.resolution(size, size).time(CgFrameClock.seconds()).cameraFromView();
+        camera.resolution(drawWidth, drawHeight).time(Float.isNaN(pausedAt) ? CgFrameClock.seconds() : pausedAt).cameraFromView();
     }
 
     /**
@@ -632,6 +665,8 @@ public final class CgMainPreviewRenderer {
      * Gives its target back to the pool. Any thread: the target stays in the pool for the next preview.
      */
     public void delete() {
+        if (sized != null) sized.delete();
+        sized = null;
         if (deleted) return;
         targets.releaseAllWithin(scope);
         if (instance != null) instance.delete();

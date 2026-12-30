@@ -42,7 +42,7 @@ public final class CgPreviewTarget {
 
     private static final CgFormat RESOLVED = CgFormat.RGBA8_UNORM;
 
-    private final int size;
+    private final int width, height;
     @Nullable
     private final CgGraphTexture multisampled, multisampledDepth;
     private final CgGraphTexture resolved;
@@ -53,10 +53,16 @@ public final class CgPreviewTarget {
      * @param samples requested sample count; 1 skips the multisampled texture entirely
      */
     public CgPreviewTarget(String name, int size, int samples) {
-        this.size = size;
+        this(name, size, size, samples);
+    }
+
+    /** A target that need not be square: a preview drawn at the device pixels of the box showing it. */
+    public CgPreviewTarget(String name, int width, int height, int samples) {
+        this.width = width;
+        this.height = height;
         // Clamped against the context, so a machine offering 2x is not quietly assumed to be giving 4x.
         int wanted = Math.max(1, Math.min(samples, CgCapabilities.detect().getMaxSamples()));
-        this.resolved = CgGraphTexture.requested(name, CgTextureDesc.of(size, size, RESOLVED));
+        this.resolved = CgGraphTexture.requested(name, CgTextureDesc.of(width, height, RESOLVED));
         if (wanted <= 1) {
             // Drawn straight into the readable target: correct, just not antialiased.
             this.multisampled = null;
@@ -66,8 +72,8 @@ public final class CgPreviewTarget {
         // Nothing samples these, and the depth carries the colour's sample count. WHAT WAS ASKED, not the hardware's
         // most: up to 32x on a desktop card, resolved per preview.
         this.multisampledDepth = CgGraphTexture.requested(name + "_ms_depth",
-                CgTextureDesc.of(size, size, CgFormat.DEPTH32_FLOAT_STENCIL8).withSamples(wanted));
-        this.multisampled = CgGraphTexture.requested(name + "_ms", CgTextureDesc.of(size, size, RESOLVED).withSamples(wanted));
+                CgTextureDesc.of(width, height, CgFormat.DEPTH32_FLOAT_STENCIL8).withSamples(wanted));
+        this.multisampled = CgGraphTexture.requested(name + "_ms", CgTextureDesc.of(width, height, RESOLVED).withSamples(wanted));
     }
 
     /**
@@ -86,7 +92,7 @@ public final class CgPreviewTarget {
     public void end(CgRecording recording, CgRasterPass pass) {
         pass.end();
         // NEAREST: same size both sides, and GL refuses a filtered multisample resolve outright.
-        if (multisampled != null) recording.copy(multisampled, 0, 0, size, size, resolved, 0, 0, size, size, false);
+        if (multisampled != null) recording.copy(multisampled, 0, 0, width, height, resolved, 0, 0, width, height, false);
     }
 
     /** The readable colour texture — what the UI draws. */
