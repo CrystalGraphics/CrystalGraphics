@@ -11,6 +11,8 @@
 | the one that draws | chooses a frame each redraw (`video/CgVideoFrameChooser`), from a clock smoothed between the output's steps |
 | audio | plays the rings; allocates and blocks on nothing |
 
+Lock order is player, then video (`CgMediaVideo`), then picture: never take the player's lock under the video's.
+
 - A seek bumps `generation`; the demux thread seeks, then the media thread makes a new ring and voice. Nothing flushes a ring.
 - The clock is what the voice has handed over less the output's latency. A file with no sound plays silence.
 - A release closes the byte source first, which unblocks a read; decoders are freed once the demux thread is gone.

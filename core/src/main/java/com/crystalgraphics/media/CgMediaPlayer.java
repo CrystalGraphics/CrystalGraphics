@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.LogManager;
+import com.crystalgraphics.variable.CgVar;
 import javax.annotation.Nullable;
 
 import java.io.Closeable;
@@ -27,6 +28,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
@@ -81,7 +83,12 @@ public final class CgMediaPlayer implements AutoCloseable {
     /** As far ahead as it writes, so that a new rate is soon heard. */
     private static final int AHEAD = RATE / 2;
     /** What each packet queue reads ahead to; both may run over while the other still wants more, to the cap. */
-    private static final int AUDIO_PACKETS = 256, VIDEO_PACKETS = 60, AUDIO_BYTES = 2 << 20, QUEUE_CAP = 48 << 20;
+    private static final int AUDIO_PACKETS = 256, VIDEO_PACKETS = 60, AUDIO_BYTES = 2 << 20, QUEUE_CAP = 48 << 20, QUEUE_FLOOR = 8 << 20;
+    private static final int QUEUE_BUDGET = CgVar.integer("crystalgraphics.media.buffer", 192 << 20, QUEUE_FLOOR, 1 << 30,
+            "Bytes of packets every open player may queue between them; no player queues less than 8 MB.").get();
+    private static final AtomicInteger PLAYERS = new AtomicInteger();
+    /** Unseen this long, a player gives back what it can make again. */
+    private static final long IDLE_NANOS = 10_000_000_000L;
     private static final long UNSEEN_NANOS = 1_000_000_000L, MAX_PIXELS = 8192L * 4352;
     private static final int THREADS = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
     private static final long TIMEUPDATE_NANOS = 250_000_000L;
@@ -123,7 +130,8 @@ public final class CgMediaPlayer implements AutoCloseable {
     @Nullable
     private CgDemuxer.Info info;
     /** Moves with each seek: the demux thread seeks, then the media thread flushes, when theirs is behind. */
-    private int generation, demuxGeneration, decodeGeneration = -1;
+    private int generation, decodeGeneration = -1;
+    private volatile int demuxGeneration;
     private double seekTo;
     private volatile boolean endOfFile;
     private final CgMediaPackets sound = new CgMediaPackets(), picture = new CgMediaPackets();
@@ -173,6 +181,7 @@ public final class CgMediaPlayer implements AutoCloseable {
 
     CgMediaPlayer(Opener opener, CgMediaSink sink, LongSupplier nanos, Executor events, Runnable wake,
                   Executor pictures) {
+        PLAYERS.incrementAndGet();
         this.pictures = pictures;
         this.opener = opener;
         this.sink = sink;
@@ -297,6 +306,7 @@ public final class CgMediaPlayer implements AutoCloseable {
         synchronized (this) {
             if (released) return;
             released = true;
+            PLAYERS.decrementAndGet();
             if (voice != null) sink.stop(voice);
             listeners.clear();
             close = source;
@@ -640,7 +650,8 @@ public final class CgMediaPlayer implements AutoCloseable {
     }
 
     private boolean wantsPackets() {
-        if (endOfFile || sound.bytes() + picture.bytes() >= QUEUE_CAP) return false;
+        int cap = Math.max(QUEUE_FLOOR, Math.min(QUEUE_CAP, QUEUE_BUDGET / Math.max(1, PLAYERS.get())));
+        if (endOfFile || sound.bytes() + picture.bytes() >= cap) return false;
         boolean audio = audioStream >= 0;
         if (audio && sound.size() < AUDIO_PACKETS && sound.bytes() < AUDIO_BYTES) return true;
         if (video == null) return false;
@@ -674,9 +685,9 @@ public final class CgMediaPlayer implements AutoCloseable {
 
     // -- the video job's -----------------------------------------------------------------------------------------
 
-    synchronized int videoGeneration() {
-        // A new seek is taken up once the demuxer is there
-        return demuxGeneration == generation ? generation : demuxGeneration;
+    /** A new seek is taken up once the demuxer is there. Takes no lock: {@link CgMediaVideo} asks under its own. */
+    int videoGeneration() {
+        return demuxGeneration;
     }
 
     boolean videoStopped() {
@@ -986,6 +997,7 @@ public final class CgMediaPlayer implements AutoCloseable {
 
     private void advance() {
         cuesChanged();
+        if (video != null && screen != null && nanos.getAsLong() - lastSeen > IDLE_NANOS) video.trim(screen);
         boolean held = pausesWithGame && CgMedia.gamePaused();
         if (held != gameHeld) {
             gameHeld = held;

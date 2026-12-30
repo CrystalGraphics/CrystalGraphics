@@ -1,6 +1,7 @@
 package com.crystalgraphics.media;
 
 import com.crystalgraphics.media.demux.CgDemuxer;
+import com.crystalgraphics.media.gpu.CgVideoTexture;
 import com.crystalgraphics.media.video.CgVideoFrame;
 import com.crystalgraphics.media.video.CgVideoFrameChooser;
 
@@ -81,6 +82,12 @@ final class CgMediaVideo {
         return shownAt;
     }
 
+    /** Nothing draws it: the planes go, and the frames waiting to be filled drop their pixels. */
+    synchronized void trim(CgVideoTexture screen) {
+        screen.releasePlanes();
+        for (CgVideoFrame frame : free) frame.discard();
+    }
+
     synchronized long dropped() {
         return chooser.dropped();
     }
@@ -159,10 +166,11 @@ final class CgMediaVideo {
         long end = frame.time() + frame.duration();
         decodedUpTo = Math.max(decodedUpTo, end);
         decoder.hurry(end < player.lateBefore(LATE));
+        long from = player.videoFrom(); // never the player's lock under this one: the media thread holds them in that order
         synchronized (this) {
             if (before != null) free.add(before);
             before = null;
-            if (end <= player.videoFrom()) before = frame;
+            if (end <= from) before = frame;
             else chooser.add(frame);
         }
     }

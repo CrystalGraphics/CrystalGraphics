@@ -76,6 +76,11 @@ public final class CgVideoFrame {
         return pixels;
     }
 
+    /** Gives its buffer back until it is filled again. */
+    public void discard() {
+        if (pixels.capacity() > 0) pixels = ByteBuffer.allocateDirect(0);
+    }
+
     public ByteBuffer pixels() {
         return pixels;
     }

@@ -107,14 +107,19 @@ public final class CgVideoTexture {
 
     /** Any thread. */
     public synchronized void release() {
-        for (int i = 0; i < planes.length; i++) {
-            if (planes[i] != null) planes[i].release();
-            planes[i] = null;
-        }
+        releasePlanes();
         if (colour != null) DOOMED.add(colour);
         colour = null;
         material = null;
         shown = -1;
+    }
+
+    /** Gives back the planes, keeping the picture; the next {@link #show} makes them again. Any thread. */
+    public synchronized void releasePlanes() {
+        for (int i = 0; i < planes.length; i++) {
+            if (planes[i] != null) planes[i].release();
+            planes[i] = null;
+        }
     }
 
     private void uniforms(CgVideoFrame frame, boolean wide) {
