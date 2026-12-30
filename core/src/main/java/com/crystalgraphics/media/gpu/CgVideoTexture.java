@@ -20,6 +20,7 @@ import com.crystalgraphics.render.precache.CgPipelinePrecache;
 
 import javax.annotation.Nullable;
 import java.nio.ByteBuffer;
+import java.util.Arrays;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
@@ -36,7 +37,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  *
  * <ul>
  *   <li>The texture holds the frame once the recording it was shown into executes.</li>
- *   <li>{@link #texture()} is another object after the video changes size.</li>
+ *   <li>{@link #texture()} is another object after the picture changes size: the video's, or its subtitles' canvas.</li>
  *   <li>One thread at a time, but for {@link #release}. What it released is freed by the next video's recording.</li>
  * </ul>
  */
@@ -67,15 +68,19 @@ public final class CgVideoTexture {
     private long shown = -1, drawnOverlay, uploadedOverlay;
     @Nullable
     private CgTexture2D subtitles;
-    @Nullable
-    private CgMaterialInstance overlayMaterial;
+    /** One a rectangle: each draw keeps its own. */
+    private final CgMaterialInstance[] overlayMaterials = new CgMaterialInstance[CgVideoOverlay.MOST];
 
     /** Records {@code frame}'s upload and conversion into {@code into}, unless it already holds it and its overlay. */
     public synchronized void show(CgVideoFrame frame, CgRecording into) {
         for (CgGraphTexture dead; (dead = DOOMED.poll()) != null; ) into.release(dead);
         CgVideoOverlay overlay = frame.overlay();
         boolean same = frame.serial() == shown && planes[0] != null;
-        if (frame.planes() == 0 || frame.serial() == shown && overlay.content() == drawnOverlay) return;
+        // Its subtitles' canvas, which may be larger than the frame
+        int across = overlay.canvasWidth() > 0 ? overlay.canvasWidth() : frame.width();
+        int down = overlay.canvasHeight() > 0 ? overlay.canvasHeight() : frame.height();
+        if (frame.planes() == 0 || frame.serial() == shown && overlay.content() == drawnOverlay && colour != null
+                && colour.getWidth() == across && colour.getHeight() == down) return;
         if (material == null) material = CgMaterial.load(SHADER).instance();
         boolean wide = frame.bitDepth() > 8;
         ByteBuffer pixels = frame.pixels();
@@ -101,38 +106,49 @@ public final class CgVideoTexture {
             }
         }
         pixels.clear();
-        colour = sized(colour, "media.picture", frame.width(), frame.height(), CgFormat.RGBA8_UNORM);
+        colour = sized(colour, "media.picture", across, down, CgFormat.RGBA8_UNORM);
         uniforms(frame, wide);
 
         CgRasterPass pass = into.raster("media.yuv").color(colour, CgLoad.CLEAR);
         pass.draw(FULLSCREEN, material);
-        if (overlay.content() != 0) subtitles(overlay, frame, pass);
+        if (overlay.content() != 0) subtitles(overlay, pass);
         pass.end();
         drawnOverlay = overlay.content();
         shown = frame.serial();
     }
 
-    private void subtitles(CgVideoOverlay overlay, CgVideoFrame frame, CgRasterPass pass) {
-        if (overlayMaterial == null) overlayMaterial = CgMaterial.load(SUBTITLES).instance();
-        // The frame's size, so a line that grows does not make another texture
-        if (subtitles == null || subtitles.getWidth() != frame.width() || subtitles.getHeight() != frame.height()) {
+    private void subtitles(CgVideoOverlay overlay, CgRasterPass pass) {
+        int across = overlay.canvasWidth(), down = overlay.canvasHeight();
+        // The canvas's size, so a line that grows does not make another texture
+        if (subtitles == null || subtitles.getWidth() != across || subtitles.getHeight() != down) {
             if (subtitles != null) subtitles.release();
             subtitles = CgTexture2D.create("crystalgraphics.video.subtitles",
-                    CgTextureDesc.of(frame.width(), frame.height(), CgFormat.RGBA8_UNORM));
-            overlayMaterial.sampler("_Subtitles", 0, subtitles, CgSampler.BILINEAR_CLAMP);
+                    CgTextureDesc.of(across, down, CgFormat.RGBA8_UNORM));
+            for (CgMaterialInstance drawn : overlayMaterials) {
+                if (drawn != null) drawn.sampler("_Subtitles", 0, subtitles, CgSampler.BILINEAR_CLAMP);
+            }
             uploadedOverlay = 0;
         }
-        if (uploadedOverlay != overlay.content()) {
-            ByteBuffer pixels = overlay.pixels();
-            pixels.limit(overlay.width() * overlay.height() * 4).position(0);
-            subtitles.write(0, 0, 0, overlay.width(), overlay.height(), CgFormat.RGBA8_UNORM, pixels);
-            pixels.clear();
-            uploadedOverlay = overlay.content();
+        ByteBuffer pixels = overlay.pixels();
+        int from = 0;
+        for (int i = 0; i < overlay.count(); i++) {
+            int x = overlay.x(i), y = overlay.y(i), width = overlay.width(i), height = overlay.height(i);
+            int bytes = width * height * 4;
+            if (uploadedOverlay != overlay.content()) {
+                pixels.limit(from + bytes).position(from);
+                subtitles.write(0, x, y, width, height, CgFormat.RGBA8_UNORM, pixels);
+            }
+            from += bytes;
+            if (overlayMaterials[i] == null) {
+                overlayMaterials[i] = CgMaterial.load(SUBTITLES).instance();
+                overlayMaterials[i].sampler("_Subtitles", 0, subtitles, CgSampler.BILINEAR_CLAMP);
+            }
+            overlayMaterials[i].vec4("_Rect", x / (float) across, y / (float) down,
+                    width / (float) across, height / (float) down);
+            pass.draw(QUAD, overlayMaterials[i]);
         }
-        float w = frame.width(), h = frame.height();
-        overlayMaterial.vec4("_Rect", overlay.x() / w, overlay.y() / h, overlay.width() / w, overlay.height() / h);
-        overlayMaterial.vec4("_Extent", overlay.width() / w, overlay.height() / h, 0, 0);
-        pass.draw(QUAD, overlayMaterial);
+        pixels.clear();
+        uploadedOverlay = overlay.content();
     }
 
     private static CgGraphTexture sized(@Nullable CgGraphTexture old, String name, int width, int height, CgFormat format) {
@@ -152,7 +168,8 @@ public final class CgVideoTexture {
         releasePlanes();
         if (colour != null) DOOMED.add(colour);
         colour = null;
-        material = overlayMaterial = null;
+        material = null;
+        Arrays.fill(overlayMaterials, null);
         shown = -1;
     }
 

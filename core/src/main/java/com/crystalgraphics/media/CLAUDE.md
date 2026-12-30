@@ -41,4 +41,7 @@ Lock order is player, then video (`CgMediaVideo`), then picture: never take the 
 - HLS: `demux/hls`. FFmpeg reads a playlist's segments as one forward-only file, and a seek opens a new demuxer at the
   segment holding the time; decoders outlive it. `CgHlsDemuxer.stop` must never wait on a fetch.
 - ASS is drawn into the picture by libass (`CgMediaAss`): the decode job fills each frame's `overlay()`, and the choosing
-  thread redraws it only where the track changed or a paused picture got events. No view does anything for it.
+  thread redraws it only where the track or size changed or a paused picture got events.
+- It is drawn at the size shown where that is larger than the video, which a view tells `frame(into, width, height)`;
+  the picture is composed at that size. The renderer is made and its fonts read on a background job (`CgMediaAss.start`):
+  until then no subtitle draws, and it never costs the drawing thread.

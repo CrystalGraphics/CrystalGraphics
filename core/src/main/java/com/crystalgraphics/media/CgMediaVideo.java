@@ -4,6 +4,7 @@ import com.crystalgraphics.media.demux.CgDemuxer;
 import com.crystalgraphics.media.gpu.CgVideoTexture;
 import com.crystalgraphics.media.video.CgVideoFrame;
 import com.crystalgraphics.media.video.CgVideoFrameChooser;
+import com.crystalgraphics.media.video.CgVideoOverlay;
 
 import javax.annotation.Nullable;
 import java.io.IOException;
@@ -124,10 +125,7 @@ final class CgMediaVideo {
         shownAt = frame.time();
         last = frame;
         CgMediaAss ass = player.ass();
-        // The track changed since it was decoded, or events came while it stands still
-        if (frame.overlay().source() != ass || ass != null && !moving && frame.overlay().revision() != ass.revision()) {
-            subtitle(frame);
-        }
+        if (stale(frame, ass, moving)) subtitle(frame);
         show.accept(frame);
         return true;
     }
@@ -227,10 +225,38 @@ final class CgMediaVideo {
         }
     }
 
+    /** Whether its subtitles are to be drawn again: another track or size, or events that came while it stands still. */
+    private boolean stale(CgVideoFrame frame, @Nullable CgMediaAss ass, boolean moving) {
+        CgVideoOverlay overlay = frame.overlay();
+        if (ass == null || !ass.ready()) return overlay.source() != null;
+        return overlay.source() != ass || overlay.canvasWidth() != canvasWidth(frame)
+                || overlay.canvasHeight() != canvasHeight(frame) || !moving && overlay.revision() != ass.revision();
+    }
+
     private void subtitle(CgVideoFrame frame) {
         CgMediaAss ass = player.ass();
-        if (ass == null) frame.overlay().clear();
-        else ass.draw(frame.time(), frame.width(), frame.height(), frame.overlay());
+        if (ass == null || !ass.ready()) frame.overlay().clear();
+        else ass.draw(frame.time(), canvasWidth(frame), canvasHeight(frame), frame.width(), frame.height(), frame.overlay());
+    }
+
+    /** Subtitles are drawn at the size the picture is shown where that is larger, else the frame's. */
+    private int canvasWidth(CgVideoFrame frame) {
+        int width = player.shownWidth(), height = player.shownHeight();
+        return enlarged(frame, width, height) ? Math.round(width * fit(width, height)) : frame.width();
+    }
+
+    private int canvasHeight(CgVideoFrame frame) {
+        int width = player.shownWidth(), height = player.shownHeight();
+        return enlarged(frame, width, height) ? Math.round(height * fit(width, height)) : frame.height();
+    }
+
+    private static boolean enlarged(CgVideoFrame frame, int width, int height) {
+        return width > 0 && height > 0 && (width > frame.width() || height > frame.height());
+    }
+
+    /** No larger than 4K, keeping its shape. */
+    private static float fit(int width, int height) {
+        return Math.min(1, Math.min(3840f / width, 2160f / height));
     }
 
     private boolean feed() throws IOException {

@@ -156,6 +156,8 @@ public final class CgMediaPlayer implements AutoCloseable {
     private CgDemuxer.AudioDecoder nextDecoder;
     private List<CgMediaTrack> audio = List.of();
 
+    /** Device pixels the picture is shown at, as last told; 0 for the video's own. */
+    private volatile int shownWidth, shownHeight;
     // The drawing thread's
     @Nullable
     private volatile CgVideoTexture screen;
@@ -474,7 +476,16 @@ public final class CgMediaPlayer implements AutoCloseable {
     }
 
     public synchronized CgMediaPlayer textTrack(int index) {
+        CgMediaAss before = text.ass();
         text.show(index);
+        CgMediaAss ass = text.ass();
+        if (ass != null && ass != before) {
+            // Its fonts are read off this thread; a paused picture is drawn again once they are
+            CgJob.executor(CgJobLane.BACKGROUND).execute(() -> {
+                ass.start();
+                emit(CgMediaEvent.CUECHANGE);
+            });
+        }
         cuesChanged();
         return this;
     }
@@ -840,7 +851,19 @@ public final class CgMediaPlayer implements AutoCloseable {
      */
     @Nullable
     public CgTexture frame(CgRecording into) {
+        return frame(into, 0, 0);
+    }
+
+    /**
+     * {@link #frame(CgRecording)} for a picture shown {@code width} by {@code height} device pixels: ASS subtitles
+     * are drawn at that size where it is larger than the video, and the texture is that size while a track shows.
+     * Zero for the video's own.
+     */
+    @Nullable
+    public CgTexture frame(CgRecording into, int width, int height) {
         if (video == null || released) return null;
+        shownWidth = width;
+        shownHeight = height;
         if (screen == null) {
             screen = new CgVideoTexture();
             show = frame -> screen.show(frame, this.into);
@@ -850,6 +873,14 @@ public final class CgMediaPlayer implements AutoCloseable {
         picture(show);
         this.into = null;
         return screen.texture();
+    }
+
+    int shownWidth() {
+        return shownWidth;
+    }
+
+    int shownHeight() {
+        return shownHeight;
     }
 
     /** {@link #frame(CgRecording)} drawn at once: the render thread, inside a frame and outside any recording. */

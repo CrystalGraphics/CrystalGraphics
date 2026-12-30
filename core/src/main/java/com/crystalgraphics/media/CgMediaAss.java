@@ -19,8 +19,9 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * The shown ASS track, drawn by libass over each frame. Events come from any thread; the renderer is made by the first
- * {@link #draw}, on the decode job as a rule. Its own lock only: taken under the player's and the video's.
+ * The shown ASS track, drawn by libass over each frame. Events come from any thread. {@link #start} makes the renderer
+ * and reads its fonts, off the thread that draws; until then nothing is drawn. Its own lock only: taken under the
+ * player's and the video's.
  */
 final class CgMediaAss implements AutoCloseable {
 
@@ -37,12 +38,13 @@ final class CgMediaAss implements AutoCloseable {
     private final List<CgDemuxer.Font> fonts;
     private final ConcurrentLinkedQueue<Event> pending = new ConcurrentLinkedQueue<>();
     private final AtomicLong revision = new AtomicLong();
-    private final int[] box = new int[4];
+    private final int[] boxes = new int[AssRenderer.BOXES];
     @Nullable
     private AssRenderer renderer;
     private ByteBuffer current = ByteBuffer.allocateDirect(0);
     private long content;
     private boolean done;
+    private volatile boolean ready;
 
     CgMediaAss(byte[] script, boolean whole, List<CgDemuxer.Font> fonts) {
         this.script = script;
@@ -60,10 +62,17 @@ final class CgMediaAss implements AutoCloseable {
         return revision.get();
     }
 
-    /** The track at {@code micros}, into {@code into}. */
-    synchronized void draw(long micros, int width, int height, CgVideoOverlay into) {
+    /** Whether {@link #start} has finished, so that {@link #draw} draws without waiting on it. */
+    boolean ready() {
+        return ready;
+    }
+
+    /**
+     * The track at {@code micros}, drawn {@code width} by {@code height} for a video of {@code videoWidth} by
+     * {@code videoHeight}, into {@code into}.
+     */
+    synchronized void draw(long micros, int width, int height, int videoWidth, int videoHeight, CgVideoOverlay into) {
         long at = revision.get();
-        if (!done && renderer == null) start();
         if (renderer == null) {
             into.clear();
             return;
@@ -71,22 +80,26 @@ final class CgMediaAss implements AutoCloseable {
         for (Event event; (event = pending.poll()) != null; ) {
             renderer.event(event.data(), event.start() / 1000, event.duration() / 1000);
         }
-        long wrote = renderer.render(micros / 1000, width, height, box, current);
+        renderer.videoSize(videoWidth, videoHeight);
+        long wrote = renderer.render(micros / 1000, width, height, boxes, current);
         if (wrote < 0) {
             current = ByteBuffer.allocateDirect((int) Math.min(-wrote * 2, width * (long) height * 4));
-            wrote = renderer.render(micros / 1000, width, height, box, current);
+            wrote = renderer.render(micros / 1000, width, height, boxes, current);
         }
-        if (wrote > 0) content = box[2] > 0 ? CONTENTS.incrementAndGet() : 0;
+        if (wrote > 0) content = boxes[0] > 0 ? CONTENTS.incrementAndGet() : 0;
         if (content != 0 && into.content() != content) {
-            int bytes = box[2] * box[3] * 4;
+            int bytes = 0;
+            for (int i = 0; i < boxes[0]; i++) bytes += boxes[3 + 4 * i] * boxes[4 + 4 * i] * 4;
             current.limit(bytes).position(0);
             into.pixels(bytes).put(current).flip();
             current.clear();
         }
-        into.set(this, at, box[0], box[1], box[2], box[3], content);
+        into.set(this, at, width, height, boxes, content);
     }
 
-    private void start() {
+    /** Makes the renderer and reads its fonts, which takes as long as the system's fonts do. Once. */
+    synchronized void start() {
+        if (done || renderer != null) return;
         try {
             // The installed sans-serif, as the engine's text falls back: all there is where libass finds no fonts
             CgSystemFontFace face = CgSystemFonts.get().generic(CgGenericFamily.SANS_SERIF, CgFontStyle.REGULAR);
@@ -101,6 +114,9 @@ final class CgMediaAss implements AutoCloseable {
             for (CgDemuxer.Font font : fonts) renderer.addFont(font.name(), font.data());
             if (!whole) renderer.header(script);
             else if (!renderer.script(script)) LOG.warn("Not an ASS script");
+            // libass reads the fonts at its first render: one of a single pixel, so it is not the drawing thread's
+            renderer.render(0, 1, 1, boxes, current);
+            ready = true;
         } catch (RuntimeException | UnsatisfiedLinkError e) {
             done = true;
             LOG.warn("ASS subtitles will not show: {}", e.toString());
