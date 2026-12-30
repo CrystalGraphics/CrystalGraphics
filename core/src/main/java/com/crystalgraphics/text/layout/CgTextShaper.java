@@ -39,6 +39,9 @@ import java.util.List;
  */
 public class CgTextShaper {
 
+    /** Text smaller than this is shaped by the font's face at {@link #FINE_PX}, and scaled back. */
+    private static final float FINE_BELOW_PX = 8f, FINE_PX = 64f;
+
     /**
      * Shape a single directional run of text.
      *
@@ -204,6 +207,14 @@ public class CgTextShaper {
             buf.guessSegmentProperties();
         }
 
+        // HarfBuzz answers 64 units to a pixel, over extents FreeType measured at the face's size: at 1px that is 64
+        // steps to the em, which text drawn enlarged shows.
+        float unit = 64f;
+        if (fontKey.getTargetPx() < FINE_BELOW_PX) {
+            hbFont = resolvedFont.atSize(FINE_PX).getHbFontInternal();
+            unit *= FINE_PX / fontKey.getTargetPx();
+        }
+
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "hb.shape")) {
             HBShape.shape(hbFont, buf, toHarfBuzzFeatures(features));
         }
@@ -263,13 +274,13 @@ public class CgTextShaper {
             // HarfBuzz counts up from the baseline, and a line counts down
             if (upright) {
                 // Its pen runs down the page, which is along the line, and its x is across it
-                advancesX[i] = -pos[pb + 1] / 64.0f;
-                offsetsX[i] = -pos[pb + 3] / 64.0f;
-                offsetsY[i] = central - pos[pb + 2] / 64.0f;
+                advancesX[i] = -pos[pb + 1] / unit;
+                offsetsX[i] = -pos[pb + 3] / unit;
+                offsetsY[i] = central - pos[pb + 2] / unit;
             } else {
-                advancesX[i] = pos[pb] / 64.0f;
-                offsetsX[i] = pos[pb + 2] / 64.0f;
-                offsetsY[i] = 0f - pos[pb + 3] / 64.0f;
+                advancesX[i] = pos[pb] / unit;
+                offsetsX[i] = pos[pb + 2] / unit;
+                offsetsY[i] = 0f - pos[pb + 3] / unit;
             }
             totalAdvance += advancesX[i];
         }
