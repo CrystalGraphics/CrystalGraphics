@@ -1,5 +1,7 @@
 package com.crystalgraphics.svg.element;
 
+import java.util.Set;
+import java.util.Locale;
 import com.crystalgraphics.svg.style.SvgStyle;
 import com.crystalgraphics.svg.SvgTypedNode;
 import com.crystalgraphics.media.image.CgImages;
@@ -86,14 +88,24 @@ public final class SvgImage extends SvgTypedNode<SvgImage> {
     /** The width in a view {@code vw} wide: a percentage is of it, else {@link #width()}. */
     public float width(SvgStyle style, float vw) {
         SvgStyle.Size s = style.width();
-        return s.kind() == SvgStyle.Size.Kind.PERCENT ? s.resolve(vw) : width;
+        if (s.kind() == SvgStyle.Size.Kind.PERCENT) return s.resolve(vw);
+        return ownSize("width") ? 0f : width;
     }
 
     /** The height in a view {@code vh} high, as {@link #width(SvgStyle, float)}. */
     public float height(SvgStyle style, float vh) {
         SvgStyle.Size s = style.height();
-        return s.kind() == SvgStyle.Size.Kind.PERCENT ? s.resolve(vh) : height;
+        if (s.kind() == SvgStyle.Size.Kind.PERCENT) return s.resolve(vh);
+        return ownSize("height") ? 0f : height;
     }
+
+    /** Whether {@code style="width: auto"}, or a content keyword, asks for the picture's own over the attribute. */
+    private boolean ownSize(String side) {
+        String written = writtenOwn(side);
+        return written != null && OWN_SIZE.contains(written.trim().toLowerCase(Locale.ROOT));
+    }
+
+    private static final Set<String> OWN_SIZE = Set.of("auto", "min-content", "max-content", "fit-content");
 
     /** The width, or 0 for the picture's. */
     public float width() {
