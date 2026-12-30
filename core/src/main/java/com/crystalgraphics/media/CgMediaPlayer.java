@@ -92,7 +92,6 @@ public final class CgMediaPlayer implements AutoCloseable {
     /** Unseen this long, a player gives back what it can make again. */
     private static final long IDLE_NANOS = 10_000_000_000L;
     private static final long UNSEEN_NANOS = 1_000_000_000L, MAX_PIXELS = 8192L * 4352;
-    private static final int THREADS = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
     private static final long TIMEUPDATE_NANOS = 250_000_000L;
 
     /** The file once open, and what to close with it, which also unblocks a read in progress. */
@@ -685,12 +684,21 @@ public final class CgMediaPlayer implements AutoCloseable {
         }
     }
 
+    /** Chromium's count: three threads for each 1080p of pixels and at least two, at most half the cores. */
+    static int decodeThreads(int width, int height, int cores) {
+        long wanted = width * (long) height * 3 / (1920 * 1080);
+        return (int) Math.max(1, Math.min(Math.max(2, wanted), cores / 2));
+    }
+
     private void open() throws IOException {
         Opened opened = opener.open(this::opening);
         CgDemuxer.AudioDecoder sounds = opened.demuxer().audio(RATE, CHANNELS);
         CgDemuxer.VideoDecoder images = null;
+        int threads = 1;
         try {
-            images = opened.demuxer().video(THREADS, MAX_PIXELS);
+            CgDemuxer.Info file = opened.demuxer().info();
+            threads = decodeThreads(file.width(), file.height(), Runtime.getRuntime().availableProcessors());
+            images = opened.demuxer().video(threads, MAX_PIXELS);
         } catch (IOException e) {
             // H.265 where no device decodes it: the sound still plays, as a browser does
             if (sounds == null) throw e;
@@ -701,7 +709,8 @@ public final class CgMediaPlayer implements AutoCloseable {
             source = opened.source();
             decoder = sounds;
             if (images != null) {
-                video = new CgMediaVideo(this, images, () -> opened.demuxer().video(THREADS, MAX_PIXELS), pictures);
+                int count = threads;
+                video = new CgMediaVideo(this, images, () -> opened.demuxer().video(count, MAX_PIXELS), pictures);
             }
             lastSeen = nanos.getAsLong();
             info = demuxer.info();
