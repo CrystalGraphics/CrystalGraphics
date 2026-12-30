@@ -156,8 +156,8 @@ quad onto what it spans (`CG_QUAD_PAINT_RECT`, `_ASPECT`). `Effect.primitive`'s 
 
 ### `CgTextRaster`
 
-Pure functions and the thresholds: a screen draw's raster size (its pixel pose's scale, with hysteresis against that
-draw's last size), a world draw's (twice the font's, fixed: distance-field atlases are keyed at one scale, so a
+Pure functions and the thresholds: a screen draw's raster size (its font's size, which need not be whole, times its pixel
+pose's scale, to a quarter pixel, with hysteresis against that draw's last size), a world draw's (twice the font's, fixed: distance-field atlases are keyed at one scale, so a
 camera-driven size only minted bitmap families), bitmap or distance field, and the axis test that sends a rotated or
 sheared draw to the distance field. The batch keeps each draw's (its layout's) last screen size and tier in a
 `CgTextRasterMotion`: exact while the scale holds, on a 1.2x ladder while it changes on two frames within 8 of each

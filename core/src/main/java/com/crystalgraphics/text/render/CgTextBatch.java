@@ -1,5 +1,6 @@
 package com.crystalgraphics.text.render;
 
+import com.crystalgraphics.media.clock.CgMediaTimeline;
 import com.crystalgraphics.api.paint.effect.CgBevel;
 import com.crystalgraphics.gpu.resource.CgTexture2DArray;
 import com.crystalgraphics.svg.SvgPicture;
@@ -9,7 +10,7 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 import lombok.Getter;
 import static com.crystalgraphics.render.ui.effect.CgEffectQuads.*;
-import com.crystalgraphics.image.CgImage;
+import com.crystalgraphics.media.image.CgImage;
 import com.crystalgraphics.render.ui.effect.CgEffectPaintQuads;
 import com.crystalgraphics.api.material.CgMaterialDefinition;
 import com.crystalgraphics.material.CgMaterialProxy;
@@ -264,7 +265,7 @@ public final class CgTextBatch {
 
     /**
      * Draws holding an animated picture, playing or not. Whoever keeps a drawing that counted one draws it again when
-     * {@code CgImagePlayback.epoch()} moves. Rises only.
+     * {@code CgMediaTimeline.epoch()} moves. Rises only.
      */
     public long playbackDraws() {
         return playbackDraws;
@@ -467,11 +468,11 @@ public final class CgTextBatch {
     @Accessors(fluent = true)
     private static final class ResolvedDraw {
         private CgFontKey fontKey;
-        private int effectiveTargetPx;
+        private float effectiveTargetPx;
         private boolean wantMsdf, moving;
         private CgTextLayout layout;
 
-        ResolvedDraw set(CgFontKey fontKey, int effectiveTargetPx, boolean wantMsdf, CgTextLayout layout, boolean moving) {
+        ResolvedDraw set(CgFontKey fontKey, float effectiveTargetPx, boolean wantMsdf, CgTextLayout layout, boolean moving) {
             this.fontKey = fontKey;
             this.effectiveTargetPx = effectiveTargetPx;
             this.wantMsdf = wantMsdf;
@@ -547,12 +548,12 @@ public final class CgTextBatch {
     private ResolvedDraw resolveDraw(CgTextDraw draw) {
         Fonts fonts = fonts(draw, drawFonts);
         CgFontKey fontKey = fonts.key();
-        int basePx = fontKey.getTargetPx();
+        float basePx = fontKey.getTargetPx();
         // Constraints are screen pixels: divided by the pose's own scale, not effective/base px, which is clamped at
         // CgTextRaster.MAX_PX. Never for world text, which must not reflow with the camera.
         CgTextLayout layout = layoutOf(draw, fonts, world ? 1f : CgTextRaster.maxScale(viewPose));
 
-        int effectiveTargetPx;
+        float effectiveTargetPx;
         boolean sizeWantsMsdf;
         boolean moving = false;
         if (world) {
@@ -562,8 +563,8 @@ public final class CgTextBatch {
             // Per draw (its layout), not per font: two draws of one face are not one animation.
             long frame = CgFrameClock.frameIndex();
             CgTextRasterMotion motion = motion(layout, frame);
-            int exact = CgTextRaster.screenPx(basePx, CgTextRaster.maxScale(pixelPose), motion != null ? motion.exactPx() : -1);
-            int before = motion != null ? motion.lastPx() : -1;
+            float exact = CgTextRaster.screenPx(basePx, CgTextRaster.maxScale(pixelPose), motion != null ? motion.exactPx() : -1);
+            float before = motion != null ? motion.lastPx() : -1;
             effectiveTargetPx = motion != null ? motion.resolve(exact, frame) : exact;
             moving = motion != null && motion.moving(frame);
             boolean previousMsdf = motion != null && before > 0 ? motion.wasMsdf : effectiveTargetPx >= 32;
@@ -635,7 +636,7 @@ public final class CgTextBatch {
         long frame = CgFrameClock.frameIndex();
         if (REPLAYS && capturing == null) {
             Replay replay = replays.get(layout);
-            if (replay != null && replay.matches(draw, pose, camera, resolved.effectiveTargetPx(), resolved.wantMsdf(), frame)) {
+            if (replay != null && replay.matches(draw, pose, camera, resolved.effectiveTargetPx(), resolved.wantMsdf(), resolved.moving(), frame)) {
                 land(draw, replay.records, replay);
                 CgTrace.add(CgChannels.TEXT, "draw.replayed", 1);
                 return;
@@ -728,13 +729,18 @@ public final class CgTextBatch {
         return desc.format().isFloat();
     }
 
+    /** Local pixels per raster pixel of the draw's bitmap glyphs: {@link CgTextRaster#bitmapScale}. */
+    private float bitmapScale = 1f;
+
     /** The draw's glyphs resolved and its quads recorded into {@link #records}, past the cull and a replay. */
     private void recordDraw(CgTextDraw draw, Matrix4f pose, ResolvedDraw resolved, float originX, float originY,
                             long frame) {
         CgFontKey fontKey = resolved.fontKey();
-        int effectiveTargetPx = resolved.effectiveTargetPx();
+        float effectiveTargetPx = resolved.effectiveTargetPx();
         boolean wantMsdf = resolved.wantMsdf();
         CgTextLayout layout = resolved.layout();
+        bitmapScale = world ? CgResolvedGlyphs.logicalMetricScale(fontKey.getTargetPx(), effectiveTargetPx)
+                : CgTextRaster.bitmapScale(fontKey.getTargetPx(), effectiveTargetPx, pixelPose, resolved.moving());
         boolean large = wantMsdf && !world && effectiveTargetPx >= CgTextRaster.LARGE_ENTER && onlyFilled(draw.style);
         int glyphCount;
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "glyph.resolveGlyphs")) {
@@ -745,7 +751,7 @@ public final class CgTextBatch {
             synchronized (registry) {
                 // 0: a glyph's colour is its span's, or none, so a fill tells a span's colour from its own paint.
                 glyphCount = resolvedGlyphs.resolve(layout, originX, originY, frame, world,
-                        effectiveTargetPx, wantMsdf, large, fontKey, 0, posePhase.x);
+                        effectiveTargetPx, wantMsdf, large, fontKey, 0, posePhase.x, 1f / bitmapScale);
             }
         }
         CgTrace.counter(CgChannels.TEXT, "draw.glyphCount", glyphCount);
@@ -795,7 +801,7 @@ public final class CgTextBatch {
             }
         }
 
-        CgTextDecorationRect[] decorations = layout.baked().decorations();
+        CgTextDecorationRect[] decorations = draw.solid != 0 ? NO_DECORATIONS : layout.baked().decorations();
         if (glyphCount > 0 || decorations.length > 0) {
             try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT_DETAIL, "draw.submitSortedQuads")) {
                 sortAndRecord(glyphCount, decorations, fontKey.getTargetPx(), effectiveTargetPx, wantMsdf, draw, pose,
@@ -813,7 +819,7 @@ public final class CgTextBatch {
      * {@code atlasScalePx} whatever the size, so an outline's width in local pixels is scaled by this into texels.
      * In floats: 80 / 84 in ints is 0, which sent every outline above the atlas scale as a second fill.
      */
-    static float texelsPerLocal(int atlasScalePx, int targetPx) {
+    static float texelsPerLocal(int atlasScalePx, float targetPx) {
         return atlasScalePx / (float) Math.max(1, targetPx);
     }
 
@@ -961,8 +967,8 @@ public final class CgTextBatch {
     /** The font of each glyph of the draw being recorded. */
     private CgFontKey[] glyphFontKeys;
 
-    private void sortAndRecord(int glyphCount, CgTextDecorationRect[] decorations, int baseTargetPx,
-                               int effectiveTargetPx, boolean wantMsdf, CgTextDraw draw, Matrix4f pose,
+    private void sortAndRecord(int glyphCount, CgTextDecorationRect[] decorations, float baseTargetPx,
+                               float effectiveTargetPx, boolean wantMsdf, CgTextDraw draw, Matrix4f pose,
                                CgTextLayout layout, @Nullable CgEffect.Step outline, float outlineTexels,
                                float outlineAlign, float unit, float texelsPerLocal) {
         CgGlyphPlacement[] placements = resolvedGlyphs.placements;
@@ -1052,7 +1058,7 @@ public final class CgTextBatch {
                 Arrays.sort(sortKeys, 0, count);
             }
             emitted += count;
-            recordSorted(count, window, resolvedDecorations, placements, draw, layout, baseTargetPx, effectiveTargetPx,
+            recordSorted(count, window, resolvedDecorations, placements, draw, layout,
                     devicePerLocal, pixelSnap, pose, outline, outlineTexels, outlineAlign, unit, texelsPerLocal);
         }
         // A counter over the frame (draw.glyphCount is the last draw's sample). Unculled: off-screen quads count.
@@ -1061,7 +1067,7 @@ public final class CgTextBatch {
 
     private void recordSorted(int count, int window, List<CgResolvedGlyphs.ResolvedDecoration> resolvedDecorations,
                               CgGlyphPlacement[] placements, CgTextDraw draw, CgTextLayout layout,
-                              int baseTargetPx, int effectiveTargetPx, float devicePerLocal, boolean pixelSnap,
+                              float devicePerLocal, boolean pixelSnap,
                               Matrix4f pose, @Nullable CgEffect.Step outline, float outlineTexels, float outlineAlign,
                               float unit, float texelsPerLocal) {
         List<CgEffect.Step> layers = draw.style.effect().steps();
@@ -1154,7 +1160,7 @@ public final class CgTextBatch {
                     isDistanceField = p.isDistanceField();
                     atlasId = p.atlasId();
                     pxRange = p.pxRange();
-                    placeGlyph(p, localIndex, baseTargetPx, effectiveTargetPx, pixelSnap && !p.isDistanceField(), 0f, 0f);
+                    placeGlyph(p, localIndex, pixelSnap && !p.isDistanceField(), 0f, 0f);
                     sheared = !p.isPicture();
                     slant = slantLeft(layout, localIndex, p);
                     baseline = resolvedGlyphs.originY + resolvedGlyphs.glyphY[localIndex];
@@ -1166,7 +1172,7 @@ public final class CgTextBatch {
                     if (layer.kind() == CgEffect.Kind.FILL) {
                         rgba = (colourLayer[localIndex] & CgBakedGlyphs.OWN_COLOUR) != 0
                                 ? ownArgb(draw.argb(), resolvedGlyphs.argbColor[localIndex], layer)
-                                : fillArgb(draw.argb(), resolvedGlyphs.argbColor[localIndex], layer);
+                                : fillArgb(draw.argb(), draw.solid != 0 ? draw.solid : resolvedGlyphs.argbColor[localIndex], layer);
                     } else if (layer.kind() == CgEffect.Kind.SATIN) {
                         rgba = stepArgb(draw.argb(), layer);
                         c0w = KIND_SATIN;
@@ -1218,7 +1224,7 @@ public final class CgTextBatch {
                     float oy = inset ? 0f : shadowList.y(shadow);
                     // A shadow snaps exactly when its text does, so the two stay on one grid; a cell's plane bounds are
                     // device pixels of the glyph's raster, so a downsampled cell stretches back over its extent.
-                    placeGlyph(p, localIndex, baseTargetPx, effectiveTargetPx,
+                    placeGlyph(p, localIndex,
                             pixelSnap && !placements[localIndex].isDistanceField(), ox, oy);
                     sheared = !placements[localIndex].isPicture();
                     slant = slantLeft(layout, localIndex, p);
@@ -1451,6 +1457,8 @@ public final class CgTextBatch {
     }
 
 
+    private static final CgTextDecorationRect[] NO_DECORATIONS = new CgTextDecorationRect[0];
+
     /**
      * A fill's colour on one glyph: its span's colour in place of a colour paint (under a gradient or a material, over
      * it), else the paint's; then the draw's tint and the layer's opacity. {@code span} is 0 where no span sets one.
@@ -1513,16 +1521,15 @@ public final class CgTextBatch {
      * A glyph's quad from its placement, moved by {@code (dx, dy)} local pixels, into {@link #quadX} and friends,
      * snapped to whole device pixels after the move when {@code snap} is set.
      */
-    private void placeGlyph(CgGlyphPlacement p, int localIndex, int baseTargetPx, int effectiveTargetPx,
-                            boolean snap, float dx, float dy) {
-        int placementTargetPx = p.key().getFontKey().getTargetPx();
+    private void placeGlyph(CgGlyphPlacement p, int localIndex, boolean snap, float dx, float dy) {
+        float placementTargetPx = p.key().getFontKey().getTargetPx();
         // A shadow cell or a picture's cell keeps the raster size it was built at, which one standing in for a cell
         // still building at a new size does not share with this draw; nor does a picture too small for the size drawn.
         boolean ownRaster = p.isDistanceField() || p.isPicture() || p.key().getShadowCell() != null;
         // A raster of its own is scaled by the glyph's size, which a synthetic small capital's is not the draw's
         float scale = ownRaster
                 ? CgResolvedGlyphs.logicalMetricScale(glyphFontKeys[localIndex].getTargetPx(), placementTargetPx)
-                : CgResolvedGlyphs.logicalMetricScale(baseTargetPx, effectiveTargetPx);
+                : bitmapScale;
         // Plane bounds are in raster space: normalised to the layout's. Bearings are from the pen, Y down.
         float bearingX = p.planeLeft() * scale, bearingY = p.planeTop() * scale;
         quadW = p.getPlaneWidth() * scale;
@@ -1567,16 +1574,17 @@ public final class CgTextBatch {
     private static final class Replay {
         final CgTextDraw draw = CgTextDraw.detached();
         final Matrix4f pose = new Matrix4f(), camera = new Matrix4f();
-        int targetPx, runs;
-        boolean msdf;
+        float targetPx;
+        int runs;
+        boolean msdf, moving;
         long evictions, frame;
         float[] records = new float[0];
         int[] from = new int[0], count = new int[0], atlas = new int[0], layer = new int[0];
         boolean[] distanceField = new boolean[0];
 
-        boolean matches(CgTextDraw d, Matrix4f p, Matrix4f cam, int px, boolean df, long now) {
+        boolean matches(CgTextDraw d, Matrix4f p, Matrix4f cam, float px, boolean df, boolean moves, long now) {
             return now - frame < REPLAY_FRAMES && evictions == CgTextCapture.current() && targetPx == px
-                    && msdf == df && pose.equals(p) && camera.equals(cam) && draw.sameAs(d);
+                    && msdf == df && moving == moves && pose.equals(p) && camera.equals(cam) && draw.sameAs(d);
         }
     }
 
@@ -1594,6 +1602,7 @@ public final class CgTextBatch {
         replay.camera.set(camera);
         replay.targetPx = resolved.effectiveTargetPx();
         replay.msdf = resolved.wantMsdf();
+        replay.moving = resolved.moving();
         replay.evictions = CgTextCapture.current();
         replay.frame = frame;
         int floats = recordCount * RECORD;
@@ -1650,13 +1659,13 @@ public final class CgTextBatch {
         return font;
     }
 
-    static CgFont requireSizedFont(CgFont font, int targetPx) {
+    static CgFont requireSizedFont(CgFont font, float targetPx) {
         if (font == null) throw new IllegalArgumentException("font must not be null");
         if (targetPx <= 0) throw new IllegalArgumentException("targetPx must be > 0, got: " + targetPx);
         return font.isSizeBound() && font.getTargetPx() == targetPx ? font : font.atSize(targetPx);
     }
 
-    static CgFontFamily sizeFamily(CgFontFamily family, int targetPx) {
+    static CgFontFamily sizeFamily(CgFontFamily family, float targetPx) {
         if (family == null) throw new IllegalArgumentException("family must not be null");
         if (targetPx <= 0) throw new IllegalArgumentException("targetPx must be > 0, got: " + targetPx);
         return family.atSize(targetPx);

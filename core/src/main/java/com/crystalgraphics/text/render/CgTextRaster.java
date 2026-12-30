@@ -7,10 +7,10 @@ import org.joml.Matrix4fc;
  * one. Layout never changes with it: shaping, advances and line metrics stay at the font's own size.
  *
  * <pre>{@code
- * int px = CgTextRaster.screenPx(font.getKey().getTargetPx(), CgTextRaster.maxScale(pixelPose), lastPx);
+ * float px = CgTextRaster.screenPx(font.getKey().getTargetPx(), CgTextRaster.maxScale(pixelPose), lastPx);
  * boolean msdf = CgTextRaster.msdf(px, lastMsdf) || !CgTextRaster.isAxisAligned(pixelPose);
  *
- * int worldPx = CgTextRaster.worldPx(basePx);   // world text: always the distance field
+ * float worldPx = CgTextRaster.worldPx(basePx);   // world text: always the distance field
  * }</pre>
  *
  * <ul>
@@ -37,8 +37,14 @@ public final class CgTextRaster {
      */
     public static final int LARGE_ENTER = 160;
 
-    /** A size moves to N+1 at N + this, back to N-1 at N - this. */
-    private static final float HYSTERESIS = 0.75f;
+    /**
+     * Raster sizes to a pixel. Finer than the eye tells and coarse enough that a font at many sizes, or one that is
+     * animated, makes a bounded number of glyphs.
+     */
+    private static final int STEPS = 4;
+
+    /** A size moves to the next step at this share of one past it, up or down. */
+    private static final float HYSTERESIS = 0.75f / STEPS;
 
     /**
      * World text's raster size, as a multiple of the font's. Fixed: distance-field atlases are keyed at one scale
@@ -53,12 +59,12 @@ public final class CgTextRaster {
     }
 
     /**
-     * Screen text's raster size: {@code basePx} times the pose's larger axis scale, rounded and clamped, held at
+     * Screen text's raster size: {@code basePx} times the pose's larger axis scale, to a quarter pixel and clamped, held at
      * {@code previousPx} (-1 for none) inside the hysteresis band.
      */
-    public static int screenPx(int basePx, float scale, int previousPx) {
+    public static float screenPx(float basePx, float scale, float previousPx) {
         float raw = basePx * scale;
-        int px = Math.max(MIN_PX, Math.min(MAX_PX, Math.round(raw)));
+        float px = step(raw);
         if (previousPx > 0) {
             if (px > previousPx && raw < previousPx + HYSTERESIS) return previousPx;
             if (px < previousPx && raw > previousPx - HYSTERESIS) return previousPx;
@@ -66,13 +72,31 @@ public final class CgTextRaster {
         return px;
     }
 
+    /** The raster size nearest {@code px}. */
+    static float step(float px) {
+        return Math.max(MIN_PX, Math.min(MAX_PX, Math.round(px * STEPS) / (float) STEPS));
+    }
+
+    /**
+     * Local pixels per pixel of a bitmap rastered at {@code px} for text of {@code basePx} under {@code pose}. The size
+     * is to a quarter pixel and the text's often isn't, so a still bitmap is drawn pixel for pixel, a hair off its
+     * size: stretching it by the 1% between them blurs its edges and thins its last row. Stretched where that is the
+     * point: {@code moving} text on its ladder, a size past {@link #MAX_PX}, and a pose of two scales.
+     */
+    static float bitmapScale(float basePx, float px, Matrix4fc pose, boolean moving) {
+        float sx = (float) Math.sqrt(pose.m00() * pose.m00() + pose.m01() * pose.m01() + pose.m02() * pose.m02());
+        float sy = (float) Math.sqrt(pose.m10() * pose.m10() + pose.m11() * pose.m11() + pose.m12() * pose.m12());
+        boolean stretched = moving || !(sx > 0f) || Math.abs(sx - sy) > AXIS_EPSILON * sx || Math.abs(basePx * sx - px) >= 1f;
+        return stretched ? basePx / px : 1f / sx;
+    }
+
     /** World text's raster size: what its bitmap placeholder draws at until the distance field lands. */
-    public static int worldPx(int basePx) {
+    public static float worldPx(float basePx) {
         return Math.max(MIN_PX, Math.min(MAX_PX, basePx * WORLD_SCALE));
     }
 
     /** Whether screen text of {@code px} takes the distance field, held at {@code wasMsdf} between the thresholds. */
-    public static boolean msdf(int px, boolean wasMsdf) {
+    public static boolean msdf(float px, boolean wasMsdf) {
         if (px >= MSDF_ENTER) return true;
         if (px <= MSDF_EXIT) return false;
         return wasMsdf;

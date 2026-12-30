@@ -66,7 +66,7 @@ public class CgWebSchedulerTest {
         scope = loop.enter();
         cache = CgWebCache.open(temp.getRoot().toPath().resolve("web"), clock::get);
         scheduler = new CgWebScheduler(() -> cache, Runnable::run, network::add, clock::get, () -> policy,
-                (url, kind, how, held, cancelled) -> {
+                (url, kind, how, held, cancelled, progress) -> {
                     sent.add(url.path().substring(1));
                     Answer answer = answers.get(url.toString());
                     return answer != null ? answer.send(url, held, cancelled) : ok(url, url.path().substring(1));
@@ -642,6 +642,17 @@ public class CgWebSchedulerTest {
             }
             assertEquals(2, asks.get());
             assertEquals(1, real.notModified.get());
+
+            CgWebResource filled = real.fetch(url + "?again", CgWeb.Kind.IMAGE, CgWeb.Priority.VISIBLE);
+            List<String> heard = heard(filled);
+            long deadline = System.nanoTime() + 5_000_000_000L;
+            while (heard.isEmpty() && System.nanoTime() < deadline) {
+                Thread.sleep(5);
+                loop.drain();
+            }
+            assertEquals(6, filled.progress().total());
+            assertEquals(6, filled.progress().done());
+            filled.release();
         } finally {
             threads.shutdownNow();
             server.stop(0);

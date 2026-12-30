@@ -7,6 +7,7 @@ import org.junit.Test;
 import java.lang.reflect.Field;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 /**
  * {@link CgClipTree}'s promises a shader cannot check for itself: an entry maps a fragment back into its box's own
@@ -58,6 +59,67 @@ public class CgClipTreeTest {
                 table.add(parent, pose, TARGET_HEIGHT, 0f, 0f, 10f, 10f, ZEROS, ZEROS, null));
         for (int i = chain.length - 1; i > 0; i--) assertEquals(chain[i - 1], table.parent(chain[i]));
         assertEquals(0, table.parent(chain[0]));
+    }
+
+    private int joined(int parent, float x0, float y0, float x1, float y1, float radius) {
+        float[] r = {radius, radius, radius, radius};
+        return table.addJoined(parent, 1, 0, TARGET_HEIGHT, x0, y0, x1, y1, r, r);
+    }
+
+    @Test
+    public void clipsThatMakeOneRoundedRectangleAreOneEntry() throws Exception {
+        int panel = joined(0, 0f, 0f, 200f, 100f, 12f);
+        assertEquals("well inside", 0, table.parent(joined(panel, 20f, 20f, 60f, 60f, 8f)));
+        assertEquals("the panel's own two corners, and two square ones", 0, table.parent(joined(panel, 0f, 0f, 200f, 50f, 0f)));
+        assertEquals("a square corner in the panel's curve", panel, table.parent(joined(panel, 1f, 1f, 60f, 60f, 0f)));
+
+        int deep = panel;
+        for (int i = 0; i < 40; i++) deep = joined(deep, i * 0.5f, i * 0.5f, 200f - i, 100f - i, 12f);
+        assertEquals(0, table.parent(deep));
+    }
+
+    /** What an entry keeps is what the clips it stands for keep, wherever they lie to each other. */
+    @Test
+    public void aJoinedEntryKeepsWhatTheTwoDo() throws Exception {
+        java.util.Random random = new java.util.Random(7);
+        int together = 0;
+        for (int i = 0; i < 4000; i++) {
+            float[] a = shape(random), b = shape(random), both = new float[CgRoundedRects.FLOATS];
+            if (!CgRoundedRects.intersect(a, 0, b, 0, both)) continue;
+            together++;
+            for (float y = 0.25f; y < 40f; y += 1.5f) {
+                for (float x = 0.25f; x < 40f; x += 1.5f) {
+                    if (near(a, x, y) || near(b, x, y)) continue;
+                    assertEquals(i + " at " + x + ", " + y, inside(a, x, y, 0f) && inside(b, x, y, 0f), inside(both, x, y, 0f));
+                }
+            }
+        }
+        assertTrue("some join and some do not: " + together, together > 400 && together < 4000);
+    }
+
+    private static float[] shape(java.util.Random random) {
+        float x = random.nextInt(4) * 5, y = random.nextInt(4) * 5, w = 10 + random.nextInt(5) * 5, h = 10 + random.nextInt(5) * 5;
+        float[] out = {x, y, x + w, y + h, 0, 0, 0, 0, 0, 0, 0, 0};
+        for (int i = 4; i < 12; i++) out[i] = random.nextInt(3) * 2.5f;
+        for (int i = 0; i < 4; i++) if (out[4 + i] == 0 || out[8 + i] == 0) out[4 + i] = out[8 + i] = 0;
+        return out;
+    }
+
+    /** On an edge or a curve, where rounding decides. */
+    private static boolean near(float[] r, float x, float y) {
+        return inside(r, x, y, 0.02f) != inside(r, x, y, -0.02f);
+    }
+
+    private static boolean inside(float[] r, float x, float y, float grow) {
+        if (x < r[0] - grow || y < r[1] - grow || x > r[2] + grow || y > r[3] + grow) return false;
+        for (int c = 0; c < 4; c++) {
+            float rx = r[4 + c], ry = r[8 + c];
+            if (rx <= 0) continue;
+            float dx = c == 0 || c == 3 ? r[0] + rx - x : x - r[2] + rx, dy = c < 2 ? r[1] + ry - y : y - r[3] + ry;
+            float gx = rx + grow, gy = ry + grow;
+            if (dx > 0 && dy > 0 && dx * dx / (gx * gx) + dy * dy / (gy * gy) > 1) return false;
+        }
+        return true;
     }
 
     @Test

@@ -46,15 +46,24 @@ import java.util.Set;
  * @param decorations        underline/strikethrough/overline, any combination; empty = none
  * @param argbColor          override color, {@code 0} = inherit the draw's default color
  * @param fontFeatures       OpenType feature tags applied at shaping time, e.g. {@code kern=0} or {@code smcp=1}; empty = none
- * @param baselineShift      vertical baseline offset in logical pixels, negative = up the screen; {@code 0} = none (super/subscript). Does not grow the line box.
+ * @param baselineShift      vertical baseline offset in logical pixels, negative = up the screen; {@code 0} = none (super/subscript)..
  * @param family             the family this range is shaped in, loaded at its own size: a {@code <span>} of another
  *                           {@code font-family} or {@code font-size}. Null takes the text's
  * @param box                room this range holds instead of text; the range is one {@code U+FFFC}
  * @param startSpace         room before the range's first character, such as an inline element's padding and border
  * @param endSpace           the same after its last
  * @param palette            the palette a colour font draws this range in; null takes the text's
+ * @param extent             how much of the line this range takes; null takes the text's fonts and line height
+ * @param decorationShift    how far {@code decorations} are from the line's baseline, in logical pixels, negative = up: a raised
+ *                           link's underline rises with it, and one round a raised word stays where it is
+ * @param decorationScale    how big the text {@code decorations} were asked for is, against this range's own: one line under words of
+ *                           several sizes is as thick all along. 0 is 1
+ * @param decorationLook     how {@code decorations} are drawn; null is as the text has it
+ * @param shiftX             how far right the range is drawn from where it is laid, in logical pixels: CSS {@code position: relative}.
+ *                           Line breaking, line height and hit testing keep the laid place
+ * @param shiftY             the same, down
  */
-@Builder
+@Builder(toBuilder = true)
 public record CgStyleSpan(
         int start,
         int end,
@@ -70,8 +79,25 @@ public record CgStyleSpan(
         @Nullable CgInlineBox box,
         float startSpace,
         float endSpace,
-        @Nullable CgFontPalette palette
+        @Nullable CgFontPalette palette,
+        @Nullable CgInlineExtent extent,
+        float decorationShift,
+        float decorationScale,
+        @Nullable CgDecorationLook decorationLook,
+        float shiftX,
+        float shiftY
 ) {
+
+    /** A span drawn where it is laid. */
+    public CgStyleSpan(int start, int end, float weight, boolean italic, float oblique,
+                       Set<CgTextDecoration> decorations, int argbColor, List<CgFontFeature> fontFeatures,
+                       float baselineShift, int decorationArgb, @Nullable CgFontFamilyGroup family,
+                       @Nullable CgInlineBox box, float startSpace, float endSpace, @Nullable CgFontPalette palette,
+                       @Nullable CgInlineExtent extent, float decorationShift, float decorationScale,
+                       @Nullable CgDecorationLook decorationLook) {
+        this(start, end, weight, italic, oblique, decorations, argbColor, fontFeatures, baselineShift, decorationArgb,
+                family, box, startSpace, endSpace, palette, extent, decorationShift, decorationScale, decorationLook, 0f, 0f);
+    }
 
     /** CSS's {@code normal} weight. */
     public static final float NORMAL_WEIGHT = 400f;
@@ -96,11 +122,31 @@ public record CgStyleSpan(
                 family, box, startSpace, endSpace, null);
     }
 
+    /** A span as tall as the text's own lines have it. */
+    public CgStyleSpan(int start, int end, float weight, boolean italic, float oblique,
+                       Set<CgTextDecoration> decorations, int argbColor, List<CgFontFeature> fontFeatures,
+                       float baselineShift, int decorationArgb, @Nullable CgFontFamilyGroup family,
+                       @Nullable CgInlineBox box, float startSpace, float endSpace, @Nullable CgFontPalette palette) {
+        this(start, end, weight, italic, oblique, decorations, argbColor, fontFeatures, baselineShift, decorationArgb,
+                family, box, startSpace, endSpace, palette, null);
+    }
+
+    /** A span whose decorations are at the line's own baseline. */
+    public CgStyleSpan(int start, int end, float weight, boolean italic, float oblique,
+                       Set<CgTextDecoration> decorations, int argbColor, List<CgFontFeature> fontFeatures,
+                       float baselineShift, int decorationArgb, @Nullable CgFontFamilyGroup family,
+                       @Nullable CgInlineBox box, float startSpace, float endSpace, @Nullable CgFontPalette palette,
+                       @Nullable CgInlineExtent extent) {
+        this(start, end, weight, italic, oblique, decorations, argbColor, fontFeatures, baselineShift, decorationArgb,
+                family, box, startSpace, endSpace, palette, extent, 0f, 1f, null);
+    }
+
     public CgStyleSpan {
         if (start < 0 || end <= start) {
             throw new IllegalArgumentException("Invalid span range: start=" + start + ", end=" + end);
         }
         if (weight <= 0f) weight = NORMAL_WEIGHT;
+        if (decorationScale <= 0f) decorationScale = 1f;
         decorations = decorations == null || decorations.isEmpty() ? Set.of() : Set.copyOf(decorations);
         fontFeatures = fontFeatures == null ? List.of() : List.copyOf(fontFeatures);
     }

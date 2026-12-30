@@ -1,14 +1,15 @@
 package com.crystalgraphics.util.io;
 
-import com.crystalgraphics.image.codec.CgDecodeRequest;
-import com.crystalgraphics.image.codec.CgFrameReader;
-import com.crystalgraphics.image.codec.CgImageCodecs;
-import com.crystalgraphics.image.codec.CgImageFormat;
+import com.crystalgraphics.media.image.codec.CgDecodeRequest;
+import com.crystalgraphics.media.image.codec.CgFrameReader;
+import com.crystalgraphics.media.image.codec.CgImageCodecs;
+import com.crystalgraphics.media.image.codec.CgImageFormat;
 import com.github.bsideup.jabel.Desugar;
 
 
 import javax.imageio.ImageIO;
 
+import java.util.Arrays;
 import java.awt.color.ColorSpace;
 import java.awt.image.BufferedImage;
 import java.awt.image.ColorModel;
@@ -42,7 +43,7 @@ public final class CgTextureIO {
     private static final Logger LOGGER = Logger.getLogger(CgTextureIO.class.getName());
     public static boolean FOLLOW_MC_CONVENTION = true;
     /** Bytes enough to tell a format by. */
-    private static final int HEAD = 16;
+    private static final int HEAD = 64;
 
     private CgTextureIO() {
         // no instances
@@ -69,7 +70,10 @@ public final class CgTextureIO {
             for (int n; read < HEAD && (n = stream.read(head, read, HEAD - read)) >= 0; ) read += n;
             stream.reset();
             CgImageFormat format = CgImageFormat.sniff(ByteBuffer.wrap(head, 0, read));
-            if (format == CgImageFormat.GIF || format == CgImageFormat.WEBP) return firstFrame(stream, path);
+            if (format == CgImageFormat.GIF || format == CgImageFormat.WEBP || format == CgImageFormat.AVIF
+                    || format == CgImageFormat.ICO || format == CgImageFormat.JXL) {
+                return firstFrame(stream, path);
+            }
             BufferedImage src = ImageIO.read(stream);
             if (src == null) {
                 LOGGER.log(Level.WARNING, "CgTextureIO: ImageIO returned null for path " + path);
@@ -243,31 +247,64 @@ public final class CgTextureIO {
      */
     public static void resize(ByteBuffer in, int sw, int sh, ByteBuffer out, int width, int height,
                               boolean premultiplied) {
-        double stepX = sw / (double) width, stepY = sh / (double) height;
+        // A box filter in whole numbers, spans in 16ths of a source pixel: whole rows are summed first, which the
+        // compiler vectorises, then each result pixel takes its span of the sum. Large animations run it every frame
+        byte[] row = new byte[sw * 4];
+        int[] weighted = new int[sw * 4];       // colour times alpha, and alpha
+        int[] sum = new int[sw * 4];
+        byte[] line = new byte[width * 4];
+        int[] from = new int[width + 1];
+        for (int x = 0; x <= width; x++) from[x] = (int) (((long) x * sw << 4) / width);
+        ByteBuffer read = in.duplicate();
+        ByteBuffer write = out.duplicate();
+        write.clear();
+        int held = -1;
         for (int y = 0; y < height; y++) {
-            double y0 = y * stepY, y1 = y0 + stepY;
-            for (int x = 0; x < width; x++) {
-                double x0 = x * stepX, x1 = x0 + stepX;
-                double r = 0, g = 0, b = 0, a = 0;
-                for (int sy = (int) y0; sy < sh && sy < y1; sy++) {
-                    double hy = Math.min(y1, sy + 1) - Math.max(y0, sy);
-                    for (int sx = (int) x0; sx < sw && sx < x1; sx++) {
-                        int p = (sy * sw + sx) * 4;
-                        double weight = (in.get(p + 3) & 0xFF) * hy * (Math.min(x1, sx + 1) - Math.max(x0, sx));
-                        a += weight;
-                        r += (in.get(p) & 0xFF) * weight;
-                        g += (in.get(p + 1) & 0xFF) * weight;
-                        b += (in.get(p + 2) & 0xFF) * weight;
-                    }
+            int top = (int) (((long) y * sh << 4) / height), bottom = (int) (((long) (y + 1) * sh << 4) / height);
+            Arrays.fill(sum, 0);
+            for (int sy = top >> 4; sy << 4 < bottom; sy++) {
+                // A row that straddles two lines of the result is read once
+                if (sy != held) {
+                    read.clear();
+                    read.position(sy * sw * 4);
+                    read.get(row);
+                    weigh(row, weighted);
+                    held = sy;
                 }
-                double total = stepX * stepY;
-                double colour = premultiplied ? total * 255.0 : a;
-                int o = (y * width + x) * 4;
-                out.put(o, (byte) (colour == 0 ? 0 : Math.round(r / colour)));
-                out.put(o + 1, (byte) (colour == 0 ? 0 : Math.round(g / colour)));
-                out.put(o + 2, (byte) (colour == 0 ? 0 : Math.round(b / colour)));
-                out.put(o + 3, (byte) Math.round(a / total));
+                int part = Math.min(bottom, (sy + 1) << 4) - Math.max(top, sy << 4);
+                for (int k = 0; k < sum.length; k++) sum[k] += weighted[k] * part;
             }
+            for (int x = 0, o = 0; x < width; x++, o += 4) {
+                int left = from[x], right = from[x + 1];
+                long r = 0, g = 0, b = 0, a = 0;
+                for (int sx = left >> 4; sx << 4 < right; sx++) {
+                    int p = sx * 4;
+                    long part = Math.min(right, (sx + 1) << 4) - Math.max(left, sx << 4);
+                    r += sum[p] * part;
+                    g += sum[p + 1] * part;
+                    b += sum[p + 2] * part;
+                    a += sum[p + 3] * part;
+                }
+                long total = (long) (right - left) * (bottom - top);
+                long colour = premultiplied ? total * 255 : a;
+                // One reciprocal, where three integer divisions a pixel dominate
+                double per = colour == 0 ? 0 : 1.0 / colour;
+                line[o] = (byte) (r * per + 0.5);
+                line[o + 1] = (byte) (g * per + 0.5);
+                line[o + 2] = (byte) (b * per + 0.5);
+                line[o + 3] = (byte) ((double) a / total + 0.5);
+            }
+            write.put(line);
+        }
+    }
+
+    private static void weigh(byte[] row, int[] into) {
+        for (int p = 0; p < row.length; p += 4) {
+            int a = row[p + 3] & 0xFF;
+            into[p] = (row[p] & 0xFF) * a;
+            into[p + 1] = (row[p + 1] & 0xFF) * a;
+            into[p + 2] = (row[p + 2] & 0xFF) * a;
+            into[p + 3] = a;
         }
     }
 

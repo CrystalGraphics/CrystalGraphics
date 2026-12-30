@@ -1,5 +1,6 @@
 package com.crystalgraphics.asset.registry;
 
+import com.crystalgraphics.media.image.codec.CgImageFormat;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -34,8 +35,8 @@ import java.util.function.Supplier;
 import javax.annotation.Nullable;
 
 import com.crystalgraphics.api.material.CgShadingModels;
-import com.crystalgraphics.audio.CgKitSounds;
-import com.crystalgraphics.audio.CgSubtitleStyle;
+import com.crystalgraphics.media.audio.library.CgKitSounds;
+import com.crystalgraphics.media.audio.subtitle.CgSubtitleStyle;
 import com.crystalgraphics.vfx.look.CgVfxKitLook;
 import com.crystalgraphics.widget.CgUiScale;
 import com.crystalgraphics.i18n.CgKitStrings;
@@ -131,7 +132,15 @@ public final class CgAssetRegistry {
         BINARIES.put("textures/", Collections.singletonList(".png"));
         BINARIES.put("fields/", Collections.singletonList(".fga"));
         BINARIES.put("sounds/", Collections.singletonList(".ogg"));
-        BINARIES.put(EMOJI_FOLDER, Arrays.asList(".png", ".jpg", ".jpeg", ".gif"));
+        BINARIES.put(EMOJI_FOLDER, pictureSuffixes());
+    }
+
+    private static List<String> pictureSuffixes() {
+        List<String> suffixes = new ArrayList<>();
+        for (CgImageFormat format : CgImageFormat.values()) {
+            for (String extension : format.extensions()) suffixes.add("." + extension);
+        }
+        return suffixes;
     }
 
     /** A YAML file the listing found, before it is read. */

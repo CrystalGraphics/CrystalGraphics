@@ -12,7 +12,7 @@ public class CgDefaultFontTest {
     @Test
     public void regularAndBoldAreTheInstalledSansSerif() {
         CgFont regular = CgDefaultFont.regular(16), bold = CgDefaultFont.bold(16);
-        assertEquals(16, regular.getTargetPx());
+        assertEquals(16, regular.getTargetPx(), 0f);
         assertNotEquals(regular.getKey(), bold.getKey());
         assertSame("one font per style and size", regular, CgDefaultFont.regular(16));
     }

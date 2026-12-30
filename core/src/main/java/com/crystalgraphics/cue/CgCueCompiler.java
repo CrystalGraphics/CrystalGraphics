@@ -13,7 +13,7 @@ import org.apache.logging.log4j.Logger;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-import com.crystalgraphics.audio.CgSoundRef;
+import com.crystalgraphics.media.audio.library.CgSoundRef;
 import com.crystalgraphics.api.material.CgMaterialDefinition;
 import com.crystalgraphics.asset.camera.CgCameraShakeDefinition;
 import com.crystalgraphics.asset.kind.CgCameraKinds;

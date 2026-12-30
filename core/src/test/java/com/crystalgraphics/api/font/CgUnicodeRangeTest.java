@@ -109,8 +109,8 @@ public class CgUnicodeRangeTest {
                 deferred(range(0x3040, 0x30FF), mplus, asked),
                 new CgFontSource(plex).limitedTo(range(0, 0xFF)),
                 new CgFontSource(rounded))).atSize(40);
-        assertEquals(40, family.getTargetPx());
+        assertEquals(40, family.getTargetPx(), 0f);
         assertEquals(List.of("plex", "mplus", "rounded"), faces(family, "aか日"));
-        assertEquals(40, CgTextLayout.of("か", family).build().baked().fonts()[0].getKey().getTargetPx());
+        assertEquals(40, CgTextLayout.of("か", family).build().baked().fonts()[0].getKey().getTargetPx(), 0f);
     }
 }

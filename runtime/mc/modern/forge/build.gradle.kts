@@ -119,6 +119,10 @@ legacyForge?.apply {
             sourceSet(devRunSourceSet(project(":core")))
             sourceSet(project.commonNode.extensions.getByType<SourceSetContainer>()["main"])
             sourceSet(project(":freetype-msdfgen-harfbuzz-bindings").extensions.getByType<SourceSetContainer>()["main"])
+            sourceSet(project(":loader").extensions.getByType<SourceSetContainer>()["main"])
+            sourceSet(project(":desktop").extensions.getByType<SourceSetContainer>()["main"])
+            sourceSet(project(":media").extensions.getByType<SourceSetContainer>()["main"])
+            sourceSet(devRunSourceSet(project(":runtime:lwjgl:desktop-host")))
             // The LWJGL tiers the common node is built on (api there), bundled as Fabric's dev jar bundles them
             sourceSet(devRunSourceSet(project(":runtime:lwjgl:3")))
             sourceSet(devRunSourceSet(project(":runtime:lwjgl:vulkan")))
@@ -135,6 +139,10 @@ val platformJar = project(":platform").tasks.named<AbstractArchiveTask>("downgra
 val coreJar     = project(":core").tasks.named<AbstractArchiveTask>("downgradedJar").flatMap { it.archiveFile }
 val commonJar   = project.commonNode.tasks.named<Jar>("jar").flatMap { it.archiveFile }
 val freetypeJar = project(":freetype-msdfgen-harfbuzz-bindings").tasks.named<Jar>("jar").flatMap { it.archiveFile }
+val loaderJar = project(":loader").tasks.named<Jar>("jar").flatMap { it.archiveFile }
+val desktopJar = project(":desktop").tasks.named<Jar>("jar").flatMap { it.archiveFile }
+val mediaJar = project(":media").tasks.named<Jar>("jar").flatMap { it.archiveFile }
+val desktopHostJar = project(":runtime:lwjgl:desktop-host").tasks.named<AbstractArchiveTask>("downgradedJar").flatMap { it.archiveFile }
 
 tasks.named<com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar>("shadowJar") {
     configurations = listOf()
@@ -142,6 +150,10 @@ tasks.named<com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar>("shadowJ
     if (System.getProperty("idea.sync.active") == null) from(zipTree(coreJar))
     if (System.getProperty("idea.sync.active") == null) from(zipTree(commonJar))
     if (System.getProperty("idea.sync.active") == null) from(zipTree(freetypeJar))
+    if (System.getProperty("idea.sync.active") == null) from(zipTree(loaderJar))
+    if (System.getProperty("idea.sync.active") == null) from(zipTree(desktopJar))
+    if (System.getProperty("idea.sync.active") == null) from(zipTree(mediaJar))
+    if (System.getProperty("idea.sync.active") == null) from(zipTree(desktopHostJar))
 }
 // Not on `assemble` (J7): the merged single jar is the shipping artifact. `./gradlew shadowJar` still
 // builds the fat one on request.

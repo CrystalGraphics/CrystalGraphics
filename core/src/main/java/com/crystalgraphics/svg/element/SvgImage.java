@@ -2,7 +2,7 @@ package com.crystalgraphics.svg.element;
 
 import com.crystalgraphics.svg.style.SvgStyle;
 import com.crystalgraphics.svg.SvgTypedNode;
-import com.crystalgraphics.image.CgImages;
+import com.crystalgraphics.media.image.CgImages;
 import com.crystalgraphics.svg.SvgPicture;
 import com.crystalgraphics.svg.SvgNode;
 

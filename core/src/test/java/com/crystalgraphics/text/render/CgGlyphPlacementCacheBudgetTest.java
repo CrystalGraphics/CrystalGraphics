@@ -28,7 +28,7 @@ public class CgGlyphPlacementCacheBudgetTest {
 
     private static CgGlyphPlacementCache.Entry entry(int glyphCount) {
         return new CgGlyphPlacementCache.Entry(
-                true, false, 16, 0L, 0L, 0L, glyphCount,
+                true, false, 16, 1f, 0L, 0L, 0L, glyphCount,
                 new float[glyphCount], new float[glyphCount], new int[glyphCount],
                 new CgGlyphPlacement[glyphCount], null, null);
     }
@@ -117,13 +117,13 @@ public class CgGlyphPlacementCacheBudgetTest {
         assertEquals("five should fit under the ceiling", 5, CgGlyphPlacementCache.size());
 
         // Touch the oldest so key(1), not key(0), is now the LRU victim.
-        assertNotNull(CgGlyphPlacementCache.get(key(0), 16, 0L, 0L, 0L));
+        assertNotNull(CgGlyphPlacementCache.get(key(0), 16, 1f, 0L, 0L, 0L));
 
         CgGlyphPlacementCache.put(key(5), entry(100_000));
 
-        assertNotNull("recently accessed entry should survive", CgGlyphPlacementCache.get(key(0), 16, 0L, 0L, 0L));
+        assertNotNull("recently accessed entry should survive", CgGlyphPlacementCache.get(key(0), 16, 1f, 0L, 0L, 0L));
         assertNull("least-recently-used entry should have been evicted",
-                CgGlyphPlacementCache.get(key(1), 16, 0L, 0L, 0L));
+                CgGlyphPlacementCache.get(key(1), 16, 1f, 0L, 0L, 0L));
     }
 
     @Test

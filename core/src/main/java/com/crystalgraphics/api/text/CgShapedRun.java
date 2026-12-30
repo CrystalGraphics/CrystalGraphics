@@ -1,6 +1,7 @@
 package com.crystalgraphics.api.text;
 
 import javax.annotation.Nullable;
+import javax.annotation.Nullable;
 import com.crystalgraphics.api.emoji.CgEmoji;
 import com.crystalgraphics.api.font.CgFont;
 import com.crystalgraphics.api.font.CgFontKey;
@@ -163,8 +164,27 @@ public final class CgShapedRun {
     /** Vertical baseline offset in logical pixels; {@code 0} = none. See {@link CgStyleSpan#baselineShift()}. */
     private float baselineShift;
 
+    /** See {@link CgStyleSpan#shiftX()}. */
+    private float shiftX;
+
+    /** See {@link CgStyleSpan#shiftY()}. */
+    private float shiftY;
+
+    /** See {@link CgStyleSpan#decorationShift()}. */
+    private float decorationShift;
+
+    /** See {@link CgStyleSpan#decorationScale()}. */
+    private float decorationScale = 1f;
+
+    /** See {@link CgStyleSpan#decorationLook()}. */
+    @Nullable
+    private CgDecorationLook decorationLook;
+
     /** The language the run was shaped in; null where it was guessed. */
     private String language;
+
+    /** Whether the run draws a truncated line's ellipsis: its source range is the marker's, not the text's. */
+    private boolean marker;
 
     /** Whether lowercase letters were shaped as capitals: small capitals made from a smaller size of the font. */
     private boolean upper;
@@ -175,6 +195,10 @@ public final class CgShapedRun {
     /** The room a run of no glyphs holds, whose line grows to fit it; null for text. */
     private CgInlineBox inlineBox;
 
+    /** See {@link CgStyleSpan#extent()}; null takes the paragraph's fonts and line height. */
+    @Nullable
+    private CgInlineExtent extent;
+
     /** Takes what shaping this run's text again needs from {@code from}: a run cut or copied from it calls this. */
     public CgShapedRun shapedAs(CgShapedRun from) {
         this.fontFeatures = from.fontFeatures;
@@ -183,6 +207,9 @@ public final class CgShapedRun {
         this.upper = from.upper;
         this.upright = from.upright;
         this.inlineBox = from.inlineBox;
+        this.extent = from.extent;
+        this.shiftX = from.shiftX;
+        this.shiftY = from.shiftY;
         return this;
     }
 

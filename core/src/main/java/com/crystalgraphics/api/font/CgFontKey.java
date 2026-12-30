@@ -47,17 +47,17 @@ public class CgFontKey {
     CgFontStyle style;
 
     /** Target render size in pixels (e.g., 12, 32, 48). */
-    int targetPx;
+    float targetPx;
 
     List<CgFontVariation> variations;
 
-    public CgFontKey(String fontPath, CgFontStyle style, int targetPx) {
+    public CgFontKey(String fontPath, CgFontStyle style, float targetPx) {
         this(fontPath, 0, style, targetPx, Collections.<CgFontVariation>emptyList());
     }
 
     public CgFontKey(String fontPath,
                      CgFontStyle style,
-                     int targetPx,
+                     float targetPx,
                      List<CgFontVariation> variations) {
         this(fontPath, 0, style, targetPx, variations);
     }
@@ -65,7 +65,7 @@ public class CgFontKey {
     public CgFontKey(String fontPath,
                      int faceIndex,
                      CgFontStyle style,
-                     int targetPx,
+                     float targetPx,
                      List<CgFontVariation> variations) {
         if (fontPath == null) {
             throw new IllegalArgumentException("fontPath must not be null");
@@ -82,15 +82,20 @@ public class CgFontKey {
         this.fontPath = fontPath;
         this.faceIndex = faceIndex;
         this.style = style;
-        this.targetPx = targetPx;
+        this.targetPx = exact(targetPx);
         this.variations = canonicalizeVariations(variations);
+    }
+
+    /** {@code px} as a font holds it: to the 64th of a pixel FreeType and HarfBuzz count in. */
+    static float exact(float px) {
+        return Math.max(1, Math.round(px * 64f)) / 64f;
     }
 
     public boolean hasVariations() {
         return !variations.isEmpty();
     }
 
-    public CgFontKey withTargetPx(int newTargetPx) {
+    public CgFontKey withTargetPx(float newTargetPx) {
         return new CgFontKey(fontPath, faceIndex, style, newTargetPx, variations);
     }
 

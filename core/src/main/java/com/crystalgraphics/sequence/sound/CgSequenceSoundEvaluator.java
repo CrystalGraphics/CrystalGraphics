@@ -11,10 +11,10 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.joml.Quaternionf;
 
-import com.crystalgraphics.audio.CgAudioEngine;
-import com.crystalgraphics.audio.CgSoundAttenuation;
-import com.crystalgraphics.audio.CgSoundClass;
-import com.crystalgraphics.audio.CgSoundRef;
+import com.crystalgraphics.media.audio.CgAudioEngine;
+import com.crystalgraphics.media.audio.sound.CgSoundAttenuation;
+import com.crystalgraphics.media.audio.sound.CgSoundClass;
+import com.crystalgraphics.media.audio.library.CgSoundRef;
 import com.crystalgraphics.sequence.CgSequenceEvaluator;
 import com.crystalgraphics.sequence.CgSequencePlayer;
 import com.crystalgraphics.sequence.CgSequencer;

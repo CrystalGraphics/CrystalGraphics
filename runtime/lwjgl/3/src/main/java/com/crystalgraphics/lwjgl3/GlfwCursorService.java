@@ -106,13 +106,17 @@ public final class GlfwCursorService implements CgCursorService {
         if (!image.hasPixels()) return MemoryUtil.NULL;
 
         ByteBuffer pixels = BufferUtils.createByteBuffer(image.width() * image.height() * 4);
+        int seen = 0;
         for (int pixel : image.argb()) {
+            seen |= pixel >>> 24;
             pixels.put((byte) ((pixel >> 16) & 0xFF));   // R
             pixels.put((byte) ((pixel >> 8) & 0xFF));    // G
             pixels.put((byte) (pixel & 0xFF));           // B
             pixels.put((byte) ((pixel >> 24) & 0xFF));   // A
         }
         pixels.flip();
+        // Windows draws a cursor with no alpha anywhere as a solid black square: a pixel at 1/255 is none to look at
+        if (seen == 0) pixels.put(pixels.limit() - 1, (byte) 1);
 
         GLFWImage descriptor = GLFWImage.malloc();
         try {

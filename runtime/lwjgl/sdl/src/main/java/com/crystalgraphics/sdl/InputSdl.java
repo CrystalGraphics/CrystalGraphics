@@ -67,6 +67,11 @@ public final class InputSdl implements CgInput.Host {
         return held;
     }
 
+    @Override
+    public boolean windowFocused() {
+        return !videoUp() || SDLKeyboard.SDL_GetKeyboardFocus() != MemoryUtil.NULL;
+    }
+
     /** Whether the window with the mouse is in relative mode, as SDL grabs a game's pointer. */
     @Override
     public boolean pointerGrabbed() {

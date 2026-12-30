@@ -59,7 +59,7 @@ public final class CgFontFamily {
     private final List<CgFontSource> allSources;
     private final Map<CgFontKey, CgFontSource> sourcesByKey;
     private final CgFontMetrics layoutMetrics;
-    private final int targetPx;
+    private final float targetPx;
     /** Asked for a character no declared source covers; {@code null} for none. */
     private final CgFontFallback fallback;
 
@@ -84,7 +84,7 @@ public final class CgFontFamily {
     private final Map<Map<String, Float>, CgFontFamily> axisVariants = new ConcurrentHashMap<>();
     @Getter(AccessLevel.NONE)
     @ToString.Exclude
-    private final Map<Integer, CgFontFamily> sizes = new ConcurrentHashMap<>();
+    private final Map<Float, CgFontFamily> sizes = new ConcurrentHashMap<>();
     @Getter(AccessLevel.NONE)
     @ToString.Exclude
     private final Map<CgFontSettings, CgFontFamily> settingsVariants = new ConcurrentHashMap<>();
@@ -212,13 +212,14 @@ public final class CgFontFamily {
      * This family at {@code targetPx}: every declared source re-sized, the same fallback. Returns
      * this family when it is already that size. Made once per size and kept.
      */
-    public CgFontFamily atSize(int targetPx) {
+    public CgFontFamily atSize(float targetPx) {
         if (targetPx <= 0) {
             throw new IllegalArgumentException("targetPx must be > 0, got: " + targetPx);
         }
         if (targetPx == this.targetPx) {
             return this;
         }
+        targetPx = CgFontKey.exact(targetPx);
         CgFontFamily kept = sizes.get(targetPx);
         // A disposed font took its sized ones with it: made again
         if (kept != null && kept.primarySource.hasLoadedFont()) {
@@ -528,10 +529,26 @@ public final class CgFontFamily {
         for (CgFontSource source : discovered) {
             if (presents(source, text, start, end, first, emoji)) return source;
         }
-        // The fallback answers emoji with a colour face; asking it for text would only find that again
-        if (!emoji) return null;
-        CgFontSource found = discover(first, null);
-        return found != null && presents(found, text, start, end, first, true) ? found : null;
+        CgFontSource found = emoji ? discover(first, null) : discoverText(first);
+        return found != null && presents(found, text, start, end, first, emoji) ? found : null;
+    }
+
+    /** The fallback's one-colour face for an emoji that is to be text, asked for once. */
+    private CgFontSource discoverText(int codePoint) {
+        Long key = Long.valueOf(1L << 63 | codePoint);
+        if (fallback == null || uncovered.contains(key)) return null;
+        CgFont font = null;
+        try {
+            font = fallback.textFontFor(codePoint, primarySource.getKey().getStyle(), targetPx);
+        } catch (RuntimeException e) {
+            LOGGER.log(Level.WARNING, "Font fallback failed for U+" + Integer.toHexString(codePoint) + " as text", e);
+        }
+        if (font == null || font.isDisposed() || !font.isSizeBound() || font.getTargetPx() != targetPx
+                || !font.canDisplayCodePoint(codePoint)) {
+            uncovered.add(key);
+            return null;
+        }
+        return adopt(font);
     }
 
     private static boolean presents(CgFontSource source, String text, int start, int end, int first, boolean emoji) {

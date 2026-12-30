@@ -21,7 +21,7 @@ final class CgGlyphGenerationJob {
     private final CgRasterFontKey bitmapRasterKey;
     private final CgMsdfAtlasKey msdfAtlasKey;
     private final CgMsdfAtlasConfig msdfConfig;
-    private final int effectiveTargetPx;
+    private final float effectiveTargetPx;
     private final int subPixelBucket;
 
     private CgGlyphGenerationJob(CgFontKey sourceFontKey,
@@ -30,7 +30,7 @@ final class CgGlyphGenerationJob {
                                  CgRasterFontKey bitmapRasterKey,
                                  CgMsdfAtlasKey msdfAtlasKey,
                                  CgMsdfAtlasConfig msdfConfig,
-                                 int effectiveTargetPx,
+                                 float effectiveTargetPx,
                                  int subPixelBucket) {
         if (sourceFontKey == null) {
             throw new IllegalArgumentException("sourceFontKey must not be null");
@@ -55,7 +55,7 @@ final class CgGlyphGenerationJob {
                                        CgFontData fontData,
                                        CgGlyphKey atlasKey,
                                        CgRasterFontKey bitmapRasterKey,
-                                       int effectiveTargetPx,
+                                       float effectiveTargetPx,
                                        int subPixelBucket) {
         return new CgGlyphGenerationJob(
                 sourceFontKey,
@@ -77,7 +77,7 @@ final class CgGlyphGenerationJob {
                                            CgFontData fontData,
                                            CgGlyphKey atlasKey,
                                            CgRasterFontKey rasterKey,
-                                           int effectiveTargetPx) {
+                                           float effectiveTargetPx) {
         if (atlasKey.getShadowCell() == null) throw new IllegalArgumentException("not a shadow cell key: " + atlasKey);
         return new CgGlyphGenerationJob(sourceFontKey, fontData, atlasKey, rasterKey, null, null,
                 effectiveTargetPx, 0);
@@ -123,7 +123,7 @@ final class CgGlyphGenerationJob {
         return msdfConfig;
     }
 
-    int getEffectiveTargetPx() {
+    float getEffectiveTargetPx() {
         return effectiveTargetPx;
     }
 
@@ -204,7 +204,7 @@ final class CgGlyphGenerationJob {
         }
         result = 31 * result + sourceFontKey.hashCode();
         result = 31 * result + (bitmapRasterKey != null ? bitmapRasterKey.hashCode() : 0);
-        result = 31 * result + effectiveTargetPx;
+        result = 31 * result + Float.hashCode(effectiveTargetPx);
         result = 31 * result + subPixelBucket;
         return result;
     }

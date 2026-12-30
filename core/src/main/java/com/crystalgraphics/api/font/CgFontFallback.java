@@ -28,14 +28,22 @@ import java.util.Locale;
 @FunctionalInterface
 public interface CgFontFallback {
 
-    CgFont fontFor(int codePoint, CgFontStyle style, int targetPx);
+    CgFont fontFor(int codePoint, CgFontStyle style, float targetPx);
 
     /**
      * As {@link #fontFor(int, CgFontStyle, int)}, for a Han character whose own text says which
      * language it is in: Japanese beside kana, Korean beside Hangul. A fallback with no use for the
      * hint keeps this default, which ignores it.
      */
-    default CgFont fontFor(int codePoint, CgFontStyle style, int targetPx, Locale language) {
+    default CgFont fontFor(int codePoint, CgFontStyle style, float targetPx, Locale language) {
         return fontFor(codePoint, style, targetPx);
+    }
+
+    /**
+     * As {@link #fontFor(int, CgFontStyle, int)}, for a character that is to be text, though it is an emoji too: an arrow, a
+     * tick. Null where there is only a colour face for it, which keeps this default.
+     */
+    default CgFont textFontFor(int codePoint, CgFontStyle style, float targetPx) {
+        return null;
     }
 }

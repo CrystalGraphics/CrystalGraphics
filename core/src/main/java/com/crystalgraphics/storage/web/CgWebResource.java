@@ -1,6 +1,7 @@
 package com.crystalgraphics.storage.web;
 
 import com.crystalgraphics.job.CgJobLoop;
+import com.crystalgraphics.job.progress.CgProgressState;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -95,6 +96,25 @@ public final class CgWebResource {
     @Nullable
     public String failure() {
         return slot.now().failure();
+    }
+
+    /**
+     * How much of the body has arrived, or null before any has, and for a file the cache answers. Any thread, and a
+     * frame may ask.
+     *
+     * <pre>{@code
+     * CgProgressState now = picture.progress();
+     * if (picture.state() == CgWebResource.State.LOADING && now != null) {
+     *     bar.set(now.fraction());          // negative where the server gives no length
+     *     label.set(now.summary());         // "1.2 MB of 4.8 MB · 3s left"
+     * }
+     * }</pre>
+     *
+     * A newer version checked behind a held one reports here too, while the state stays {@code READY}.
+     */
+    @Nullable
+    public CgProgressState progress() {
+        return slot.progress.state();
     }
 
     /** The server's {@code Content-Type}, or the {@code data:} URL's, or null. */

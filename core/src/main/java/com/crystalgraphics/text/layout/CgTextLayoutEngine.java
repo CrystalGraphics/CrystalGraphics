@@ -3,7 +3,9 @@ package com.crystalgraphics.text.layout;
 import com.crystalgraphics.text.unicode.CgBidi;
 import com.crystalgraphics.text.unicode.CgGraphemes;
 import com.crystalgraphics.api.text.CgInlineBox;
+import com.crystalgraphics.api.text.CgInlineExtent;
 import com.crystalgraphics.api.text.CgLineShape;
+import com.crystalgraphics.api.text.CgDecorationLook;
 import com.crystalgraphics.api.text.CgDecorationRules;
 import com.crystalgraphics.api.text.CgCjkRules;
 import com.crystalgraphics.api.text.CgHyphens;
@@ -15,6 +17,7 @@ import com.crystalgraphics.api.text.CgFontPalette;
 import com.crystalgraphics.api.text.CgFontVariantEmoji;
 import com.crystalgraphics.api.text.CgGlyphPicture;
 import com.crystalgraphics.api.emoji.CgEmojiTokens;
+import javax.annotation.Nullable;
 import java.util.Arrays;
 import java.util.Collections;
 import com.crystalgraphics.harfbuzz.HBFont;
@@ -45,6 +48,8 @@ import java.util.BitSet;
 import com.crystalgraphics.api.text.CgFontFeature;
 
 import java.util.List;
+import java.util.Objects;
+import java.util.function.ToDoubleFunction;
 import java.util.Locale;
 import java.util.TreeSet;
 import com.crystalgraphics.trace.CgTrace;
@@ -103,7 +108,7 @@ public final class CgTextLayoutEngine {
                         : CgShapedRunCache.runs(paragraph, family, direction, tabStop, emoji, variant, orientation,
                                 () -> shapeParagraphText(paragraph, family, direction, tabStop, emoji, variant,
                                         orientation));
-                slices.add(new CgShapedParagraph.Slice(paragraph,
+                slices.add(new CgShapedParagraph.Slice(paragraph, range[0],
                         spaced(runs, paragraph, knobs),
                         new CgReshapeContext(paragraph)));
             }
@@ -119,7 +124,7 @@ public final class CgTextLayoutEngine {
                     knobs.variantEmoji(), knobs.orientation());
         }
 
-        return new CgShapedParagraph(slices, family.getLayoutMetrics(), reshaper, ellipsisRuns, knobs);
+        return new CgShapedParagraph(slices, strut(family, knobs), reshaper, ellipsisRuns, knobs);
     }
 
     /**
@@ -155,7 +160,7 @@ public final class CgTextLayoutEngine {
                         splitAndShapeRunsStyled(paragraph.substring(from, to), rebaseSpans(paragraphSpans, from, to),
                                 group, set.direction(), set.emoji(), set.variantEmoji(), set.orientation()));
             }
-            slices.add(new CgShapedParagraph.Slice(paragraph,
+            slices.add(new CgShapedParagraph.Slice(paragraph, range[0],
                     spaced(runs, paragraph, knobs),
                     new CgReshapeContext(paragraph)));
         }
@@ -164,7 +169,7 @@ public final class CgTextLayoutEngine {
         List<CgShapedRun> ellipsisRuns = shapeEllipsis(knobs.ellipsisMarker(), regular, knobs.direction(), knobs.emoji(),
                 knobs.variantEmoji(), knobs.orientation());
 
-        return new CgShapedParagraph(slices, regular.getLayoutMetrics(), reshaper, ellipsisRuns, knobs);
+        return new CgShapedParagraph(slices, strut(regular, knobs), reshaper, ellipsisRuns, knobs);
     }
 
     /**
@@ -193,7 +198,11 @@ public final class CgTextLayoutEngine {
         List<Float> lineWidths = new ArrayList<>();
         // what alignment measures a line by: the spaces it ends with hang past the edge, as in CSS
         List<Float> inkedWidths = new ArrayList<>();
+        // and how far left of that each line starts, for spaces that hang off its left end
+        List<Float> leftHangs = new ArrayList<>();
         List<CgReshapeContext> contexts = new ArrayList<>();
+        // where each line's paragraph starts in the string
+        List<Integer> textStarts = new ArrayList<>();
         List<CgTextAlign> aligns = new ArrayList<>();
         CgTextFlow flow = knobs.flow();
         float indent = flow.indent() + (maxWidth > 0 ? flow.indentFraction() * maxWidth : 0f);
@@ -207,6 +216,11 @@ public final class CgTextLayoutEngine {
         CgLineBreaker breaker = knobs.wordBreak() == CgWordBreak.NORMAL && knobs.breakLongWords()
                 && hyphens.equals(CgHyphens.MANUAL) && cjk.equals(CgCjkRules.DEFAULT) && !flow.breakSpaces() ? LINE_BREAKER
                 : new CgLineBreaker(knobs.wordBreak(), knobs.breakLongWords(), hyphens, cjk, flow.breakSpaces());
+        // What a line is beside depends on how far down it is, so on how tall those above it are
+        CgFontMetrics own = metrics;
+        ToDoubleFunction<List<CgShapedRun>> heightOf = shape.cuts().isEmpty() ? null : line -> knobs.lineHeightOverride() > 0 && !boxed(line)
+                ? knobs.lineHeightOverride() : computeLineMetrics(line, own, knobs.lineHeightOverride(), knobs.pixelsPerUnit()).getLineHeight();
+        float shapeTop = 0f, usual = heightOf == null ? lineHeight : (float) heightOf.applyAsDouble(List.of());
         for (int p = 0; p < slices.size(); p++) {
             CgShapedParagraph.Slice slice = slices.get(p);
             // The lines indented are the first of all, or of each paragraph; `hanging` indents all the others
@@ -224,9 +238,12 @@ public final class CgTextLayoutEngine {
                 justifiableByLine.add(new boolean[0]);
                 lineWidths.add(0f);
                 inkedWidths.add(0f);
+                leftHangs.add(0f);
                 contexts.add(slice.context());
+                textStarts.add(slice.start());
                 aligns.add(lastAlign);
                 totalHeight += lineHeight;
+                shapeTop += usual;
                 continue;
             }
 
@@ -234,7 +251,7 @@ public final class CgTextLayoutEngine {
             List<List<CgShapedRun>> paraLines;
             try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "wrap.breakLines")) {
                 paraLines = breaker.breakLines(slice.runs(), maxWidth, remainingHeight, metrics, slice.context(),
-                        reshaper, firstIndent, laterIndent, shape, totalHeight);
+                        reshaper, firstIndent, laterIndent, shape, shapeTop, heightOf);
             }
 
             BitSet lineBreakBoundaries;
@@ -243,8 +260,9 @@ public final class CgTextLayoutEngine {
             }
             try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "wrap.justify")) {
                 for (int i = 0; i < paraLines.size(); i++) {
-                    float y = totalHeight + i * lineHeight, taken = shape.right(y, lineHeight);
-                    float room = (i == 0 ? firstIndent : laterIndent) + shape.left(y, lineHeight);
+                    float y = shapeTop, taken = shape.right(y, usual);
+                    float room = (i == 0 ? firstIndent : laterIndent) + shape.left(y, usual);
+                    if (heightOf != null) shapeTop += (float) heightOf.applyAsDouble(paraLines.get(i));
                     if (cjk.trimStart() || cjk.spaceFirst() && i > 0) room -= trimmedStart(paraLines.get(i), slice.context());
                     List<CgShapedRun> line = indented(overhung(paraLines.get(i)), room);
                     boolean spread = flow.spread() != CgTextFlow.Spread.NONE;
@@ -260,11 +278,17 @@ public final class CgTextLayoutEngine {
                     }
                     allLines.add(line);
                     justifiableByLine.add(computeJustifiable(paragraph, lineBreakBoundaries, line));
-                    lineWidths.add(lineWidth(line));
+                    // The space a line wraps at takes no room. On a paragraph's last line it takes what fits, as CSS's
+                    // conditionally hanging spaces do: so the narrowest a paragraph can be doesn't count it
+                    float full = lineWidth(line), hung = hanging(line, slice.context(), flow);
+                    lineWidths.add(i < paraLines.size() - 1 ? full - hung
+                            : maxWidth > 0 ? Math.max(full - hung, Math.min(full, maxWidth)) : full);
                     // Alignment shares out what the line leaves, so what is taken on the right counts as used
                     inkedWidths.add(taken + lineWidth(line) - hanging(line, slice.context(), flow) - hangingEnd(line, slice.context(),
                             cjk, p == slices.size() - 1 && i == paraLines.size() - 1, maxWidth));
+                    leftHangs.add(hangingLeft(line, slice.context(), flow));
                     contexts.add(slice.context());
+                    textStarts.add(slice.start());
                     aligns.add(knobs.direction() == CgTextDirection.RTL ? fromRight(align) : align);
                 }
             }
@@ -279,6 +303,8 @@ public final class CgTextLayoutEngine {
                 justifiableByLine.remove(last);
                 lineWidths.remove(last);
                 inkedWidths.remove(last);
+                leftHangs.remove(last);
+                textStarts.remove(last);
             }
             if (knobs.ellipsisMarker() != null && !ellipsisRuns.isEmpty() && !allLines.isEmpty()) {
                 int lastIdx = allLines.size() - 1;
@@ -287,6 +313,7 @@ public final class CgTextLayoutEngine {
                 allLines.set(lastIdx, withEllipsis);
                 lineWidths.set(lastIdx, lineWidth(withEllipsis));
                 inkedWidths.set(lastIdx, lineWidth(withEllipsis));
+                leftHangs.set(lastIdx, 0f);
                 justifiableByLine.set(lastIdx, new boolean[countGlyphs(withEllipsis)]);
             }
         }
@@ -296,16 +323,17 @@ public final class CgTextLayoutEngine {
             if (w > totalWidth) totalWidth = w;
         }
 
+        int[] decorationStart = new int[allLines.size() + 1];
         CgBakedGlyphs baked;
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "wrap.bakeGlyphs")) {
             baked = bakeGlyphs(allLines, justifiableByLine, metrics, knobs.lineHeightOverride(),
-                    knobs.palette(), knobs.underlineThickness(), knobs.underlineOffset(), knobs.decorationStyle(),
-                    knobs.flow().decorations(), contexts.stream().map(c -> c == null ? null : c.sourceText()).toList(),
-                    knobs.pixelsPerUnit());
+                    knobs.palette(), new CgDecorationLook(knobs.decorationStyle(), knobs.underlineThickness(),
+                            knobs.underlineOffset(), knobs.flow().decorations()), decorationStart, contexts.stream().map(c -> c == null ? null : c.sourceText()).toList(),
+                    textStarts.stream().mapToInt(Integer::intValue).toArray(), knobs.pixelsPerUnit());
         }
 
         float boxWidth = maxWidth > 0 ? maxWidth : totalWidth;
-        applyAlignment(baked, inkedWidths, aligns, boxWidth);
+        applyAlignment(baked, decorationStart, inkedWidths, leftHangs, aligns, boxWidth);
 
         float finalTotalHeight = 0f;
         for (float h : baked.lineHeight()) {
@@ -431,7 +459,7 @@ public final class CgTextLayoutEngine {
                 .totalAdvance(r.totalAdvance() + added)
                 .sourceStart(r.sourceStart()).sourceEnd(r.sourceEnd())
                 .argbColor(r.argbColor()).decorations(r.decorations()).decorationArgb(r.decorationArgb()).palette(r.palette())
-                .shapedAs(r).baselineShift(r.baselineShift())
+                .shapedAs(r).baselineShift(r.baselineShift()).decorationShift(r.decorationShift()).decorationScale(r.decorationScale()).decorationLook(r.decorationLook())
                 .safeToBreakBefore(r.safeToBreakBefore())
                 .syntheticBold(r.syntheticBold()).syntheticSkew(r.syntheticSkew()).emoji(r.emoji());
     }
@@ -475,17 +503,59 @@ public final class CgTextLayoutEngine {
     /** The advance of the spaces a line ends with that hang past it. */
     private static float hanging(List<CgShapedRun> line, CgReshapeContext context, CgTextFlow flow) {
         if (line.isEmpty() || context == null || flow.breakSpaces()) return 0f;
-        // The run the line's text ends in: a mark of the other direction can stand after it
-        CgShapedRun last = line.get(0);
-        for (CgShapedRun run : line) if (run.sourceEnd() > last.sourceEnd()) last = run;
-        float[] advances = last.advancesX();
-        if (last.rtl() || advances == null) return 0f;
+        String source = context.sourceText();
+        CgShapedRun last = logicallyLast(line);
+        // Right to left, spaces hang only off the line's left end
+        if (last.rtl()) {
+            return last.advancesX() == null || !atLeftEnd(line, last) ? 0f : CgLineBreaker.trailingSpaces(source, last);
+        }
+        // Back from where the line's text ends, run by run: a mark of the other direction can stand after it
+        int end = 0;
+        for (CgShapedRun run : line) end = Math.max(end, run.sourceEnd());
         float width = 0f;
-        for (int at = last.sourceEnd() - 1, glyph = advances.length - 1;
-             at >= last.sourceStart() && glyph >= 0 && CgLineBreaker.hangs(context.sourceText().charAt(at)); at--, glyph--) {
-            width += advances[glyph];
+        for (boolean more = true; more; ) {
+            more = false;
+            for (CgShapedRun run : line) {
+                if (run.sourceEnd() != end || run.sourceStart() >= end) continue;
+                float[] advances = run.advancesX();
+                if (run.rtl() || advances == null) return width;
+                // A tab is a run of its own with no glyph: its whole advance hangs
+                if (advances.length == 0) {
+                    if (!CgLineBreaker.hanging(source, run)) return width;
+                    width += run.totalAdvance();
+                    end = run.sourceStart();
+                } else {
+                    for (int glyph = advances.length - 1;
+                         glyph >= 0 && end > run.sourceStart() && CgLineBreaker.hangs(source.charAt(end - 1)); glyph--, end--) {
+                        width += advances[glyph];
+                    }
+                }
+                more = end == run.sourceStart();
+                break;
+            }
         }
         return width;
+    }
+
+    /** The run a line's text ends in: a mark of the other direction can stand after it. */
+    private static CgShapedRun logicallyLast(List<CgShapedRun> line) {
+        CgShapedRun last = line.get(0);
+        for (CgShapedRun run : line) if (run.sourceEnd() > last.sourceEnd()) last = run;
+        return last;
+    }
+
+    /** Whether no run with glyphs is left of {@code run}: an indent, a step back or a tab has none. */
+    private static boolean atLeftEnd(List<CgShapedRun> line, CgShapedRun run) {
+        for (CgShapedRun each : line) {
+            if (each == run) return true;
+            if (each.glyphIds().length > 0) return false;
+        }
+        return false;
+    }
+
+    /** How far left of its aligned place a line starts: the width of the spaces that hang off that end. */
+    private static float hangingLeft(List<CgShapedRun> line, CgReshapeContext context, CgTextFlow flow) {
+        return !line.isEmpty() && logicallyLast(line).rtl() ? hanging(line, context, flow) : 0f;
     }
 
     private static CgTextAlign fromRight(CgTextAlign align) {
@@ -541,21 +611,26 @@ public final class CgTextLayoutEngine {
     }
 
     /**
-     * Offsets every glyph on each line by {@code align}'s horizontal adjustment within
+     * Offsets every glyph and decoration on each line by {@code align}'s horizontal adjustment within
      * {@code boxWidth} (mutates {@code baked}'s {@code penX} array in place — safe, since
      * {@link #bakeGlyphs} just built these arrays fresh for this call). {@code START}/
      * {@code END} are treated as {@code LEFT}/{@code RIGHT} (see {@link CgTextAlign}'s
      * javadoc — no direction-aware swap yet).
      */
-    private static void applyAlignment(CgBakedGlyphs baked, List<Float> lineWidths, List<CgTextAlign> aligns,
-                                       float boxWidth) {
+    private static void applyAlignment(CgBakedGlyphs baked, int[] decorationStart, List<Float> lineWidths,
+                                       List<Float> leftHangs, List<CgTextAlign> aligns, float boxWidth) {
         int[] lineStart = baked.lineStart();
         float[] penX = baked.penX();
         for (int lineIndex = 0; lineIndex < lineWidths.size(); lineIndex++) {
-            float offset = alignmentOffset(aligns.get(lineIndex), boxWidth, lineWidths.get(lineIndex));
+            float offset = alignmentOffset(aligns.get(lineIndex), boxWidth, lineWidths.get(lineIndex)) - leftHangs.get(lineIndex);
             if (offset == 0f) continue;
             for (int i = lineStart[lineIndex]; i < lineStart[lineIndex + 1]; i++) {
                 penX[i] += offset;
+            }
+            CgTextDecorationRect[] decorations = baked.decorations();
+            for (int i = decorationStart[lineIndex]; i < decorationStart[lineIndex + 1]; i++) {
+                CgTextDecorationRect each = decorations[i];
+                decorations[i] = piece(each, each.x0() + offset, each.x1() + offset, each.y(), each.thickness());
             }
         }
     }
@@ -777,7 +852,9 @@ public final class CgTextLayoutEngine {
         if (marker == null || marker.isEmpty()) {
             return List.of();
         }
-        return splitAndShapeRuns(marker, family, direction, emoji, variant, orientation);
+        List<CgShapedRun> runs = splitAndShapeRuns(marker, family, direction, emoji, variant, orientation);
+        for (CgShapedRun run : runs) run.marker(true);
+        return runs;
     }
 
     /**
@@ -890,7 +967,7 @@ public final class CgTextLayoutEngine {
                 .totalAdvance(r.totalAdvance())
                 .sourceStart(r.sourceStart() + offset).sourceEnd(r.sourceEnd() + offset)
                 .argbColor(r.argbColor()).decorations(r.decorations()).decorationArgb(r.decorationArgb()).palette(r.palette())
-                .shapedAs(r).baselineShift(r.baselineShift())
+                .shapedAs(r).baselineShift(r.baselineShift()).decorationShift(r.decorationShift()).decorationScale(r.decorationScale()).decorationLook(r.decorationLook())
                 .safeToBreakBefore(r.safeToBreakBefore())
                 .syntheticBold(r.syntheticBold()).syntheticSkew(r.syntheticSkew()).emoji(r.emoji());
     }
@@ -955,7 +1032,9 @@ public final class CgTextLayoutEngine {
                 .offsetsX(run.offsetsX()).offsetsY(run.offsetsY()).totalAdvance(run.totalAdvance())
                 .sourceStart(run.sourceStart()).sourceEnd(run.sourceEnd())
                 .argbColor(span.argbColor()).decorations(span.decorations()).decorationArgb(span.decorationArgb()).palette(span.palette())
-                .shapedAs(run).baselineShift(span.baselineShift() + run.baselineShift())
+                .shapedAs(run).extent(span.extent()).baselineShift(span.baselineShift() + run.baselineShift())
+                .shiftX(span.shiftX()).shiftY(span.shiftY())
+                .decorationShift(span.decorationShift()).decorationScale(span.decorationScale()).decorationLook(span.decorationLook())
                 .safeToBreakBefore(run.safeToBreakBefore())
                 .syntheticBold(face.syntheticBold()).syntheticSkew(face.syntheticSkew()).emoji(run.emoji());
     }
@@ -997,8 +1076,11 @@ public final class CgTextLayoutEngine {
                         .argbColor(span.argbColor())
                         .fontFeatures(span.fontFeatures())
                         .baselineShift(span.baselineShift())
+                        .decorationShift(span.decorationShift()).decorationScale(span.decorationScale()).decorationLook(span.decorationLook())
                         .family(span.family())
                         .box(span.box())
+                        .extent(span.extent())
+                        .shiftX(span.shiftX()).shiftY(span.shiftY())
                         // Room at an end belongs to the paragraph that end is in
                         .startSpace(span.start() >= rangeStart ? span.startSpace() : 0f)
                         .endSpace(span.end() <= rangeEnd ? span.endSpace() : 0f)
@@ -1134,7 +1216,9 @@ public final class CgTextLayoutEngine {
                     .decorations(run.decorations())
                     .decorationArgb(run.decorationArgb())
                     .palette(run.palette())
-                    .baselineShift(run.baselineShift())
+                    .extent(run.extent())
+                    .baselineShift(run.baselineShift()).shiftX(run.shiftX()).shiftY(run.shiftY())
+                    .decorationShift(run.decorationShift()).decorationScale(run.decorationScale()).decorationLook(run.decorationLook())
                     .syntheticBold(run.syntheticBold())
                     .syntheticSkew(run.syntheticSkew());
         };
@@ -1155,17 +1239,16 @@ public final class CgTextLayoutEngine {
      */
     static CgBakedGlyphs bakeGlyphs(List<List<CgShapedRun>> lines, List<boolean[]> justifiableByLine,
                                     CgFontMetrics fallbackMetrics, float lineHeightOverride) {
-        return bakeGlyphs(lines, justifiableByLine, fallbackMetrics, lineHeightOverride, CgFontPalette.NORMAL, 0f,
-                Float.NaN, CgDecorationStyle.SOLID, CgDecorationRules.DEFAULT, null, 0f);
+        return bakeGlyphs(lines, justifiableByLine, fallbackMetrics, lineHeightOverride, CgFontPalette.NORMAL,
+                new CgDecorationLook(CgDecorationStyle.SOLID, 0f, Float.NaN, CgDecorationRules.DEFAULT), new int[lines.size() + 1], null, new int[lines.size()], 0f);
     }
 
     static CgBakedGlyphs bakeGlyphs(List<List<CgShapedRun>> lines,
                                      List<boolean[]> justifiableByLine,
                                      CgFontMetrics fallbackMetrics,
                                      float lineHeightOverride,
-                                    CgFontPalette palette, float lineThickness, float underlineAt,
-                                    CgDecorationStyle decorationStyle, CgDecorationRules rules,
-                                    List<String> sources, float pixelsPerUnit) {
+                                    CgFontPalette palette, CgDecorationLook look, int[] decorationStart,
+                                    List<String> sources, int[] lineTextStart, float pixelsPerUnit) {
         int glyphCount = 0;
         for (List<CgShapedRun> line : lines) {
             for (CgShapedRun run : line) {
@@ -1186,7 +1269,7 @@ public final class CgTextLayoutEngine {
         byte[] colourLayer = new byte[glyphCount];
         CgGlyphPicture[] emoji = null;
         boolean[] upright = null;
-        float[] lineHeights = new float[lines.size()];
+        float[] lineHeights = new float[lines.size()], lineAscents = new float[lines.size()];
         int[] lineStart = new int[lines.size() + 1];
         List<CgTextDecorationRect> decorationRects = new ArrayList<>();
 
@@ -1200,8 +1283,10 @@ public final class CgTextLayoutEngine {
             CgFontMetrics lineMetrics = computeLineMetrics(line, fallbackMetrics, lineHeightOverride, pixelsPerUnit);
             float thisLineHeight = lineHeightOverride > 0 && !boxed(line) ? lineHeightOverride : lineMetrics.getLineHeight();
             lineHeights[lineIndex] = thisLineHeight;
+            lineAscents[lineIndex] = lineMetrics.getAscender();
 
             float lineBaseline = cumulativeY + lineMetrics.getAscender();
+            Stroke[] strokes = new Stroke[CgTextDecoration.values().length];
             float penXCursor = 0;
             int glyphInLine = 0;
             for (int r = 0; r < line.size(); r++) {
@@ -1240,8 +1325,8 @@ public final class CgTextLayoutEngine {
                         fontKeys[index] = fontKey;
                         fonts[index] = font;
                         glyphIds[index] = colourGlyph < 0 ? ids[i] : colour.layerGlyph(colourGlyph, layer);
-                        penX[index] = penXCursor + offsetsX[i];
-                        penY[index] = lineBaseline + offsetsY[i] + baselineShift;
+                        penX[index] = penXCursor + offsetsX[i] + run.shiftX();
+                        penY[index] = lineBaseline + offsetsY[i] + baselineShift + run.shiftY();
                         offsetX[index] = offsetsX[i];
                         argbColor[index] = run.argbColor();
                         justifiable[index] = layer == layers - 1 && lineJustifiable[glyphInLine];
@@ -1275,28 +1360,64 @@ public final class CgTextLayoutEngine {
                     penXCursor += run.totalAdvance();
                 }
                 if (!run.decorations().isEmpty() && penXCursor > runStartX) {
+                    CgDecorationLook drawn = run.decorationLook() == null ? look : run.decorationLook();
                     for (CgTextDecoration kind : run.decorations()) {
                         CgTextDecorationRect whole = buildDecorationSegment(run, kind, fontKey, font, fallbackMetrics,
-                                runStartX, penXCursor, lineBaseline, lineThickness, underlineAt);
-                        decorate(decorationRects, whole, kind, decorationStyle, rules, line, r,
-                                sources == null ? null : sources.get(lineIndex), lineBaseline + run.baselineShift());
+                                runStartX + run.shiftX(), penXCursor + run.shiftX(),
+                                lineBaseline + run.decorationShift() + run.shiftY(), drawn.thickness(), drawn.underlineOffset());
+                        decorate(decorationRects, strokes, whole, kind, drawn.style(), drawn.rules(), line, r,
+                                sources == null ? null : sources.get(lineIndex), lineBaseline + run.baselineShift() + run.shiftY());
                     }
                 }
             }
             cumulativeY += thisLineHeight;
+            for (Stroke each : strokes) if (each != null) each.draw(decorationRects);
+            decorationStart[lineIndex + 1] = decorationRects.size();
         }
         lineStart[lines.size()] = glyphCount;
 
         return new CgBakedGlyphs(glyphCount, fontKeys, fonts, glyphIds, penX, penY, offsetX, argbColor, justifiable,
-                lineHeights, lineStart, decorationRects.toArray(CgTextDecorationRect.NONE), syntheticBold, syntheticSkew,
+                lineHeights, lineAscents, lineStart, lineTextStart, decorationRects.toArray(CgTextDecorationRect.NONE), syntheticBold, syntheticSkew,
                 colourLayer, emoji, upright);
+    }
+
+    /** A decoration line being built from the runs it goes on across: those that are drawn alike are one line. */
+    private static final class Stroke {
+
+        private final CgTextDecoration kind;
+        private final CgDecorationStyle style;
+        private final List<float[]> gaps = new ArrayList<>();
+        /** Where its waves are counted from: one line's go on through a change of font. */
+        private final float phase;
+        private CgTextDecorationRect line;
+
+        Stroke(CgTextDecorationRect line, CgTextDecoration kind, CgDecorationStyle style, @Nullable Stroke before) {
+            this.line = line;
+            this.kind = kind;
+            this.style = style;
+            this.phase = before != null && before.style == style && meets(before.line, line) ? before.phase : line.x0();
+        }
+
+        private static boolean meets(CgTextDecorationRect a, CgTextDecorationRect b) {
+            return Math.abs(a.x1() - b.x0()) < 0.01f && a.y() == b.y() && a.thickness() == b.thickness();
+        }
+
+        boolean goesOnAs(CgTextDecorationRect next, CgDecorationStyle nextStyle) {
+            return style == nextStyle && meets(line, next) && line.argbColor() == next.argbColor() && Objects.equals(line.fontKey(), next.fontKey());
+        }
+
+        void draw(List<CgTextDecorationRect> out) {
+            List<CgTextDecorationRect> drawn = gaps.isEmpty() ? out : new ArrayList<>();
+            styled(drawn, line, kind, style, phase);
+            if (drawn != out) for (CgTextDecorationRect each : drawn) between(out, each, gaps);
+        }
     }
 
     /**
      * {@code whole}, run {@code r}'s decoration, as drawn: not under the spaces its line ends with, short of the ends
      * by the insets, and broken round the ink it would cross.
      */
-    private static void decorate(List<CgTextDecorationRect> out, CgTextDecorationRect whole, CgTextDecoration kind,
+    private static void decorate(List<CgTextDecorationRect> out, Stroke[] strokes, CgTextDecorationRect whole, CgTextDecoration kind,
                                  CgDecorationStyle style, CgDecorationRules rules, List<CgShapedRun> line, int r,
                                  String source, float baseline) {
         CgShapedRun run = line.get(r);
@@ -1312,6 +1433,7 @@ public final class CgTextLayoutEngine {
         if (ends(line, r) || !line.get(r + 1).decorations().contains(kind)) x1 -= rules.insetEnd();
         if (x1 <= x0) return;
         CgFont font = run.resolvedFont();
+        List<float[]> gaps = new ArrayList<>();
         if (rules.skipInk() != CgDecorationRules.SkipInk.NONE && kind != CgTextDecoration.STRIKETHROUGH && font != null
                 && run.emoji() == null && (rules.skipInk() == CgDecorationRules.SkipInk.ALL || source == null
                 || !hasIdeograph(source, run))) {
@@ -1322,15 +1444,32 @@ public final class CgTextLayoutEngine {
                 float[] ink = CgSkipInk.crossing(font, ids[i], top, top + t);
                 if (ink != null) {
                     // The gap clears the ink by the line's own thickness
-                    float from = pen + run.offsetsX()[i] + ink[0] - t, to = pen + run.offsetsX()[i] + ink[1] + t;
-                    if (from > x0) styled(out, piece(whole, x0, Math.min(from, x1), whole.y()), kind, style);
-                    x0 = Math.max(x0, to);
-                    if (x0 >= x1) return;
+                    gaps.add(new float[] {pen + run.offsetsX()[i] + ink[0] - t, pen + run.offsetsX()[i] + ink[1] + t});
                 }
                 pen += advances[i];
             }
         }
-        styled(out, piece(whole, x0, x1, whole.y()), kind, style);
+        CgTextDecorationRect part = piece(whole, x0, x1, whole.y(), whole.thickness());
+        Stroke last = strokes[kind.ordinal()];
+        if (last != null && last.goesOnAs(part, style)) {
+            last.line = piece(last.line, last.line.x0(), x1, part.y(), part.thickness());
+        } else {
+            if (last != null) last.draw(out);
+            strokes[kind.ordinal()] = last = new Stroke(part, kind, style, last);
+        }
+        last.gaps.addAll(gaps);
+    }
+
+    /** What of {@code line} is in none of {@code gaps}, which are in order. Its dots are where they would be with none. */
+    private static void between(List<CgTextDecorationRect> out, CgTextDecorationRect line, List<float[]> gaps) {
+        float from = line.x0();
+        for (float[] gap : gaps) {
+            if (gap[1] <= from) continue;
+            if (gap[0] >= line.x1()) break;
+            if (gap[0] > from) out.add(piece(line, from, gap[0], line.y(), line.thickness()));
+            from = gap[1];
+        }
+        if (from < line.x1()) out.add(piece(line, from, line.x1(), line.y(), line.thickness()));
     }
 
     /** Whether run {@code r} is the last of its line with glyphs of the text. */
@@ -1345,37 +1484,87 @@ public final class CgTextLayoutEngine {
         return false;
     }
 
-    /** {@code line}, a solid decoration, as the rectangles that draw it in {@code style}. */
+    /**
+     * {@code line}, a solid decoration, as the rectangles that draw it in {@code style}. How dots, dashes and waves are
+     * spaced is Blink's ({@code styled_stroke_data.cc}, {@code decoration_line_painter.cc}, BSD-3-Clause).
+     */
     private static void styled(List<CgTextDecorationRect> out, CgTextDecorationRect line, CgTextDecoration kind,
-                               CgDecorationStyle style) {
-        float x0 = line.x0(), x1 = line.x1(), y = line.y(), t = line.thickness();
+                               CgDecorationStyle style, float phase) {
+        float x0 = line.x0(), x1 = line.x1(), y = line.y(), t = line.thickness(), length = x1 - x0;
+        // The second line a pixel clear of the first: above an overline, below the others
+        float second = kind == CgTextDecoration.OVERLINE ? -t - 1f : t + 1f;
         switch (style) {
             case SOLID -> out.add(line);
             case DOUBLE -> {
-                // The second line a pixel clear of the first: above an overline, below the others
                 out.add(line);
-                out.add(piece(line, x0, x1, y + (kind == CgTextDecoration.OVERLINE ? -t - 1f : t + 1f)));
+                out.add(piece(line, x0, x1, y + second, t));
             }
             case DOTTED, DASHED -> {
-                float on = style == CgDecorationStyle.DOTTED ? t : 3f * t, off = style == CgDecorationStyle.DOTTED ? t : 2f * t;
-                for (float x = x0; x < x1; x += on + off) out.add(piece(line, x, Math.min(x1, x + on), y));
+                boolean dotted = style == CgDecorationStyle.DOTTED;
+                if (dotted && t > 3f) {
+                    float apart = length < 2f * t ? 2f * t : t + gap(length, t, t) - 0.01f;
+                    for (float x = x0; x + t <= x1 + 0.5f; x += apart) dot(out, line, x);
+                    return;
+                }
+                float on = dotted ? t : t >= 3f ? 2f * t : 3f * t, off = dotted ? t : t >= 3f ? t : 2f * t;
+                if (length <= 2f * on) {
+                    out.add(line);
+                    return;
+                }
+                if (length <= 2f * on + off) {
+                    float fit = length / (2f * on + off);
+                    on *= fit;
+                    off *= fit;
+                } else if (!dotted) {
+                    off = gap(length, on, off);
+                }
+                for (float x = x0; x < x1; x += on + off) out.add(piece(line, x, Math.min(x1, x + on), y, t));
             }
             case WAVY -> {
-                // A sine of half-pixel columns, fine enough to read as a curve; an underline's crests start where the line would
-                float wavelength = 6f * t, amplitude = 1.25f * t, step = 0.5f;
-                float middle = kind == CgTextDecoration.UNDERLINE ? y + amplitude
-                        : kind == CgTextDecoration.OVERLINE ? y - amplitude : y;
+                float wavelength = 1f + 2f * Math.round(2f * t + 0.5f), reach = 0.5f + Math.round(3f * t + 0.5f), step = 0.5f;
+                float middle = y - t / 2f + 0.5f + (kind == CgTextDecoration.STRIKETHROUGH ? 0f : second);
                 for (float x = x0; x < x1; x += step) {
                     float to = Math.min(x1, x + step);
-                    double phase = ((x + to) / 2f - x0) / wavelength * 2 * Math.PI;
-                    out.add(piece(line, x, to, middle + amplitude * (float) Math.sin(phase)));
+                    float at = ((x + to) / 2f - phase) / wavelength;
+                    float s = alongWave(at - (float) Math.floor(at));
+                    // A column of the stroke is as tall as its slope makes it
+                    float slope = 3f * reach * (1f - 6f * s + 6f * s * s) / (wavelength * (1.5f - 3f * s + 3f * s * s));
+                    out.add(piece(line, x, to, middle + 3f * reach * s * (1f - s) * (1f - 2f * s),
+                            t * (float) Math.sqrt(1f + slope * slope)));
                 }
             }
         }
     }
 
-    private static CgTextDecorationRect piece(CgTextDecorationRect of, float x0, float x1, float y) {
-        return new CgTextDecorationRect(x0, x1, y, of.thickness(), of.argbColor(), of.fontKey(), of.underText());
+    /** The gap nearest {@code gap} that ends a line of {@code length} on a whole dash. */
+    private static float gap(float length, float dash, float gap) {
+        float fewer = (float) Math.floor((length + gap) / (dash + gap)), more = fewer + 1f;
+        float wide = (length - fewer * dash) / (fewer - 1f), narrow = (length - more * dash) / (more - 1f);
+        return narrow <= 0f || Math.abs(wide - gap) < Math.abs(narrow - gap) ? wide : narrow;
+    }
+
+    /** A round dot, in half-pixel columns. */
+    private static void dot(List<CgTextDecorationRect> out, CgTextDecorationRect line, float x) {
+        float t = line.thickness(), step = 0.5f;
+        for (float at = 0f; at < t; at += step) {
+            float to = Math.min(t, at + step), from = (at + to) - t;
+            out.add(piece(line, x + at, x + to, line.y(), (float) Math.sqrt(Math.max(0f, t * t - from * from))));
+        }
+    }
+
+    /** How far along one wave's curve its {@code x} is, which runs from 0 to 1: the curve's own x is {@code 1.5s(1-s) + s³}. */
+    private static float alongWave(float x) {
+        float low = 0f, high = 1f;
+        for (int i = 0; i < 12; i++) {
+            float s = (low + high) / 2f;
+            if (1.5f * s * (1f - s) + s * s * s < x) low = s;
+            else high = s;
+        }
+        return (low + high) / 2f;
+    }
+
+    private static CgTextDecorationRect piece(CgTextDecorationRect of, float x0, float x1, float y, float thickness) {
+        return new CgTextDecorationRect(x0, x1, y, thickness, of.argbColor(), of.fontKey(), of.underText());
     }
 
     /**
@@ -1392,6 +1581,7 @@ public final class CgTextLayoutEngine {
                                                                float asked, float underlineAt) {
         CgFontMetrics metrics = font != null ? font.getMetrics() : fallbackMetrics;
         float fontSizePx = fontKey != null ? fontKey.getTargetPx() : (metrics.getAscender() + metrics.getDescender());
+        fontSizePx *= run.decorationScale();
         // Blink's TextDecorationInfo and DecorationLinePainter: auto is a tenth of the font size, a negative knob is
         // from-font, and a line is drawn whole pixels thick, at least one, its top on a pixel
         boolean fromFont = asked < 0f;
@@ -1405,8 +1595,8 @@ public final class CgTextLayoutEngine {
         // y is the line's middle. A line-through's is two thirds of the way down the ascent, an overline grows up from
         // the text's top, and an underline with no offset keeps a gap below the baseline
         float y = switch (kind) {
-            case STRIKETHROUGH -> baseline - metrics.getAscender() / 3f;
-            case OVERLINE -> baseline - metrics.getAscender() - thickness / 2f;
+            case STRIKETHROUGH -> baseline - metrics.getAscender() * run.decorationScale() / 3f;
+            case OVERLINE -> baseline - metrics.getAscender() * run.decorationScale() - thickness / 2f;
             default -> baseline + thickness / 2f
                     + (Float.isNaN(underlineAt) ? Math.max(1f, (float) Math.ceil(thickness / 2f)) : underlineAt);
         };
@@ -1418,11 +1608,16 @@ public final class CgTextLayoutEngine {
         return new CgTextDecorationRect(x0, x1, y, thickness, argb, fontKey, kind != CgTextDecoration.STRIKETHROUGH);
     }
 
+    /** Whether something in {@code line} can be taller than its fonts are: a box, or text with an extent of its own. */
     private static boolean boxed(List<CgShapedRun> line) {
         for (CgShapedRun run : line) {
-            if (run.inlineBox() != null) return true;
+            if (run.inlineBox() != null || run.extent() != null) return true;
         }
         return false;
+    }
+
+    private static CgFontMetrics strut(CgFontFamily family, CgParagraphKnobs knobs) {
+        return knobs.strut() != null ? knobs.strut() : family.getLayoutMetrics();
     }
 
     private static CgFontMetrics wholePixels(CgFontMetrics metrics, float pixelsPerUnit) {
@@ -1445,6 +1640,8 @@ public final class CgTextLayoutEngine {
         // until a letter of the family's own came back onto it.
         collected.add(fallbackMetrics);
         for (CgShapedRun run : line) {
+            // One with an extent of its own is measured as that, below
+            if (run.extent() != null) continue;
             CgFont font = run.resolvedFont();
             collected.add(font != null ? font.getMetrics() : fallbackMetrics);
         }
@@ -1453,19 +1650,30 @@ public final class CgTextLayoutEngine {
         // CSS 2.1 §10.8.1: half the leading is above the text and half below, and a box is measured against both.
         // The ascent and descent kept here leave that half out, as a line of text alone has them
         float height = lineHeightOverride > 0 ? lineHeightOverride : fonts.getLineHeight();
-        float half = (height - fonts.getAscender() - fonts.getDescender()) / 2f;
+        float half = fonts.halfLeading(height, pixelsPerUnit);
+        // Below, where rounding the half above left the odd pixel
+        float under = height - fonts.getAscender() - fonts.getDescender() - half;
         float ascent = fonts.getAscender(), descent = fonts.getDescender(), top = 0, bottom = 0;
         for (CgShapedRun run : line) {
             CgInlineBox box = run.inlineBox();
+            if (box == null && run.extent() != null) {
+                CgInlineExtent extent = run.extent();
+                if (extent.usedFonts() && run.resolvedFont() != null) {
+                    extent = extent.with(CgInlineExtent.of(run.resolvedFont().getMetrics(), 0f, pixelsPerUnit), 0f);
+                }
+                ascent = Math.max(ascent, extent.above() - run.baselineShift() - half);
+                descent = Math.max(descent, extent.below() + run.baselineShift() - under);
+                continue;
+            }
             if (box == null) continue;
             if (box.edge() == CgInlineBox.Edge.TOP) top = Math.max(top, box.ascent() + box.descent());
             else if (box.edge() == CgInlineBox.Edge.BOTTOM) bottom = Math.max(bottom, box.ascent() + box.descent());
             else {
                 ascent = Math.max(ascent, box.ascent() - run.baselineShift() - half);
-                descent = Math.max(descent, box.descent() + run.baselineShift() - half);
+                descent = Math.max(descent, box.descent() + run.baselineShift() - under);
             }
         }
-        float held = Math.max(height, ascent + descent + 2 * half);
+        float held = Math.max(height, ascent + descent + half + under);
         // A box against an edge grows the line away from that edge
         if (top > held) {
             descent += top - held;

@@ -1,5 +1,6 @@
 package com.crystalgraphics.api.canvas;
 
+import com.crystalgraphics.media.clock.CgMediaTimeline;
 import org.joml.Matrix3fc;
 import com.crystalgraphics.api.paint.effect.CgEffect;
 import java.util.Arrays;
@@ -18,8 +19,7 @@ import com.crystalgraphics.api.paint.pattern.CgGrid;
 import com.crystalgraphics.api.text.CgText;
 import com.crystalgraphics.api.texture.CgSampler;
 import com.crystalgraphics.api.texture.CgTexture;
-import com.crystalgraphics.image.CgImage;
-import com.crystalgraphics.image.CgImagePlayback;
+import com.crystalgraphics.media.image.CgImage;
 import com.crystalgraphics.api.vector.CgCornerRadii;
 import com.crystalgraphics.api.vector.CgStroke;
 import com.crystalgraphics.api.vector.CgVectorPath;
@@ -497,14 +497,20 @@ public final class CgCanvas {
         return this;
     }
 
+    /** Whether {@link #pixelSnap(boolean)} is on now. */
+    public boolean pixelSnap() {
+        return snap;
+    }
+
     /** Clips later items to a rect, intersected with the clip now. */
     public CgCanvas clip(float x, float y, float w, float h) {
         return clip(x, y, w, h, null);
     }
 
     /**
-     * Clips later items to a rounded rect, intersected with the clip now. Clips nested past what a draw carries
-     * ({@link CgClipTree#MAX_DEPTH} beyond their square intersections) become a mask layer over the shape, closed by
+     * Clips later items to a rounded rect, intersected with the clip now. One whose intersection with it is a rounded
+     * rect too, as a card's in a panel is, costs nothing. The others nest, and past what a draw carries
+     * ({@link CgClipTree#MAX_DEPTH}) become a mask layer over the shape, closed by
      * the {@link #restore} that pops the level: inside a {@code save()}, as every clip should be.
      */
     public CgCanvas clip(float x, float y, float w, float h, @Nullable CgCornerRadii radii) {
@@ -549,9 +555,9 @@ public final class CgCanvas {
                 clipRy[corner] *= sign;
             }
         }
-        pose.identity();
-        int entry = CgCanvasTables.of(recording).clips().add(clip, at, pose, targetHeight, x0, y0, x1, y1, rounded ? clipRx : noRadii,
-                rounded ? clipRy : noRadii, null);
+        // In a chunk, only with its own: replayed, the ones around it may be others
+        int entry = CgCanvasTables.of(recording).clips().addJoined(clip, chunking ? chunkClips : 1, at, targetHeight, x0, y0, x1, y1,
+                rounded ? clipRx : noRadii, rounded ? clipRy : noRadii);
         if (entry < 0) {
             // Deeper than a draw carries: a mask layer over the shape, which composites under the clips outside
             if (depth == 0) {
@@ -958,7 +964,7 @@ public final class CgCanvas {
         chunkDegraded = degradedDraws();
         chunkLive = liveDraws();
         chunkPlayback = playbackDraws();
-        chunkEpoch = CgImagePlayback.epoch();
+        chunkEpoch = CgMediaTimeline.epoch();
         return this;
     }
 
@@ -1299,7 +1305,7 @@ public final class CgCanvas {
 
     /**
      * Engine side: animated pictures drawn since the canvas was made, playing or not. Whoever keeps a drawing that
-     * counted one draws it again when {@code CgImagePlayback.epoch()} moves. Rises only.
+     * counted one draws it again when {@code CgMediaTimeline.epoch()} moves. Rises only.
      */
     public long playbackDraws() {
         return playbackDraws + text.playbackDraws();

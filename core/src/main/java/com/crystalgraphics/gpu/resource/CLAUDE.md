@@ -114,7 +114,7 @@ material or its pass (`pass.texture(CgBindingModel.LIGHTMAP, t)`), never by a bi
 
 ## Animated pictures
 
-Not a texture kind: `image/gpu/CgImageTexture` keeps a `CgImage`'s frames as a 2D array (`image/CLAUDE.md`).
+Not a texture kind: `media/image/gpu/CgImageTexture` keeps a `CgImage`'s frames as a 2D array (`media/image/CLAUDE.md`).
 
 ---
 

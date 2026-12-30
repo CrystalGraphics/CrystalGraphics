@@ -166,13 +166,13 @@ public class CgEmojiAnimationTest {
 
             CgGlyphPlacement standIn = glyphs.resolveEmoji(emoji, small + 1, 3);
             assertNotNull(name + " left a hole", standIn);
-            assertEquals(small, standIn.key().getFontKey().getTargetPx());
+            assertEquals(small, standIn.key().getFontKey().getTargetPx(), 0f);
             assertTrue(glyphs.isEmojiStandIn(emoji, small + 1, standIn));
 
             assertTrue(glyphs.awaitAsyncGlyphs(10_000));
             glyphs.tickFrame(4);
             CgGlyphPlacement made = glyphs.resolveEmoji(emoji, small + 1, 5);
-            assertEquals(small + 1, made.key().getFontKey().getTargetPx());
+            assertEquals(small + 1, made.key().getFontKey().getTargetPx(), 0f);
             assertFalse(glyphs.isEmojiStandIn(emoji, small + 1, made));
         }
         glyphs.releaseAll();

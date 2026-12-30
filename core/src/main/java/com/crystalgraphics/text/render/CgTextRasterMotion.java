@@ -7,8 +7,8 @@ package com.crystalgraphics.text.render;
  *
  * <pre>{@code
  * CgTextRasterMotion motion = new CgTextRasterMotion();
- * int exact = CgTextRaster.screenPx(basePx, scale, motion.exactPx());   // hysteresis against its own last size
- * int px = motion.resolve(exact, frame);                                // the size to raster at
+ * float exact = CgTextRaster.screenPx(basePx, scale, motion.exactPx());   // hysteresis against its own last size
+ * float px = motion.resolve(exact, frame);                                // the size to raster at
  * }</pre>
  *
  * <ul>
@@ -29,8 +29,8 @@ final class CgTextRasterMotion {
     private static final double LADDER_STEP = 1.2;
     private static final double SHADOW_STEP = 1.5;
 
-    private int exactPx = -1;
-    private int lastPx = -1;
+    private float exactPx = -1;
+    private float lastPx = -1;
     private long lastChange = Long.MIN_VALUE / 2;
     private int streak;
     /** Whether the draw was on the distance field: its tier's hysteresis. */
@@ -39,12 +39,12 @@ final class CgTextRasterMotion {
     long lastUsed;
 
     /** The exact size it last held, -1 before the first: what {@link CgTextRaster#screenPx} holds against. */
-    int exactPx() {
+    float exactPx() {
         return exactPx;
     }
 
     /** The size it last resolved to, -1 before the first. */
-    int lastPx() {
+    float lastPx() {
         return lastPx;
     }
 
@@ -54,7 +54,7 @@ final class CgTextRasterMotion {
     }
 
     /** The size to raster at for {@code exact} at {@code frame}: {@code exact}, or its rung while the size moves. */
-    int resolve(int exact, long frame) {
+    float resolve(float exact, long frame) {
         lastUsed = frame;
         if (exact != exactPx) {
             if (exactPx > 0) {
@@ -68,7 +68,7 @@ final class CgTextRasterMotion {
     }
 
     /** The rung nearest {@code px}: sizes of {@code 16 * 1.2^k}, and every size under 16. */
-    static int ladder(int px) {
+    static float ladder(float px) {
         return rung(px, LADDER_STEP);
     }
 
@@ -76,11 +76,11 @@ final class CgTextRasterMotion {
      * The size a moving draw's shadow cells are built at: a coarser grid than its glyphs', since a blur hides what a
      * stretch of up to half again would show on a glyph.
      */
-    static int shadowRung(int px) {
+    static float shadowRung(float px) {
         return rung(px, SHADOW_STEP);
     }
 
-    private static int rung(int px, double step) {
+    private static float rung(float px, double step) {
         if (px <= LADDER_FROM) return px;
         long k = Math.round(Math.log(px / (double) LADDER_FROM) / Math.log(step));
         int rung = (int) Math.round(LADDER_FROM * Math.pow(step, k));

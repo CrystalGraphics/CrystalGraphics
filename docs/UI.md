@@ -753,7 +753,8 @@ target.drawMaterial(SPLASH);                                            // a CgR
   corner would reach a pixel past it, a faint halo where an image's edge texels touch its rect.
 - **Rotation and skew cost a node**, up to 4096 a recording: draw a rotated group under one `rotate`, not each item
   under its own.
-- **Square clips are free; rounded or rotated ones nest**, at most `CgClipTree.MAX_DEPTH` deep past the square ones.
+- **A clip that makes one rounded rect with the clip around it is free**, as square ones and a card's in its panel do. The
+  others nest, at most `CgClipTree.MAX_DEPTH` deep.
   Deeper than that becomes a mask layer, which needs a `save()` to close it.
 - **Colours are straight `0xAARRGGBB`**: never premultiply them yourself. Gradients mix premultiplied, so a fade to
   transparent never turns grey.

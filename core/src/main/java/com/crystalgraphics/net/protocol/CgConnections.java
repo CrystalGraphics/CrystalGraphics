@@ -127,6 +127,12 @@ public final class CgConnections {
         return connection;
     }
 
+    /** @see CgFrameMultiplexer#widen */
+    public void widen(Object key, int bytes) {
+        Held held = peers.get(key);
+        if (held != null) held.frames.widen(bytes);
+    }
+
     private synchronized void snapshot() {
         ticking = peers.values().toArray(new Held[0]);
     }

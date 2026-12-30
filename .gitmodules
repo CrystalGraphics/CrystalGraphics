@@ -1,4 +1,4 @@
-[submodule "freetype-msdfgen-harfbuzz-bindings"]
-	path = freetype-msdfgen-harfbuzz-bindings
-	url = https://github.com/CrystalGraphics/Font-Bindings.git
+[submodule "natives"]
+	path = natives
+	url = https://github.com/CrystalGraphics/Natives.git
 	branch = master

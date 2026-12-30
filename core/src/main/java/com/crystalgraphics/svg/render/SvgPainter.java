@@ -10,14 +10,14 @@ import com.crystalgraphics.text.render.CgTextDraw;
 import com.crystalgraphics.text.style.CgTextStyle;
 import java.util.ArrayList;
 import java.util.function.Consumer;
-import com.crystalgraphics.image.CgImages;
+import com.crystalgraphics.media.image.CgImages;
 import java.util.HashSet;
 import java.util.Set;
 import com.crystalgraphics.api.paint.brush.CgBrush;
 import com.crystalgraphics.api.paint.brush.CgFit;
 import com.crystalgraphics.api.font.CgFontMetrics;
 import com.crystalgraphics.svg.SvgPicture;
-import com.crystalgraphics.image.CgImage;
+import com.crystalgraphics.media.image.CgImage;
 import javax.annotation.Nullable;
 import java.util.List;
 import java.util.Arrays;
@@ -129,7 +129,8 @@ public final class SvgPainter {
         return scaleAlpha(multiply(base, tint), opacity);
     }
 
-    private static int multiply(int a, int b) {
+    /** Each channel of {@code a} times that of {@code b}, alpha too. */
+    public static int multiply(int a, int b) {
         if (b == 0xFFFFFFFF) return a;
         int r = ((a >>> 24) * (b >>> 24) + 127) / 255, g = (((a >> 16) & 255) * ((b >> 16) & 255) + 127) / 255;
         int bl = (((a >> 8) & 255) * ((b >> 8) & 255) + 127) / 255, c = ((a & 255) * (b & 255) + 127) / 255;
@@ -461,7 +462,7 @@ public final class SvgPainter {
         Matrix4f fillFrame = fillAway ? frameOf(fillContext) : null;
         if (fillAway && (fillBox == null || fillFrame == null)) fillServer = null;
         Matrix4f fillSpace = space(fillServer, fillBox, fillFrame);
-        CgPaint fillPaint = server(fillServer, geometry, fillBox, fillSpace, fillOpacity * alphaOf(tint));
+        CgPaint fillPaint = server(fillServer, geometry, fillBox, fillSpace, fillOpacity);
         SvgPattern.Tile pattern = tile(fillServer);
         int fill = fillPaint != null ? 0xFFFFFFFF
                 : pattern != null ? 0 : paintArgb(fillPaintSpec, fillOpacity);
@@ -477,7 +478,7 @@ public final class SvgPainter {
         CgVectorPath outline = lineSpace == null ? null : SvgPaths.outline(geometry, stroke);
         CgPaint linePaint = stroke == null ? null
                 : server(lineServer, outline != null ? outline : geometry, lineAway ? lineBox : null, lineSpace,
-                        strokeOpacity * alphaOf(tint));
+                        strokeOpacity);
         SvgPattern.Tile strokePattern = stroke == null ? null : tile(lineServer);
         int line = stroke == null ? 0 : linePaint != null ? 0xFFFFFFFF : strokePattern != null ? 0
                 : paintArgb(linePaintSpec, strokeOpacity);
@@ -619,10 +620,6 @@ public final class SvgPainter {
         return flat && flatStroke > 0f || style.nonScalingStroke();
     }
 
-    private static float alphaOf(int argb) {
-        return (argb >>> 24) / 255f;
-    }
-
     private void pushCtm() {
         if (savedDepth == saved.length) saved = Arrays.copyOf(saved, savedDepth * 2);
         Matrix4f slot = saved[savedDepth];
@@ -755,7 +752,7 @@ public final class SvgPainter {
                 if (tilable(tile)) tiles(tile, cover, null, box, opacity, frame);
             } else if (server instanceof SvgGradient gradient) {
                 Matrix4f space = space(gradient, box, frame);
-                CgPaint paint = paint(gradient, cover, box, space, opacity * alphaOf(tint));
+                CgPaint paint = paint(gradient, cover, box, space, opacity);
                 if (paint != null && space != null) fillIn(space, cover, paint);
                 else if (paint != null) canvas.fill(cover, paint);
             }
@@ -859,6 +856,7 @@ public final class SvgPainter {
         // Slice covers the rectangle and is cut at it
         boolean cut = !style.overflowVisible() && (dw > w * 1.0001f || dh > h * 1.0001f);
         if (cut) canvas.save().clip(node.x(), node.y(), w, h);
+        if (tint != 0xFFFFFFFF) brush = brush.tint(tint);
         canvas.image(brush, f[0], f[1], dw, dh);
         if (cut) canvas.restore();
     }
@@ -1489,7 +1487,7 @@ public final class SvgPainter {
     private CgPaint paint(SvgGradient gradient, CgVectorPath geometry, CgVectorPath box, @Nullable Matrix4f space, float opacity) {
         CgVectorPath in = space == null || space.determinant() == 0f ? geometry : SvgPaths.transformed(geometry, new Matrix4f(space).invert());
         float[] units = gradient.relative() ? SvgPaths.bounds(box) : null;
-        return gradient.paint(root, in.minX(), in.minY(), in.maxX() - in.minX(), in.maxY() - in.minY(), units, vw, vh, opacity, gradient.svgStyle().linearColor());
+        return gradient.paint(root, in.minX(), in.minY(), in.maxX() - in.minX(), in.maxY() - in.minY(), units, vw, vh, tint, opacity, gradient.svgStyle().linearColor());
     }
 
     /** {@code path} filled with a paint that is given in {@code space}. */

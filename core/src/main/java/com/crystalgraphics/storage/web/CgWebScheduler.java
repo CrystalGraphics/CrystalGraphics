@@ -2,6 +2,8 @@ package com.crystalgraphics.storage.web;
 
 import com.crystalgraphics.job.CgJob;
 import com.crystalgraphics.job.CgJobLoop;
+import com.crystalgraphics.job.progress.CgProgress;
+import com.crystalgraphics.job.progress.CgProgressTracker;
 import com.crystalgraphics.storage.download.CgDownloads;
 import com.crystalgraphics.trace.CgTrace;
 import com.crystalgraphics.util.io.CgIO;
@@ -34,7 +36,7 @@ final class CgWebScheduler {
     /** One exchange: {@link CgWebTransport}, or a test's. */
     interface Transport {
         CgWebResponse send(CgWebUrl url, CgWeb.Kind kind, CgWebPolicy policy, @Nullable CgWebEntry held,
-                           BooleanSupplier cancelled) throws IOException;
+                           BooleanSupplier cancelled, CgProgress progress) throws IOException;
     }
 
     /** The game connection in place of the web, for what a server's UI links to. */
@@ -51,11 +53,12 @@ final class CgWebScheduler {
 
         /** Asks; {@code done} is told once, on any thread, an answer or why there is none. */
         void send(CgWebUrl url, CgWeb.Kind kind, @Nullable CgWebEntry held, BooleanSupplier cancelled,
-                  BiConsumer<CgWebResponse, IOException> done);
+                  CgProgress progress, BiConsumer<CgWebResponse, IOException> done);
     }
 
-    static final Transport HTTP = (url, kind, policy, held, cancelled) -> {
-        CgWebTransport request = CgWebTransport.request(url).kind(kind).policy(policy).cancelledWhen(cancelled);
+    static final Transport HTTP = (url, kind, policy, held, cancelled, progress) -> {
+        CgWebTransport request = CgWebTransport.request(url).kind(kind).policy(policy).cancelledWhen(cancelled)
+                .progress(progress);
         if (held != null) request.ifNoneMatch(held.etag()).ifModifiedSince(held.lastModified());
         return request.send();
     };
@@ -77,6 +80,7 @@ final class CgWebScheduler {
         @Nullable
         final CgWebUrl web;
         final List<CgWebResource> holders = new ArrayList<>();
+        final CgProgressTracker progress = new CgProgressTracker(System::currentTimeMillis);
         private volatile News news = News.NOTHING;
         /** A lookup or a request is queued or running. */
         private boolean busy;
@@ -406,7 +410,7 @@ final class CgWebScheduler {
         try (CgTrace.Zone zone = CgTrace.zone(CgChannels.WEB, slot.held == null ? "web.fetch" : "web.revalidate")) {
             CgWebPolicy now = policy.get();
             if (now == null) throw new CgWebException("web files are turned off in the settings");
-            if (!cancelled.getAsBoolean()) response = transport.send(slot.web, slot.kind, now, slot.held, cancelled);
+            if (!cancelled.getAsBoolean()) response = transport.send(slot.web, slot.kind, now, slot.held, cancelled, slot.progress);
         } catch (IOException | RuntimeException e) {
             error = e;
         } catch (Throwable e) {
@@ -421,7 +425,7 @@ final class CgWebScheduler {
     private void ask(Slot slot) {
         Cancel cancelled = new Cancel(slot);
         try {
-            route.send(slot.web, slot.kind, slot.held, cancelled,
+            route.send(slot.web, slot.kind, slot.held, cancelled, slot.progress,
                     (response, error) -> local.execute(() -> finish(slot, cancelled, response, error)));
         } catch (RuntimeException e) {
             finish(slot, cancelled, null, e);

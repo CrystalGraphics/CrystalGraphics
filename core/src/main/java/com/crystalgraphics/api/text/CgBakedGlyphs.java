@@ -42,6 +42,10 @@ import com.crystalgraphics.api.font.CgFontKey;
  * is that line's height. Both arrays have one entry per line (plus the sentinel on
  * {@code lineStart}) even though every line shares the same height today — real
  * per-line metrics land later without changing this shape.</p>
+ * <p>{@code lineTextStart[lineIndex]} is where that line's paragraph starts in the string laid out: a run's
+ * {@code sourceStart} counts from there.</p>
+ * <p>{@code lineAscent[lineIndex]} is how far that line's baseline is below its top, half the leading left out: a
+ * caller drawing the layout adds {@link com.crystalgraphics.api.font.CgFontMetrics#halfLeading} once for them all.</p>
  *
  * <h3>{@code decorations} — baked underline/strikethrough rectangles</h3>
  * <p>One {@link CgTextDecorationRect} per contiguous {@link CgShapedRun} whose
@@ -84,7 +88,9 @@ public record CgBakedGlyphs(
         int[] argbColor,
         boolean[] justifiable,
         float[] lineHeight,
+        float[] lineAscent,
         int[] lineStart,
+        int[] lineTextStart,
         CgTextDecorationRect[] decorations,
         boolean[] syntheticBold,
         float[] syntheticSkew,
@@ -97,7 +103,7 @@ public record CgBakedGlyphs(
     public static final CgBakedGlyphs EMPTY = new CgBakedGlyphs(
             0, new CgFontKey[0], new CgFont[0], new int[0],
             new float[0], new float[0], new float[0], new int[0], new boolean[0],
-            new float[0], new int[]{0}, CgTextDecorationRect.NONE, new boolean[0], new float[0], new byte[0],
+            new float[0], new float[0], new int[]{0}, new int[0], CgTextDecorationRect.NONE, new boolean[0], new float[0], new byte[0],
             null, null);
 
     /** {@link #colourLayer}: a layer of a colour glyph, which an outline skips. */

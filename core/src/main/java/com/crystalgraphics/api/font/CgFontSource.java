@@ -10,7 +10,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.IntFunction;
 import java.util.function.IntPredicate;
 
 /**
@@ -48,7 +47,7 @@ public final class CgFontSource {
     @Getter(lombok.AccessLevel.NONE)
     @ToString.Exclude
     @Nullable
-    private final IntFunction<CgFont> loader;
+    private final Loader loader;
     /** A line's ascent, descent and gap in pixels where the face's declaration replaces the font's own; NaN keeps it. */
     @Getter(lombok.AccessLevel.NONE)
     @ToString.Exclude
@@ -96,7 +95,7 @@ public final class CgFontSource {
         this.coverageProbe = value -> (range == null || range.contains(value)) && font.canDisplayCodePoint(value);
     }
 
-    private CgFontSource(CodePointCoverage range, String sourceLabel, IntFunction<CgFont> loader,
+    private CgFontSource(CodePointCoverage range, String sourceLabel, Loader loader,
                          Map<String, Float> axes) {
         this.font = null;
         this.key = null;
@@ -141,7 +140,7 @@ public final class CgFontSource {
     }
 
     /** A face loaded the first time a code point in {@code range} is asked for, at the family's size. */
-    public static CgFontSource deferred(CodePointCoverage range, String sourceLabel, IntFunction<CgFont> loader) {
+    public static CgFontSource deferred(CodePointCoverage range, String sourceLabel, Loader loader) {
         if (range == null || loader == null) throw new IllegalArgumentException("range and loader must not be null");
         return new CgFontSource(range, sourceLabel, loader, Map.of());
     }
@@ -215,8 +214,8 @@ public final class CgFontSource {
 
     /** A deferred face's font at {@code targetPx} as a source of its own; null while its loader has none. */
     @Nullable
-    CgFontSource load(int targetPx) {
-        CgFont loaded = loader.apply(targetPx);
+    CgFontSource load(float targetPx) {
+        CgFont loaded = loader.load(targetPx);
         if (loaded == null || loaded.isDisposed()) return null;
         return new CgFontSource(varied(loaded, axes, Map.of()), sourceLabel, range, null, Map.of(), List.of());
     }
@@ -233,7 +232,7 @@ public final class CgFontSource {
     }
 
     /** This face at {@code targetPx}; a deferred one takes its size when it loads. */
-    CgFontSource atSize(int targetPx) {
+    CgFontSource atSize(float targetPx) {
         return isDeferred() ? this : new CgFontSource(requireFont().atSize(targetPx), sourceLabel, range, lineOverride, axisLimits, defaultFeatures);
     }
 
@@ -278,5 +277,11 @@ public final class CgFontSource {
         if (!any) return font;
         List<CgFontVariation> list = new ArrayList<>(merged.values());
         return font.withVariations(list);
+    }
+
+    /** Makes a {@linkplain #deferred deferred} source's font at a size, which need not be whole; null while there is none. */
+    @FunctionalInterface
+    public interface Loader {
+        CgFont load(float px);
     }
 }

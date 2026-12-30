@@ -3,6 +3,7 @@ package com.crystalgraphics.text.font;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 
@@ -44,5 +45,25 @@ public class SfntDecorationsTest {
         } finally {
             font.dispose();
         }
+    }
+
+    /** A line is the font's Windows metrics, or its typographic ones where it asks for those. */
+    @Test
+    public void aLineIsWhatDirectWriteMakesOfTheFont() {
+        // hhea: 750 up, 250 down, 200 between; OS/2: typo 700, 300, 50, win 920, 250
+        assertEquals(new Sfnt.LineMetrics(920, 250, 30), Sfnt.lineMetrics(font(0)));
+        assertEquals(new Sfnt.LineMetrics(700, 300, 50), Sfnt.lineMetrics(font(1 << 7)));
+        assertEquals(null, Sfnt.lineMetrics(new byte[] {1, 2, 3}));
+    }
+
+    private static byte[] font(int selection) {
+        ByteBuffer out = ByteBuffer.allocate(44 + 36 + 78);
+        out.putInt(0x00010000).putShort((short) 2).position(12);
+        out.putInt(Sfnt.tag("OS/2")).putInt(0).putInt(80).putInt(78);
+        out.putInt(Sfnt.tag("hhea")).putInt(0).putInt(44).putInt(36);
+        out.putShort(44 + 4, (short) 750).putShort(44 + 6, (short) -250).putShort(44 + 8, (short) 200);
+        out.putShort(80 + 62, (short) selection).putShort(80 + 68, (short) 700).putShort(80 + 70, (short) -300).putShort(80 + 72, (short) 50);
+        out.putShort(80 + 74, (short) 920).putShort(80 + 76, (short) 250);
+        return out.array();
     }
 }

@@ -16,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import javax.annotation.Nullable;
 
 /**
  * Reads OpenType/TrueType font files without a native library: the faces a file holds, each
@@ -45,6 +46,7 @@ public final class Sfnt {
 
     private static final int NAME = 0x6E616D65;
     private static final int OS2 = 0x4F532F32;
+    private static final int HHEA = 0x68686561;
     private static final int POST = 0x706F7374;
     private static final int HEAD = 0x68656164;
     private static final int FVAR = 0x66766172;
@@ -228,6 +230,43 @@ public final class Sfnt {
     public record Decorations(int underlinePosition, int underlineThickness, int strikeoutPosition, int strikeoutSize) {
 
         public static final Decorations NONE = new Decorations(0, 0, 0, 0);
+    }
+
+    /** A font's line in font units: how far it reaches above the baseline, below it, and the gap to the next line. */
+    public record LineMetrics(int ascent, int descent, int gap) {
+    }
+
+    /**
+     * The line DirectWrite gives a font, and so a browser on Windows: OS/2's {@code usWin} metrics, or its {@code sTypo}
+     * ones where {@code USE_TYPO_METRICS} asks for them. Null where the font states neither, and {@code hhea}'s then
+     * stand. Most fonts say the same in both; Consolas' are a sixth taller.
+     *
+     * <pre>{@code
+     * Sfnt.LineMetrics line = Sfnt.lineMetrics(data.bytes());
+     * float ascent = line == null ? face.getAscender() * scale : line.ascent() * scale;
+     * }</pre>
+     */
+    @Nullable
+    public static LineMetrics lineMetrics(byte[] data) {
+        if (data == null || data.length < 12 || isCollection(data)) return null;
+        try {
+            ByteBuffer in = ByteBuffer.wrap(data);
+            int hhea = -1, os2 = -1;
+            for (int i = 0, tables = u16(in, 4); i < tables; i++) {
+                int record = 12 + 16 * i, tag = in.getInt(record), offset = (int) u32(in, record + 8);
+                if (tag == HHEA) hhea = offset;
+                if (tag == OS2 && u32(in, record + 12) >= 78) os2 = offset;
+            }
+            if (hhea < 0 || os2 < 0) return null;
+            boolean typo = (u16(in, os2 + 62) & 1 << 7) != 0;
+            if (typo) return new LineMetrics(in.getShort(os2 + 68), -in.getShort(os2 + 70), Math.max(0, in.getShort(os2 + 72)));
+            int ascent = u16(in, os2 + 74), descent = u16(in, os2 + 76);
+            if (ascent + descent == 0) return null;
+            int own = in.getShort(hhea + 4) - in.getShort(hhea + 6);
+            return new LineMetrics(ascent, descent, Math.max(0, in.getShort(hhea + 8) - (ascent + descent - own)));
+        } catch (RuntimeException malformed) {
+            return null;
+        }
     }
 
     /**

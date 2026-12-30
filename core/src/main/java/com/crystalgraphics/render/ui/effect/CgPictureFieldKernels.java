@@ -7,7 +7,7 @@ import com.crystalgraphics.api.texture.CgTextures;
 import com.crystalgraphics.compute.CgCompute;
 import com.crystalgraphics.compute.CgKernel;
 import com.crystalgraphics.gpu.resource.CgTextureManager;
-import com.crystalgraphics.image.gpu.CgImageTexture;
+import com.crystalgraphics.media.image.gpu.CgImageTexture;
 import com.crystalgraphics.gpu.resource.CgReadback;
 import com.crystalgraphics.gpu.resource.CgTexture2D;
 import com.crystalgraphics.gpu.resource.CgTextureDesc;

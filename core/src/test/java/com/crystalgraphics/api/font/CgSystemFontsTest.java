@@ -60,7 +60,7 @@ public class CgSystemFontsTest {
         CgFont first = fonts.load(face, CgFontStyle.REGULAR, 16);
         assertSame(first, fonts.load(face, CgFontStyle.REGULAR, 16));
         assertTrue(first.isSizeBound());
-        assertEquals(16, first.getTargetPx());
+        assertEquals(16, first.getTargetPx(), 0f);
     }
 
     /** What an application does: a Latin-only family draws Japanese and Arabic from the installed fonts. */

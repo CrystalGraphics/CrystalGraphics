@@ -20,17 +20,17 @@ import static org.junit.Assert.fail;
  */
 public class CgTextSortKeyTest {
 
-    private static long key(boolean df, int texture, float pxRange, boolean decoration, int index) {
-        return CgTextSortKey.of(df, texture, pxRange, decoration, index);
+    private static long key(boolean df, int texture, boolean decoration, int index) {
+        return CgTextSortKey.of(df, texture, decoration, index);
     }
 
     /** The whole layout assumes unsigned ordering; the renderer sorts signed. Bit 63 must be clear. */
     @Test
     public void keysAreNeverNegative() {
         long[] keys = {
-                key(false, 0, 0f, false, 0),
-                key(true, CgTextSortKey.MAX_TEXTURE_ID, Float.MAX_VALUE, true, CgTextSortKey.MAX_LOCAL_INDEX),
-                key(true, 7, 6f, true, 1234),
+                key(false, 0, false, 0),
+                key(true, CgTextSortKey.MAX_TEXTURE_ID, true, CgTextSortKey.MAX_LOCAL_INDEX),
+                key(true, 7, true, 1234),
         };
         for (long k : keys) {
             assertTrue("key must be non-negative so the signed sort matches the intended order: "
@@ -44,10 +44,10 @@ public class CgTextSortKeyTest {
      */
     @Test
     public void decorationSortsInsideItsOwnBatchNotAheadOfEverything() {
-        long glyphA = key(true, 10, 6f, false, 0);
-        long decorA = key(true, 10, 6f, true, 0);
-        long glyphB = key(true, 20, 6f, false, 0);
-        long decorB = key(true, 20, 6f, true, 0);
+        long glyphA = key(true, 10, false, 0);
+        long decorA = key(true, 10, true, 0);
+        long glyphB = key(true, 20, false, 0);
+        long decorB = key(true, 20, true, 0);
 
         long[] sorted = {decorB, glyphB, decorA, glyphA};
         Arrays.sort(sorted);
@@ -70,30 +70,27 @@ public class CgTextSortKeyTest {
     }
 
     /**
-     * Batch identity must ignore kind, index and pxRange, and must not ignore mode/texture. pxRange
-     * rides the instance, so two atlas bands draw in one call.
+     * Batch identity must ignore kind and index, and must not ignore mode/texture.
      */
     @Test
     public void batchIdentityCoversExactlyTheTransitionFields() {
-        long base = key(true, 10, 6f, false, 5);
+        long base = key(true, 10, false, 5);
         assertEquals("index must not affect batch", CgTextSortKey.batchOf(base),
-                CgTextSortKey.batchOf(key(true, 10, 6f, false, 900)));
+                CgTextSortKey.batchOf(key(true, 10, false, 900)));
         assertEquals("kind must not affect batch", CgTextSortKey.batchOf(base),
-                CgTextSortKey.batchOf(key(true, 10, 6f, true, 5)));
+                CgTextSortKey.batchOf(key(true, 10, true, 5)));
 
         assertTrue("texture must affect batch",
-                CgTextSortKey.batchOf(base) != CgTextSortKey.batchOf(key(true, 11, 6f, false, 5)));
+                CgTextSortKey.batchOf(base) != CgTextSortKey.batchOf(key(true, 11, false, 5)));
         assertTrue("mode must affect batch",
-                CgTextSortKey.batchOf(base) != CgTextSortKey.batchOf(key(false, 10, 6f, false, 5)));
-        assertEquals("pxRange must not affect batch", CgTextSortKey.batchOf(base),
-                CgTextSortKey.batchOf(key(true, 10, 2f, false, 5)));
+                CgTextSortKey.batchOf(base) != CgTextSortKey.batchOf(key(false, 10, false, 5)));
     }
 
     /** Sorting must group by mode first, then texture — the coarsest-to-finest contract. */
     @Test
     public void ordersByModeThenTexture() {
-        long bitmapHighTexture = key(false, 999, 0f, false, 0);
-        long dfLowTexture = key(true, 1, 6f, false, 0);
+        long bitmapHighTexture = key(false, 999, false, 0);
+        long dfLowTexture = key(true, 1, false, 0);
         long[] sorted = {dfLowTexture, bitmapHighTexture};
         Arrays.sort(sorted);
         assertTrue("bitmap sorts before distance field regardless of texture id",
@@ -106,9 +103,9 @@ public class CgTextSortKeyTest {
      */
     @Test
     public void stageOrdersAheadOfModeAndTexture() {
-        long textBitmap = CgTextSortKey.of(1, false, 3, 0f, false, 0);
-        long shadowField = CgTextSortKey.of(0, true, 999, 12f, false, 0);
-        long insetBitmap = CgTextSortKey.of(2, false, 1, 0f, false, 0);
+        long textBitmap = CgTextSortKey.of(1, false, 3, false, 0);
+        long shadowField = CgTextSortKey.of(0, true, 999, false, 0);
+        long insetBitmap = CgTextSortKey.of(2, false, 1, false, 0);
         long[] sorted = {insetBitmap, textBitmap, shadowField};
         Arrays.sort(sorted);
         assertEquals(shadowField, sorted[0]);
@@ -119,8 +116,8 @@ public class CgTextSortKeyTest {
     /** A bitmap layer over a field layer must not sort under it, as it does between glyphs. */
     @Test
     public void colourLayersKeepTheirOrderAcrossBatches() {
-        long[] layers = {key(true, 1, 24f, false, 0), key(true, 1, 24f, false, 1), key(false, 2, 0f, false, 2),
-                key(true, 1, 24f, false, 3)};
+        long[] layers = {key(true, 1, false, 0), key(true, 1, false, 1), key(false, 2, false, 2),
+                key(true, 1, false, 3)};
         long[] sorted = new long[layers.length];
         int level = 0;
         for (int i = 0; i < layers.length; i++) {
@@ -139,18 +136,18 @@ public class CgTextSortKeyTest {
     /** Stage must not split a batch: a shadow and its text in one atlas are one run, one call. */
     @Test
     public void batchIdentityIgnoresStage() {
-        assertEquals(CgTextSortKey.batchOf(CgTextSortKey.of(0, true, 10, 12f, false, 4)),
-                CgTextSortKey.batchOf(CgTextSortKey.of(CgTextSortKey.MAX_STAGE, true, 10, 12f, false, 4)));
+        assertEquals(CgTextSortKey.batchOf(CgTextSortKey.of(0, true, 10, false, 4)),
+                CgTextSortKey.batchOf(CgTextSortKey.of(CgTextSortKey.MAX_STAGE, true, 10, false, 4)));
     }
 
     @Test
     public void roundTripsIndexAndKind() {
-        long g = key(false, 3, 0f, false, 65535);
-        assertEquals(65535, CgTextSortKey.localIndexOf(g));
+        long g = key(false, 3, false, 1_957_905);
+        assertEquals("one line of a minified stylesheet", 1_957_905, CgTextSortKey.localIndexOf(g));
         assertFalse(CgTextSortKey.isDecoration(g));
         assertFalse(CgTextSortKey.isDistanceField(g));
 
-        long d = key(true, 3, 6f, true, 0);
+        long d = key(true, 3, true, 0);
         assertEquals(0, CgTextSortKey.localIndexOf(d));
         assertTrue(CgTextSortKey.isDecoration(d));
         assertTrue(CgTextSortKey.isDistanceField(d));
@@ -160,31 +157,17 @@ public class CgTextSortKeyTest {
     @Test
     public void rejectsOutOfRangeRatherThanAliasing() {
         try {
-            key(false, 1, 0f, false, CgTextSortKey.MAX_LOCAL_INDEX + 1);
+            key(false, 1, false, CgTextSortKey.MAX_LOCAL_INDEX + 1);
             fail("expected IllegalArgumentException for an index that would wrap");
         } catch (IllegalArgumentException expected) {
             // expected
         }
         try {
-            key(false, CgTextSortKey.MAX_TEXTURE_ID + 1, 0f, false, 0);
+            key(false, CgTextSortKey.MAX_TEXTURE_ID + 1, false, 0);
             fail("expected IllegalArgumentException for a texture id that would wrap");
         } catch (IllegalArgumentException expected) {
             // expected
         }
-        try {
-            key(false, 1, Float.NaN, false, 0);
-            fail("expected IllegalArgumentException for NaN pxRange, whose bits are not ordered");
-        } catch (IllegalArgumentException expected) {
-            // expected
-        }
-    }
-
-    /** pxRange ordering relies on non-negative floats having monotonic bit patterns. */
-    @Test
-    public void largerPxRangeSortsAfterSmaller() {
-        long small = key(true, 5, 2f, false, 0);
-        long large = key(true, 5, 12f, false, 0);
-        assertTrue("pxRange must order monotonically", small < large);
     }
 
     /**
@@ -198,38 +181,31 @@ public class CgTextSortKeyTest {
      */
     @Test
     public void fieldsDoNotOverlap() {
-        long maxIndex = key(false, 0, 0f, false, CgTextSortKey.MAX_LOCAL_INDEX);
+        long maxIndex = key(false, 0, false, CgTextSortKey.MAX_LOCAL_INDEX);
         assertEquals("index round-trips at max", CgTextSortKey.MAX_LOCAL_INDEX,
                 CgTextSortKey.localIndexOf(maxIndex));
         assertFalse("index must not bleed into kind", CgTextSortKey.isDecoration(maxIndex));
         assertFalse("index must not bleed into mode", CgTextSortKey.isDistanceField(maxIndex));
         assertEquals("index must not bleed into the batch fields", 0L, CgTextSortKey.batchOf(maxIndex));
 
-        long maxTexture = key(false, CgTextSortKey.MAX_TEXTURE_ID, 0f, false, 0);
+        long maxTexture = key(false, CgTextSortKey.MAX_TEXTURE_ID, false, 0);
         assertEquals("texture must not bleed into index", 0, CgTextSortKey.localIndexOf(maxTexture));
         assertFalse("texture must not bleed into kind", CgTextSortKey.isDecoration(maxTexture));
         assertFalse("texture must not bleed into mode", CgTextSortKey.isDistanceField(maxTexture));
         assertTrue("texture must not reach the sign bit", maxTexture >= 0);
 
-        long maxPxRange = key(false, 0, Float.MAX_VALUE, false, 0);
-        assertEquals("pxRange must not bleed into index", 0, CgTextSortKey.localIndexOf(maxPxRange));
-        assertFalse("pxRange must not bleed into kind", CgTextSortKey.isDecoration(maxPxRange));
-        assertFalse("pxRange must not bleed into mode", CgTextSortKey.isDistanceField(maxPxRange));
-        assertTrue("pxRange must not reach the sign bit", maxPxRange >= 0);
-
-        long decoration = key(false, 0, 0f, true, 0);
+        long decoration = key(false, 0, true, 0);
         assertTrue(CgTextSortKey.isDecoration(decoration));
         assertEquals("kind must not bleed into index", 0, CgTextSortKey.localIndexOf(decoration));
         assertEquals("kind must not bleed into the batch fields", 0L, CgTextSortKey.batchOf(decoration));
 
-        long maxStage = CgTextSortKey.of(CgTextSortKey.MAX_STAGE, false, 0, 0f, false, 0);
+        long maxStage = CgTextSortKey.of(CgTextSortKey.MAX_STAGE, false, 0, false, 0);
         assertEquals("stage round-trips at max", CgTextSortKey.MAX_STAGE, CgTextSortKey.stageOf(maxStage));
         assertFalse("stage must not bleed into mode", CgTextSortKey.isDistanceField(maxStage));
         assertEquals("stage must not bleed into the batch fields", 0L, CgTextSortKey.batchOf(maxStage));
         assertTrue("stage must not reach the sign bit", maxStage >= 0);
 
-        long everythingAtMax = CgTextSortKey.of(CgTextSortKey.MAX_STAGE, true, CgTextSortKey.MAX_TEXTURE_ID,
-                Float.MAX_VALUE, true, CgTextSortKey.MAX_LOCAL_INDEX);
+        long everythingAtMax = CgTextSortKey.of(CgTextSortKey.MAX_STAGE, true, CgTextSortKey.MAX_TEXTURE_ID, true, CgTextSortKey.MAX_LOCAL_INDEX);
         assertTrue("every field at max must still leave bit 63 clear: "
                 + CgTextSortKey.describe(everythingAtMax), everythingAtMax >= 0);
         assertEquals(CgTextSortKey.MAX_LOCAL_INDEX, CgTextSortKey.localIndexOf(everythingAtMax));

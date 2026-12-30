@@ -84,12 +84,12 @@ public class CgFontFamilyFallbackTest {
         Map<Integer, Locale> firstAsked = new HashMap<>();
         CgFontFamily family = CgFontFamily.of(latin).withFallback(new CgFontFallback() {
             @Override
-            public CgFont fontFor(int codePoint, CgFontStyle style, int targetPx) {
+            public CgFont fontFor(int codePoint, CgFontStyle style, float targetPx) {
                 return fontFor(codePoint, style, targetPx, null);
             }
 
             @Override
-            public CgFont fontFor(int codePoint, CgFontStyle style, int targetPx, Locale language) {
+            public CgFont fontFor(int codePoint, CgFontStyle style, float targetPx, Locale language) {
                 firstAsked.putIfAbsent(codePoint, language);
                 return null;
             }
@@ -111,7 +111,7 @@ public class CgFontFamilyFallbackTest {
         CgFontFallback fallback = (cp, style, px) -> null;
         CgFontFamily family = CgFontFamily.of(latin).withFallback(fallback);
         CgFontFamily sized = family.atSize(24);
-        assertEquals(24, sized.getTargetPx());
+        assertEquals(24, sized.getTargetPx(), 0f);
         assertSame(fallback, sized.getFallback());
         assertSame("already that size", family, family.atSize(16));
     }

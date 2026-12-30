@@ -2,7 +2,7 @@ package com.crystalgraphics.api.material;
 
 import com.crystalgraphics.api.texture.CgSampler;
 import com.crystalgraphics.api.texture.CgTexture;
-import com.crystalgraphics.image.CgImage;
+import com.crystalgraphics.media.image.CgImage;
 import com.crystalgraphics.material.CgMaterialProxy;
 import com.crystalgraphics.render.draw.CgBufferHandle;
 import org.joml.Vector2f;

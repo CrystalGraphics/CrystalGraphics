@@ -50,7 +50,22 @@ public final class CgStepsEasing implements CgEasing {
 
     @Override
     public double ease(double t) {
+        return ease(t, false);
+    }
+
+    /**
+     * As {@link #ease(double)}, saying whether this is asked from before the motion's start: exactly on a jump, the value
+     * before the jump is given. An effect that fills backwards with {@code steps(2, start)} shows 0, not 0.5.
+     *
+     * <pre>{@code
+     * CgStepsEasing start = CgEasings.steps(2, CgStepsEasing.Jump.START);
+     * start.ease(0);            // 0.5: the motion has begun
+     * start.ease(0, true);      // 0: it has not
+     * }</pre>
+     */
+    public double ease(double t, boolean beforeStart) {
         double step = Math.floor(t * count) + before;
+        if (beforeStart && t * count == Math.floor(t * count)) step--;
         if (t >= 0 && step < 0) step = 0;
         if (t <= 1 && step > jumps) step = jumps;
         return step / jumps;

@@ -66,7 +66,7 @@ import com.crystalgraphics.util.trace.CgChannels;
  * call lasting 13-32 ms, and the wrappers could be collected and finalized — freeing those handles —
  * while the call was still running. Error correction was implicated only because it widened the
  * window. See {@code NativeReachability} and the "finalizers can free a handle mid-call" section of
- * {@code freetype-msdfgen-harfbuzz-bindings/AGENTS.md}.</p>
+ * {@code natives/fonts/AGENTS.md}.</p>
  */
 public class CgMsdfGenerator {
 
@@ -522,7 +522,7 @@ public class CgMsdfGenerator {
      * @return null for a glyph with no outline
      */
     @Nullable
-    public static TrueDistance trueDistance(FreeTypeMSDFIntegration.Font font, int glyphId, int px,
+    public static TrueDistance trueDistance(FreeTypeMSDFIntegration.Font font, int glyphId, float px,
                                             float thresholdPx, boolean syntheticBold) {
         FreeTypeMSDFIntegration.GlyphData glyph;
         try {

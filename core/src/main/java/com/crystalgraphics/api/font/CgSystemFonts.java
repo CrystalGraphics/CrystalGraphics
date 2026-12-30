@@ -255,7 +255,7 @@ public final class CgSystemFonts {
      *
      * @throws java.io.UncheckedIOException when the file can no longer be read
      */
-    public CgFont load(CgSystemFontFace face, CgFontStyle style, int targetPx) {
+    public CgFont load(CgSystemFontFace face, CgFontStyle style, float targetPx) {
         if (face == null || style == null) {
             throw new IllegalArgumentException("face and style must not be null");
         }
@@ -284,15 +284,23 @@ public final class CgSystemFonts {
         Locale fixed = locale != null ? locale : Locale.getDefault();
         return new CgFontFallback() {
             @Override
-            public CgFont fontFor(int codePoint, CgFontStyle style, int targetPx) {
+            public CgFont fontFor(int codePoint, CgFontStyle style, float targetPx) {
                 return fontFor(codePoint, style, targetPx, null);
             }
 
             @Override
-            public CgFont fontFor(int codePoint, CgFontStyle style, int targetPx, Locale language) {
+            public CgFont fontFor(int codePoint, CgFontStyle style, float targetPx, Locale language) {
                 CgFont emoji = emojiFor(codePoint, targetPx);
-                if (emoji != null) return emoji;
-                
+                return emoji != null ? emoji : installed(codePoint, style, targetPx, language);
+            }
+
+            @Override
+            public CgFont textFontFor(int codePoint, CgFontStyle style, float targetPx) {
+                CgFont font = installed(codePoint, style, targetPx, null);
+                return font == null || font.isColourGlyph(codePoint) ? null : font;
+            }
+
+            private CgFont installed(int codePoint, CgFontStyle style, float targetPx, Locale language) {
                 CgSystemFontFace face = fallbackFor(codePoint, style, language != null ? language : fixed);
                 if (face == null) {
                     return null;
@@ -318,7 +326,7 @@ public final class CgSystemFonts {
      * used for this: Apple's and Noto's colour emoji are pictures this renderer cannot draw, Windows' Segoe UI Emoji
      * lacks newer emoji, and the block table would pick a one-colour symbol font first.
      */
-    private static CgFont emojiFor(int codePoint, int targetPx) {
+    private static CgFont emojiFor(int codePoint, float targetPx) {
         if (!emojiLoaded) {
             synchronized (CgSystemFonts.class) {
                 if (!emojiLoaded) {

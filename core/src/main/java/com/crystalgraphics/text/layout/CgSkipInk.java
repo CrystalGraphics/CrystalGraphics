@@ -41,7 +41,7 @@ final class CgSkipInk {
         synchronized (key.font().faceLock()) {
             FTFace face = key.font().getFtFace();
             try {
-                face.setPixelSizes(0, key.font().getTargetPx());
+                CgFont.setSize(face, key.font().getTargetPx());
                 face.loadGlyph(key.glyph(), FTLoadFlags.FT_LOAD_NO_BITMAP);
                 face.renderGlyph(FTRenderMode.FT_RENDER_MODE_NORMAL);
                 FTBitmap bitmap = face.getGlyphBitmap();

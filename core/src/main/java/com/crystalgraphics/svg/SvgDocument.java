@@ -1,6 +1,6 @@
 package com.crystalgraphics.svg;
 
-import com.crystalgraphics.image.codec.CgImageCaps;
+import com.crystalgraphics.media.image.codec.CgImageCaps;
 import com.crystalgraphics.storage.web.CgDataUrl;
 import com.crystalgraphics.storage.web.CgWeb;
 import java.io.UnsupportedEncodingException;

@@ -78,9 +78,10 @@ registerSingleJarPipeline(SingleJarSpec(
     // each LWJGL family, added once for every variant, never remapped -- which is the whole reason
     // the tier exists. A loader bundling its own would put four copies in the merge to reject.
     libraryProjects = listOf(":core", ":platform", ":freetype-msdfgen-harfbuzz-bindings",
+                             ":loader", ":desktop", ":media", ":runtime:lwjgl:desktop-host",
                              ":runtime:mc:shared", ":runtime:mc:forge-bootstrap", ":runtime:lwjgl:2", ":runtime:lwjgl:3",
                              ":runtime:lwjgl:vulkan", ":runtime:lwjgl:sdl"),
-    serviceOwners = listOf(":core", ":platform"),
+    serviceOwners = listOf(":core", ":platform", ":runtime:lwjgl:desktop-host"),
 
     // JOML IS NOT RELOCATED AND IS NOT IN THIS JAR. Both halves of that are D2, decided the hard way.
     //
@@ -138,7 +139,7 @@ registerSingleJarPipeline(SingleJarSpec(
         // The animation demo's characters: dev runs and the harness read them from the source tree
         exclude("assets/gokukit/**")
         // The text library's natives, which the client downloads once (CgFontNatives): 8 MB of a jar that needs one of five
-        exclude("natives/**")
+        exclude("natives/*/*freetype*")
 
         // The notice for what THIS jar carries, in the jar: MIT, BSD, Apache 2.0 and the FTL each
         // require it to reach whoever receives the binary.
@@ -156,7 +157,9 @@ registerSingleJarPipeline(SingleJarSpec(
     configureCheck = {
         forbiddenPrefixes.set(
             listOf("META-INF/versions/", "org/joml/", "de/javagl/", "com/fasterxml/", "org/yaml/", "com/mojang/brigadier/",
-                   "natives/"))
+                   // The text library's, by platform; the desktop library's natives ship in the jar
+                   "natives/windows-x64/freetype", "natives/linux-x64/libfreetype", "natives/linux-aarch64/libfreetype",
+                   "natives/macos-x64/libfreetype", "natives/macos-aarch64/libfreetype"))
         // The `:core` MODULE's packages, which are not called `core`: api is the public surface, gpu and
         // material the implementation, text the font stack.
         expectSingle.set(listOf("com/crystalgraphics/api/", "com/crystalgraphics/gpu/", "com/crystalgraphics/material/",
@@ -171,6 +174,9 @@ registerSingleJarPipeline(SingleJarSpec(
             // loaders actually construct -- the entry classes carry no annotation any more, so a jar
             // missing one of these loads nothing at all on that loader and says nothing about why.
             "META-INF/crystalgraphics/variants.json",
+            "com/crystalgraphics/desktophost/DesktopLibraryHost.class",
+            "META-INF/services/com.crystalgraphics.platform.CgDesktopLibrary",
+            "natives/windows-x64/crystal_desktop.dll",
             "com/crystalgraphics/mc/modern/fabric/FabricBootstrap.class",
             "com/crystalgraphics/mc/forge/ForgeBootstrap.class",
             "com/crystalgraphics/mc/modern/neoforge/NeoForgeBootstrap.class",
