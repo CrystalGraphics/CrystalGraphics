@@ -62,6 +62,16 @@ public class CgMediaPlayerTest {
     }
 
     @Test
+    public void aNetworkIsReadFurtherAhead() {
+        file.packets = 3000;
+        run(player(), 0.2);
+        int near = file.next;
+        file.next = 0;
+        run(player(opening -> new CgMediaPlayer.Opened(file, null, true)), 0.2);
+        assertTrue(near + " then " + file.next, file.next > near * 2);
+    }
+
+    @Test
     public void openingLoadsWithoutPlaying() {
         CgMediaPlayer player = player();
         run(player, 0.1);

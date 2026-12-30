@@ -47,13 +47,14 @@ public final class CgMedia {
         CgHlsSource at = CgWeb.isOfServer(url.trim())
                 ? new CgHlsSource(CgWeb.address(url.trim()), CgByteSource::openFromServer)
                 : new CgHlsSource(url.trim(), CgByteSource::open);
-        return player(() -> CgByteSource.open(url), CgMediaCaps.forPath(url), at);
+        boolean far = CgWeb.isOfServer(url.trim()) || url.trim().regionMatches(true, 0, "http", 0, 4) && url.contains("://");
+        return player(() -> CgByteSource.open(url), CgMediaCaps.forPath(url), at, far);
     }
 
     /** An address a server's UI named: fetched by the server and sent over the game's connection. */
     public static CgMediaPlayer openFromServer(String url) {
         return player(() -> CgByteSource.openFromServer(url), CgMediaCaps.strict(),
-                new CgHlsSource(CgWeb.address(url.trim()), CgByteSource::openFromServer));
+                new CgHlsSource(CgWeb.address(url.trim()), CgByteSource::openFromServer), true);
     }
 
     /**
@@ -69,7 +70,7 @@ public final class CgMedia {
         return player(() -> {
             if (bytes.length == 0) throw new IOException(name + " is empty");
             return CgByteSource.of(bytes);
-        }, CgMediaCaps.strict(), null);
+        }, CgMediaCaps.strict(), null, false);
     }
 
     private static volatile boolean gamePaused;
@@ -87,8 +88,11 @@ public final class CgMedia {
         CgByteSource open() throws IOException;
     }
 
-    /** {@code playlists} is how a playlist's neighbours are read, or null where it has none to name. */
-    private static CgMediaPlayer player(Opener source, CgMediaCaps caps, @Nullable CgHlsSource playlists) {
+    /**
+     * {@code playlists} is how a playlist's neighbours are read, or null where it has none to name; {@code far} reads
+     * further ahead, as for a network.
+     */
+    private static CgMediaPlayer player(Opener source, CgMediaCaps caps, @Nullable CgHlsSource playlists, boolean far) {
         CgJobLoop caller = CgJobLoop.current();
         CgMediaPlayer player = new CgMediaPlayer(opening -> {
             CgByteSource bytes = source.open();
@@ -97,9 +101,9 @@ public final class CgMedia {
                 if (playlists != null && isPlaylist(bytes)) {
                     bytes.close();
                     CgHlsDemuxer stream = CgHlsDemuxer.open(playlists, caps, opening);
-                    return new CgMediaPlayer.Opened(stream, stream::stop);
+                    return new CgMediaPlayer.Opened(stream, stream::stop, far);
                 }
-                return new CgMediaPlayer.Opened(CgFfmpegDemuxer.open(bytes, caps), bytes);
+                return new CgMediaPlayer.Opened(CgFfmpegDemuxer.open(bytes, caps), bytes, far);
             } catch (IOException | RuntimeException | UnsatisfiedLinkError e) {
                 bytes.close();
                 throw e;

@@ -86,6 +86,8 @@ public final class CgMediaPlayer implements AutoCloseable {
     private static final int AHEAD = RATE / 2;
     /** What each packet queue reads ahead to; both may run over while the other still wants more, to the cap. */
     private static final int AUDIO_PACKETS = 256, VIDEO_PACKETS = 60, AUDIO_BYTES = 2 << 20, QUEUE_CAP = 48 << 20, QUEUE_FLOOR = 8 << 20;
+    /** How many times as far ahead a network's packets are read: about half a minute, inside the same bytes. */
+    private static final int FAR = 6;
     private static final int QUEUE_BUDGET = CgVar.integer("crystalgraphics.media.buffer", 192 << 20, QUEUE_FLOOR, 1 << 30,
             "Bytes of packets every open player may queue between them; no player queues less than 8 MB.").get();
     private static final AtomicInteger PLAYERS = new AtomicInteger();
@@ -95,7 +97,10 @@ public final class CgMediaPlayer implements AutoCloseable {
     private static final long TIMEUPDATE_NANOS = 250_000_000L;
 
     /** The file once open, and what to close with it, which also unblocks a read in progress. */
-    record Opened(CgDemuxer demuxer, @Nullable Closeable source) {
+    record Opened(CgDemuxer demuxer, @Nullable Closeable source, boolean far) {
+        Opened(CgDemuxer demuxer, @Nullable Closeable source) {
+            this(demuxer, source, false);
+        }
     }
 
     /** Hands over what a release must close as soon as it has it, so a slow open can be cut short. */
@@ -114,6 +119,7 @@ public final class CgMediaPlayer implements AutoCloseable {
     // All guarded by this, but for what one thread alone uses
     private volatile boolean released;
     private boolean disposed, demuxing, paused = true, ended, seeking, waiting, muted, loop;
+    private boolean far;
     private float volume = 1;
     private double playbackRate = 1;
     private boolean pausesWithGame, gameHeld;
@@ -707,6 +713,7 @@ public final class CgMediaPlayer implements AutoCloseable {
         synchronized (this) {
             demuxer = opened.demuxer();
             source = opened.source();
+            far = opened.far();
             decoder = sounds;
             if (images != null) {
                 int count = threads;
@@ -743,11 +750,12 @@ public final class CgMediaPlayer implements AutoCloseable {
         int cap = Math.max(QUEUE_FLOOR, Math.min(QUEUE_CAP, QUEUE_BUDGET / Math.max(1, PLAYERS.get())));
         if (endOfFile || sound.bytes() + picture.bytes() >= cap) return false;
         boolean audio = audioStream >= 0;
-        if (audio && sound.size() < AUDIO_PACKETS && sound.bytes() < AUDIO_BYTES) return true;
+        int ahead = far ? FAR : 1;
+        if (audio && sound.size() < AUDIO_PACKETS * ahead && sound.bytes() < (long) AUDIO_BYTES * ahead) return true;
         if (video == null) return false;
         // Unseen with no sound, packets are read at the clock's pace, to be dropped
         if (unseen()) return !audio && videoRead < currentTime() + 1;
-        return picture.size() < VIDEO_PACKETS;
+        return picture.size() < VIDEO_PACKETS * ahead;
     }
 
     private void route(CgDemuxer.Packet packet) {
