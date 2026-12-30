@@ -245,8 +245,9 @@ public final class SvgTextLayout {
                 glyphs.add(new Glyph(text, glyph, i, penX + baselineShift(style, text, height), penY, turn + QUARTER, advance, 1f, 0f, top, advance, across));
                 penY += advance;
             } else {
-                // On its side, its middle on the line
-                glyphs.add(new Glyph(text, glyph, i, penX + baselineShift(style, text, height), penY, turn + QUARTER, w, 1f, 0f, -height / 2f, w, height));
+                // On its side: its middle on the line, or all sideways its baseline, as CSS Writing Modes has each
+                float top = sideways(text) ? baselineTop(style, text, measured) : -height / 2f;
+                glyphs.add(new Glyph(text, glyph, i, penX + (sideways(text) ? 0f : baselineShift(style, text, height)), penY, turn + QUARTER, w, 1f, 0f, top, w, height));
                 penY += w;
             }
         }
@@ -306,6 +307,11 @@ public final class SvgTextLayout {
         SvgNode text = g.owner();
         while (text.tag().equals(SvgText.SPAN) && text.parent() != null) text = text.parent();
         return vertical(text) && upright(g.owner(), g.text().codePointAt(0)) ? standing(g.text(), face) : null;
+    }
+
+    private static boolean sideways(SvgText text) {
+        String orientation = text.written("text-orientation");
+        return orientation != null && orientation.startsWith("sideways");
     }
 
     private static boolean upright(SvgText text, int cp) {
