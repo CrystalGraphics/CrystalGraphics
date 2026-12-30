@@ -455,7 +455,8 @@ public final class CgMediaPlayer implements AutoCloseable {
     }
 
     /**
-     * The file's text tracks, then those added. None shows until asked.
+     * The file's text tracks, then those added. None shows until asked. An ASS track is drawn into the video's
+     * picture by libass, styled as written, and has no {@link #activeCues}.
      *
      * <pre>{@code
      * player.on(CgMediaEvent.CUECHANGE, () -> caption.text(join(player.activeCues())));
@@ -479,7 +480,7 @@ public final class CgMediaPlayer implements AutoCloseable {
     }
 
     /**
-     * Adds a WebVTT or SubRip file as a text track, once it is read: it appears in {@link #textTracks} with a
+     * Adds a WebVTT, SubRip or ASS file as a text track, once it is read: it appears in {@link #textTracks} with a
      * {@link CgMediaEvent#CUECHANGE}. A file that will not read adds nothing.
      */
     public CgMediaPlayer addTextTrack(String url, String language, String label) {
@@ -493,7 +494,10 @@ public final class CgMediaPlayer implements AutoCloseable {
 
     /** A text track from a file already in memory. */
     public synchronized CgMediaPlayer addTextTrack(byte[] file, String language, String label) {
-        text.add(new CgMediaTrack(-1, CgMediaTrack.Kind.TEXT, "", language, label, false), CgSubtitles.parse(file));
+        boolean styled = CgMediaText.isAss(file);
+        CgMediaTrack track = new CgMediaTrack(-1, CgMediaTrack.Kind.TEXT, styled ? "ass" : "", language, label, false);
+        if (styled) text.add(track, file);
+        else text.add(track, CgSubtitles.parse(file));
         // The list of tracks changed, whatever shows
         cuesShown = -1;
         cuesChanged();
@@ -517,6 +521,11 @@ public final class CgMediaPlayer implements AutoCloseable {
         List<CgTextCue> cues = new ArrayList<>();
         text.active(currentTime(), cues);
         return cues;
+    }
+
+    /** The shown ASS track's renderer, or null. */
+    CgMediaAss ass() {
+        return text.ass();
     }
 
     private void cuesChanged() {
@@ -689,8 +698,9 @@ public final class CgMediaPlayer implements AutoCloseable {
             List<CgMediaTrack> heard = new ArrayList<>(), seen = new ArrayList<>(1);
             for (CgMediaTrack track : demuxer.tracks()) {
                 if (track.kind() == CgMediaTrack.Kind.AUDIO) heard.add(track);
-                else if (track.kind() == CgMediaTrack.Kind.TEXT) text.add(track);
-                else seen.add(track);
+                else if (track.kind() != CgMediaTrack.Kind.TEXT) seen.add(track);
+                else if (track.codec().equals("ass")) text.add(track, demuxer.codecData(track.stream()), demuxer.fonts());
+                else text.add(track);
             }
             pictured = Collections.unmodifiableList(seen);
             audio = Collections.unmodifiableList(heard);
@@ -1218,6 +1228,9 @@ public final class CgMediaPlayer implements AutoCloseable {
         if (decoder != null) decoder.close();
         if (nextDecoder != null) nextDecoder.close();
         if (video != null) video.close();
+        synchronized (this) {
+            text.close();
+        }
         if (screen != null) screen.release();
         if (demuxer != null) demuxer.close();
         closeQuietly(source);

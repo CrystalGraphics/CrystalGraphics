@@ -193,6 +193,16 @@ public final class CgHlsDemuxer implements CgDemuxer {
     }
 
     @Override
+    public synchronized byte[] codecData(int stream) {
+        return main.demuxer.codecData(stream);
+    }
+
+    @Override
+    public synchronized List<Font> fonts() {
+        return main.demuxer.fonts();
+    }
+
+    @Override
     @Nullable
     public synchronized AudioDecoder audio(int sampleRate, int channels) throws IOException {
         return sound != null ? sound.demuxer.audio(sampleRate, channels) : main.demuxer.audio(sampleRate, channels);

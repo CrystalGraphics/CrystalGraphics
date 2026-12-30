@@ -19,6 +19,7 @@ import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -41,8 +42,10 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
             "Decode video on the GPU. AUTO from 1080p: below that, copying frames back costs what it saves");
     private static final long HARDWARE_PIXELS = 1920L * 1080;
 
-    /** Text codecs whose packets are the words; styled ones (ASS) and pictures (PGS) are not read. */
-    private static final Set<String> TEXT = Set.of("subrip", "webvtt", "mov_text", "text");
+    /** Subtitle codecs that are text, ASS among them; pictures (PGS) are not read. */
+    private static final Set<String> TEXT = Set.of("subrip", "webvtt", "mov_text", "text", "ass");
+    /** The most a file's attached fonts may hold together. */
+    private static final long MOST_FONT_BYTES = 64L << 20;
 
     private final FfDemuxer file;
     private final Info info;
@@ -144,6 +147,26 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
     @Override
     public AudioDecoder audio(int stream, int sampleRate, int channels) throws IOException {
         return new Sound(FfDecoder.audio(file, file.streams().get(stream), sampleRate, channels), channels);
+    }
+
+    @Override
+    public byte[] codecData(int stream) {
+        return file.codecData(stream);
+    }
+
+    @Override
+    public List<Font> fonts() {
+        List<Font> fonts = new ArrayList<>();
+        long bytes = 0;
+        for (FfStream stream : file.streams()) {
+            if (stream.type() != FfStream.Type.ATTACHMENT) continue;
+            String name = file.tag(stream.index(), "filename"), lower = name.toLowerCase(Locale.ROOT);
+            if (!lower.endsWith(".ttf") && !lower.endsWith(".otf") && !lower.endsWith(".ttc")) continue;
+            byte[] data = file.codecData(stream.index());
+            if ((bytes += data.length) > MOST_FONT_BYTES) break;
+            fonts.add(new Font(name, data));
+        }
+        return fonts;
     }
 
     @Override

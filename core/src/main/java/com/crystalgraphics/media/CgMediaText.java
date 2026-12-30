@@ -10,6 +10,10 @@ import java.nio.ByteBuffer;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Set;
+import java.util.HashSet;
+import java.util.Arrays;
+import com.crystalgraphics.media.demux.CgDemuxer;
 import java.util.List;
 
 /** A player's text tracks and which is shown. Guarded by the player's lock. */
@@ -19,6 +23,12 @@ final class CgMediaText {
         private final CgMediaTrack info;
         /** By start, then as they came. */
         private final List<CgTextCue> cues = new ArrayList<>();
+        /** An ASS track's header, or a whole script; null for a track of cues. */
+        private byte[] script;
+        private boolean whole;
+        private List<CgDemuxer.Font> fonts = List.of();
+        private final List<CgMediaAss.Event> events = new ArrayList<>();
+        private final Set<Long> had = new HashSet<>();
         /** The longest cue, which bounds how far back one still showing can have started. */
         private double longest;
 
@@ -43,6 +53,8 @@ final class CgMediaText {
 
     private final List<Track> tracks = new ArrayList<>();
     private int showing = -1;
+    /** The shown track's renderer where it is ASS. Read without the lock by the video. */
+    private volatile CgMediaAss ass;
 
     static byte[] read(CgByteSource from) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -73,12 +85,55 @@ final class CgMediaText {
         tracks.add(track);
     }
 
+    /** An embedded ASS track: its header and the file's fonts. */
+    void add(CgMediaTrack info, byte[] header, List<CgDemuxer.Font> fonts) {
+        Track track = new Track(info);
+        track.script = header;
+        track.fonts = fonts;
+        tracks.add(track);
+    }
+
+    /** A whole ASS file. */
+    void add(CgMediaTrack info, byte[] script) {
+        Track track = new Track(info);
+        track.script = script;
+        track.whole = true;
+        tracks.add(track);
+    }
+
+    static boolean isAss(byte[] file) {
+        int at = file.length > 3 && (file[0] & 0xFF) == 0xEF && (file[1] & 0xFF) == 0xBB && (file[2] & 0xFF) == 0xBF ? 3 : 0;
+        String head = "[Script Info]";
+        if (file.length - at < head.length()) return false;
+        return new String(file, at, head.length(), StandardCharsets.US_ASCII).equalsIgnoreCase(head);
+    }
+
+    /** The renderer of the shown track where it is ASS, else null. Any thread. */
+    CgMediaAss ass() {
+        return ass;
+    }
+
+    /** Frees the renderer. */
+    void close() {
+        CgMediaAss old = ass;
+        ass = null;
+        if (old != null) old.close();
+    }
+
     int showing() {
         return showing;
     }
 
     void show(int index) {
-        showing = index < 0 || index >= tracks.size() ? -1 : index;
+        int to = index < 0 || index >= tracks.size() ? -1 : index;
+        if (to == showing) return;
+        showing = to;
+        close();
+        Track track = to < 0 ? null : tracks.get(to);
+        if (track == null || track.script == null) return;
+        CgMediaAss made = new CgMediaAss(track.script, track.whole, track.fonts);
+        for (CgMediaAss.Event event : track.events) made.add(event);
+        ass = made;
     }
 
     /** Whether the file's {@code stream} is one of the tracks. */
@@ -97,6 +152,15 @@ final class CgMediaText {
     void packet(int stream, long start, long duration, byte[] data) {
         Track track = of(stream);
         if (track == null || start == Long.MIN_VALUE || duration <= 0 || track.cues.size() >= CgSubtitles.MOST) return;
+        if (track.script != null) {
+            // Read again after a seek
+            if (track.events.size() < CgSubtitles.MOST && track.had.add(start * 1_000_003 + Arrays.hashCode(data))) {
+                CgMediaAss.Event event = new CgMediaAss.Event(start, duration, data);
+                track.events.add(event);
+                if (ass != null && showing >= 0 && tracks.get(showing) == track) ass.add(event);
+            }
+            return;
+        }
         int from = 0, length = data.length;
         if (track.info.codec().equals("mov_text")) {
             if (length < 2) return;

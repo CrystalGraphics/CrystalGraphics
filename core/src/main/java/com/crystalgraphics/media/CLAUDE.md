@@ -34,9 +34,11 @@ Lock order is player, then video (`CgMediaVideo`), then picture: never take the 
 - `CgMediaCaps` by where a file is from, enforced by the demuxer at open and by FFmpeg while it probes. The natives'
   `FfmpegFuzzTest` damages the fixtures; `FFMPEG_FUZZ=20000` for a long run. Change the shim and run it.
 - Text tracks: `subtitle/CgSubtitles` reads WebVTT and SRT; an embedded track's packets are read as they arrive,
-  shown or not (`CgMediaText`). Layout is the view's. A change of audio track is a seek, with the new decoder opened
+  shown or not (`CgMediaText`). Layout of those is the view's. A change of audio track is a seek, with the new decoder opened
   by the demux thread.
 - Pixels on the CPU (`snapshot()`, `CgMediaThumbnails`) come from `gpu/CgVideoPixels`, a port of `yuv.shader`'s maths:
   change the shader and change it too; the `media` scene compares them.
 - HLS: `demux/hls`. FFmpeg reads a playlist's segments as one forward-only file, and a seek opens a new demuxer at the
   segment holding the time; decoders outlive it. `CgHlsDemuxer.stop` must never wait on a fetch.
+- ASS is drawn into the picture by libass (`CgMediaAss`): the decode job fills each frame's `overlay()`, and the choosing
+  thread redraws it only where the track changed or a paused picture got events. No view does anything for it.

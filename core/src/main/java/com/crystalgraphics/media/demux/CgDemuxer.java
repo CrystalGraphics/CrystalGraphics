@@ -34,6 +34,19 @@ public interface CgDemuxer extends Closeable {
     /** An empty packet to read into; reused, and closed by whoever made it. */
     Packet packet();
 
+    /** A font a file carries for its subtitles. */
+    record Font(String name, byte[] data) {
+    }
+
+    /** What a track keeps beside its packets, such as an ASS track's header; empty where none. */
+    default byte[] codecData(int stream) {
+        return new byte[0];
+    }
+
+    default List<Font> fonts() {
+        return List.of();
+    }
+
     /** Whether a seek costs little enough to be made just to look: not over a stream of segments. */
     default boolean cheapSeeks() {
         return true;

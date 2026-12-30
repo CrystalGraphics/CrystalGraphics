@@ -22,7 +22,7 @@ public record CgMediaCaps(int maxSide, long maxPixels, int maxStreams) {
 
     private static final CgVar.Int MAX_PIXELS = CgVar.integer("crystalgraphics.media.maxPixels", 4096 * 2304, 1,
             Integer.MAX_VALUE, "The most pixels a frame of a video from a server or the web may have.");
-    private static final CgVar.Int MAX_STREAMS = CgVar.integer("crystalgraphics.media.maxStreams", 16, 1, 64,
+    private static final CgVar.Int MAX_STREAMS = CgVar.integer("crystalgraphics.media.maxStreams", 48, 1, 64,
             "The most tracks a media file from a server or the web may have.");
 
     /** This app's and this computer's files: up to 8K. */

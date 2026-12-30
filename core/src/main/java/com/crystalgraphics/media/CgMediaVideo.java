@@ -123,6 +123,11 @@ final class CgMediaVideo {
         if (frame == null) return false;
         shownAt = frame.time();
         last = frame;
+        CgMediaAss ass = player.ass();
+        // The track changed since it was decoded, or events came while it stands still
+        if (frame.overlay().source() != ass || ass != null && !moving && frame.overlay().revision() != ass.revision()) {
+            subtitle(frame);
+        }
         show.accept(frame);
         return true;
     }
@@ -207,7 +212,12 @@ final class CgMediaVideo {
         long end = frame.time() + frame.duration();
         decodedUpTo = Math.max(decodedUpTo, end);
         decoder.hurry(end < player.lateBefore(LATE));
-        if (staging && end > player.videoFrom()) frame.stage();
+        if (staging && end > player.videoFrom()) {
+            frame.stage();
+            subtitle(frame);
+        } else {
+            frame.overlay().clear();
+        }
         long from = player.videoFrom(); // never the player's lock under this one: the media thread holds them in that order
         synchronized (this) {
             if (before != null) free.add(before);
@@ -215,6 +225,12 @@ final class CgMediaVideo {
             if (end <= from) before = frame;
             else chooser.add(frame);
         }
+    }
+
+    private void subtitle(CgVideoFrame frame) {
+        CgMediaAss ass = player.ass();
+        if (ass == null) frame.overlay().clear();
+        else ass.draw(frame.time(), frame.width(), frame.height(), frame.overlay());
     }
 
     private boolean feed() throws IOException {

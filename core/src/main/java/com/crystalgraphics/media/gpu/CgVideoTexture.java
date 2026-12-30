@@ -10,6 +10,7 @@ import com.crystalgraphics.gpu.CgUploadLease;
 import com.crystalgraphics.gpu.resource.CgTexture2D;
 import com.crystalgraphics.gpu.resource.CgTextureDesc;
 import com.crystalgraphics.media.video.CgVideoFrame;
+import com.crystalgraphics.media.video.CgVideoOverlay;
 import com.crystalgraphics.platform.rhi.format.CgFormat;
 import com.crystalgraphics.render.graph.CgGraphTexture;
 import com.crystalgraphics.render.graph.CgLoad;
@@ -42,13 +43,18 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 public final class CgVideoTexture {
 
     private static final String SHADER = "crystalgraphics:shaders/media/yuv.shader";
+    private static final String SUBTITLES = "crystalgraphics:shaders/media/subtitle.shader";
+    private static final CgMesh QUAD = CgMesh.vertices(6, CgMeshTopology.TRIANGLES);
     private static final CgMesh FULLSCREEN = CgMesh.vertices(3, CgMeshTopology.TRIANGLES);
     private static final String[] SAMPLERS = {"_Luma", "_Cb", "_Cr", "_Alpha"};
     /** A graph texture is released by a recording: what waits for one. */
     private static final ConcurrentLinkedQueue<CgGraphTexture> DOOMED = new ConcurrentLinkedQueue<>();
 
     static {
-        CgPipelinePrecache.register("crystalgraphics:media", pipelines -> pipelines.addPass(SHADER));
+        CgPipelinePrecache.register("crystalgraphics:media", pipelines -> {
+            pipelines.addPass(SHADER);
+            pipelines.addPass(SUBTITLES);
+        });
     }
 
     private final CgTexture2D[] planes = new CgTexture2D[CgVideoFrame.PLANES];
@@ -58,16 +64,22 @@ public final class CgVideoTexture {
     private CgMaterialInstance material;
     @Nullable
     private CgGraphTexture colour;
-    private long shown = -1;
+    private long shown = -1, drawnOverlay, uploadedOverlay;
+    @Nullable
+    private CgTexture2D subtitles;
+    @Nullable
+    private CgMaterialInstance overlayMaterial;
 
-    /** Records {@code frame}'s upload and conversion into {@code into}, unless it already holds it. */
+    /** Records {@code frame}'s upload and conversion into {@code into}, unless it already holds it and its overlay. */
     public synchronized void show(CgVideoFrame frame, CgRecording into) {
         for (CgGraphTexture dead; (dead = DOOMED.poll()) != null; ) into.release(dead);
-        if (frame.serial() == shown || frame.planes() == 0) return;
+        CgVideoOverlay overlay = frame.overlay();
+        boolean same = frame.serial() == shown && planes[0] != null;
+        if (frame.planes() == 0 || frame.serial() == shown && overlay.content() == drawnOverlay) return;
         if (material == null) material = CgMaterial.load(SHADER).instance();
         boolean wide = frame.bitDepth() > 8;
         ByteBuffer pixels = frame.pixels();
-        for (int i = 0; i < frame.planes(); i++) {
+        for (int i = 0; !same && i < frame.planes(); i++) {
             boolean pair = frame.semiPlanar() && i == 1;
             CgFormat format = wide ? pair ? CgFormat.RGBA8_UNORM : CgFormat.RG8_UNORM
                     : pair ? CgFormat.RG8_UNORM : CgFormat.R8_UNORM;
@@ -94,8 +106,33 @@ public final class CgVideoTexture {
 
         CgRasterPass pass = into.raster("media.yuv").color(colour, CgLoad.CLEAR);
         pass.draw(FULLSCREEN, material);
+        if (overlay.content() != 0) subtitles(overlay, frame, pass);
         pass.end();
+        drawnOverlay = overlay.content();
         shown = frame.serial();
+    }
+
+    private void subtitles(CgVideoOverlay overlay, CgVideoFrame frame, CgRasterPass pass) {
+        if (overlayMaterial == null) overlayMaterial = CgMaterial.load(SUBTITLES).instance();
+        // The frame's size, so a line that grows does not make another texture
+        if (subtitles == null || subtitles.getWidth() != frame.width() || subtitles.getHeight() != frame.height()) {
+            if (subtitles != null) subtitles.release();
+            subtitles = CgTexture2D.create("crystalgraphics.video.subtitles",
+                    CgTextureDesc.of(frame.width(), frame.height(), CgFormat.RGBA8_UNORM));
+            overlayMaterial.sampler("_Subtitles", 0, subtitles, CgSampler.BILINEAR_CLAMP);
+            uploadedOverlay = 0;
+        }
+        if (uploadedOverlay != overlay.content()) {
+            ByteBuffer pixels = overlay.pixels();
+            pixels.limit(overlay.width() * overlay.height() * 4).position(0);
+            subtitles.write(0, 0, 0, overlay.width(), overlay.height(), CgFormat.RGBA8_UNORM, pixels);
+            pixels.clear();
+            uploadedOverlay = overlay.content();
+        }
+        float w = frame.width(), h = frame.height();
+        overlayMaterial.vec4("_Rect", overlay.x() / w, overlay.y() / h, overlay.width() / w, overlay.height() / h);
+        overlayMaterial.vec4("_Extent", overlay.width() / w, overlay.height() / h, 0, 0);
+        pass.draw(QUAD, overlayMaterial);
     }
 
     private static CgGraphTexture sized(@Nullable CgGraphTexture old, String name, int width, int height, CgFormat format) {
@@ -115,7 +152,7 @@ public final class CgVideoTexture {
         releasePlanes();
         if (colour != null) DOOMED.add(colour);
         colour = null;
-        material = null;
+        material = overlayMaterial = null;
         shown = -1;
     }
 
@@ -125,6 +162,8 @@ public final class CgVideoTexture {
             if (planes[i] != null) planes[i].release();
             planes[i] = null;
         }
+        if (subtitles != null) subtitles.release();
+        subtitles = null;
     }
 
     private void uniforms(CgVideoFrame frame, boolean wide) {

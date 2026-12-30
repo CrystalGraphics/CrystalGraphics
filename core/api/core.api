@@ -12116,6 +12116,8 @@ com/crystalgraphics/media/demux/CgDemuxer
   implements java/io/Closeable
   method public audio (III)Lcom/crystalgraphics/media/demux/CgDemuxer$AudioDecoder;
   method public cheapSeeks ()Z
+  method public codecData (I)[B
+  method public fonts ()Ljava/util/List;
   method public softwareVideo (IJ)Lcom/crystalgraphics/media/demux/CgDemuxer$VideoDecoder;
   method public tracks ()Ljava/util/List;
   method public,abstract audio (II)Lcom/crystalgraphics/media/demux/CgDemuxer$AudioDecoder;
@@ -12134,6 +12136,15 @@ com/crystalgraphics/media/demux/CgDemuxer$AudioDecoder
   method public,abstract flush ()V
   method public,abstract send (Lcom/crystalgraphics/media/demux/CgDemuxer$Packet;)Z
   method public,abstract time ()J
+com/crystalgraphics/media/demux/CgDemuxer$Font
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Ljava/lang/String;[B)V
+  method public data ()[B
+  method public name ()Ljava/lang/String;
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/media/demux/CgDemuxer$Info
   access public,final,record
   extends java/lang/Record
@@ -12175,6 +12186,8 @@ com/crystalgraphics/media/demux/CgFfmpegDemuxer
   method public audio (II)Lcom/crystalgraphics/media/demux/CgDemuxer$AudioDecoder;
   method public audio (III)Lcom/crystalgraphics/media/demux/CgDemuxer$AudioDecoder;
   method public close ()V
+  method public codecData (I)[B
+  method public fonts ()Ljava/util/List;
   method public info ()Lcom/crystalgraphics/media/demux/CgDemuxer$Info;
   method public packet ()Lcom/crystalgraphics/media/demux/CgDemuxer$Packet;
   method public read (Lcom/crystalgraphics/media/demux/CgDemuxer$Packet;)Z
@@ -12195,6 +12208,8 @@ com/crystalgraphics/media/demux/hls/CgHlsDemuxer
   method public audio (III)Lcom/crystalgraphics/media/demux/CgDemuxer$AudioDecoder;
   method public cheapSeeks ()Z
   method public close ()V
+  method public codecData (I)[B
+  method public fonts ()Ljava/util/List;
   method public info ()Lcom/crystalgraphics/media/demux/CgDemuxer$Info;
   method public packet ()Lcom/crystalgraphics/media/demux/CgDemuxer$Packet;
   method public read (Lcom/crystalgraphics/media/demux/CgDemuxer$Packet;)Z
@@ -12701,6 +12716,7 @@ com/crystalgraphics/media/video/CgVideoFrame
   method public fullRange ()Z
   method public height ()I
   method public matrix ()I
+  method public overlay ()Lcom/crystalgraphics/media/video/CgVideoOverlay;
   method public pixels ()Ljava/nio/ByteBuffer;
   method public pixels (I)Ljava/nio/ByteBuffer;
   method public plane (IIII)V
@@ -12728,6 +12744,21 @@ com/crystalgraphics/media/video/CgVideoFrameChooser
   method public clear ()V
   method public dropped ()J
   method public size ()I
+com/crystalgraphics/media/video/CgVideoOverlay
+  access public,final
+  extends java/lang/Object
+  method public <init> ()V
+  method public clear ()V
+  method public content ()J
+  method public height ()I
+  method public pixels ()Ljava/nio/ByteBuffer;
+  method public pixels (I)Ljava/nio/ByteBuffer;
+  method public revision ()J
+  method public set (Ljava/lang/Object;JIIIIJ)V
+  method public source ()Ljava/lang/Object;
+  method public width ()I
+  method public x ()I
+  method public y ()I
 com/crystalgraphics/net/CgAudience
   access public,abstract,interface
   extends java/lang/Object

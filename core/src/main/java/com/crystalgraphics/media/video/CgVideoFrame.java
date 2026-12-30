@@ -40,6 +40,13 @@ public final class CgVideoFrame {
     private ByteBuffer pixels = ByteBuffer.allocateDirect(0);
     private final CgUploadLease[] staged = new CgUploadLease[PLANES];
 
+    private final CgVideoOverlay overlay = new CgVideoOverlay();
+
+    /** What is drawn over it. Not cleared by {@link #describe}: whoever draws it says what it holds. */
+    public CgVideoOverlay overlay() {
+        return overlay;
+    }
+
     /** Starts it again with no planes. */
     public void describe(long time, long duration, int width, int height, int bitDepth) {
         unstage();
