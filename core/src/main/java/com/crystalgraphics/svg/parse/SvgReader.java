@@ -257,7 +257,7 @@ public final class SvgReader {
             case "path" -> made = SvgShape.path("");
             case "rect" -> made = SvgShape.rect(0, 0, 0, 0);
             case "circle" -> made = SvgShape.circle(0, 0, 0);
-            case "ellipse" -> made = SvgShape.ellipse(0, 0, 0, 0);
+            case "ellipse" -> made = SvgShape.ellipse();
             case "line" -> {
                 float[] ends = {number(e, "x1"), number(e, "y1"), number(e, "x2"), number(e, "y2")};
                 made = SvgShape.line(ends[0], ends[1], ends[2], ends[3]);
