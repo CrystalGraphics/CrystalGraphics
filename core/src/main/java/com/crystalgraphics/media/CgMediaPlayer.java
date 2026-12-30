@@ -7,6 +7,8 @@ import com.crystalgraphics.media.demux.CgDemuxer;
 import com.crystalgraphics.media.audio.sound.CgSoundClass;
 import com.crystalgraphics.media.gpu.CgVideoTexture;
 import com.crystalgraphics.media.video.CgVideoFrame;
+import com.crystalgraphics.render.CgRenderer;
+import com.crystalgraphics.render.graph.CgRecording;
 import javax.annotation.Nullable;
 
 import java.io.Closeable;
@@ -34,7 +36,7 @@ import java.util.function.LongSupplier;
  * }</pre>
  *
  * <pre>{@code
- * // video: each redraw, on the render thread
+ * // video: each redraw, on the render thread; frame(recording) from a paint that records
  * CgTexture picture = player.frame();
  * if (picture != null) canvas.image(picture, x, y, w, h);
  * }</pre>
@@ -124,6 +126,8 @@ public final class CgMediaPlayer implements AutoCloseable {
     @Nullable
     private volatile CgVideoTexture screen;
     private Consumer<CgVideoFrame> show;
+    @Nullable
+    private CgRecording into, own;
     private double videoRead, clockMedia;
     private long clockNanos;
 
@@ -559,18 +563,36 @@ public final class CgMediaPlayer implements AutoCloseable {
     }
 
     /**
-     * The picture for this redraw, or null before there is one and for sound. Render thread, inside a frame; asking is
-     * what keeps pictures decoding, and the last one stays while paused or seeking.
+     * The picture for this redraw, or null before there is one and for sound, with its upload recorded into
+     * {@code into}: draw it after that. Any recording thread, one at a time; asking is what keeps pictures decoding,
+     * and the last one stays while paused or seeking.
+     *
+     * <pre>{@code
+     * ctx.passes(recording -> picture = player.frame(recording));   // CrystalGUI, in a paint
+     * if (picture != null) ctx.canvas().image(picture, x, y, w, h);
+     * }</pre>
      */
     @Nullable
-    public CgTexture frame() {
+    public CgTexture frame(CgRecording into) {
         if (video == null || released) return null;
         if (screen == null) {
             screen = new CgVideoTexture();
-            show = screen::show;
+            show = frame -> screen.show(frame, this.into);
         }
+        this.into = into;
         picture(show);
+        this.into = null;
         return screen.texture();
+    }
+
+    /** {@link #frame(CgRecording)} drawn at once: the render thread, inside a frame and outside any recording. */
+    @Nullable
+    public CgTexture frame() {
+        if (own == null) own = new CgRecording();
+        own.reset();
+        CgTexture picture = frame(own);
+        CgRenderer.executeNow(own);
+        return picture;
     }
 
     /** Pictures that came too late to be shown. */

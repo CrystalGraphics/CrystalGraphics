@@ -11406,6 +11406,7 @@ com/crystalgraphics/media/CgMediaPlayer
   method public ended ()Z
   method public error ()Lcom/crystalgraphics/media/CgMediaError;
   method public frame ()Lcom/crystalgraphics/api/texture/CgTexture;
+  method public frame (Lcom/crystalgraphics/render/graph/CgRecording;)Lcom/crystalgraphics/api/texture/CgTexture;
   method public hasAudio ()Z
   method public hasVideo ()Z
   method public loop ()Z
@@ -12105,7 +12106,7 @@ com/crystalgraphics/media/gpu/CgVideoTexture
   extends java/lang/Object
   method public <init> ()V
   method public release ()V
-  method public show (Lcom/crystalgraphics/media/video/CgVideoFrame;)V
+  method public show (Lcom/crystalgraphics/media/video/CgVideoFrame;Lcom/crystalgraphics/render/graph/CgRecording;)V
   method public texture ()Lcom/crystalgraphics/api/texture/CgTexture;
 com/crystalgraphics/media/image/CgImage
   access public,final
