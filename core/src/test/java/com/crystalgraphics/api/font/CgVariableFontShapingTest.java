@@ -26,6 +26,21 @@ public class CgVariableFontShapingTest {
         return sum;
     }
 
+    /** Plex asks FreeType for whole pixels to the em; the advances still have to be the fractional size's. */
+    @Test
+    public void advancesAtAFractionalSizeSurviveRasters() throws Exception {
+        CgFont font = CgFont.load("src/test/resources/fonts/IBMPlexSans-Regular.ttf", CgFontStyle.REGULAR, 17.33f);
+        int before = width(font);
+        for (int raster = 0; raster < 2; raster++) {
+            synchronized (font.faceLock()) {
+                font.getFtFace().setPixelSizes(0, 37);
+                font.restoreBaseFontSizeForShaping();
+            }
+        }
+        assertEquals(before, width(font), 2);
+        font.dispose();
+    }
+
     @Test
     public void advancesSurviveARasterAtAnotherSize() throws Exception {
         CgFont plain = CgFont.load(PLEX, CgFontStyle.REGULAR, 128);
