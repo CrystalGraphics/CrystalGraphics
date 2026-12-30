@@ -540,10 +540,10 @@ public final class SvgTextLayout {
         String written = style.baselineShift();
         if (written == null) return 0f;
         String v = written.trim().toLowerCase(Locale.ROOT);
-        if (v.equals("sub")) return -lineHeight * 0.2f;
-        if (v.equals("super")) return lineHeight * 0.33f;
+        if (v.equals("sub")) return -lineHeight / 2f;
+        if (v.equals("super")) return lineHeight / 2f;
         float[] n = SvgReader.numbersOf(v);
         if (n.length == 0) return 0f;
-        return v.endsWith("%") ? n[0] / 100f * lineHeight : n[0];
+        return v.endsWith("%") ? n[0] / 100f * style.font().getTargetPx() : n[0];
     }
 }

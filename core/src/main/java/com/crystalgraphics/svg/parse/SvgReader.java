@@ -72,7 +72,7 @@ public final class SvgReader {
     private static final Pattern NUMBER = Pattern.compile("[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?");
     private static final Pattern FUNCTION = Pattern.compile("([A-Za-z]+)\\s*\\(([^)]*)\\)");
     private static final Set<String> LENGTHS = Set.of("x", "y", "cx", "cy", "r", "rx", "ry", "width", "height",
-            "stroke-width", "stroke-dashoffset", "font-size", "letter-spacing", "word-spacing");
+            "stroke-width", "stroke-dashoffset", "font-size", "letter-spacing", "word-spacing", "baseline-shift");
 
     /** An XML parser feature name, which looks like an address and is not one. */
     private static final String APACHE = "http:" + "//apache.org/xml/features/";
