@@ -8,9 +8,13 @@ import java.util.function.Function;
 
 import javax.annotation.Nullable;
 
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+
 import com.crystalgraphics.api.text.CgShapedRun;
 import com.crystalgraphics.api.text.CgTextLayout;
 import com.crystalgraphics.api.vector.CgVectorPath;
+import com.crystalgraphics.svg.SvgGeometry;
 import com.crystalgraphics.svg.SvgNode;
 import com.crystalgraphics.svg.element.SvgShape;
 import com.crystalgraphics.svg.element.SvgText;
@@ -327,6 +331,7 @@ public final class SvgTextLayout {
         CgVectorPath path = pathOf(text);
         if (path == null) return;
         var contours = SvgPaths.flatten(path);
+        moved(text, path, contours);
         if (text.rightSide()) contours = backwards(contours);
         float total = SvgPaths.length(contours);
         if (!(total > 0f)) return;
@@ -401,6 +406,22 @@ public final class SvgTextLayout {
         if (text.pathData() != null) return SvgPathData.parse(text.pathData());
         if (text.document() == null || !(text.document().find(text.pathId()) instanceof SvgShape shape)) return null;
         return shape.geometry(shape.svgStyle(), vw, vh);
+    }
+
+    /** Takes the path element's own {@code transform}: the text follows the path where it is drawn, not where written. */
+    private void moved(SvgText text, CgVectorPath path, List<float[][]> contours) {
+        if (text.pathData() != null || text.document() == null
+                || !(text.document().find(text.pathId()) instanceof SvgShape shape)) return;
+        Matrix4f m = SvgGeometry.transform(shape, shape.svgStyle(), path, vw, vh);
+        if (m == null) return;
+        Vector3f p = new Vector3f();
+        for (float[][] contour : contours) {
+            for (float[] point : contour) {
+                m.transformPosition(point[0], point[1], 0f, p);
+                point[0] = p.x;
+                point[1] = p.y;
+            }
+        }
     }
 
     /** A {@code startOffset} that is no percentage is in the path's {@code pathLength} units, where it declares any. */
