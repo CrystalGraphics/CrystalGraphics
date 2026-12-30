@@ -24,6 +24,8 @@ public enum CgMediaEvent {
     ENDED,
     VOLUMECHANGE,
     RATECHANGE,
+    /** {@link CgMediaPlayer#activeCues()} changed. */
+    CUECHANGE,
     /** It cannot go on; {@link CgMediaPlayer#error()} says why. */
     ERROR
 }

@@ -1,11 +1,13 @@
 package com.crystalgraphics.media.demux;
 
+import com.crystalgraphics.media.CgMediaTrack;
 import com.crystalgraphics.media.video.CgVideoFrame;
 
 import javax.annotation.Nullable;
 
 import java.io.Closeable;
 import java.io.IOException;
+import java.util.List;
 
 /**
  * An opened media file as the player reads it: what it holds, its compressed packets in order, and decoders for them.
@@ -42,6 +44,16 @@ public interface CgDemuxer extends Closeable {
     @Nullable
     AudioDecoder audio(int sampleRate, int channels) throws IOException;
 
+    /** Its audio tracks that decode and its text tracks, in the file's order. */
+    default List<CgMediaTrack> tracks() {
+        return List.of();
+    }
+
+    /** A decoder of the audio track at {@code stream}, one of {@link #tracks}: the reading thread's to call. */
+    default AudioDecoder audio(int stream, int sampleRate, int channels) throws IOException {
+        throw new IOException("It has one audio track");
+    }
+
     /**
      * A decoder of the video track, or null where it has none. Call before the first read.
      *
@@ -71,6 +83,21 @@ public interface CgDemuxer extends Closeable {
 
         /** Decoding may start here. */
         boolean key();
+
+        /** When what it holds is shown, {@link Long#MIN_VALUE} where unknown. */
+        default long time() {
+            return Long.MIN_VALUE;
+        }
+
+        /** How long it is shown, 0 where unknown. */
+        default long duration() {
+            return 0;
+        }
+
+        /** A copy of its bytes: what a text track's packet says. */
+        default byte[] bytes() {
+            return new byte[0];
+        }
 
         @Override
         void close();

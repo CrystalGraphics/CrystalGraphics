@@ -1,6 +1,7 @@
 package com.crystalgraphics.media.demux;
 
 import com.crystalgraphics.media.CgMediaCaps;
+import com.crystalgraphics.media.CgMediaTrack;
 import com.crystalgraphics.media.ffmpeg.FfDecoder;
 import com.crystalgraphics.media.ffmpeg.FfDemuxer;
 import com.crystalgraphics.media.ffmpeg.FfFrame;
@@ -16,6 +17,9 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
 
 /**
  * {@link CgDemuxer} over FFmpeg and a {@link CgByteSource}. The source stays its opener's to close.
@@ -36,6 +40,9 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
     private static final CgVar.Choice<Hardware> HARDWARE = CgVar.choice("crystalgraphics.media.hardware", Hardware.AUTO,
             "Decode video on the GPU. AUTO from 1080p: below that, copying frames back costs what it saves");
     private static final long HARDWARE_PIXELS = 1920L * 1080;
+
+    /** Text codecs whose packets are the words; styled ones (ASS) and pictures (PGS) are not read. */
+    private static final Set<String> TEXT = Set.of("subrip", "webvtt", "mov_text", "text");
 
     private final FfDemuxer file;
     private final Info info;
@@ -105,8 +112,25 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
     }
 
     @Override
+    public List<CgMediaTrack> tracks() {
+        List<CgMediaTrack> tracks = new ArrayList<>();
+        for (FfStream stream : file.streams()) {
+            boolean audio = stream.type() == FfStream.Type.AUDIO && stream.decodable();
+            if (!audio && !(stream.type() == FfStream.Type.SUBTITLE && TEXT.contains(stream.codec()))) continue;
+            tracks.add(new CgMediaTrack(stream.index(), audio ? CgMediaTrack.Kind.AUDIO : CgMediaTrack.Kind.TEXT,
+                    stream.codec(), stream.language(), stream.title(), stream.isDefault()));
+        }
+        return tracks;
+    }
+
+    @Override
+    public AudioDecoder audio(int stream, int sampleRate, int channels) throws IOException {
+        return new Sound(FfDecoder.audio(file, file.streams().get(stream), sampleRate, channels), channels);
+    }
+
+    @Override
     public Packet packet() {
-        return new Held();
+        return new Held(start);
     }
 
     @Override
@@ -123,7 +147,7 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
     @Nullable
     public AudioDecoder audio(int sampleRate, int channels) throws IOException {
         if (info.audioTrack() < 0) return null;
-        return new Sound(FfDecoder.audio(file, file.streams().get(info.audioTrack()), sampleRate, channels), channels);
+        return audio(info.audioTrack(), sampleRate, channels);
     }
 
     @Override
@@ -143,6 +167,28 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
 
     private static final class Held implements Packet {
         private final FfPacket packet = new FfPacket();
+        private final long start;
+
+        private Held(long start) {
+            this.start = start;
+        }
+
+        @Override
+        public long time() {
+            return packet.pts() == FfDemuxer.NO_TIME ? Long.MIN_VALUE : packet.pts() - start;
+        }
+
+        @Override
+        public long duration() {
+            return Math.max(0, packet.duration());
+        }
+
+        @Override
+        public byte[] bytes() {
+            byte[] bytes = new byte[packet.size()];
+            packet.data(bytes);
+            return bytes;
+        }
 
         @Override
         public int track() {

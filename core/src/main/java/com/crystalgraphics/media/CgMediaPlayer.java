@@ -9,6 +9,15 @@ import com.crystalgraphics.media.gpu.CgVideoTexture;
 import com.crystalgraphics.media.video.CgVideoFrame;
 import com.crystalgraphics.render.CgRenderer;
 import com.crystalgraphics.render.graph.CgRecording;
+import com.crystalgraphics.job.CgJob;
+import com.crystalgraphics.job.CgJobLane;
+import com.crystalgraphics.media.subtitle.CgSubtitles;
+import com.crystalgraphics.media.subtitle.CgTextCue;
+import com.crystalgraphics.storage.web.CgByteSource;
+import java.util.ArrayList;
+import java.util.Collections;
+import org.apache.logging.log4j.Logger;
+import org.apache.logging.log4j.LogManager;
 import javax.annotation.Nullable;
 
 import java.io.Closeable;
@@ -59,6 +68,8 @@ import java.util.function.LongSupplier;
  * </ul>
  */
 public final class CgMediaPlayer implements AutoCloseable {
+
+    private static final Logger LOG = LogManager.getLogger("CrystalGraphics");
 
     /** How much is ready to play, as the HTML {@code readyState}. */
     public enum ReadyState { HAVE_NOTHING, HAVE_METADATA, HAVE_CURRENT_DATA, HAVE_FUTURE_DATA, HAVE_ENOUGH_DATA }
@@ -122,6 +133,15 @@ public final class CgMediaPlayer implements AutoCloseable {
     /** Nothing has drawn it lately: pictures are dropped until it has, then taken up at a keyframe. */
     private boolean needKey;
     private long lastSeen, lastChosen;
+    private final CgMediaText text = new CgMediaText();
+    private long cuesShown;
+    /** The audio stream played, or being changed to; {@code decoderStream} is the one {@code decoder} reads. */
+    private int audioStream = -1, decoderStream = -1;
+    /** Opened by the demux thread for a change of track, taken at the next restart. */
+    @Nullable
+    private CgDemuxer.AudioDecoder nextDecoder;
+    private List<CgMediaTrack> audio = List.of();
+
     // The drawing thread's
     @Nullable
     private volatile CgVideoTexture screen;
@@ -345,7 +365,106 @@ public final class CgMediaPlayer implements AutoCloseable {
     }
 
     public synchronized boolean hasAudio() {
-        return info != null && info.audioTrack() >= 0;
+        return audioStream >= 0;
+    }
+
+    // -- tracks --------------------------------------------------------------------------------------------------
+
+    /** The file's audio tracks; empty before its metadata. */
+    public synchronized List<CgMediaTrack> audioTracks() {
+        return audio;
+    }
+
+    /** Which of {@link #audioTracks} plays, -1 for none. */
+    public synchronized int audioTrack() {
+        for (int i = 0; i < audio.size(); i++) if (audio.get(i).stream() == audioStream) return i;
+        return -1;
+    }
+
+    /** Plays another of {@link #audioTracks}, from where it is. */
+    public CgMediaPlayer audioTrack(int index) {
+        synchronized (this) {
+            if (released || error != null || index < 0 || index >= audio.size()) return this;
+            int stream = audio.get(index).stream();
+            if (stream == audioStream) return this;
+            double at = currentTime();
+            audioStream = stream;
+            seekLocked(at);
+        }
+        wake.run();
+        return this;
+    }
+
+    /**
+     * The file's text tracks, then those added. None shows until asked.
+     *
+     * <pre>{@code
+     * player.on(CgMediaEvent.CUECHANGE, () -> caption.text(join(player.activeCues())));
+     * player.addTextTrack("https://example.com/en.vtt", "en", "English");
+     * player.textTrack(0);
+     * }</pre>
+     */
+    public synchronized List<CgMediaTrack> textTracks() {
+        return text.tracks();
+    }
+
+    /** Which of {@link #textTracks} shows, -1 for none. */
+    public synchronized int textTrack() {
+        return text.showing();
+    }
+
+    public synchronized CgMediaPlayer textTrack(int index) {
+        text.show(index);
+        cuesChanged();
+        return this;
+    }
+
+    /**
+     * Adds a WebVTT or SubRip file as a text track, once it is read: it appears in {@link #textTracks} with a
+     * {@link CgMediaEvent#CUECHANGE}. A file that will not read adds nothing.
+     */
+    public CgMediaPlayer addTextTrack(String url, String language, String label) {
+        return addTextTrack(() -> CgByteSource.open(url), language, label);
+    }
+
+    /** As {@link #addTextTrack(String, String, String)}, for an address a server's UI names. */
+    public CgMediaPlayer addTextTrackFromServer(String url, String language, String label) {
+        return addTextTrack(() -> CgByteSource.openFromServer(url), language, label);
+    }
+
+    /** A text track from a file already in memory. */
+    public synchronized CgMediaPlayer addTextTrack(byte[] file, String language, String label) {
+        text.add(new CgMediaTrack(-1, CgMediaTrack.Kind.TEXT, "", language, label, false), CgSubtitles.parse(file));
+        // The list of tracks changed, whatever shows
+        cuesShown = -1;
+        cuesChanged();
+        return this;
+    }
+
+    private CgMediaPlayer addTextTrack(CgMedia.Opener opener, String language, String label) {
+        CgJob.executor(CgJobLane.BACKGROUND).execute(() -> {
+            try (CgByteSource from = opener.open()) {
+                byte[] file = CgMediaText.read(from);
+                if (!released) addTextTrack(file, language, label);
+            } catch (IOException | RuntimeException e) {
+                LOG.warn("No subtitles from {}: {}", label, e.toString());
+            }
+        });
+        return this;
+    }
+
+    /** The shown track's cues at {@link #currentTime}, earliest first. */
+    public synchronized List<CgTextCue> activeCues() {
+        List<CgTextCue> cues = new ArrayList<>();
+        text.active(currentTime(), cues);
+        return cues;
+    }
+
+    private void cuesChanged() {
+        long now = text.active(currentTime(), null);
+        if (now == cuesShown) return;
+        cuesShown = now;
+        emit(CgMediaEvent.CUECHANGE);
     }
 
     public synchronized boolean hasVideo() {
@@ -436,6 +555,7 @@ public final class CgMediaPlayer implements AutoCloseable {
                 return true;
             }
             if (demuxGeneration != mine) {
+                changeTrack(file);
                 // A file just opened is already at its start
                 if (demuxGeneration >= 0 || to > 0) file.seek((long) (to * 1e6));
                 synchronized (this) {
@@ -464,17 +584,46 @@ public final class CgMediaPlayer implements AutoCloseable {
         return false;
     }
 
+    /** Opens the decoder a change of audio track asked for: the demuxer is this thread's. */
+    private void changeTrack(CgDemuxer file) {
+        int wanted;
+        synchronized (this) {
+            wanted = audioStream;
+            if (wanted == decoderStream) return;
+        }
+        try {
+            CgDemuxer.AudioDecoder next = file.audio(wanted, RATE, CHANNELS);
+            synchronized (this) {
+                if (nextDecoder != null) nextDecoder.close();
+                nextDecoder = next;
+                decoderStream = wanted;
+            }
+        } catch (IOException e) {
+            LOG.warn("That audio track will not play: {}", e.getMessage());
+            synchronized (this) {
+                audioStream = decoderStream;
+            }
+        }
+    }
+
     private void open() throws IOException {
         Opened opened = opener.open(this::opening);
-        CgDemuxer.AudioDecoder audio = opened.demuxer().audio(RATE, CHANNELS);
+        CgDemuxer.AudioDecoder sounds = opened.demuxer().audio(RATE, CHANNELS);
         CgDemuxer.VideoDecoder images = opened.demuxer().video(THREADS, MAX_PIXELS);
         synchronized (this) {
             demuxer = opened.demuxer();
             source = opened.source();
-            decoder = audio;
+            decoder = sounds;
             if (images != null) video = new CgMediaVideo(this, images, pictures);
             lastSeen = nanos.getAsLong();
             info = demuxer.info();
+            audioStream = decoderStream = info.audioTrack();
+            List<CgMediaTrack> heard = new ArrayList<>();
+            for (CgMediaTrack track : demuxer.tracks()) {
+                if (track.kind() == CgMediaTrack.Kind.AUDIO) heard.add(track);
+                else text.add(track);
+            }
+            audio = Collections.unmodifiableList(heard);
             state = ReadyState.HAVE_METADATA;
             emit(CgMediaEvent.DURATIONCHANGE);
             emit(CgMediaEvent.LOADEDMETADATA);
@@ -492,7 +641,7 @@ public final class CgMediaPlayer implements AutoCloseable {
 
     private boolean wantsPackets() {
         if (endOfFile || sound.bytes() + picture.bytes() >= QUEUE_CAP) return false;
-        boolean audio = info.audioTrack() >= 0;
+        boolean audio = audioStream >= 0;
         if (audio && sound.size() < AUDIO_PACKETS && sound.bytes() < AUDIO_BYTES) return true;
         if (video == null) return false;
         // Unseen with no sound, packets are read at the clock's pace, to be dropped
@@ -501,12 +650,14 @@ public final class CgMediaPlayer implements AutoCloseable {
     }
 
     private void route(CgDemuxer.Packet packet) {
-        if (info.audioTrack() >= 0 && packet.track() == info.audioTrack()) {
+        if (audioStream >= 0 && packet.track() == audioStream) {
             sound.add(packet);
             return;
         }
+        // Every text track is read as it comes, so that one turned on mid-way has its words
+        if (text.takes(packet.track())) text.packet(packet.track(), packet.time(), packet.duration(), packet.bytes());
         if (video != null && packet.track() == info.videoTrack()) {
-            if (info.audioTrack() < 0) videoRead += 1.0 / 30;
+            if (audioStream < 0) videoRead += 1.0 / 30;
             if (unseen()) needKey = true;
             else if (!needKey || packet.key()) {
                 needKey = false;
@@ -721,6 +872,11 @@ public final class CgMediaPlayer implements AutoCloseable {
     private void restart() {
         decodeGeneration = generation;
         if (voice != null) sink.stop(voice);
+        if (nextDecoder != null) {
+            if (decoder != null) decoder.close();
+            decoder = nextDecoder;
+            nextDecoder = null;
+        }
         if (decoder != null) decoder.flush();
         if (held != null) spare.add(held);
         held = null;
@@ -829,6 +985,7 @@ public final class CgMediaPlayer implements AutoCloseable {
     }
 
     private void advance() {
+        cuesChanged();
         boolean held = pausesWithGame && CgMedia.gamePaused();
         if (held != gameHeld) {
             gameHeld = held;
@@ -974,6 +1131,7 @@ public final class CgMediaPlayer implements AutoCloseable {
             spare.clear();
         }
         if (decoder != null) decoder.close();
+        if (nextDecoder != null) nextDecoder.close();
         if (video != null) video.close();
         if (screen != null) screen.release();
         if (demuxer != null) demuxer.close();

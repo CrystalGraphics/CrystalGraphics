@@ -1,0 +1,86 @@
+package com.crystalgraphics.media;
+
+import com.crystalgraphics.media.demux.CgDemuxer;
+import com.crystalgraphics.media.demux.CgFfmpegDemuxer;
+import com.crystalgraphics.media.subtitle.CgSubtitles;
+import com.crystalgraphics.media.subtitle.CgTextCue;
+import com.crystalgraphics.storage.web.CgByteSource;
+import org.junit.Test;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+
+public class CgMediaTracksTest {
+
+    @Test
+    public void webVttAndSubRipReadAlike() {
+        List<CgTextCue> vtt = parse("WEBVTT\n\nNOTE a comment\n\nintro\n00:01.000 --> 00:02.500 line:10% align:start\n"
+                + "<v Ann>Hello</v>\nthere\n\n00:00:00.500 --> 00:00:00.900\nfirst\n");
+        assertEquals(2, vtt.size());
+        assertEquals("first", vtt.get(0).plain());
+        CgTextCue second = vtt.get(1);
+        assertEquals("Hello\nthere", second.plain());
+        assertEquals(1, second.start(), 1e-9);
+        assertEquals(2.5, second.end(), 1e-9);
+        assertEquals(10, second.line(), 0);
+        assertEquals(CgTextCue.Align.START, second.align());
+
+        List<CgTextCue> srt = parse("\ufeff1\r\n00:00:01,000 --> 00:00:02,000\r\n{\\an8}<i>top</i> &amp; more\r\n\r\n"
+                + "2\r\nnot a time --> 00:00:09,000\r\nskipped\r\n");
+        assertEquals(1, srt.size());
+        assertEquals("top & more", srt.get(0).plain());
+        assertEquals(0, srt.get(0).line(), 0);
+    }
+
+    private static List<CgTextCue> parse(String file) {
+        return CgSubtitles.parse(file.getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    public void aFilesTracksAndItsEmbeddedCuesAreRead() throws IOException {
+        byte[] bytes;
+        try (InputStream in = getClass().getResourceAsStream("/media/tracks.mkv")) {
+            bytes = in.readAllBytes();
+        }
+        try (CgByteSource source = CgByteSource.of(bytes); CgDemuxer file = CgFfmpegDemuxer.open(source)) {
+            List<CgMediaTrack> tracks = file.tracks();
+            assertEquals(3, tracks.size());
+            assertEquals("jpn", tracks.get(1).language());
+            assertEquals("Second", tracks.get(1).label());
+            assertEquals(CgMediaTrack.Kind.TEXT, tracks.get(2).kind());
+
+            CgMediaText text = new CgMediaText();
+            text.add(tracks.get(2));
+            try (CgDemuxer.AudioDecoder second = file.audio(tracks.get(1).stream(), 48_000, 2);
+                 CgDemuxer.Packet packet = file.packet()) {
+                assertNotNull(second);
+                // Twice over, as a seek back reads them again
+                for (int round = 0; round < 2; round++) {
+                    while (file.read(packet)) {
+                        if (text.takes(packet.track())) {
+                            text.packet(packet.track(), packet.time(), packet.duration(), packet.bytes());
+                        }
+                    }
+                    file.seek(0);
+                }
+            }
+            text.show(0);
+            List<CgTextCue> shown = new ArrayList<>();
+            text.active(0.5, shown);
+            assertEquals(1, shown.size());
+            assertEquals("first line", shown.get(0).plain());
+            assertEquals(0.2, shown.get(0).start(), 0.002);
+            assertEquals(0.8, shown.get(0).end(), 0.002);
+            shown.clear();
+            assertEquals(0, text.active(0.9, shown));
+            text.active(1.2, shown);
+            assertEquals("second & last", shown.get(0).plain());
+        }
+    }
+}

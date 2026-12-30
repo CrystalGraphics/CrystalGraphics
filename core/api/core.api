@@ -11391,6 +11391,7 @@ com/crystalgraphics/media/CgMediaEvent
   extends java/lang/Enum
   field public,static,final CANPLAY Lcom/crystalgraphics/media/CgMediaEvent;
   field public,static,final CANPLAYTHROUGH Lcom/crystalgraphics/media/CgMediaEvent;
+  field public,static,final CUECHANGE Lcom/crystalgraphics/media/CgMediaEvent;
   field public,static,final DURATIONCHANGE Lcom/crystalgraphics/media/CgMediaEvent;
   field public,static,final ENDED Lcom/crystalgraphics/media/CgMediaEvent;
   field public,static,final ERROR Lcom/crystalgraphics/media/CgMediaEvent;
@@ -11411,6 +11412,13 @@ com/crystalgraphics/media/CgMediaPlayer
   access public,final
   extends java/lang/Object
   implements java/lang/AutoCloseable
+  method public activeCues ()Ljava/util/List;
+  method public addTextTrack (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaPlayer;
+  method public addTextTrack ([BLjava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaPlayer;
+  method public addTextTrackFromServer (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaPlayer;
+  method public audioTrack ()I
+  method public audioTrack (I)Lcom/crystalgraphics/media/CgMediaPlayer;
+  method public audioTracks ()Ljava/util/List;
   method public buffered ()D
   method public close ()V
   method public currentTime ()D
@@ -11440,6 +11448,9 @@ com/crystalgraphics/media/CgMediaPlayer
   method public seek (D)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public seeking ()Z
   method public step (I)Lcom/crystalgraphics/media/CgMediaPlayer;
+  method public textTrack ()I
+  method public textTrack (I)Lcom/crystalgraphics/media/CgMediaPlayer;
+  method public textTracks ()Ljava/util/List;
   method public title ()Ljava/lang/String;
   method public videoHeight ()I
   method public videoWidth ()I
@@ -11455,6 +11466,26 @@ com/crystalgraphics/media/CgMediaPlayer$ReadyState
   field public,static,final HAVE_NOTHING Lcom/crystalgraphics/media/CgMediaPlayer$ReadyState;
   method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaPlayer$ReadyState;
   method public,static values ()[Lcom/crystalgraphics/media/CgMediaPlayer$ReadyState;
+com/crystalgraphics/media/CgMediaTrack
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (ILcom/crystalgraphics/media/CgMediaTrack$Kind;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V
+  method public codec ()Ljava/lang/String;
+  method public isDefault ()Z
+  method public kind ()Lcom/crystalgraphics/media/CgMediaTrack$Kind;
+  method public label ()Ljava/lang/String;
+  method public language ()Ljava/lang/String;
+  method public stream ()I
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/media/CgMediaTrack$Kind
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final AUDIO Lcom/crystalgraphics/media/CgMediaTrack$Kind;
+  field public,static,final TEXT Lcom/crystalgraphics/media/CgMediaTrack$Kind;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaTrack$Kind;
+  method public,static values ()[Lcom/crystalgraphics/media/CgMediaTrack$Kind;
 com/crystalgraphics/media/CgMediaTypes
   access public,final
   extends java/lang/Object
@@ -12059,6 +12090,8 @@ com/crystalgraphics/media/demux/CgDemuxer
   access public,abstract,interface
   extends java/lang/Object
   implements java/io/Closeable
+  method public audio (III)Lcom/crystalgraphics/media/demux/CgDemuxer$AudioDecoder;
+  method public tracks ()Ljava/util/List;
   method public,abstract audio (II)Lcom/crystalgraphics/media/demux/CgDemuxer$AudioDecoder;
   method public,abstract close ()V
   method public,abstract info ()Lcom/crystalgraphics/media/demux/CgDemuxer$Info;
@@ -12093,6 +12126,9 @@ com/crystalgraphics/media/demux/CgDemuxer$Packet
   access public,abstract,interface
   extends java/lang/Object
   implements java/lang/AutoCloseable
+  method public bytes ()[B
+  method public duration ()J
+  method public time ()J
   method public,abstract close ()V
   method public,abstract key ()Z
   method public,abstract size ()I
@@ -12111,11 +12147,13 @@ com/crystalgraphics/media/demux/CgFfmpegDemuxer
   extends java/lang/Object
   implements com/crystalgraphics/media/demux/CgDemuxer
   method public audio (II)Lcom/crystalgraphics/media/demux/CgDemuxer$AudioDecoder;
+  method public audio (III)Lcom/crystalgraphics/media/demux/CgDemuxer$AudioDecoder;
   method public close ()V
   method public info ()Lcom/crystalgraphics/media/demux/CgDemuxer$Info;
   method public packet ()Lcom/crystalgraphics/media/demux/CgDemuxer$Packet;
   method public read (Lcom/crystalgraphics/media/demux/CgDemuxer$Packet;)Z
   method public seek (J)V
+  method public tracks ()Ljava/util/List;
   method public video (IJ)Lcom/crystalgraphics/media/demux/CgDemuxer$VideoDecoder;
   method public,static open (Lcom/crystalgraphics/storage/web/CgByteSource;)Lcom/crystalgraphics/media/demux/CgFfmpegDemuxer;
   method public,static open (Lcom/crystalgraphics/storage/web/CgByteSource;Lcom/crystalgraphics/media/CgMediaCaps;)Lcom/crystalgraphics/media/demux/CgFfmpegDemuxer;
@@ -12484,6 +12522,39 @@ com/crystalgraphics/media/image/gpu/CgImageTexture
   method public,static clear ()Lcom/crystalgraphics/gpu/resource/CgTexture2DArray;
   method public,static of (Lcom/crystalgraphics/media/image/CgImage;)Lcom/crystalgraphics/media/image/gpu/CgImageTexture;
   method public,static releaseAll ()V
+com/crystalgraphics/media/subtitle/CgSubtitles
+  access public,final
+  extends java/lang/Object
+  field public,static,final MOST I
+  method public,static cue (DDLjava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/media/subtitle/CgTextCue;
+  method public,static parse ([B)Ljava/util/List;
+com/crystalgraphics/media/subtitle/CgTextCue
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (DDLjava/lang/String;FZFFLcom/crystalgraphics/media/subtitle/CgTextCue$Align;)V
+  method public align ()Lcom/crystalgraphics/media/subtitle/CgTextCue$Align;
+  method public end ()D
+  method public line ()F
+  method public markup ()Ljava/lang/String;
+  method public percent ()Z
+  method public plain ()Ljava/lang/String;
+  method public position ()F
+  method public size ()F
+  method public start ()D
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+  method public,static of (DDLjava/lang/String;)Lcom/crystalgraphics/media/subtitle/CgTextCue;
+com/crystalgraphics/media/subtitle/CgTextCue$Align
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final CENTER Lcom/crystalgraphics/media/subtitle/CgTextCue$Align;
+  field public,static,final END Lcom/crystalgraphics/media/subtitle/CgTextCue$Align;
+  field public,static,final LEFT Lcom/crystalgraphics/media/subtitle/CgTextCue$Align;
+  field public,static,final RIGHT Lcom/crystalgraphics/media/subtitle/CgTextCue$Align;
+  field public,static,final START Lcom/crystalgraphics/media/subtitle/CgTextCue$Align;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/media/subtitle/CgTextCue$Align;
+  method public,static values ()[Lcom/crystalgraphics/media/subtitle/CgTextCue$Align;
 com/crystalgraphics/media/video/CgVideoFrame
   access public,final
   extends java/lang/Object

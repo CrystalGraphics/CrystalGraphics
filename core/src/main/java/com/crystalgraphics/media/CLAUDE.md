@@ -31,3 +31,6 @@
 - `CgMediaSyncTest` is the sync gate: a flash-and-beep clip, pictures within 20 ms of their beeps at any rate.
 - `CgMediaCaps` by where a file is from, enforced by the demuxer at open and by FFmpeg while it probes. The natives'
   `FfmpegFuzzTest` damages the fixtures; `FFMPEG_FUZZ=20000` for a long run. Change the shim and run it.
+- Text tracks: `subtitle/CgSubtitles` reads WebVTT and SRT; an embedded track's packets are read as they arrive,
+  shown or not (`CgMediaText`). Layout is the view's. A change of audio track is a seek, with the new decoder opened
+  by the demux thread.

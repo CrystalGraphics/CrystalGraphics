@@ -8,6 +8,7 @@ import com.crystalgraphics.storage.web.CgByteSource;
 import org.junit.Test;
 
 import javax.annotation.Nullable;
+import java.nio.charset.StandardCharsets;
 import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -294,6 +295,22 @@ public class CgMediaPlayerTest {
         player.step(-1);
         assertEquals(2.1, watch(player, 0.2), 1e-9);
         assertTrue(player.paused());
+    }
+
+    @Test
+    public void cuesShowOnTimeAndSayWhenTheyChange() {
+        CgMediaPlayer player = player();
+        player.addTextTrack("WEBVTT\n\n00:00.500 --> 00:01.000\nhi\n".getBytes(StandardCharsets.UTF_8), "en", "English");
+        player.textTrack(0);
+        player.play();
+        run(player, 0.3);
+        assertTrue(player.activeCues().isEmpty());
+        events.clear();
+        run(player, 0.4);
+        assertEquals("hi", player.activeCues().get(0).plain());
+        run(player, 0.6);
+        assertTrue(player.activeCues().isEmpty());
+        assertEquals(2, events.stream().filter(CUECHANGE::equals).count());
     }
 
     @Test
