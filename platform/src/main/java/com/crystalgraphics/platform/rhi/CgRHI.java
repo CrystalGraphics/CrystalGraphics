@@ -135,6 +135,16 @@ public interface CgRHI {
 
     CgGpuTexture createTexture(CgGpuTexture.Desc desc);
 
+    /** Whether {@link #textureName} answers: a device whose textures another API can be told about, as OpenGL's. */
+    default boolean namesTextures() {
+        return false;
+    }
+
+    /** {@code texture}'s own name in the device's API, for native code writing into it: a GL texture name. 0 where none. */
+    default int textureName(CgGpuTexture texture) {
+        return 0;
+    }
+
     CgGpuSampler createSampler(CgGpuSampler.Desc desc);
 
     /** One stage's SPIR-V, from a {@link CgGlslCompiler}. */

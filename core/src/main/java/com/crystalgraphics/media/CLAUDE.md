@@ -22,6 +22,9 @@ Lock order is player, then video (`CgMediaVideo`), then picture: never take the 
 - With no output, `CgMediaSink.Silent` keeps time, so a headless test and a server behave as a client does.
 - Tests step `demuxStep`, `decodeStep` and `update` by hand with a fake `CgDemuxer` and clock. Never sleep for one.
 - A dedicated server must not load FFmpeg: nothing outside `CgMedia.open` names `CgFfmpegDemuxer`.
+- Windows on OpenGL: a picture the GPU decodes stays on it (`video/CgVideoSurface`, `ffmpeg/shim/d3d_share.c`):
+  split into the planes' layout there, then copied into the planes on the device thread. Anything that reads
+  `pixels()` checks `surface()` first. `crystalgraphics.media.zeroCopy=false` turns it off.
 - `player.frame()` uploads the chosen frame's planes and converts them once (`gpu/CgVideoTexture`, `shaders/media/yuv.shader`).
   A sample of more than 8 bits is two bytes in `RG8`, which filters exactly. Change either and run the harness's `media`
   scene on both devices.

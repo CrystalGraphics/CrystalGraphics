@@ -247,6 +247,7 @@ The 1.7.10 hotswap plugin and integration test run before CrystalGraphics' class
 | `crystalgraphics.media.cacheMb` | 1 to 1024 | `32` | The most memory media read from the web, a server or a jar keeps to seek back over, in megabytes |
 | `crystalgraphics.media.hls.height` | 1 to 8192 | `1080` | The tallest variant of an HLS stream that is picked. |
 | `crystalgraphics.media.hardware` | auto, on, off | `auto` | Decode video on the GPU. AUTO from 1080p: below that, copying frames back costs what it saves |
+| `crystalgraphics.media.zeroCopy` | true, false | `true` | On Windows with OpenGL, a picture decoded on the GPU stays there instead of being copied back. It does by itself where the driver will not share, as on a second graphics card |
 | `crystalgraphics.media.maxPixels` | 1 to 2147483647 | `9437184` | The most pixels a frame of a video from a server or the web may have. |
 | `crystalgraphics.media.maxStreams` | 1 to 64 | `48` | The most tracks a media file from a server or the web may have. |
 

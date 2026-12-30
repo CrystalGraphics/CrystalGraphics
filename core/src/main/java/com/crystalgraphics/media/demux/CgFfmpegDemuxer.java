@@ -5,6 +5,10 @@ import com.crystalgraphics.media.CgMediaTrack;
 import com.crystalgraphics.media.ffmpeg.FfDecoder;
 import com.crystalgraphics.media.ffmpeg.FfDemuxer;
 import com.crystalgraphics.media.ffmpeg.FfFrame;
+import com.crystalgraphics.media.ffmpeg.FfSurface;
+import com.crystalgraphics.media.gpu.CgVideoTexture;
+import com.crystalgraphics.media.video.CgVideoSurface;
+import com.crystalgraphics.gpu.CgDeferral;
 import com.crystalgraphics.media.ffmpeg.FfInput;
 import com.crystalgraphics.media.ffmpeg.FfPacket;
 import com.crystalgraphics.media.ffmpeg.FfStream;
@@ -213,6 +217,7 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
     @Nullable
     private VideoDecoder decoder(int threads, long most, boolean gpu) throws IOException {
         if (info.videoTrack() < 0) return null;
+        FfSurface.sharing(CgVideoTexture.takesSurfaces());
         return new Pictures(FfDecoder.video(file, file.streams().get(info.videoTrack()), threads, Math.min(most, maxPixels), gpu));
     }
 
@@ -273,8 +278,32 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
         private final FfDecoder decoder;
         private final FfFrame frame = new FfFrame();
 
+        private boolean unsharable;
+
         private Pictures(FfDecoder decoder) {
             this.decoder = decoder;
+        }
+
+        @Override
+        public void keepOnGpu(boolean keep) {
+            decoder.keepOnGpu(keep && !unsharable);
+        }
+
+        private boolean share(CgVideoFrame into) {
+            CgVideoSurface kept = into.kept();
+            SharedSurface surface = kept instanceof SharedSurface ? (SharedSurface) kept : null;
+            // A surface is one size and depth
+            if (surface != null && !surface.fits(into)) {
+                surface.release();
+                surface = null;
+            }
+            if (surface == null) surface = new SharedSurface(into);
+            if (!surface.surface.take(decoder)) {
+                surface.release();
+                return false;
+            }
+            into.surface(surface);
+            return true;
         }
 
         @Override
@@ -293,7 +322,15 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
             for (int i = 0; i < frame.planes(); i++) {
                 into.plane(i, frame.planeWidth(i), frame.planeHeight(i), frame.planeBytes(i));
             }
-            frame.copy(into.pixels(frame.bytes()));
+            if (!frame.onGpu()) {
+                frame.copy(into.pixels(frame.bytes()));
+            } else if (!share(into)) {
+                // The card would not split it: this picture is lost, and the next come through memory
+                unsharable = true;
+                decoder.keepOnGpu(false);
+                frame.unref();
+                return 0;
+            }
             frame.unref();
             return 1;
         }
@@ -312,6 +349,41 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
         public void close() {
             decoder.close();
             frame.close();
+        }
+    }
+
+    private static final class SharedSurface implements CgVideoSurface {
+        private final FfSurface surface = new FfSurface();
+        /** Copied from and freed on the device thread. */
+        private final CgDeferral device = new CgDeferral();
+        private final int width, height, bitDepth;
+        private volatile boolean released;
+
+        private SharedSurface(CgVideoFrame like) {
+            width = like.width();
+            height = like.height();
+            bitDepth = like.bitDepth();
+        }
+
+        private boolean fits(CgVideoFrame frame) {
+            return !released && width == frame.width() && height == frame.height() && bitDepth == frame.bitDepth();
+        }
+
+        @Override
+        public boolean copy(int lumaName, int chromaName) {
+            // A release that ran first leaves nothing to draw, which is not the driver refusing
+            return released || surface.copy(lumaName, chromaName);
+        }
+
+        @Override
+        public boolean read(ByteBuffer into) {
+            return !released && surface.read(into);
+        }
+
+        @Override
+        public void release() {
+            released = true;
+            device.run(surface::close);
         }
     }
 

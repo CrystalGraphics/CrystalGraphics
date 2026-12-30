@@ -339,6 +339,7 @@ com/crystalgraphics/platform/gl/CgGLDevice
   method public imports ()Lcom/crystalgraphics/platform/gl/resource/GLImports;
   method public install (Lcom/crystalgraphics/platform/rhi/shader/CgGlslCompiler;)Lcom/crystalgraphics/platform/gl/CgGLDevice;
   method public linkWorker ()Z
+  method public namesTextures ()Z
   method public onClose (Ljava/lang/Runnable;)V
   method public ownedByCurrentThread ()Z
   method public ownsSubmission ()Z
@@ -352,6 +353,7 @@ com/crystalgraphics/platform/gl/CgGLDevice
   method public supports (Lcom/crystalgraphics/platform/rhi/format/CgFormat;Lcom/crystalgraphics/platform/rhi/resource/CgGpuTexture$Usage;)Z
   method public surfaceColor ()Lcom/crystalgraphics/platform/rhi/resource/CgGpuTexture;
   method public surfaceDepth ()Lcom/crystalgraphics/platform/rhi/resource/CgGpuTexture;
+  method public textureName (Lcom/crystalgraphics/platform/rhi/resource/CgGpuTexture;)I
   method public toHost ()V
   method public updateBindlessReference (ILcom/crystalgraphics/platform/rhi/resource/CgTextureView;Lcom/crystalgraphics/platform/rhi/resource/CgGpuSampler;)V
   method public waitRetired (J)V
@@ -1893,9 +1895,11 @@ com/crystalgraphics/platform/rhi/CgRHI
   method public bindlessSet ()Lcom/crystalgraphics/platform/rhi/binding/CgBindingSet;
   method public createsOnAnyThread ()Z
   method public fromHost ()V
+  method public namesTextures ()Z
   method public prepareProgram (Lcom/crystalgraphics/platform/rhi/pipeline/CgPipelineLayout;[Lcom/crystalgraphics/platform/rhi/shader/CgShaderModule;)Z
   method public releaseBindlessReference (I)V
   method public takesTransitions ()Z
+  method public textureName (Lcom/crystalgraphics/platform/rhi/resource/CgGpuTexture;)I
   method public toHost ()V
   method public transientMemory ()Lcom/crystalgraphics/platform/rhi/memory/CgTransientMemory;
   method public updateBindlessReference (ILcom/crystalgraphics/platform/rhi/resource/CgTextureView;Lcom/crystalgraphics/platform/rhi/resource/CgGpuSampler;)V

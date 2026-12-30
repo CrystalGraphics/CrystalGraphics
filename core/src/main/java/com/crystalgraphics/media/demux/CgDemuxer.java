@@ -135,6 +135,9 @@ public interface CgDemuxer extends Closeable {
         /** The next picture into {@code into}: 1, or 0 when it needs another packet, -1 once it is drained. */
         int decode(CgVideoFrame into) throws IOException;
 
+        /** Leave pictures on the card where it can, as {@link CgVideoFrame#surface()}. */
+        default void keepOnGpu(boolean keep) {}
+
         /** Behind: skip what no other frame needs. */
         void hurry(boolean on);
 

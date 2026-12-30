@@ -11,6 +11,12 @@ import com.crystalgraphics.gpu.resource.CgTexture2D;
 import com.crystalgraphics.gpu.resource.CgTextureDesc;
 import com.crystalgraphics.media.video.CgVideoFrame;
 import com.crystalgraphics.media.video.CgVideoOverlay;
+import com.crystalgraphics.media.video.CgVideoSurface;
+import com.crystalgraphics.gpu.CgDeferral;
+import com.crystalgraphics.platform.rhi.CgRHI;
+import com.crystalgraphics.variable.CgVar;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import com.crystalgraphics.platform.rhi.format.CgFormat;
 import com.crystalgraphics.render.graph.CgGraphTexture;
 import com.crystalgraphics.render.graph.CgLoad;
@@ -43,6 +49,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  */
 public final class CgVideoTexture {
 
+    private static final Logger LOGGER = LogManager.getLogger("CgVideoTexture");
     private static final String SHADER = "crystalgraphics:shaders/media/yuv.shader";
     private static final String SUBTITLES = "crystalgraphics:shaders/media/subtitle.shader";
     private static final CgMesh QUAD = CgMesh.vertices(6, CgMeshTopology.TRIANGLES);
@@ -58,6 +65,14 @@ public final class CgVideoTexture {
         });
     }
 
+    private static final CgVar.Bool ZERO_COPY = CgVar.bool("crystalgraphics.media.zeroCopy", true,
+            "Video the GPU decodes stays on it: no copy through memory. Windows, on OpenGL.");
+    /** The driver would not share once, or the device names no textures: frames come through memory from then on. */
+    private static volatile boolean refused;
+    private static final boolean WINDOWS = System.getProperty("os.name", "").startsWith("Windows");
+
+    /** Copies of surfaces into the planes wait with them for the device thread. */
+    private final CgDeferral device = new CgDeferral();
     private final CgTexture2D[] planes = new CgTexture2D[CgVideoFrame.PLANES];
     private final CgFormat[] formats = new CgFormat[CgVideoFrame.PLANES];
     private final float[] rows = new float[12];
@@ -84,6 +99,7 @@ public final class CgVideoTexture {
         if (material == null) material = CgMaterial.load(SHADER).instance();
         boolean wide = frame.bitDepth() > 8;
         ByteBuffer pixels = frame.pixels();
+        CgVideoSurface surface = frame.surface();
         for (int i = 0; !same && i < frame.planes(); i++) {
             boolean pair = frame.semiPlanar() && i == 1;
             CgFormat format = wide ? pair ? CgFormat.RGBA8_UNORM : CgFormat.RG8_UNORM
@@ -96,6 +112,7 @@ public final class CgVideoTexture {
                 formats[i] = format;
                 material.sampler(SAMPLERS[i], i, plane, CgSampler.BILINEAR_CLAMP);
             }
+            if (surface != null) continue;
             CgUploadLease staged = frame.takeStaged(i);
             if (staged != null) {
                 plane.write(0, 0, 0, width, height, format, staged);
@@ -106,6 +123,7 @@ public final class CgVideoTexture {
             }
         }
         pixels.clear();
+        if (!same && surface != null) device.run(() -> fromSurface(frame, surface));
         colour = sized(colour, "media.picture", across, down, CgFormat.RGBA8_UNORM);
         uniforms(frame, wide);
 
@@ -115,6 +133,28 @@ public final class CgVideoTexture {
         pass.end();
         drawnOverlay = overlay.content();
         shown = frame.serial();
+    }
+
+    /** Whether the device can copy pictures a decoder keeps on the card: what a decoder is asked before it keeps one. */
+    public static boolean takesSurfaces() {
+        return WINDOWS && !refused && ZERO_COPY.get() && CgRHI.installed() && CgRHI.get().namesTextures();
+    }
+
+    /** Device thread. */
+    private synchronized void fromSurface(CgVideoFrame frame, CgVideoSurface surface) {
+        if (planes[0] == null || planes[1] == null) return;
+        CgRHI rhi = CgRHI.get();
+        if (surface.copy(rhi.textureName(planes[0].rhiTexture()), rhi.textureName(planes[1].rhiTexture()))) return;
+        refused = true;
+        LOGGER.warn("The video's pictures cannot be shared with OpenGL: they come through memory from now on");
+        ByteBuffer pixels = frame.pixels(frame.bytes());
+        if (!surface.read(pixels)) return;
+        for (int i = 0; i < 2; i++) {
+            int from = frame.planeOffset(i);
+            pixels.limit(from + frame.planeBytes(i)).position(from);
+            planes[i].write(0, 0, 0, planes[i].getWidth(), planes[i].getHeight(), formats[i], pixels);
+        }
+        pixels.clear();
     }
 
     private void subtitles(CgVideoOverlay overlay, CgRasterPass pass) {

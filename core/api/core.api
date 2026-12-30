@@ -12174,6 +12174,7 @@ com/crystalgraphics/media/demux/CgDemuxer$VideoDecoder
   access public,abstract,interface
   extends java/lang/Object
   implements java/lang/AutoCloseable
+  method public keepOnGpu (Z)V
   method public,abstract close ()V
   method public,abstract decode (Lcom/crystalgraphics/media/video/CgVideoFrame;)I
   method public,abstract flush ()V
@@ -12313,6 +12314,7 @@ com/crystalgraphics/media/gpu/CgVideoTexture
   method public releasePlanes ()V
   method public show (Lcom/crystalgraphics/media/video/CgVideoFrame;Lcom/crystalgraphics/render/graph/CgRecording;)V
   method public texture ()Lcom/crystalgraphics/api/texture/CgTexture;
+  method public,static takesSurfaces ()Z
 com/crystalgraphics/media/image/CgImage
   access public,final
   extends java/lang/Object
@@ -12715,6 +12717,7 @@ com/crystalgraphics/media/video/CgVideoFrame
   method public duration ()J
   method public fullRange ()Z
   method public height ()I
+  method public kept ()Lcom/crystalgraphics/media/video/CgVideoSurface;
   method public matrix ()I
   method public overlay ()Lcom/crystalgraphics/media/video/CgVideoOverlay;
   method public pixels ()Ljava/nio/ByteBuffer;
@@ -12730,6 +12733,8 @@ com/crystalgraphics/media/video/CgVideoFrame
   method public semiPlanar (Z)V
   method public serial ()J
   method public stage ()V
+  method public surface ()Lcom/crystalgraphics/media/video/CgVideoSurface;
+  method public surface (Lcom/crystalgraphics/media/video/CgVideoSurface;)V
   method public takeStaged (I)Lcom/crystalgraphics/gpu/CgUploadLease;
   method public time ()J
   method public transfer ()I
@@ -12759,6 +12764,12 @@ com/crystalgraphics/media/video/CgVideoOverlay
   method public width ()I
   method public x ()I
   method public y ()I
+com/crystalgraphics/media/video/CgVideoSurface
+  access public,abstract,interface
+  extends java/lang/Object
+  method public,abstract copy (II)Z
+  method public,abstract read (Ljava/nio/ByteBuffer;)Z
+  method public,abstract release ()V
 com/crystalgraphics/net/CgAudience
   access public,abstract,interface
   extends java/lang/Object

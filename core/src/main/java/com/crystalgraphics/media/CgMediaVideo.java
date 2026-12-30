@@ -206,6 +206,7 @@ final class CgMediaVideo {
             frame = free.poll();
         }
         if (frame == null) return false;
+        decoder.keepOnGpu(staging && CgVideoTexture.takesSurfaces());
         int result = decoder.decode(frame);
         if (result > 0) {
             keep(frame);
@@ -307,7 +308,7 @@ final class CgMediaVideo {
     void close() {
         if (held != null) held.close();
         held = null;
-        for (CgVideoFrame frame : frames) frame.unstage();
+        for (CgVideoFrame frame : frames) frame.discard();
         GROWN.addAndGet(-grown);
         grown = 0;
         if (decoder != null) decoder.close();
