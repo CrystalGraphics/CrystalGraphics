@@ -58,12 +58,12 @@ public final class CgWaveform {
     }
 
     public static CgWaveform read(String url, int buckets) {
-        return start(() -> CgByteSource.open(url), buckets, CgJob.executor(CgJobLane.BACKGROUND));
+        return start(() -> CgByteSource.open(url), CgMediaCaps.forPath(url), buckets, CgJob.executor(CgJobLane.BACKGROUND));
     }
 
     /** As {@link #read(String, int)}, for an address a server's UI names. */
     public static CgWaveform readFromServer(String url, int buckets) {
-        return start(() -> CgByteSource.openFromServer(url), buckets, CgJob.executor(CgJobLane.BACKGROUND));
+        return start(() -> CgByteSource.openFromServer(url), CgMediaCaps.strict(), buckets, CgJob.executor(CgJobLane.BACKGROUND));
     }
 
     /** @param name what an error calls it */
@@ -71,12 +71,12 @@ public final class CgWaveform {
         return start(() -> {
             if (bytes.length == 0) throw new IOException(name + " is empty");
             return CgByteSource.of(bytes);
-        }, buckets, CgJob.executor(CgJobLane.BACKGROUND));
+        }, CgMediaCaps.strict(), buckets, CgJob.executor(CgJobLane.BACKGROUND));
     }
 
-    static CgWaveform start(CgMedia.Opener opener, int buckets, Executor executor) {
+    static CgWaveform start(CgMedia.Opener opener, CgMediaCaps caps, int buckets, Executor executor) {
         CgWaveform wave = new CgWaveform(buckets);
-        executor.execute(() -> wave.run(opener));
+        executor.execute(() -> wave.run(opener, caps));
         return wave;
     }
 
@@ -121,11 +121,11 @@ public final class CgWaveform {
         if (open != null) open.close();
     }
 
-    private void run(CgMedia.Opener opener) {
+    private void run(CgMedia.Opener opener, CgMediaCaps caps) {
         try (CgByteSource bytes = opener.open()) {
             source = bytes;
             if (cancelled) return;
-            try (CgDemuxer file = CgFfmpegDemuxer.open(bytes);
+            try (CgDemuxer file = CgFfmpegDemuxer.open(bytes, caps);
                  CgDemuxer.AudioDecoder sound = file.audio(RATE, 1)) {
                 if (sound == null) throw new IOException("It has no sound");
                 scan(file, sound);

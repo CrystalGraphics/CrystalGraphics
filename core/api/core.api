@@ -11356,6 +11356,19 @@ com/crystalgraphics/media/CgMedia
   method public,static open (Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public,static open (Ljava/lang/String;[B)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public,static openFromServer (Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaPlayer;
+com/crystalgraphics/media/CgMediaCaps
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (IJI)V
+  method public maxPixels ()J
+  method public maxSide ()I
+  method public maxStreams ()I
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+  method public,static forPath (Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaCaps;
+  method public,static local ()Lcom/crystalgraphics/media/CgMediaCaps;
+  method public,static strict ()Lcom/crystalgraphics/media/CgMediaCaps;
 com/crystalgraphics/media/CgMediaError
   access public,final,record
   extends java/lang/Record
@@ -11407,6 +11420,7 @@ com/crystalgraphics/media/CgMediaPlayer
   method public error ()Lcom/crystalgraphics/media/CgMediaError;
   method public frame ()Lcom/crystalgraphics/api/texture/CgTexture;
   method public frame (Lcom/crystalgraphics/render/graph/CgRecording;)Lcom/crystalgraphics/api/texture/CgTexture;
+  method public frameRate ()D
   method public hasAudio ()Z
   method public hasVideo ()Z
   method public loop ()Z
@@ -11425,6 +11439,7 @@ com/crystalgraphics/media/CgMediaPlayer
   method public release ()V
   method public seek (D)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public seeking ()Z
+  method public step (I)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public title ()Ljava/lang/String;
   method public videoHeight ()I
   method public videoWidth ()I
@@ -11440,6 +11455,11 @@ com/crystalgraphics/media/CgMediaPlayer$ReadyState
   field public,static,final HAVE_NOTHING Lcom/crystalgraphics/media/CgMediaPlayer$ReadyState;
   method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaPlayer$ReadyState;
   method public,static values ()[Lcom/crystalgraphics/media/CgMediaPlayer$ReadyState;
+com/crystalgraphics/media/CgMediaTypes
+  access public,final
+  extends java/lang/Object
+  field public,static,final HEAD I
+  method public,static extension ([B)Ljava/lang/String;
 com/crystalgraphics/media/CgWaveform
   access public,final
   extends java/lang/Object
@@ -12058,9 +12078,10 @@ com/crystalgraphics/media/demux/CgDemuxer$AudioDecoder
 com/crystalgraphics/media/demux/CgDemuxer$Info
   access public,final,record
   extends java/lang/Record
-  method public <init> (JIIIILjava/lang/String;)V
+  method public <init> (JIIIIDLjava/lang/String;)V
   method public audioTrack ()I
   method public duration ()J
+  method public frameRate ()D
   method public height ()I
   method public title ()Ljava/lang/String;
   method public videoTrack ()I
@@ -12097,6 +12118,7 @@ com/crystalgraphics/media/demux/CgFfmpegDemuxer
   method public seek (J)V
   method public video (IJ)Lcom/crystalgraphics/media/demux/CgDemuxer$VideoDecoder;
   method public,static open (Lcom/crystalgraphics/storage/web/CgByteSource;)Lcom/crystalgraphics/media/demux/CgFfmpegDemuxer;
+  method public,static open (Lcom/crystalgraphics/storage/web/CgByteSource;Lcom/crystalgraphics/media/CgMediaCaps;)Lcom/crystalgraphics/media/demux/CgFfmpegDemuxer;
 com/crystalgraphics/media/gpu/CgVideoColour
   access public,final
   extends java/lang/Object
@@ -21671,6 +21693,7 @@ com/crystalgraphics/storage/web/CgWeb$Kind
   field public,static,final DATA Lcom/crystalgraphics/storage/web/CgWeb$Kind;
   field public,static,final FONT Lcom/crystalgraphics/storage/web/CgWeb$Kind;
   field public,static,final IMAGE Lcom/crystalgraphics/storage/web/CgWeb$Kind;
+  field public,static,final MEDIA Lcom/crystalgraphics/storage/web/CgWeb$Kind;
   field public,static,final STYLESHEET Lcom/crystalgraphics/storage/web/CgWeb$Kind;
   method public compressed ()Z
   method public maxBytes ()I

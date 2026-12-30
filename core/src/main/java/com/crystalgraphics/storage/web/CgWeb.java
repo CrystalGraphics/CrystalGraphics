@@ -52,7 +52,9 @@ public final class CgWeb {
         IMAGE(32 << 20, false),
         STYLESHEET(2 << 20, true),
         FONT(16 << 20, true),   // a Chinese or Japanese font is past 8 MB
-        DATA(8 << 20, true);
+        DATA(8 << 20, true),
+        /** A whole sound or video, held in memory once read: {@code CgMedia.open(url)} streams one instead. */
+        MEDIA(256 << 20, false);
 
         private final int maxBytes;
         private final boolean compressed;

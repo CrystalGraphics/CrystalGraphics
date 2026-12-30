@@ -401,6 +401,7 @@ if (now != null) bar.set(now.fraction());      // now.summary(): "1.2 MB of 4.8 
 |---|---|---|
 | `IMAGE` (the default) | 32 MB | pictures |
 | `STYLESHEET` | 2 MB | CSS |
+| `MEDIA` | 256 MB | a whole clip, to keep; playing one needs no fetch |
 | `FONT` | 16 MB | font files |
 | `DATA` | 8 MB | anything else |
 

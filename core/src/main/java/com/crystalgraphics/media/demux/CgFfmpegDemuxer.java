@@ -1,5 +1,6 @@
 package com.crystalgraphics.media.demux;
 
+import com.crystalgraphics.media.CgMediaCaps;
 import com.crystalgraphics.media.ffmpeg.FfDecoder;
 import com.crystalgraphics.media.ffmpeg.FfDemuxer;
 import com.crystalgraphics.media.ffmpeg.FfFrame;
@@ -25,6 +26,8 @@ import java.nio.FloatBuffer;
  *     ...
  * }
  * }</pre>
+ *
+ * <p>{@link CgMediaCaps} bound what it opens: {@link CgMediaCaps#strict()} unless others are given.</p>
  */
 public final class CgFfmpegDemuxer implements CgDemuxer {
 
@@ -37,18 +40,24 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
     private final FfDemuxer file;
     private final Info info;
     private final long start;
+    private final long maxPixels;
 
-    private CgFfmpegDemuxer(FfDemuxer file) {
+    private CgFfmpegDemuxer(FfDemuxer file, long maxPixels) {
         this.file = file;
+        this.maxPixels = maxPixels;
         FfStream audio = pick(FfStream.Type.AUDIO);
         FfStream video = pick(FfStream.Type.VIDEO);
         this.start = file.startTime() == FfDemuxer.NO_TIME ? 0 : file.startTime();
         this.info = new Info(file.duration() == FfDemuxer.NO_TIME ? -1 : file.duration(),
                 audio == null ? -1 : audio.index(), video == null ? -1 : video.index(),
-                video == null ? 0 : video.width(), video == null ? 0 : video.height(), file.tag("title"));
+                video == null ? 0 : video.width(), video == null ? 0 : video.height(), video == null ? 0 : video.frameRate(), file.tag("title"));
     }
 
-    public static CgFfmpegDemuxer open(final CgByteSource source) throws IOException {
+    public static CgFfmpegDemuxer open(CgByteSource source) throws IOException {
+        return open(source, CgMediaCaps.strict());
+    }
+
+    public static CgFfmpegDemuxer open(final CgByteSource source, CgMediaCaps caps) throws IOException {
         FfDemuxer file = FfDemuxer.open(new FfInput() {
             @Override
             public int read(long position, ByteBuffer into) throws IOException {
@@ -64,8 +73,13 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
             public boolean seekable() {
                 return source.seekable();
             }
-        });
-        CgFfmpegDemuxer opened = new CgFfmpegDemuxer(file);
+        }, caps.maxStreams(), caps.maxPixels());
+        CgFfmpegDemuxer opened = new CgFfmpegDemuxer(file, caps.maxPixels());
+        int width = opened.info.width(), height = opened.info.height();
+        if (width > caps.maxSide() || height > caps.maxSide() || (long) width * height > caps.maxPixels()) {
+            file.close();
+            throw new IOException(width + "x" + height + " video is over what may be played");
+        }
         if (opened.info.audioTrack() < 0 && opened.info.videoTrack() < 0) {
             file.close();
             throw new IOException("Nothing in it that can be played");
@@ -114,12 +128,12 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
 
     @Override
     @Nullable
-    public VideoDecoder video(int threads, long maxPixels) throws IOException {
+    public VideoDecoder video(int threads, long most) throws IOException {
         if (info.videoTrack() < 0) return null;
         Hardware wanted = HARDWARE.get();
         boolean gpu = wanted == Hardware.ON
                 || wanted == Hardware.AUTO && (long) info.width() * info.height() >= HARDWARE_PIXELS;
-        return new Pictures(FfDecoder.video(file, file.streams().get(info.videoTrack()), threads, maxPixels, gpu));
+        return new Pictures(FfDecoder.video(file, file.streams().get(info.videoTrack()), threads, Math.min(most, maxPixels), gpu));
     }
 
     @Override

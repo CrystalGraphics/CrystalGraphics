@@ -29,3 +29,5 @@
 - A loop is a seek to 0, as in a browser. A game pause holds only players that ask (`pausesWithGame`), as told by
   `CgMedia.gamePaused`.
 - `CgMediaSyncTest` is the sync gate: a flash-and-beep clip, pictures within 20 ms of their beeps at any rate.
+- `CgMediaCaps` by where a file is from, enforced by the demuxer at open and by FFmpeg while it probes. The natives'
+  `FfmpegFuzzTest` damages the fixtures; `FFMPEG_FUZZ=20000` for a long run. Change the shim and run it.

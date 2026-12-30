@@ -57,8 +57,10 @@ public interface CgDemuxer extends Closeable {
      * @param duration   in microseconds, -1 where the file does not say
      * @param audioTrack the track played, -1 where there is none
      * @param videoTrack as {@code audioTrack}
+     * @param frameRate  pictures a second, averaged; 0 where unknown or without video
      */
-    record Info(long duration, int audioTrack, int videoTrack, int width, int height, String title) {
+    record Info(long duration, int audioTrack, int videoTrack, int width, int height, double frameRate,
+                String title) {
     }
 
     interface Packet extends AutoCloseable {

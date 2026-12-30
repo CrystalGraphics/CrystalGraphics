@@ -280,6 +280,23 @@ public class CgMediaPlayerTest {
     }
 
     @Test
+    public void steppingMovesOnePictureAtATime() {
+        file.pictures = true;
+        CgMediaPlayer player = player();
+        watch(player, 0.2);
+        player.seek(2.05);
+        watch(player, 0.2);
+        for (int i = 1; i <= 3; i++) {
+            player.step(1);
+            assertEquals(2.0 + i * 0.1, watch(player, 0.2), 1e-9);
+        }
+        player.step(-1);
+        player.step(-1);
+        assertEquals(2.1, watch(player, 0.2), 1e-9);
+        assertTrue(player.paused());
+    }
+
+    @Test
     public void unwatchedPicturesAreNotDecoded() {
         file.pictures = true;
         file.packets = 100;
@@ -319,7 +336,7 @@ public class CgMediaPlayerTest {
         for (int at = 44 + 8000; at < bytes.length; at += 2) {
             bytes[at + 1] = (byte) ((at & 2) == 0 ? 0x40 : 0xC0);
         }
-        CgWaveform wave = CgWaveform.start(() -> CgByteSource.of(bytes), 4, Runnable::run);
+        CgWaveform wave = CgWaveform.start(() -> CgByteSource.of(bytes), CgMediaCaps.strict(), 4, Runnable::run);
         assertEquals(null, wave.error());
         assertTrue(wave.done());
         assertEquals(4, wave.filled());
@@ -431,7 +448,7 @@ public class CgMediaPlayerTest {
 
         @Override
         public Info info() {
-            return new Info(packets * 100_000L, sounds ? 0 : -1, pictures ? 1 : -1, pictures ? 64 : 0, pictures ? 36 : 0, "Fake");
+            return new Info(packets * 100_000L, sounds ? 0 : -1, pictures ? 1 : -1, pictures ? 64 : 0, pictures ? 36 : 0, pictures ? 10 : 0, "Fake");
         }
 
         @Override

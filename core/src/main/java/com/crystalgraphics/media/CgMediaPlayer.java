@@ -71,7 +71,7 @@ public final class CgMediaPlayer implements AutoCloseable {
     private static final int AHEAD = RATE / 2;
     /** What each packet queue reads ahead to; both may run over while the other still wants more, to the cap. */
     private static final int AUDIO_PACKETS = 256, VIDEO_PACKETS = 60, AUDIO_BYTES = 2 << 20, QUEUE_CAP = 48 << 20;
-    private static final long UNSEEN_NANOS = 1_000_000_000L, MAX_PIXELS = 4096L * 2304;
+    private static final long UNSEEN_NANOS = 1_000_000_000L, MAX_PIXELS = 8192L * 4352;
     private static final int THREADS = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
     private static final long TIMEUPDATE_NANOS = 250_000_000L;
 
@@ -194,6 +194,35 @@ public final class CgMediaPlayer implements AutoCloseable {
         }
         wake.run();
         return this;
+    }
+
+    /**
+     * Pauses and moves {@code frames} pictures on, or back where negative, as {@code .} and {@code ,} do in a video
+     * player. Nothing for sound, or where the rate is unknown.
+     *
+     * <pre>{@code
+     * player.step(1);    // the next picture
+     * player.step(-1);
+     * }</pre>
+     */
+    public CgMediaPlayer step(int frames) {
+        double target;
+        synchronized (this) {
+            double rate = frameRate();
+            CgMediaVideo pictures = video;
+            if (released || error != null || pictures == null || rate <= 0) return this;
+            pause();
+            // A quarter into the picture, so that steps add up exactly
+            long shown = pictures.shownAt();
+            double at = seeking ? seekTo : shown < 0 ? currentTime() : shown / 1e6 + 0.25 / rate;
+            target = at + frames / rate;
+        }
+        return seek(target);
+    }
+
+    /** Pictures a second, averaged over the file; 0 before its metadata, for sound, or where it does not say. */
+    public synchronized double frameRate() {
+        return info == null ? 0 : info.frameRate();
     }
 
     public synchronized CgMediaPlayer loop(boolean on) {

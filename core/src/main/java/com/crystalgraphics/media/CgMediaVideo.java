@@ -37,6 +37,8 @@ final class CgMediaVideo {
     private CgVideoFrame before;
     private boolean sentEnd;
 
+    private long shownAt = -1;
+
     CgMediaVideo(CgMediaPlayer player, CgDemuxer.VideoDecoder decoder, Executor executor) {
         this.player = player;
         this.decoder = decoder;
@@ -74,6 +76,11 @@ final class CgMediaVideo {
         return drained ? Long.MAX_VALUE : decodedUpTo;
     }
 
+    /** The media time of the picture last shown, in microseconds; -1 before one is, since a seek. */
+    synchronized long shownAt() {
+        return shownAt;
+    }
+
     synchronized long dropped() {
         return chooser.dropped();
     }
@@ -83,6 +90,7 @@ final class CgMediaVideo {
         if (generation != player.videoGeneration()) return false;
         CgVideoFrame frame = chooser.choose(now, now + interval, media, rate, moving);
         if (frame == null) return false;
+        shownAt = frame.time();
         show.accept(frame);
         return true;
     }
@@ -113,6 +121,7 @@ final class CgMediaVideo {
             chooser.clear();
             if (before != null) free.add(before);
             before = null;
+            shownAt = -1;
             generation = to;
         }
     }
