@@ -332,7 +332,7 @@ public final class CgFilterGraph {
          * Its generator is a Lehmer one; Skia, and so Chromium, runs the same.
          */
         static float[] lattice(float seedValue) {
-            long seed = Math.round(seedValue);
+            long seed = (long) seedValue;   // toward zero, as the spec has it
             if (seed <= 0) seed = -(seed % (2147483647L - 1)) + 1;
             if (seed > 2147483647L - 1) seed = 2147483647L - 1;
             float[] out = new float[256 + 4 * 256 * 2];

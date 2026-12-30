@@ -296,10 +296,17 @@ public final class SvgReader {
                 SvgFilter filter = new SvgFilter();
                 boolean user = "userSpaceOnUse".equals(e.getAttribute("filterUnits"));
                 if (e.hasAttribute("x") || e.hasAttribute("y") || e.hasAttribute("width") || e.hasAttribute("height") || user) {
-                    filter.region(e.hasAttribute("x") ? fractionOf(e, "x") : user ? 0f : -0.1f,
-                            e.hasAttribute("y") ? fractionOf(e, "y") : user ? 0f : -0.1f,
+                    filter.region(e.hasAttribute("x") ? fractionOf(e, "x") : -0.1f,
+                            e.hasAttribute("y") ? fractionOf(e, "y") : -0.1f,
                             e.hasAttribute("width") ? fractionOf(e, "width") : 1.2f,
                             e.hasAttribute("height") ? fractionOf(e, "height") : 1.2f, user);
+                    // A side left out is a percentage too
+                    int sides = 0, bit = 1;
+                    for (String side : new String[] {"x", "y", "width", "height"}) {
+                        if (user && (!e.hasAttribute(side) || e.getAttribute(side).trim().endsWith("%"))) sides |= bit;
+                        bit <<= 1;
+                    }
+                    filter.regionOfViewport(sides);
                 }
                 filter.primitiveBox("objectBoundingBox".equals(e.getAttribute("primitiveUnits")));
                 made = filter;
