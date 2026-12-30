@@ -13012,6 +13012,7 @@ com/crystalgraphics/net/protocol/CgConnections
   method public onPeerClosed (Ljava/util/function/Consumer;)Lcom/crystalgraphics/net/protocol/CgConnections;
   method public open (Ljava/lang/Object;Ljava/lang/Object;Lcom/crystalgraphics/net/protocol/CgConnections$Outbound;)Lcom/crystalgraphics/net/protocol/CgProtocolConnection;
   method public route (Ljava/lang/Object;[B)V
+  method public servedOn (Ljava/util/function/Supplier;)Lcom/crystalgraphics/net/protocol/CgConnections;
   method public size ()I
   method public tick ()V
   method public widen (Ljava/lang/Object;I)V
@@ -13120,6 +13121,7 @@ com/crystalgraphics/net/protocol/CgProtocolConnection
   method public onTick (Ljava/lang/Runnable;)Lcom/crystalgraphics/net/protocol/CgProtocolConnection;
   method public ops ()Lcom/crystalgraphics/serialization/CgDynamicOps;
   method public peer ()Ljava/lang/Object;
+  method public prompt (Ljava/lang/String;)Lcom/crystalgraphics/net/protocol/CgProtocolConnection;
   method public router ()Lcom/crystalgraphics/net/protocol/CgMessageRouter;
   method public setCallTimeoutMillis (J)Lcom/crystalgraphics/net/protocol/CgProtocolConnection;
   method public tick ()I
@@ -13205,6 +13207,7 @@ com/crystalgraphics/net/wire/CgWireTransport
   implements com/crystalgraphics/net/CgTransport
   method public <init> (Lcom/crystalgraphics/net/wire/CgFrameMultiplexer;)V
   method public frames ()Lcom/crystalgraphics/net/wire/CgFrameMultiplexer;
+  method public onHeld (Ljava/lang/Runnable;)V
   method public pump ()I
   method public send (Ljava/lang/Object;)V
   method public sendNotification (Ljava/lang/String;[BI)Z

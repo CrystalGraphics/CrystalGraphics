@@ -2,6 +2,7 @@ package com.crystalgraphics.net.protocol;
 
 import com.crystalgraphics.net.wire.CgFrameMultiplexer;
 import com.crystalgraphics.net.wire.CgWireTransport;
+import com.crystalgraphics.platform.service.CgGameThreads;
 import com.crystalgraphics.serialization.CgPlainOps;
 
 import org.apache.logging.log4j.LogManager;
@@ -11,6 +12,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import javax.annotation.Nullable;
 
@@ -80,6 +82,7 @@ public final class CgConnections {
 
     @Nullable
     private Consumer<Object> onClosed;
+    private Supplier<CgGameThreads.Binding> thread = () -> null;
 
     /**
      * @param which         "server" or "client" — for log lines, and the only thing that differs in them
@@ -106,6 +109,15 @@ public final class CgConnections {
     }
 
     /**
+     * The game thread these connections are ticked on, which serves their prompt methods between ticks. Set before
+     * {@link #open}. @see CgProtocolConnection#prompt
+     */
+    public CgConnections servedOn(Supplier<CgGameThreads.Binding> thread) {
+        this.thread = thread;
+        return this;
+    }
+
+    /**
      * Opens a connection for {@code key}.
      *
      * @param peer     what handlers see as {@link CgProtocolConnection#peer()}; null where there is one
@@ -122,6 +134,8 @@ public final class CgConnections {
         CgProtocolConnection<Object> connection =
                 CgProtocols.open(transport, CgPlainOps.INSTANCE, transport::pump, peer);
         connection.flushWith(frames::flush);
+        connection.serveOn(thread);
+        transport.onHeld(connection::arrived);
         peers.put(key, new Held(frames, connection, peer));
         snapshot();
         return connection;
@@ -153,7 +167,9 @@ public final class CgConnections {
      */
     public void route(Object key, byte[] frame) {
         Held held = peers.get(key);
-        if (held != null) held.frames.onFrameReceived(frame);
+        if (held == null) return;
+        held.frames.onFrameReceived(frame);
+        held.connection.arrived();
     }
 
     /**

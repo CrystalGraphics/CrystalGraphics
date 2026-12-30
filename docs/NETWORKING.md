@@ -228,7 +228,7 @@ checks that the ask is allowed.
 |---|---|
 | A message's `send`, a request's `ask` on the server, everything on a server's `CgNetObject` | the server thread |
 | A message's `sendToServer`, a request's `ask` on the client, a command's `send` | the client thread (the render thread) |
-| Every handler, listener and behaviour | the receiving side's game thread, at its tick |
+| Every handler, listener and behaviour | the receiving side's game thread, at its tick (a prompt method: as it arrives) |
 
 **Send from the game thread.** A message leaves at once, in order with what Minecraft sends on that connection that
 tick, so a hit's effect arrives with the hit.
@@ -499,6 +499,20 @@ SETTING.ask(playerId, 3).then(value -> remember(playerId, value));              
   your mod or your version), `CgReplyError.TIMEOUT` (past `STATS.timeout(millis)`), `CgReplyError.CANCELLED` (you
   called `cancel()` on what `ask` returned) and `protocol/handlerFailed` (the handler threw; `error.detail()` says
   what).
+
+### Without waiting for the tick: prompt methods
+
+A request is sent, taken up and answered at ticks, which costs up to three ticks on top of the link. For a protocol
+of your own that a player waits on, such as browsing files, declare its methods prompt on both ends:
+
+```java
+CgProtocols.contribute("mymod-prompt", connection -> connection.prompt("mymod/files/"));
+```
+
+- Its messages are sent as they are made and handled on the game thread as they arrive, between ticks.
+- Declare the whole protocol: a prompt message may overtake an earlier one that waits for the tick.
+- Leave out anything whose handler expects the tick's game packets to have arrived, such as a hit's effect.
+- This is the protocol layer (`CgProtocols`); messages and `CgRequest` keep the tick.
 
 ---
 

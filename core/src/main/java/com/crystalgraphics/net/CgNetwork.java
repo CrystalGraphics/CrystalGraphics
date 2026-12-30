@@ -30,6 +30,7 @@ import com.crystalgraphics.net.protocol.CgProtocols;
 import com.crystalgraphics.storage.web.CgWebRoute;
 import com.crystalgraphics.storage.web.CgWebRouteProbe;
 import com.crystalgraphics.platform.CgPlatform;
+import com.crystalgraphics.platform.service.CgGameThreads;
 import com.crystalgraphics.platform.service.CgNetworkChannel;
 import com.crystalgraphics.platform.service.CgServers;
 import org.apache.logging.log4j.LogManager;
@@ -145,8 +146,9 @@ public final class CgNetwork {
         idOf = playerIds;
         CgWebRoute.install();
         // The server is not the initiator: odd/even stream ids, as HTTP/2 splits them.
-        server = new CgConnections("server", channel.maxFrameBytes(), false).onPeerClosed(CgNetwork::closed);
-        client = new CgConnections("client", channel.maxFrameBytes(), true);
+        server = new CgConnections("server", channel.maxFrameBytes(), false).onPeerClosed(CgNetwork::closed)
+                .servedOn(CgGameThreads::server);
+        client = new CgConnections("client", channel.maxFrameBytes(), true).servedOn(CgGameThreads::client);
         channel.setInboundHandler(CgNetwork::route);
         Set<String> contributors = CgProtocols.contributors();
         if (!contributors.contains(CONTRIBUTOR)) {

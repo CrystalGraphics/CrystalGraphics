@@ -11,6 +11,9 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
@@ -75,6 +78,13 @@ public final class CgWireTransport implements CgTransport<Object> {
                 ? readNotification(bytes) : CgBinaryFormat.decode(bytes)));
     }
 
+    private Runnable due = () -> { };
+
+    /** Told when a message held for {@code crystalgraphics.net.latency} has waited it out. */
+    public void onHeld(Runnable due) {
+        this.due = due;
+    }
+
     private void arrived(Object message) {
         if (LATENCY == 0) {
             receiver.accept(message);
@@ -82,6 +92,16 @@ public final class CgWireTransport implements CgTransport<Object> {
         }
         held.add(message);
         heldAt.add(System.currentTimeMillis());
+        Later.TIMER.schedule(due, LATENCY, TimeUnit.MILLISECONDS);
+    }
+
+    /** Only with a latency set, so no thread without one. */
+    private static final class Later {
+        static final ScheduledExecutorService TIMER = Executors.newSingleThreadScheduledExecutor(work -> {
+            Thread thread = new Thread(work, "cg-net-latency");
+            thread.setDaemon(true);
+            return thread;
+        });
     }
 
     @Override

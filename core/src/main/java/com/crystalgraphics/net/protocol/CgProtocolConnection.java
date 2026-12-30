@@ -1,6 +1,7 @@
 package com.crystalgraphics.net.protocol;
 
 import com.crystalgraphics.net.CgTransport;
+import com.crystalgraphics.platform.service.CgGameThreads;
 import com.crystalgraphics.serialization.CgDynamicOps;
 import com.crystalgraphics.serialization.CgStateMap;
 
@@ -10,6 +11,11 @@ import javax.annotation.Nullable;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 import java.util.concurrent.Executor;
 import java.util.Deque;
 import java.util.LinkedHashMap;
@@ -83,7 +89,10 @@ public final class CgProtocolConnection<T> {
         this.ops = ops;
         this.pump = pump;
         this.peer = peer;
-        this.router = new CgMessageRouter<>(envelope -> transport.send(CgEnvelopeCodec.encode(ops, envelope)));
+        this.router = new CgMessageRouter<>(envelope -> {
+            transport.send(CgEnvelopeCodec.encode(ops, envelope));
+            if (envelope instanceof CgEnvelope.Response<?> ? answersPrompt(envelope) : isPrompt(envelope)) sendNow();
+        });
         transport.setReceiver(raw -> {
             synchronized (mailbox) {
                 mailbox.add(raw);
@@ -284,6 +293,144 @@ public final class CgProtocolConnection<T> {
         this.flush = flush;
     }
 
+    // ── Prompt methods ──────────────────────────────────────────────────────
+
+    /**
+     * Sends and handles the methods starting with {@code methodPrefix} as they happen, without waiting for a tick: for
+     * a protocol a player waits on.
+     *
+     * <pre>{@code
+     * // on both ends, before the first call
+     * connection.prompt("files/");
+     * connection.router().request("files/read", path, this::show, this::failed, deadline);
+     * }</pre>
+     *
+     * <ul>
+     *   <li>Declare a whole protocol: a prompt message may overtake an earlier one that waits for the tick. Among
+     *       themselves prompt messages keep their order.</li>
+     *   <li>Their handlers still run on the connection's thread, but between ticks: not for a handler that expects the
+     *       tick's game packets to have arrived.</li>
+     *   <li>Without a game thread bound for this side, the tick serves them as any other.</li>
+     * </ul>
+     */
+    public CgProtocolConnection<T> prompt(String methodPrefix) {
+        synchronized (dispatchers) {
+            if (!prompts.contains(methodPrefix)) {
+                List<String> more = new ArrayList<>(prompts);
+                more.add(methodPrefix);
+                prompts = more;
+            }
+        }
+        return this;
+    }
+
+    private volatile List<String> prompts = Collections.emptyList();
+    /** Prompt requests being served, so their answers leave at once too. */
+    private final Set<Integer> answering = ConcurrentHashMap.newKeySet();
+    private final AtomicBoolean serviceQueued = new AtomicBoolean();
+    private boolean servicing;
+    @Nullable
+    private Supplier<CgGameThreads.Binding> thread;
+
+    void serveOn(Supplier<CgGameThreads.Binding> thread) {
+        this.thread = thread;
+    }
+
+    @Nullable
+    private CgGameThreads.Binding boundThread() {
+        CgGameThreads.Binding bound = thread == null ? null : thread.get();
+        return bound != null && bound.isAvailable() ? bound : null;
+    }
+
+    /** Frames arrived: handles the prompt ones soon, on the connection's thread. Any thread. */
+    void arrived() {
+        if (prompts.isEmpty()) return;
+        CgGameThreads.Binding bound = boundThread();
+        if (bound != null && serviceQueued.compareAndSet(false, true)) bound.execute(this::service);
+    }
+
+    private void sendNow() {
+        CgGameThreads.Binding bound = boundThread();
+        if (bound == null) return;
+        if (bound.isCurrent()) flush();
+        else bound.execute(this::flush);
+    }
+
+    private void service() {
+        serviceQueued.set(false);
+        if (closed || servicing) return;
+        servicing = true;
+        try {
+            pump.run();
+            for (CgEnvelope envelope : takePrompt()) dispatch(envelope);
+            flush();
+        } finally {
+            servicing = false;
+        }
+    }
+
+    /** Removes the prompt messages from the mailbox; the rest stay, decoded, for the tick. */
+    @SuppressWarnings("unchecked")
+    private List<CgEnvelope> takePrompt() {
+        List<CgEnvelope> taken = new ArrayList<>();
+        synchronized (mailbox) {
+            for (int left = mailbox.size(); left > 0; left--) {
+                T raw = mailbox.poll();
+                CgEnvelope envelope = decode(raw);
+                if (envelope == null) continue;
+                if (isPrompt(envelope)) taken.add(envelope);
+                else mailbox.add((T) envelope);
+            }
+        }
+        return taken;
+    }
+
+    /** An answer leaving for a prompt request of the peer's: its id is the peer's, so no method of ours names it. */
+    private boolean answersPrompt(CgEnvelope envelope) {
+        return envelope instanceof CgEnvelope.Response<?> response && answering.remove(response.id());
+    }
+
+    /** Whether it belongs to a prompt method: an arriving response by the request of ours it answers. */
+    private boolean isPrompt(CgEnvelope envelope) {
+        List<String> declared = prompts;
+        if (declared.isEmpty() || envelope instanceof CgEnvelope.Response<?> response && router.pendingMethod(response.id()) == null) {
+            return false;
+        }
+        String method = methodOf(envelope);
+        if (method == null) return false;
+        for (String prefix : declared) {
+            if (method.startsWith(prefix)) return true;
+        }
+        return false;
+    }
+
+    @Nullable
+    private String methodOf(CgEnvelope envelope) {
+        if (envelope instanceof CgEnvelope.Request<?> request) return request.method();
+        if (envelope instanceof CgEnvelope.Notification<?> notification) return notification.method();
+        if (envelope instanceof CgEnvelope.Response<?> response) return router.pendingMethod(response.id());
+        return null;   // a cancel only unmarks a request being served
+    }
+
+    @Nullable
+    private CgEnvelope decode(T raw) {
+        try {
+            // A transport that decoded a notification of bytes itself hands over the envelope. @see #notifyBytes
+            return raw instanceof CgEnvelope decoded ? decoded : CgEnvelopeCodec.decode(ops, raw);
+        } catch (RuntimeException malformed) {
+            // Per message, so one unreadable frame cannot take the rest of the batch with it.
+            LOGGER.warn("Dropping an undecodable message: {}", malformed.getMessage());
+            return null;
+        }
+    }
+
+    private void dispatch(CgEnvelope envelope) {
+        if (envelope instanceof CgEnvelope.Request<?> request && isPrompt(envelope)) answering.add(request.id());
+        Executor through = dispatcherFor(envelope);
+        if (through == null) router.accept(envelope);
+        else through.execute(() -> router.accept(envelope));
+    }
+
     // ── Running ─────────────────────────────────────────────────────────────
 
     /**
@@ -320,11 +467,7 @@ public final class CgProtocolConnection<T> {
     private Executor dispatcherFor(CgEnvelope envelope) {
         Map<String, Executor> through = routes;
         if (through == null) return null;
-        String method;
-        if (envelope instanceof CgEnvelope.Request<?> request) method = request.method();
-        else if (envelope instanceof CgEnvelope.Notification<?> notification) method = notification.method();
-        else if (envelope instanceof CgEnvelope.Response<?> response) method = router.pendingMethod(response.id());
-        else method = null;   // a cancel only unmarks a request being served
+        String method = methodOf(envelope);
         if (method == null) return null;
         for (Map.Entry<String, Executor> route : through.entrySet()) {
             if (method.startsWith(route.getKey())) return route.getValue();
@@ -354,21 +497,9 @@ public final class CgProtocolConnection<T> {
 
         int dispatched = 0;
         for (T raw : batch) {
-            CgEnvelope envelope;
-            try {
-                // A transport that decoded a notification of bytes itself hands over the envelope. @see #notifyBytes
-                envelope = raw instanceof CgEnvelope decoded ? decoded : CgEnvelopeCodec.decode(ops, raw);
-            } catch (RuntimeException malformed) {
-                // Per message, so one unreadable frame cannot take the rest of the batch with it.
-                LOGGER.warn("Dropping an undecodable message: {}", malformed.getMessage());
-                continue;
-            }
-            Executor through = dispatcherFor(envelope);
-            if (through == null) router.accept(envelope);
-            else {
-                CgEnvelope decoded = envelope;
-                through.execute(() -> router.accept(decoded));
-            }
+            CgEnvelope envelope = decode(raw);
+            if (envelope == null) continue;
+            dispatch(envelope);
             dispatched++;
         }
         router.tickTimeouts(System.currentTimeMillis());
