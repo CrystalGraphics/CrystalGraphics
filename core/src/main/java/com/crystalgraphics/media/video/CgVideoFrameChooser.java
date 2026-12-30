@@ -123,6 +123,13 @@ public final class CgVideoFrameChooser {
         deadlineMax = deadlineMin + interval;
         updateStatistics();
 
+        // Standing still, a passed frame goes back: a full queue of them would stop a decode that is behind the clock
+        if (!moving) {
+            int passed = 0;
+            while (passed + 1 < size && queue[passed + 1].frame.time() <= mediaTime) passed++;
+            if (passed > 0) remove(passed);
+        }
+
         if (!wasMoving || averageDuration <= 0 || interval == 0) {
             queue[0].renders++;
             if (!wasMoving) {

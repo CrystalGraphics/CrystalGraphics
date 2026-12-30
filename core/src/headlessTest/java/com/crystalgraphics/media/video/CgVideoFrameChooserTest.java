@@ -67,6 +67,20 @@ public class CgVideoFrameChooserTest {
     }
 
     @Test
+    public void standingStillItGivesBackTheFramesTheClockHasPassed() {
+        for (int i = 0; i < 5; i++) {
+            CgVideoFrame frame = new CgVideoFrame();
+            frame.describe(i * 40_000, 40_000, 2, 2, 8);
+            chooser.add(frame);
+        }
+        // Held at a time past them all, as when the sound starves and the decode is behind it
+        CgVideoFrame shown = chooser.choose(1_000_000, 1_016_666, 500_000, 1, false);
+        assertEquals(160_000, shown.time());
+        assertEquals(1, chooser.size());
+        assertEquals(4, free.size());
+    }
+
+    @Test
     public void pausedItHoldsTheFirstFrame() {
         for (int i = 0; i < 3; i++) {
             CgVideoFrame frame = new CgVideoFrame();
