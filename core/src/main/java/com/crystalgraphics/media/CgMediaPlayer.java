@@ -2,7 +2,9 @@ package com.crystalgraphics.media;
 
 import com.crystalgraphics.media.audio.mixer.CgPcmRing;
 import com.crystalgraphics.media.audio.mixer.CgPcmVoice;
+import com.crystalgraphics.api.texture.CgTexture;
 import com.crystalgraphics.media.demux.CgDemuxer;
+import com.crystalgraphics.media.gpu.CgVideoTexture;
 import com.crystalgraphics.media.video.CgVideoFrame;
 import javax.annotation.Nullable;
 
@@ -27,6 +29,12 @@ import java.util.function.LongSupplier;
  * player.seek(12.5);
  * player.volume(0.5f);
  * player.release();
+ * }</pre>
+ *
+ * <pre>{@code
+ * // video: each redraw, on the render thread
+ * CgTexture picture = player.frame();
+ * if (picture != null) canvas.image(picture, x, y, w, h);
  * }</pre>
  *
  * <pre>{@code
@@ -101,6 +109,10 @@ public final class CgMediaPlayer implements AutoCloseable {
     /** Nothing has drawn it lately: pictures are dropped until it has, then taken up at a keyframe. */
     private boolean needKey;
     private long lastSeen, lastChosen;
+    // The drawing thread's
+    @Nullable
+    private volatile CgVideoTexture screen;
+    private Consumer<CgVideoFrame> show;
     private double videoRead, clockMedia;
     private long clockNanos;
 
@@ -506,6 +518,21 @@ public final class CgMediaPlayer implements AutoCloseable {
         return shown;
     }
 
+    /**
+     * The picture for this redraw, or null before there is one and for sound. Render thread, inside a frame; asking is
+     * what keeps pictures decoding, and the last one stays while paused or seeking.
+     */
+    @Nullable
+    public CgTexture frame() {
+        if (video == null || released) return null;
+        if (screen == null) {
+            screen = new CgVideoTexture();
+            show = screen::show;
+        }
+        picture(show);
+        return screen.texture();
+    }
+
     /** Pictures that came too late to be shown. */
     public long droppedFrames() {
         CgMediaVideo frames = video;
@@ -802,6 +829,7 @@ public final class CgMediaPlayer implements AutoCloseable {
         }
         if (decoder != null) decoder.close();
         if (video != null) video.close();
+        if (screen != null) screen.release();
         if (demuxer != null) demuxer.close();
         closeQuietly(source);
     }

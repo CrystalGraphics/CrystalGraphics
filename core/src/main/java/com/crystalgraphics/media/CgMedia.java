@@ -45,7 +45,23 @@ public final class CgMedia {
         return player(() -> CgByteSource.openFromServer(url));
     }
 
-    private interface Opener {
+    /**
+     * A file already in memory, as a server project's is. The bytes are not copied.
+     *
+     * <pre>{@code
+     * CgMediaPlayer clip = CgMedia.open(file.name(), file.bytes());
+     * }</pre>
+     *
+     * @param name what an error calls it
+     */
+    public static CgMediaPlayer open(String name, byte[] bytes) {
+        return player(() -> {
+            if (bytes.length == 0) throw new IOException(name + " is empty");
+            return CgByteSource.of(bytes);
+        });
+    }
+
+    interface Opener {
         CgByteSource open() throws IOException;
     }
 

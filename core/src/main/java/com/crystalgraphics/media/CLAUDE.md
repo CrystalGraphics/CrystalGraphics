@@ -20,3 +20,7 @@
 - With no output, `CgMediaSink.Silent` keeps time, so a headless test and a server behave as a client does.
 - Tests step `demuxStep`, `decodeStep` and `update` by hand with a fake `CgDemuxer` and clock. Never sleep for one.
 - A dedicated server must not load FFmpeg: nothing outside `CgMedia.open` names `CgFfmpegDemuxer`.
+- `player.frame()` uploads the chosen frame's planes and converts them once (`gpu/CgVideoTexture`, `shaders/media/yuv.shader`).
+  A sample of more than 8 bits is two bytes in `RG8`, which filters exactly. Change either and run the harness's `media`
+  scene on both devices.
+- A project file or anything held in memory opens with `CgMedia.open(name, bytes)`; `CgWaveform` reads its peaks.

@@ -312,6 +312,33 @@ public class CgMediaPlayerTest {
         assertEquals(0, file.openPackets);
     }
 
+    @Test
+    public void aWaveformOfHeldBytes() {
+        byte[] bytes = wav(8000, 8000);
+        // Loud in the second half
+        for (int at = 44 + 8000; at < bytes.length; at += 2) {
+            bytes[at + 1] = (byte) ((at & 2) == 0 ? 0x40 : 0xC0);
+        }
+        CgWaveform wave = CgWaveform.start(() -> CgByteSource.of(bytes), 4, Runnable::run);
+        assertEquals(null, wave.error());
+        assertTrue(wave.done());
+        assertEquals(4, wave.filled());
+        assertEquals(0f, wave.max(0), 0.01f);
+        assertEquals(0.5f, wave.max(3), 0.05f);
+        assertEquals(-0.5f, wave.min(3), 0.05f);
+    }
+
+    @Test
+    public void heldBytesPlay() {
+        byte[] bytes = wav(48_000, 4800);
+        CgMediaPlayer player = player(opening -> {
+            CgByteSource source = CgByteSource.of(bytes);
+            return new CgMediaPlayer.Opened(CgFfmpegDemuxer.open(source), source);
+        });
+        run(player, 0.1);
+        assertEquals(0.1, player.duration(), 0.01);
+    }
+
     /** Mono 16-bit silence with a WAV header. */
     private static byte[] wav(int rate, int frames) {
         ByteBuffer out = ByteBuffer.allocate(44 + frames * 2).order(ByteOrder.LITTLE_ENDIAN);

@@ -11353,6 +11353,7 @@ com/crystalgraphics/media/CgMedia
   access public,final
   extends java/lang/Object
   method public,static open (Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaPlayer;
+  method public,static open (Ljava/lang/String;[B)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public,static openFromServer (Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaPlayer;
 com/crystalgraphics/media/CgMediaError
   access public,final,record
@@ -11402,6 +11403,7 @@ com/crystalgraphics/media/CgMediaPlayer
   method public duration ()D
   method public ended ()Z
   method public error ()Lcom/crystalgraphics/media/CgMediaError;
+  method public frame ()Lcom/crystalgraphics/api/texture/CgTexture;
   method public hasAudio ()Z
   method public hasVideo ()Z
   method public loop ()Z
@@ -11432,6 +11434,20 @@ com/crystalgraphics/media/CgMediaPlayer$ReadyState
   field public,static,final HAVE_NOTHING Lcom/crystalgraphics/media/CgMediaPlayer$ReadyState;
   method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaPlayer$ReadyState;
   method public,static values ()[Lcom/crystalgraphics/media/CgMediaPlayer$ReadyState;
+com/crystalgraphics/media/CgWaveform
+  access public,final
+  extends java/lang/Object
+  method public buckets ()I
+  method public cancel ()V
+  method public done ()Z
+  method public error ()Ljava/lang/String;
+  method public filled ()I
+  method public max (I)F
+  method public min (I)F
+  method public onChange (Ljava/lang/Runnable;)Lcom/crystalgraphics/media/CgWaveform;
+  method public,static read (Ljava/lang/String;I)Lcom/crystalgraphics/media/CgWaveform;
+  method public,static read (Ljava/lang/String;[BI)Lcom/crystalgraphics/media/CgWaveform;
+  method public,static readFromServer (Ljava/lang/String;I)Lcom/crystalgraphics/media/CgWaveform;
 com/crystalgraphics/media/audio/CgAudioEngine
   access public,final
   extends com/crystalgraphics/frame/CgWorldSubsystem
@@ -12074,6 +12090,17 @@ com/crystalgraphics/media/demux/CgFfmpegDemuxer
   method public seek (J)V
   method public video (IJ)Lcom/crystalgraphics/media/demux/CgDemuxer$VideoDecoder;
   method public,static open (Lcom/crystalgraphics/storage/web/CgByteSource;)Lcom/crystalgraphics/media/demux/CgFfmpegDemuxer;
+com/crystalgraphics/media/gpu/CgVideoColour
+  access public,final
+  extends java/lang/Object
+  method public,static rows (Lcom/crystalgraphics/media/video/CgVideoFrame;[F)V
+com/crystalgraphics/media/gpu/CgVideoTexture
+  access public,final
+  extends java/lang/Object
+  method public <init> ()V
+  method public release ()V
+  method public show (Lcom/crystalgraphics/media/video/CgVideoFrame;)V
+  method public texture ()Lcom/crystalgraphics/api/texture/CgTexture;
 com/crystalgraphics/media/image/CgImage
   access public,final
   extends java/lang/Object
@@ -12453,6 +12480,7 @@ com/crystalgraphics/media/video/CgVideoFrame
   method public primaries ()I
   method public semiPlanar ()Z
   method public semiPlanar (Z)V
+  method public serial ()J
   method public time ()J
   method public transfer ()I
   method public width ()I
@@ -21607,6 +21635,7 @@ com/crystalgraphics/storage/web/CgByteSource
   method public,abstract length ()J
   method public,abstract read (JLjava/nio/ByteBuffer;)I
   method public,abstract seekable ()Z
+  method public,static of ([B)Lcom/crystalgraphics/storage/web/CgByteSource;
   method public,static open (Ljava/lang/String;)Lcom/crystalgraphics/storage/web/CgByteSource;
   method public,static openFromServer (Ljava/lang/String;)Lcom/crystalgraphics/storage/web/CgByteSource;
 com/crystalgraphics/storage/web/CgDataUrl

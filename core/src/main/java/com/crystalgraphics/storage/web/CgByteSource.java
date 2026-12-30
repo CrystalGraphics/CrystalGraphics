@@ -57,6 +57,11 @@ public interface CgByteSource extends Closeable {
         return open(url, true);
     }
 
+    /** Bytes already held: not copied, so leave them as they are. */
+    static CgByteSource of(byte[] bytes) {
+        return new CgMemoryByteSource(bytes);
+    }
+
     private static CgByteSource open(String url, boolean fromServer) throws IOException {
         String at = url.trim();
         if (CgWeb.isOfServer(at)) {

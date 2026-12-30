@@ -2,6 +2,7 @@ package com.crystalgraphics.media.video;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * A decoded picture as its planes, one after another with tight rows, top first. Pooled: a decoder fills it again
@@ -27,7 +28,9 @@ public final class CgVideoFrame {
 
     public static final int PLANES = 4;
 
-    private long time, duration;
+    private static final AtomicLong SERIALS = new AtomicLong();
+
+    private long serial, time, duration;
     private int width, height, planes, bitDepth, matrix, primaries, transfer, chromaLocation;
     private boolean semiPlanar, fullRange;
     private final int[] planeWidth = new int[PLANES], planeHeight = new int[PLANES], planeBytes = new int[PLANES];
@@ -35,6 +38,7 @@ public final class CgVideoFrame {
 
     /** Starts it again with no planes. */
     public void describe(long time, long duration, int width, int height, int bitDepth) {
+        serial = SERIALS.incrementAndGet();
         this.time = time;
         this.duration = duration;
         this.width = width;
@@ -74,6 +78,11 @@ public final class CgVideoFrame {
 
     public ByteBuffer pixels() {
         return pixels;
+    }
+
+    /** Different for every picture it has held. */
+    public long serial() {
+        return serial;
     }
 
     public long time() {
