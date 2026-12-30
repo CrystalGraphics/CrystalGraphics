@@ -8,6 +8,7 @@ import com.crystalgraphics.media.ffmpeg.FfPacket;
 import com.crystalgraphics.media.ffmpeg.FfStream;
 import com.crystalgraphics.media.video.CgVideoFrame;
 import com.crystalgraphics.storage.web.CgByteSource;
+import com.crystalgraphics.variable.CgVar;
 import javax.annotation.Nullable;
 
 import java.io.IOException;
@@ -26,6 +27,12 @@ import java.nio.FloatBuffer;
  * }</pre>
  */
 public final class CgFfmpegDemuxer implements CgDemuxer {
+
+    private enum Hardware { AUTO, ON, OFF }
+
+    private static final CgVar.Choice<Hardware> HARDWARE = CgVar.choice("crystalgraphics.media.hardware", Hardware.AUTO,
+            "Decode video on the GPU. AUTO from 1080p: below that, copying frames back costs what it saves");
+    private static final long HARDWARE_PIXELS = 1920L * 1080;
 
     private final FfDemuxer file;
     private final Info info;
@@ -109,7 +116,10 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
     @Nullable
     public VideoDecoder video(int threads, long maxPixels) throws IOException {
         if (info.videoTrack() < 0) return null;
-        return new Pictures(FfDecoder.video(file, file.streams().get(info.videoTrack()), threads, maxPixels));
+        Hardware wanted = HARDWARE.get();
+        boolean gpu = wanted == Hardware.ON
+                || wanted == Hardware.AUTO && (long) info.width() * info.height() >= HARDWARE_PIXELS;
+        return new Pictures(FfDecoder.video(file, file.streams().get(info.videoTrack()), threads, maxPixels, gpu));
     }
 
     @Override

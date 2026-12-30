@@ -97,7 +97,7 @@ The 1.7.10 hotswap plugin and integration test run before CrystalGraphics' class
 
 | Variable | Takes | Default | |
 |---|---|---|---|
-| `crystalgraphics.demo` | text | `false` | false or off hides the world demo; true or on shows it; a scene's name (blasts, beams, modules, fluid, blast, collision, lights, shadows, glass, text, anim, dof) shows it on that scene. N switches scenes. Live: `/cgc var set crystalgraphics.demo true`. |
+| `crystalgraphics.demo` | text | `false` | false (the default) or off hides the world demo; true or on shows it; a scene's name (blasts, beams, modules, fluid, blast, collision, lights, shadows, glass, text, anim, dof) shows it on that scene. N switches scenes. Blasts is the first. |
 | `crystalgraphics.demo.blasts` | 1 to 100000 | `120` | Blasts in the demo's blasts scene; 120 keep about 360,000 particles alive. Read at launch. |
 | `crystalgraphics.demo.blasts.fields` | true, false | `false` | Every burst places a radial pull its particles read through physics_field, all in one group. Read at launch. |
 | `crystalgraphics.demo.capture` | text | empty | A PNG path: the world, with no GUI over it, written there captureAt world frames after the demo was placed. Read at launch. |
@@ -195,13 +195,14 @@ The 1.7.10 hotswap plugin and integration test run before CrystalGraphics' class
 
 | Variable | Takes | Default | |
 |---|---|---|---|
+| `crystalgraphics.image.backBytes` | 0 to 2147483647 | `33554432` | The most a streamed animation holds while it is sought back and forth. |
 | `crystalgraphics.image.emojiBytes` | 1 to 2147483647 | `262144` | The largest emoji picture kept. |
 | `crystalgraphics.image.emojiSide` | 1 to 2147483647 | `128` | The most pixels a side of an emoji may have. |
-| `crystalgraphics.image.maxDecodedBytes` | 1 to 2147483647 | `268435456` | The most bytes of decoded pixels a picture may hold at once. |
+| `crystalgraphics.image.maxDecodedBytes` | 1 to 2147483647 | `268435456` | The most bytes of decoded pixels a picture from a server or the web may hold at once. |
 | `crystalgraphics.image.maxEncodedBytes` | 1 to 2147483647 | `67108864` | The largest picture file read. |
-| `crystalgraphics.image.maxFrameMillis` | 1 to 2147483647 | `5000` | The longest one frame may take to decode, in milliseconds. |
+| `crystalgraphics.image.maxFrameMillis` | 1 to 2147483647 | `5000` | The longest one frame from a server or the web may take to decode, in milliseconds. |
 | `crystalgraphics.image.maxFrames` | 1 to 2147483647 | `10000` | The most frames a picture may have. |
-| `crystalgraphics.image.maxSide` | 1 to 2147483647 | `16384` | The most pixels a side of a picture may have. |
+| `crystalgraphics.image.maxSide` | 1 to 2147483647 | `16384` | The most pixels a side of a picture from a server or the web may have. |
 | `crystalgraphics.image.maxWebBytes` | 1 to 2147483647 | `33554432` | The largest picture file read from the web. |
 | `crystalgraphics.image.residentBytes` | 0 to 2147483647 | `16777216` | The most decoded bytes an animation keeps whole; a larger one streams its frames. |
 | `crystalgraphics.image.ringFrames` | 2 to 64 | `4` | The frames of a streamed animation held at once. |
@@ -238,6 +239,13 @@ The 1.7.10 hotswap plugin and integration test run before CrystalGraphics' class
 | `crystalgraphics.material.dumpGlsl` | true, false | `false` | Log every material pass's generated vertex and fragment GLSL as it compiles. |
 | `crystalgraphics.material.logCompileWaits` | true, false | `false` | Log each program a draw had to wait for (material.compile-waits), by shader and pass. |
 | `crystalgraphics.material.sourcesAhead` | true, false | `true` | A submitted recompile reads, parses and generates its GLSL on a worker first, so the frame that submits only starts its compile; false does all of it on that frame. |
+
+## `crystalgraphics.media`
+
+| Variable | Takes | Default | |
+|---|---|---|---|
+| `crystalgraphics.media.cacheMb` | 1 to 1024 | `32` | The most memory media read from the web, a server or a jar keeps to seek back over, in megabytes |
+| `crystalgraphics.media.hardware` | auto, on, off | `auto` | Decode video on the GPU. AUTO from 1080p: below that, copying frames back costs what it saves |
 
 ## `crystalgraphics.mesh`
 
