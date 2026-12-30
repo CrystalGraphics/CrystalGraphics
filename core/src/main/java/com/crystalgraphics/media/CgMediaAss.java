@@ -17,6 +17,7 @@ import java.nio.file.Files;
 import java.util.List;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Supplier;
 
 /**
  * The shown ASS track, drawn by libass over each frame. Events come from any thread. {@link #start} makes the renderer
@@ -35,7 +36,7 @@ final class CgMediaAss implements AutoCloseable {
     private final byte[] script;
     /** A whole file, rather than a container's header. */
     private final boolean whole;
-    private final List<CgDemuxer.Font> fonts;
+    private final Supplier<List<CgDemuxer.Font>> fonts;
     private final ConcurrentLinkedQueue<Event> pending = new ConcurrentLinkedQueue<>();
     private final AtomicLong revision = new AtomicLong();
     private final int[] boxes = new int[AssRenderer.BOXES];
@@ -46,7 +47,7 @@ final class CgMediaAss implements AutoCloseable {
     private boolean done;
     private volatile boolean ready;
 
-    CgMediaAss(byte[] script, boolean whole, List<CgDemuxer.Font> fonts) {
+    CgMediaAss(byte[] script, boolean whole, Supplier<List<CgDemuxer.Font>> fonts) {
         this.script = script;
         this.whole = whole;
         this.fonts = fonts;
@@ -111,7 +112,7 @@ final class CgMediaAss implements AutoCloseable {
                     LOG.warn("No fallback subtitle font: {}", e.toString());
                 }
             }
-            for (CgDemuxer.Font font : fonts) renderer.addFont(font.name(), font.data());
+            for (CgDemuxer.Font font : fonts.get()) renderer.addFont(font.name(), font.data());
             if (!whole) renderer.header(script);
             else if (!renderer.script(script)) LOG.warn("Not an ASS script");
             // libass reads the fonts at its first render: one of a single pixel, so it is not the drawing thread's

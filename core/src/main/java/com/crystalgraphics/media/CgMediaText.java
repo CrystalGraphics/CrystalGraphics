@@ -15,6 +15,7 @@ import java.util.HashSet;
 import java.util.Arrays;
 import com.crystalgraphics.media.demux.CgDemuxer;
 import java.util.List;
+import java.util.function.Supplier;
 
 /** A player's text tracks and which is shown. Guarded by the player's lock. */
 final class CgMediaText {
@@ -26,7 +27,7 @@ final class CgMediaText {
         /** An ASS track's header, or a whole script; null for a track of cues. */
         private byte[] script;
         private boolean whole;
-        private List<CgDemuxer.Font> fonts = List.of();
+        private Supplier<List<CgDemuxer.Font>> fonts = List::of;
         private final List<CgMediaAss.Event> events = new ArrayList<>();
         private final Set<Long> had = new HashSet<>();
         /** The longest cue, which bounds how far back one still showing can have started. */
@@ -85,8 +86,8 @@ final class CgMediaText {
         tracks.add(track);
     }
 
-    /** An embedded ASS track: its header and the file's fonts. */
-    void add(CgMediaTrack info, byte[] header, List<CgDemuxer.Font> fonts) {
+    /** An embedded ASS track: its header and the file's fonts, asked for once it shows. */
+    void add(CgMediaTrack info, byte[] header, Supplier<List<CgDemuxer.Font>> fonts) {
         Track track = new Track(info);
         track.script = header;
         track.fonts = fonts;

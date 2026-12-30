@@ -154,8 +154,13 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
         return file.codecData(stream);
     }
 
+    /** Read when first asked for, which may be off the demux thread: the streams holding them never change. */
+    private List<Font> heldFonts;
+    private boolean closed;
+
     @Override
-    public List<Font> fonts() {
+    public synchronized List<Font> fonts() {
+        if (heldFonts != null || closed) return heldFonts == null ? List.of() : heldFonts;
         List<Font> fonts = new ArrayList<>();
         long bytes = 0;
         for (FfStream stream : file.streams()) {
@@ -166,7 +171,7 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
             if ((bytes += data.length) > MOST_FONT_BYTES) break;
             fonts.add(new Font(name, data));
         }
-        return fonts;
+        return heldFonts = fonts;
     }
 
     @Override
@@ -212,7 +217,8 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
     }
 
     @Override
-    public void close() {
+    public synchronized void close() {
+        closed = true;
         file.close();
     }
 

@@ -710,7 +710,7 @@ public final class CgMediaPlayer implements AutoCloseable {
             for (CgMediaTrack track : demuxer.tracks()) {
                 if (track.kind() == CgMediaTrack.Kind.AUDIO) heard.add(track);
                 else if (track.kind() != CgMediaTrack.Kind.TEXT) seen.add(track);
-                else if (track.codec().equals("ass")) text.add(track, demuxer.codecData(track.stream()), demuxer.fonts());
+                else if (track.codec().equals("ass")) text.add(track, demuxer.codecData(track.stream()), demuxer::fonts);
                 else text.add(track);
             }
             pictured = Collections.unmodifiableList(seen);
