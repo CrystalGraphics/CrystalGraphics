@@ -356,7 +356,7 @@ public final class SvgPainter {
         if (style.hidden()) return;
         canvas.save();
         pushCtm();
-        CgCanvasLayer layer = null, maskLayer = null, blendLayer = null, paintLayer = null, crispLayer = null;
+        CgCanvasLayer layer = null, maskLayer = null, blendLayer = null, paintLayer = null;
         try {
             CgVectorPath geometry = node instanceof SvgShape shape ? shape.geometry(style, vw, vh) : null;
             Matrix4f own = SvgGeometry.transform(node, style, geometry, vw, vh);
@@ -371,7 +371,6 @@ public final class SvgPainter {
             if (opacity < 1f && !inPaint) layer = canvas.layer().opacity(Math.max(0f, opacity));
             SvgClipPath textClip = clip(style, area);
             if (textClip != null) paintLayer = canvas.layer();
-            if (node instanceof SvgShape && style.crispEdges()) crispLayer = canvas.layer().filter(CRISP);
             List<SvgMaskLayer> masking = maskLayersOf(node, style, geometry);
             if (!masking.isEmpty()) maskLayer = canvas.layer();
             SvgMask mask = mask(style);
@@ -379,7 +378,15 @@ public final class SvgPainter {
             if (mask != null && maskLayer == null) maskLayer = canvas.layer();
             CgCanvasLayer filterLayer = filter(style, area);
             try {
-                if (node instanceof SvgShape shape) draw(shape, style, geometry, inPaint ? Math.max(0f, opacity) : 1f);
+                if (node instanceof SvgShape shape) {
+                    // Inside the filter: it rounds alpha, which is only coverage for an opaque paint
+                    CgCanvasLayer crisp = style.crispEdges() && !inPaint && opaque(style) ? canvas.layer().filter(CRISP) : null;
+                    try {
+                        draw(shape, style, geometry, inPaint ? Math.max(0f, opacity) : 1f);
+                    } finally {
+                        if (crisp != null) crisp.close();
+                    }
+                }
                 else if (node instanceof SvgText text) {
                     if (underText != null) underText.accept(text);
                     drawText(text);
@@ -395,7 +402,6 @@ public final class SvgPainter {
             if (textClip != null) applyClip(textClip, area);
             if (!masking.isEmpty()) applyMaskLayers(masking, style.maskAlpha());
         } finally {
-            if (crispLayer != null) crispLayer.close();
             if (maskLayer != null) maskLayer.close();
             if (paintLayer != null) paintLayer.close();
             if (layer != null) layer.close();
@@ -1443,6 +1449,14 @@ public final class SvgPainter {
                 if (inner != null) inner.close();
             }
         }
+    }
+
+    private static boolean opaque(SvgStyle style) {
+        return opaque(style.fill(), style.fillOpacity()) && opaque(style.stroke(), style.strokeOpacity());
+    }
+
+    private static boolean opaque(SvgStyle.Paint paint, float opacity) {
+        return paint.server() != null || paint.argb() >>> 24 == 0 || opacity >= 1f && paint.argb() >>> 24 == 255;
     }
 
     /** Alpha to all or nothing at the half: {@code shape-rendering: crispEdges}. */
