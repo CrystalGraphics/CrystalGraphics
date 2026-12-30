@@ -587,6 +587,8 @@ public class CgFont {
 
         int index;
         synchronized (faceLock) {
+            // Asked from a worker, dispose() may have freed the face since the checks above
+            if (ftFace == null) return 0;
             index = ftFace.getCharIndex(codePoint);
         }
         block[slot] = index + 1;
@@ -684,13 +686,15 @@ public class CgFont {
             }
             hbFont = null;
         }
-        if (ftFace != null) {
-            try {
-                ftFace.destroy();
-            } catch (Exception e) {
-                LOGGER.log(Level.WARNING, "Error destroying FTFace", e);
+        synchronized (faceLock) {
+            if (ftFace != null) {
+                try {
+                    ftFace.destroy();
+                } catch (Exception e) {
+                    LOGGER.log(Level.WARNING, "Error destroying FTFace", e);
+                }
+                ftFace = null;
             }
-            ftFace = null;
         }
         if (ftLibrary != null) {
             try {
