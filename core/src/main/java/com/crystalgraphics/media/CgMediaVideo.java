@@ -22,7 +22,12 @@ final class CgMediaVideo {
     private static final double LATE = 0.1;
 
     private final CgMediaPlayer player;
-    private final CgDemuxer.VideoDecoder decoder;
+    /** Null while {@link #suspended}; the job's. */
+    @Nullable
+    private volatile CgDemuxer.VideoDecoder decoder;
+    private final Reopen reopen;
+    /** Nothing has drawn it for long: the job gives the decoder back, and makes another once this clears. */
+    volatile boolean suspended;
     private final Executor executor;
     private final ArrayDeque<CgVideoFrame> free = new ArrayDeque<>();
     private final CgVideoFrameChooser chooser = new CgVideoFrameChooser(FRAMES, free::add);
@@ -46,9 +51,15 @@ final class CgMediaVideo {
     /** A GPU draws this: frames are staged for upload as they are decoded. */
     volatile boolean staging;
 
-    CgMediaVideo(CgMediaPlayer player, CgDemuxer.VideoDecoder decoder, Executor executor) {
+    /** A decoder for the same track, for after a suspension. */
+    interface Reopen {
+        CgDemuxer.VideoDecoder open() throws IOException;
+    }
+
+    CgMediaVideo(CgMediaPlayer player, CgDemuxer.VideoDecoder decoder, Reopen reopen, Executor executor) {
         this.player = player;
         this.decoder = decoder;
+        this.reopen = reopen;
         this.executor = executor;
         for (int i = 0; i < FRAMES; i++) free.add(frames[i] = new CgVideoFrame());
     }
@@ -62,6 +73,7 @@ final class CgMediaVideo {
     }
 
     private boolean wants() {
+        if (suspended) return decoder != null;
         if (generation != player.videoGeneration()) return true;
         if (drained || blocked && !player.hasVideoPacket()) return false;
         synchronized (this) {
@@ -117,6 +129,12 @@ final class CgMediaVideo {
 
     private void decode() {
         try {
+            if (suspended) {
+                giveBack();
+                return;
+            }
+            // Beside the demux thread's reads: opening only reads what the file said of the stream
+            if (decoder == null) decoder = reopen.open();
             int now = player.videoGeneration();
             if (generation != now) restart(now);
             while (!player.videoStopped() && generation == player.videoGeneration() && step()) {
@@ -128,6 +146,15 @@ final class CgMediaVideo {
             running = false;
             player.wake();
         }
+    }
+
+    private void giveBack() {
+        if (decoder == null) return;
+        if (held != null) player.recycle(held);
+        held = null;
+        sentEnd = blocked = false;
+        decoder.close();
+        decoder = null;
     }
 
     private void restart(int to) {
@@ -216,6 +243,7 @@ final class CgMediaVideo {
         if (held != null) held.close();
         held = null;
         for (CgVideoFrame frame : frames) frame.unstage();
-        decoder.close();
+        if (decoder != null) decoder.close();
+        decoder = null;
     }
 }

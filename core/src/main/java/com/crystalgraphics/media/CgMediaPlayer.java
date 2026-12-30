@@ -145,6 +145,7 @@ public final class CgMediaPlayer implements AutoCloseable {
     private long lastSeen, lastChosen;
     private final CgMediaText text = new CgMediaText();
     private long cuesShown;
+    private boolean resumeBySeek;
     private List<CgMediaTrack> pictured = Collections.emptyList();
     @Nullable
     private CgMediaThumbnails thumbnails;
@@ -201,6 +202,7 @@ public final class CgMediaPlayer implements AutoCloseable {
         synchronized (this) {
             if (released || error != null || !paused) return this;
             if (ended) seekLocked(0);
+            else if (resumeBySeek) seekLocked(currentTime());
             paused = false;
             emit(CgMediaEvent.PLAY);
             if (state.compareTo(ReadyState.HAVE_FUTURE_DATA) >= 0 && !seeking) begin();
@@ -671,7 +673,9 @@ public final class CgMediaPlayer implements AutoCloseable {
             demuxer = opened.demuxer();
             source = opened.source();
             decoder = sounds;
-            if (images != null) video = new CgMediaVideo(this, images, pictures);
+            if (images != null) {
+                video = new CgMediaVideo(this, images, () -> opened.demuxer().video(THREADS, MAX_PIXELS), pictures);
+            }
             lastSeen = nanos.getAsLong();
             info = demuxer.info();
             audioStream = decoderStream = info.audioTrack();
@@ -790,6 +794,11 @@ public final class CgMediaPlayer implements AutoCloseable {
             frames = video;
             if (frames == null || released) return false;
             now = lastSeen = nanos.getAsLong();
+            if (video.suspended) {
+                if (resumeBySeek) seekLocked(currentTime());
+                video.suspended = false;
+                wake.run();
+            }
             // Asked twice in one redraw, it answers the same frame
             interval = lastChosen == 0 ? 16_666_667 : Math.max(2_000_000, Math.min(50_000_000, now - lastChosen));
             moving = !paused && !waiting && !seeking && !ended && !gameHeld && now - lastChosen >= 2_000_000;
@@ -1047,7 +1056,12 @@ public final class CgMediaPlayer implements AutoCloseable {
 
     private void advance() {
         cuesChanged();
-        if (video != null && screen != null && nanos.getAsLong() - lastSeen > IDLE_NANOS) video.trim(screen);
+        if (video != null && !video.suspended && !seeking && nanos.getAsLong() - lastSeen > IDLE_NANOS) {
+            video.suspended = true;
+            // Paused, the queued packets start mid-way through a group: coming back is a seek to where it is
+            resumeBySeek = paused;
+            if (screen != null) video.trim(screen);
+        }
         boolean held = pausesWithGame && CgMedia.gamePaused();
         if (held != gameHeld) {
             gameHeld = held;
@@ -1133,6 +1147,8 @@ public final class CgMediaPlayer implements AutoCloseable {
         ended = false;
         seeking = true;
         waiting = false;
+        resumeBySeek = false;
+        if (video != null) video.suspended = false;
         endOfFile = false;
         if (state.compareTo(ReadyState.HAVE_METADATA) > 0) state = ReadyState.HAVE_METADATA;
         if (voice != null) voice.hold(true);

@@ -331,6 +331,33 @@ public class CgMediaPlayerTest {
     }
 
     @Test
+    public void aPlayerNothingDrawsGivesItsDecoderBackAndMakesAnotherWhenDrawn() {
+        file.pictures = true;
+        file.packets = 400;
+        CgMediaPlayer player = player();
+        watch(player, 0.5);
+        run(player, 12);
+        assertEquals(1, file.closedDecoders);
+        assertEquals(1, file.openedDecoders);
+
+        // Paused: drawing it again seeks to where it is
+        double shown = watch(player, 1);
+        assertEquals(2, file.openedDecoders);
+        assertEquals(0, shown, 0.15);
+
+        // Playing: its sound goes on, and pictures rejoin where the sound is
+        player.play();
+        run(player, 12);
+        assertEquals(2, file.closedDecoders);
+        shown = watch(player, 1);
+        assertEquals(3, file.openedDecoders);
+        assertEquals(player.currentTime(), shown, 0.15);
+        player.release();
+        run(player, 0.1);
+        assertEquals(3, file.closedDecoders);
+    }
+
+    @Test
     public void aFileOfPicturesAloneKeepsItsOwnTime() {
         file.pictures = true;
         file.sounds = false;
@@ -458,7 +485,7 @@ public class CgMediaPlayerTest {
     }
 
     private static final class Fake implements CgDemuxer {
-        private int packets = 30, next, openPackets, decodedPictures;
+        private int packets = 30, next, openPackets, decodedPictures, openedDecoders, closedDecoders;
         private boolean pictures, sounds = true;
         private long soughtTo = -1;
         private boolean closed, broken;
@@ -495,6 +522,7 @@ public class CgMediaPlayerTest {
         /** Ten pictures a second. */
         @Override
         public VideoDecoder video(int threads, long maxPixels) {
+            if (pictures) openedDecoders++;
             return !pictures ? null : new VideoDecoder() {
                 private int at = -1;
                 private boolean ending;
@@ -528,6 +556,7 @@ public class CgMediaPlayerTest {
 
                 @Override
                 public void close() {
+                    closedDecoders++;
                 }
             };
         }
