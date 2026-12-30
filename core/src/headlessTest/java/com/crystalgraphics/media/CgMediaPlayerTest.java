@@ -72,6 +72,17 @@ public class CgMediaPlayerTest {
     }
 
     @Test
+    public void aPictureNoDecoderTakesLeavesTheSound() {
+        file.pictures = true;
+        file.refused = true;
+        CgMediaPlayer player = player();
+        player.play();
+        run(player, 1.0);
+        assertEquals(1.0, player.currentTime(), 0.05);
+        assertFalse(events.contains(ERROR));
+    }
+
+    @Test
     public void openingLoadsWithoutPlaying() {
         CgMediaPlayer player = player();
         run(player, 0.1);
@@ -498,7 +509,7 @@ public class CgMediaPlayerTest {
         private int packets = 30, next, openPackets, decodedPictures, openedDecoders, closedDecoders;
         private boolean pictures, sounds = true;
         private long soughtTo = -1;
-        private boolean closed, broken;
+        private boolean closed, broken, refused;
 
         @Override
         public Info info() {
@@ -531,7 +542,8 @@ public class CgMediaPlayerTest {
 
         /** Ten pictures a second. */
         @Override
-        public VideoDecoder video(int threads, long maxPixels) {
+        public VideoDecoder video(int threads, long maxPixels) throws IOException {
+            if (refused) throw new IOException("hevc: Function not implemented");
             if (pictures) openedDecoders++;
             return !pictures ? null : new VideoDecoder() {
                 private int at = -1;
