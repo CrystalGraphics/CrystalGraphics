@@ -668,7 +668,14 @@ public final class CgMediaPlayer implements AutoCloseable {
     private void open() throws IOException {
         Opened opened = opener.open(this::opening);
         CgDemuxer.AudioDecoder sounds = opened.demuxer().audio(RATE, CHANNELS);
-        CgDemuxer.VideoDecoder images = opened.demuxer().video(THREADS, MAX_PIXELS);
+        CgDemuxer.VideoDecoder images = null;
+        try {
+            images = opened.demuxer().video(THREADS, MAX_PIXELS);
+        } catch (IOException e) {
+            // H.265 where no device decodes it: the sound still plays, as a browser does
+            if (sounds == null) throw e;
+            LOG.warn("The picture will not play: {}", e.getMessage());
+        }
         synchronized (this) {
             demuxer = opened.demuxer();
             source = opened.source();
