@@ -353,8 +353,12 @@ final class CgCanvasKeptLayers {
         if (kept.thumbnailStale && (kept.thumbnailDrawn == -1L || now - kept.thumbnailAt >= THUMBNAIL_REFRESH_NANOS)) {
             cv.recorder.end();
             CgComputePass pass = recording.compute("canvas.kept.thumbnail");
-            CgGpuOps.shrink(pass, shown.texture(), sx, shown.texture().getHeight() - sy - sh, sw, sh, kept.thumbnail, 0, 0,
-                    dw, dh);
+            // A caller's edge a rounding error outside the texture is the texture's edge
+            float left = Math.max(0f, sx), bottom = Math.max(0f, shown.texture().getHeight() - sy - sh);
+            CgGpuOps.shrink(pass, shown.texture(), left, bottom,
+                    Math.max(dw, Math.min(sx + sw, shown.texture().getWidth()) - left),
+                    Math.max(dh, Math.min(shown.texture().getHeight() - sy, shown.texture().getHeight()) - bottom),
+                    kept.thumbnail, 0, 0, dw, dh);
             pass.end();
             kept.thumbnailDrawn = kept.drawCount;
             kept.thumbnailX = sx;
