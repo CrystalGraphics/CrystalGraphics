@@ -14,6 +14,7 @@ import com.crystalgraphics.lwjgl2.InputLwjgl2;
 import com.crystalgraphics.mc.legacy.platform.actor.ActorsLegacy;
 import com.crystalgraphics.mc.legacy.platform.actor.ServerActorsLegacy;
 import com.crystalgraphics.mc.legacy.platform.service.HostResourcesLegacy;
+import com.crystalgraphics.platform.service.CgHostWindow;
 import com.crystalgraphics.platform.input.CgClipboard;
 import com.crystalgraphics.lwjgl2.Lwjgl2NativeWindow;
 import com.crystalgraphics.platform.CgDesktopLibrary;
@@ -153,6 +154,7 @@ public final class PlatformServiceLegacy implements CgPlatformService {
         CgPlatform.provide(CgGameDirectory.HOST, new GameDirectoryService());
         CgPlatform.provide(CgGameThreads.HOST, new GameThreadsLegacy());
         CgPlatform.provide(CgScreens.HOST, ScreensLegacy.INSTANCE);
+        CgPlatform.provide(CgHostWindow.HOST, new HostWindowLegacy());
         CgPlatform.provide(CgContainers.HOST, ContainersLegacy.INSTANCE);
         CgPlatform.provide(CgGameSession.HOST, GameSessionLegacy.INSTANCE);
         CgPlatform.provide(CgHostPictures.HOST, new PicturesLegacy());

@@ -4,13 +4,17 @@ import com.crystalgraphics.platform.CgPlatform;
 import com.crystalgraphics.platform.CgService;
 
 /**
- * The host's window, shown or hidden: for a run nobody watches (the docs' picture studio), so it draws without a
- * window on the player's screen. A hidden window keeps drawing and reading back as before.
+ * The host's window: made to fill its monitor, for a film watched full screen, and shown or hidden, for a run nobody
+ * watches (the docs' picture studio), which keeps drawing and reading back as before.
  *
  * <pre>{@code
  * CgHostWindow.hide();                        // at a run's start, on the client thread
  * if (!CgHostWindow.visible()) log("running hidden");
  * CgHostWindow.show();
+ *
+ * Runnable back = CgHostWindow.fillMonitor();   // on the client thread
+ * ...
+ * back.run();                                   // as it was, unless the player changed it since
  * }</pre>
  *
  * A host, once on the client, as it registers its slots:
@@ -22,6 +26,7 @@ import com.crystalgraphics.platform.CgService;
  * <ul>
  *   <li>Where a host cannot hide its window (legacy Forge, 1.7.10, and Minecraft 26.3's SDL window), nothing is hidden:
  *       {@link #hide} does nothing and {@link #visible} says true.</li>
+ *   <li>{@link #fillMonitor} changes nothing where the window already fills it, and neither does what it returns.</li>
  *   <li>Client thread.</li>
  * </ul>
  */
@@ -38,11 +43,15 @@ public final class CgHostWindow {
         /** Whether the window is on the screen. */
         boolean visible();
 
+        /** Fills the window's monitor; answers what puts it back. */
+        Runnable fillMonitor();
+
         /** A host that cannot: nothing is hidden, and the window counts as shown. */
         Host NONE = new Host() {
             @Override public void hide() { }
             @Override public void show() { }
             @Override public boolean visible() { return true; }
+            @Override public Runnable fillMonitor() { return () -> { }; }
         };
     }
 
@@ -64,6 +73,15 @@ public final class CgHostWindow {
     /** Puts the window back on the screen. */
     public static void show() {
         host().show();
+    }
+
+    /**
+     * Makes the window fill its monitor, as the game's own full screen does.
+     *
+     * @return what puts it back: nothing where it already filled the monitor
+     */
+    public static Runnable fillMonitor() {
+        return host().fillMonitor();
     }
 
     /** Whether the window is on the screen; true where the host cannot hide it. */

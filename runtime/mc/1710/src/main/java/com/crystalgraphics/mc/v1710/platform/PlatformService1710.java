@@ -22,6 +22,7 @@ import com.crystalgraphics.lwjgl2.Lwjgl2AudioOutput;
 import com.crystalgraphics.lwjgl2.Lwjgl2CursorService;
 import com.crystalgraphics.lwjgl2.ClipboardLwjgl2;
 import com.crystalgraphics.lwjgl2.InputLwjgl2;
+import com.crystalgraphics.platform.service.CgHostWindow;
 import com.crystalgraphics.platform.input.CgClipboard;
 import com.crystalgraphics.lwjgl2.Lwjgl2NativeWindow;
 import com.crystalgraphics.platform.CgDesktopLibrary;
@@ -162,6 +163,7 @@ public final class PlatformService1710 implements CgPlatformService {
             CgPlatform.provide(CgGameDirectory.HOST, new GameDirectoryService1710());
             CgPlatform.provide(CgGameThreads.HOST, new GameThreads1710());
             CgPlatform.provide(CgScreens.HOST, Screens1710.INSTANCE);
+            CgPlatform.provide(CgHostWindow.HOST, new HostWindow1710());
             CgPlatform.provide(CgContainers.HOST, Containers1710.INSTANCE);
             CgPlatform.provide(CgGameSession.HOST, GameSession1710.INSTANCE);
             CgPlatform.provide(CgHostPictures.HOST, new Pictures1710());
