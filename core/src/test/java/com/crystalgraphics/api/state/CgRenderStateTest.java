@@ -1,5 +1,7 @@
 package com.crystalgraphics.api.state;
 
+import com.crystalgraphics.api.material.CgBlendMode;
+import com.crystalgraphics.platform.gl.driver.GLC;
 import org.junit.Test;
 
 import static org.junit.Assert.*;
@@ -83,5 +85,11 @@ public class CgRenderStateTest {
     public void builder_storesCustomStencil() {
         CgRenderState state = CgRenderState.builder().stencil(CgStencilState.DISABLED).build();
         assertSame(CgStencilState.DISABLED, state.getStencil());
+    }
+
+    @Test
+    public void alphaBlendingKeepsAnOpaqueTargetOpaque() {
+        assertSame(CgBlendState.ALPHA, CgBlendMode.ALPHA.state());
+        assertEquals(GLC.GL_ONE, CgBlendState.ALPHA.srcAlpha());
     }
 }
