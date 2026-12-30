@@ -60,7 +60,7 @@ public final class CgMedia {
                 bytes.close();
                 throw e;
             }
-        }, CgMediaThread.sink(), System::nanoTime, caller::post, CgMediaThread::wake);
+        }, CgMediaThread.sink(), System::nanoTime, caller::post, CgMediaThread::wake, CgMediaThread.pictures());
         CgMediaThread.add(player);
         player.startDemuxing();
         return player;

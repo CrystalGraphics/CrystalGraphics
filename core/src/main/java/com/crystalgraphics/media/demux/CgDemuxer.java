@@ -1,5 +1,7 @@
 package com.crystalgraphics.media.demux;
 
+import com.crystalgraphics.media.video.CgVideoFrame;
+
 import javax.annotation.Nullable;
 
 import java.io.Closeable;
@@ -40,6 +42,14 @@ public interface CgDemuxer extends Closeable {
     @Nullable
     AudioDecoder audio(int sampleRate, int channels) throws IOException;
 
+    /**
+     * A decoder of the video track, or null where it has none. Call before the first read.
+     *
+     * @param maxPixels a larger picture fails to decode
+     */
+    @Nullable
+    VideoDecoder video(int threads, long maxPixels) throws IOException;
+
     @Override
     void close();
 
@@ -56,6 +66,27 @@ public interface CgDemuxer extends Closeable {
         int track();
 
         int size();
+
+        /** Decoding may start here. */
+        boolean key();
+
+        @Override
+        void close();
+    }
+
+    interface VideoDecoder extends AutoCloseable {
+
+        /** As {@link AudioDecoder#send}. */
+        boolean send(@Nullable Packet packet) throws IOException;
+
+        /** The next picture into {@code into}: 1, or 0 when it needs another packet, -1 once it is drained. */
+        int decode(CgVideoFrame into) throws IOException;
+
+        /** Behind: skip what no other frame needs. */
+        void hurry(boolean on);
+
+        /** After a seek. */
+        void flush();
 
         @Override
         void close();

@@ -3,6 +3,7 @@ package com.crystalgraphics.media;
 import com.crystalgraphics.job.CgJobLoop;
 import com.crystalgraphics.media.demux.CgDemuxer;
 import com.crystalgraphics.media.demux.CgFfmpegDemuxer;
+import com.crystalgraphics.media.video.CgVideoFrame;
 import com.crystalgraphics.storage.web.CgByteSource;
 import org.junit.Test;
 
@@ -34,7 +35,7 @@ public class CgMediaPlayerTest {
     }
 
     private CgMediaPlayer player(CgMediaPlayer.Opener opener) {
-        CgMediaPlayer player = new CgMediaPlayer(opener, sink, () -> nanos, Runnable::run, () -> { });
+        CgMediaPlayer player = new CgMediaPlayer(opener, sink, () -> nanos, Runnable::run, () -> { }, Runnable::run);
         player.onEvent(events::add);
         return player;
     }
@@ -243,6 +244,74 @@ public class CgMediaPlayerTest {
         assertTrue(player.disposed());
     }
 
+    /** {@code seconds} of redraws at 60 Hz, each asking for the picture: the last one shown, in seconds. */
+    private double watch(CgMediaPlayer player, double seconds) {
+        double[] shown = {-1};
+        for (int i = 0; i < Math.round(seconds * 60); i++) {
+            step(player, true);
+            player.picture(frame -> shown[0] = frame.time() / 1e6);
+            nanos += 16_666_667;
+            sink.tick();
+        }
+        return shown[0];
+    }
+
+    @Test
+    public void picturesKeepUpWithTheSound() {
+        file.pictures = true;
+        CgMediaPlayer player = player();
+        player.play();
+        for (int i = 1; i <= 5; i++) {
+            double shown = watch(player, 0.4);
+            assertEquals(player.currentTime(), shown, 0.12);
+        }
+        assertEquals(64, player.videoWidth());
+        assertEquals(0, player.droppedFrames());
+    }
+
+    @Test
+    public void aSeekWhilePausedShowsThePictureThere() {
+        file.pictures = true;
+        CgMediaPlayer player = player();
+        assertEquals(0, watch(player, 0.2), 0);
+        player.seek(2.05);
+        assertEquals(2.0, watch(player, 0.2), 1e-9);
+        assertTrue(player.paused());
+    }
+
+    @Test
+    public void unwatchedPicturesAreNotDecoded() {
+        file.pictures = true;
+        file.packets = 100;
+        CgMediaPlayer player = player();
+        player.play();
+        watch(player, 0.5);
+        run(player, 2);
+        int decoded = file.decodedPictures;
+        run(player, 2);
+        assertEquals(decoded, file.decodedPictures);
+        assertEquals(4.5, player.currentTime(), 0.1);
+
+        double shown = watch(player, 2);
+        assertEquals(player.currentTime(), shown, 0.15);
+    }
+
+    @Test
+    public void aFileOfPicturesAloneKeepsItsOwnTime() {
+        file.pictures = true;
+        file.sounds = false;
+        CgMediaPlayer player = player();
+        player.play();
+        assertEquals(1.0, watch(player, 1.0), 0.15);
+        assertEquals(1.0, player.currentTime(), 0.05);
+        watch(player, 2.5);
+        assertTrue(player.ended());
+        player.release();
+        run(player, 0.1);
+        assertTrue(player.disposed());
+        assertEquals(0, file.openPackets);
+    }
+
     /** Mono 16-bit silence with a WAV header. */
     private static byte[] wav(int rate, int frames) {
         ByteBuffer out = ByteBuffer.allocate(44 + frames * 2).order(ByteOrder.LITTLE_ENDIAN);
@@ -253,13 +322,14 @@ public class CgMediaPlayerTest {
     }
 
     private static final class Fake implements CgDemuxer {
-        private int packets = 30, next, openPackets;
+        private int packets = 30, next, openPackets, decodedPictures;
+        private boolean pictures, sounds = true;
         private long soughtTo = -1;
         private boolean closed, broken;
 
         @Override
         public Info info() {
-            return new Info(packets * 100_000L, 0, -1, 0, 0, "Fake");
+            return new Info(packets * 100_000L, sounds ? 0 : -1, pictures ? 1 : -1, pictures ? 64 : 0, pictures ? 36 : 0, "Fake");
         }
 
         @Override
@@ -271,20 +341,64 @@ public class CgMediaPlayerTest {
         @Override
         public boolean read(Packet into) throws IOException {
             if (broken) throw new IOException("The connection dropped");
-            if (next >= packets) return false;
-            ((Piece) into).at = next++;
+            int tracks = (sounds ? 1 : 0) + (pictures ? 1 : 0);
+            if (next >= packets * tracks) return false;
+            Piece piece = (Piece) into;
+            piece.at = next / tracks;
+            piece.track = !sounds ? 1 : next % tracks;
+            next++;
             return true;
         }
 
         @Override
         public void seek(long micros) {
             soughtTo = micros;
-            next = (int) (micros / 100_000);
+            next = (int) (micros / 100_000) * ((sounds ? 1 : 0) + (pictures ? 1 : 0));
+        }
+
+        /** Ten pictures a second. */
+        @Override
+        public VideoDecoder video(int threads, long maxPixels) {
+            return !pictures ? null : new VideoDecoder() {
+                private int at = -1;
+                private boolean ending;
+
+                @Override
+                public boolean send(@Nullable Packet packet) {
+                    if (packet == null) ending = true;
+                    else if (at >= 0) return false;
+                    else at = ((Piece) packet).at;
+                    return true;
+                }
+
+                @Override
+                public int decode(CgVideoFrame into) {
+                    if (at < 0) return ending ? -1 : 0;
+                    into.describe(at * 100_000L, 100_000, 64, 36, 8);
+                    at = -1;
+                    decodedPictures++;
+                    return 1;
+                }
+
+                @Override
+                public void hurry(boolean on) {
+                }
+
+                @Override
+                public void flush() {
+                    at = -1;
+                    ending = false;
+                }
+
+                @Override
+                public void close() {
+                }
+            };
         }
 
         @Override
         public AudioDecoder audio(int rate, int channels) {
-            return new AudioDecoder() {
+            return !sounds ? null : new AudioDecoder() {
                 private int at = -1;
                 private long time;
                 private boolean ending;
@@ -328,11 +442,16 @@ public class CgMediaPlayerTest {
         }
 
         private final class Piece implements Packet {
-            private int at;
+            private int at, track;
 
             @Override
             public int track() {
-                return 0;
+                return track;
+            }
+
+            @Override
+            public boolean key() {
+                return at % 5 == 0;
             }
 
             @Override

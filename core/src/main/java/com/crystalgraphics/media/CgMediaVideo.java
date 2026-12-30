@@ -1,0 +1,188 @@
+package com.crystalgraphics.media;
+
+import com.crystalgraphics.media.demux.CgDemuxer;
+import com.crystalgraphics.media.video.CgVideoFrame;
+import com.crystalgraphics.media.video.CgVideoFrameChooser;
+
+import javax.annotation.Nullable;
+import java.io.IOException;
+import java.util.ArrayDeque;
+import java.util.concurrent.Executor;
+import java.util.function.Consumer;
+
+/**
+ * A player's pictures: a few pooled frames, filled ahead on the video pool and chosen on the thread that draws.
+ * One decode job at a time; the chooser and the free frames are guarded by this.
+ */
+final class CgMediaVideo {
+
+    /** One shown and four ahead. */
+    private static final int FRAMES = 5;
+    private static final double LATE = 0.1;
+
+    private final CgMediaPlayer player;
+    private final CgDemuxer.VideoDecoder decoder;
+    private final Executor executor;
+    private final ArrayDeque<CgVideoFrame> free = new ArrayDeque<>();
+    private final CgVideoFrameChooser chooser = new CgVideoFrameChooser(FRAMES, free::add);
+    private final Runnable job = this::decode;
+    private volatile boolean running, drained, blocked;
+    private volatile int generation = -1;
+    private volatile long decodedUpTo;
+
+    // The job's
+    @Nullable
+    private CgDemuxer.Packet held;
+    @Nullable
+    private CgVideoFrame before;
+    private boolean sentEnd;
+
+    CgMediaVideo(CgMediaPlayer player, CgDemuxer.VideoDecoder decoder, Executor executor) {
+        this.player = player;
+        this.decoder = decoder;
+        this.executor = executor;
+        for (int i = 0; i < FRAMES; i++) free.add(new CgVideoFrame());
+    }
+
+    /** Starts a decode where there is room and something to decode. The media thread's. */
+    boolean pump() {
+        if (running || !wants()) return false;
+        running = true;
+        executor.execute(job);
+        return true;
+    }
+
+    private boolean wants() {
+        if (generation != player.videoGeneration()) return true;
+        if (drained || blocked && !player.hasVideoPacket()) return false;
+        synchronized (this) {
+            return !free.isEmpty();
+        }
+    }
+
+    /** Whether a picture of where the player now is can be shown. */
+    synchronized boolean ready() {
+        return generation == player.videoGeneration() && (chooser.size() > 0 || drained);
+    }
+
+    boolean idle() {
+        return !running;
+    }
+
+    /** Media time decoded so far, in microseconds; the end where drained. */
+    long decodedUpTo() {
+        return drained ? Long.MAX_VALUE : decodedUpTo;
+    }
+
+    synchronized long dropped() {
+        return chooser.dropped();
+    }
+
+    /** Shows the frame for this redraw to {@code show}, which must have copied it by the time it returns. */
+    synchronized boolean choose(long now, long interval, long media, boolean moving, Consumer<CgVideoFrame> show) {
+        if (generation != player.videoGeneration()) return false;
+        CgVideoFrame frame = chooser.choose(now, now + interval, media, 1, moving);
+        if (frame == null) return false;
+        show.accept(frame);
+        return true;
+    }
+
+    private void decode() {
+        try {
+            int now = player.videoGeneration();
+            if (generation != now) restart(now);
+            while (!player.videoStopped() && generation == player.videoGeneration() && step()) {
+                // until there is no room or nothing to decode
+            }
+        } catch (IOException | RuntimeException e) {
+            player.fail(CgMediaError.Code.DECODE, e.getMessage());
+        } finally {
+            running = false;
+            player.wake();
+        }
+    }
+
+    private void restart(int to) {
+        decoder.flush();
+        decoder.hurry(false);
+        if (held != null) player.recycle(held);
+        held = null;
+        sentEnd = drained = blocked = false;
+        decodedUpTo = player.videoFrom();
+        synchronized (this) {
+            chooser.clear();
+            if (before != null) free.add(before);
+            before = null;
+            generation = to;
+        }
+    }
+
+    private boolean step() throws IOException {
+        CgVideoFrame frame;
+        synchronized (this) {
+            frame = free.poll();
+        }
+        if (frame == null) return false;
+        int result = decoder.decode(frame);
+        if (result > 0) {
+            keep(frame);
+            return true;
+        }
+        synchronized (this) {
+            free.add(frame);
+        }
+        if (result < 0) {
+            synchronized (this) {
+                // A seek past the last picture still shows it
+                if (chooser.size() == 0 && before != null) {
+                    chooser.add(before);
+                    before = null;
+                }
+                drained = true;
+            }
+            return false;
+        }
+        return feed();
+    }
+
+    /** A frame before where a seek asked for is only kept as the one to show if nothing follows. */
+    private void keep(CgVideoFrame frame) {
+        long end = frame.time() + frame.duration();
+        decodedUpTo = Math.max(decodedUpTo, end);
+        decoder.hurry(end < player.lateBefore(LATE));
+        synchronized (this) {
+            if (before != null) free.add(before);
+            before = null;
+            if (end <= player.videoFrom()) before = frame;
+            else chooser.add(frame);
+        }
+    }
+
+    private boolean feed() throws IOException {
+        CgDemuxer.Packet packet = held;
+        if (packet == null) packet = player.takeVideoPacket();
+        if (packet == null) {
+            if (sentEnd || !player.atEndOfFile()) {
+                blocked = true;
+                return false;
+            }
+            sentEnd = decoder.send(null);
+            return true;
+        }
+        blocked = false;
+        if (decoder.send(packet)) {
+            player.recycle(packet);
+            held = null;
+        } else {
+            held = packet;
+        }
+        return true;
+    }
+
+    /** Once no job runs. */
+    void close() {
+        if (held != null) held.close();
+        held = null;
+        decoder.close();
+    }
+}

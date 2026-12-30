@@ -6,6 +6,10 @@ import org.apache.logging.log4j.Logger;
 
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executor;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
 
 /** The one thread that decodes sound and moves every player's state on. */
@@ -15,6 +19,7 @@ final class CgMediaThread {
     private static final List<CgMediaPlayer> PLAYERS = new CopyOnWriteArrayList<>();
     private static Thread thread;
     private static CgMediaSink sink;
+    private static ThreadPoolExecutor pictures;
 
     private CgMediaThread() {
     }
@@ -25,6 +30,20 @@ final class CgMediaThread {
             sink = device == null ? new CgMediaSink.Silent(System::nanoTime) : new CgMediaSink.Device(device);
         }
         return sink;
+    }
+
+    /** Every player's video decodes, a few at a time; its threads end when none is playing. */
+    static synchronized Executor pictures() {
+        if (pictures == null) {
+            int threads = Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
+            pictures = new ThreadPoolExecutor(threads, threads, 5, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), job -> {
+                Thread decode = new Thread(job, "crystalgraphics-media-video");
+                decode.setDaemon(true);
+                return decode;
+            });
+            pictures.allowCoreThreadTimeOut(true);
+        }
+        return pictures;
     }
 
     static synchronized void add(CgMediaPlayer player) {

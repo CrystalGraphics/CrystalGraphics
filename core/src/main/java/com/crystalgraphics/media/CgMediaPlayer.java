@@ -3,6 +3,7 @@ package com.crystalgraphics.media;
 import com.crystalgraphics.media.audio.mixer.CgPcmRing;
 import com.crystalgraphics.media.audio.mixer.CgPcmVoice;
 import com.crystalgraphics.media.demux.CgDemuxer;
+import com.crystalgraphics.media.video.CgVideoFrame;
 import javax.annotation.Nullable;
 
 import java.io.Closeable;
@@ -39,7 +40,7 @@ import java.util.function.LongSupplier;
  *   <li>Commands and getters are safe from any thread. Times are seconds.</li>
  *   <li>{@link #duration()} is NaN until {@link CgMediaEvent#LOADEDMETADATA}, and where the file does not say.</li>
  *   <li>{@link #play()} on one that ended starts it again.</li>
- *   <li>Video is not decoded yet: a video plays its sound.</li>
+ *   <li>A video nothing has drawn for a second keeps its sound and stops decoding pictures.</li>
  * </ul>
  */
 public final class CgMediaPlayer implements AutoCloseable {
@@ -51,8 +52,10 @@ public final class CgMediaPlayer implements AutoCloseable {
     private static final int RING = RATE * 2;
     /** Sound ready before it starts, grown after each time it runs dry. */
     private static final int FIRST_TARGET = RATE / 10, MOST_TARGET = RATE * 3 / 2, ENOUGH = RATE;
-    /** What the packet queue holds: compressed, so seconds of sound. */
-    private static final int QUEUE_PACKETS = 256, QUEUE_BYTES = 2 << 20;
+    /** What each packet queue reads ahead to; both may run over while the other still wants more, to the cap. */
+    private static final int AUDIO_PACKETS = 256, VIDEO_PACKETS = 60, AUDIO_BYTES = 2 << 20, QUEUE_CAP = 48 << 20;
+    private static final long UNSEEN_NANOS = 1_000_000_000L, MAX_PIXELS = 4096L * 2304;
+    private static final int THREADS = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
     private static final long TIMEUPDATE_NANOS = 250_000_000L;
 
     /** The file once open, and what to close with it, which also unblocks a read in progress. */
@@ -69,6 +72,7 @@ public final class CgMediaPlayer implements AutoCloseable {
     private final LongSupplier nanos;
     private final Executor events;
     private final Runnable wake;
+    private final Executor pictures;
     private final List<Consumer<CgMediaEvent>> listeners = new CopyOnWriteArrayList<>();
 
     // All guarded by this, but for what one thread alone uses
@@ -89,26 +93,36 @@ public final class CgMediaPlayer implements AutoCloseable {
     /** Moves with each seek: the demux thread seeks, then the media thread flushes, when theirs is behind. */
     private int generation, demuxGeneration, decodeGeneration = -1;
     private double seekTo;
-    private boolean endOfFile;
-    private final ArrayDeque<CgDemuxer.Packet> queue = new ArrayDeque<>(), spare = new ArrayDeque<>();
-    private int queuedBytes;
+    private volatile boolean endOfFile;
+    private final CgMediaPackets sound = new CgMediaPackets(), picture = new CgMediaPackets();
+    private final ArrayDeque<CgDemuxer.Packet> spare = new ArrayDeque<>();
+    @Nullable
+    private volatile CgMediaVideo video;
+    /** Nothing has drawn it lately: pictures are dropped until it has, then taken up at a keyframe. */
+    private boolean needKey;
+    private long lastSeen, lastChosen;
+    private double videoRead, clockMedia;
+    private long clockNanos;
 
     // The media thread's
     private final float[] pcm = new float[8192 * CHANNELS];
     private int pcmFrames, pcmAt;
     private long skipBefore;
-    private boolean sentEnd, drained;
+    private boolean sentEnd, soundDone;
     @Nullable
     private CgDemuxer.Packet held;
     private CgPcmVoice voice;
     private boolean voiceStarted;
     private double base;
     private int target = FIRST_TARGET, starved;
-    private long silence;
+    /** The media sample the ring has been written up to. */
+    private long written;
     private long timeupdateAt;
     private boolean canPlayThrough, loadedData;
 
-    CgMediaPlayer(Opener opener, CgMediaSink sink, LongSupplier nanos, Executor events, Runnable wake) {
+    CgMediaPlayer(Opener opener, CgMediaSink sink, LongSupplier nanos, Executor events, Runnable wake,
+                  Executor pictures) {
+        this.pictures = pictures;
         this.opener = opener;
         this.sink = sink;
         this.nanos = nanos;
@@ -330,7 +344,7 @@ public final class CgMediaPlayer implements AutoCloseable {
                 mine = generation;
                 to = seekTo;
                 if (file != null && demuxGeneration == mine) {
-                    if (endOfFile || queue.size() >= QUEUE_PACKETS || queuedBytes >= QUEUE_BYTES) return false;
+                    if (!wantsPackets()) return false;
                 }
                 packet = spare.poll();
             }
@@ -353,12 +367,8 @@ public final class CgMediaPlayer implements AutoCloseable {
             boolean read = file.read(packet);
             synchronized (this) {
                 if (!read) endOfFile = generation == mine;
-                if (read && generation == mine && info != null && packet.track() == info.audioTrack()) {
-                    queue.add(packet);
-                    queuedBytes += packet.size();
-                } else {
-                    spare.add(packet);
-                }
+                if (read && generation == mine) route(packet);
+                else spare.add(packet);
             }
             wake.run();
             return true;
@@ -373,11 +383,14 @@ public final class CgMediaPlayer implements AutoCloseable {
 
     private void open() throws IOException {
         Opened opened = opener.open(this::opening);
-        CgDemuxer.AudioDecoder sound = opened.demuxer().audio(RATE, CHANNELS);
+        CgDemuxer.AudioDecoder audio = opened.demuxer().audio(RATE, CHANNELS);
+        CgDemuxer.VideoDecoder images = opened.demuxer().video(THREADS, MAX_PIXELS);
         synchronized (this) {
             demuxer = opened.demuxer();
             source = opened.source();
-            decoder = sound;
+            decoder = audio;
+            if (images != null) video = new CgMediaVideo(this, images, pictures);
+            lastSeen = nanos.getAsLong();
             info = demuxer.info();
             state = ReadyState.HAVE_METADATA;
             emit(CgMediaEvent.DURATIONCHANGE);
@@ -394,6 +407,122 @@ public final class CgMediaPlayer implements AutoCloseable {
         closeQuietly(bytes);
     }
 
+    private boolean wantsPackets() {
+        if (endOfFile || sound.bytes() + picture.bytes() >= QUEUE_CAP) return false;
+        boolean audio = info.audioTrack() >= 0;
+        if (audio && sound.size() < AUDIO_PACKETS && sound.bytes() < AUDIO_BYTES) return true;
+        if (video == null) return false;
+        // Unseen with no sound, packets are read at the clock's pace, to be dropped
+        if (unseen()) return !audio && videoRead < currentTime() + 1;
+        return picture.size() < VIDEO_PACKETS;
+    }
+
+    private void route(CgDemuxer.Packet packet) {
+        if (info.audioTrack() >= 0 && packet.track() == info.audioTrack()) {
+            sound.add(packet);
+            return;
+        }
+        if (video != null && packet.track() == info.videoTrack()) {
+            if (info.audioTrack() < 0) videoRead += 1.0 / 30;
+            if (unseen()) needKey = true;
+            else if (!needKey || packet.key()) {
+                needKey = false;
+                picture.add(packet);
+                return;
+            }
+        }
+        spare.add(packet);
+    }
+
+    private boolean unseen() {
+        return !paused && nanos.getAsLong() - lastSeen > UNSEEN_NANOS;
+    }
+
+    // -- the video job's -----------------------------------------------------------------------------------------
+
+    synchronized int videoGeneration() {
+        // A new seek is taken up once the demuxer is there
+        return demuxGeneration == generation ? generation : demuxGeneration;
+    }
+
+    boolean videoStopped() {
+        return released || error() != null;
+    }
+
+    /** Where the last seek went, in microseconds. */
+    synchronized long videoFrom() {
+        return (long) (seekTo * 1e6);
+    }
+
+    /** Media time, in microseconds, before which a picture just decoded is already late. */
+    synchronized long lateBefore(double slack) {
+        return paused || seeking ? Long.MIN_VALUE : (long) ((position() - slack) * 1e6);
+    }
+
+    synchronized boolean hasVideoPacket() {
+        return picture.size() > 0 || endOfFile;
+    }
+
+    boolean atEndOfFile() {
+        return endOfFile;
+    }
+
+    synchronized CgDemuxer.Packet takeVideoPacket() {
+        CgDemuxer.Packet packet = picture.take();
+        notifyAll();
+        return packet;
+    }
+
+    synchronized void recycle(CgDemuxer.Packet packet) {
+        spare.add(packet);
+    }
+
+    void wake() {
+        wake.run();
+    }
+
+    // -- the drawing thread --------------------------------------------------------------------------------------
+
+    /**
+     * Shows this redraw's picture to {@code show}, which copies it before returning; false where there is none yet.
+     * Drawing it is also what keeps its pictures decoding.
+     */
+    boolean picture(Consumer<CgVideoFrame> show) {
+        CgMediaVideo frames;
+        long now, interval, media;
+        boolean moving;
+        synchronized (this) {
+            frames = video;
+            if (frames == null || released) return false;
+            now = lastSeen = nanos.getAsLong();
+            // Asked twice in one redraw, it answers the same frame
+            interval = lastChosen == 0 ? 16_666_667 : Math.max(2_000_000, Math.min(50_000_000, now - lastChosen));
+            moving = !paused && !waiting && !seeking && !ended && now - lastChosen >= 2_000_000;
+            lastChosen = now;
+            media = (long) (clock(now) * 1e6);
+        }
+        boolean shown = frames.choose(now / 1000, interval / 1000, media, moving, show);
+        wake.run();
+        return shown;
+    }
+
+    /** Pictures that came too late to be shown. */
+    public long droppedFrames() {
+        CgMediaVideo frames = video;
+        return frames == null ? 0 : frames.dropped();
+    }
+
+    /** {@link #position()} between the output's steps: it runs with the wall clock and is drawn towards it. */
+    private double clock(long now) {
+        double target = currentTime();
+        double predicted = clockMedia + (now - clockNanos) / 1e9;
+        if (paused || waiting || seeking || ended || Math.abs(target - predicted) > 0.05) predicted = target;
+        else predicted += (target - predicted) * 0.1;
+        clockMedia = predicted;
+        clockNanos = now;
+        return predicted;
+    }
+
     // -- the media thread ----------------------------------------------------------------------------------------
 
     /** Decodes some sound into the ring; false when there is no room or nothing to decode. */
@@ -402,25 +531,28 @@ public final class CgMediaPlayer implements AutoCloseable {
             if (released || error != null || info == null || demuxGeneration != generation) return false;
             if (decodeGeneration != generation) restart();
         }
+        CgMediaVideo frames = video;
+        boolean pumped = frames != null && frames.pump();
         CgPcmRing ring = voice.ring();
-        if (ring.ended()) return false;
+        if (ring.ended()) return pumped;
         try {
-            if (pcmAt < pcmFrames) return write(ring);
-            if (decoder == null) return silence();
-            int frames = decoder.decode(pcm);
-            if (frames > 0) {
-                pcmFrames = frames;
+            if (pcmAt < pcmFrames) return write(ring) || pumped;
+            if (decoder == null || soundDone) return silence() || pumped;
+            int count = decoder.decode(pcm);
+            if (count > 0) {
+                pcmFrames = count;
                 pcmAt = 0;
                 skip(decoder.time());
                 write(ring);
                 return true;   // though a seek may have dropped all of it
             }
-            if (frames < 0) {
-                ring.end();
-                drained = true;
+            if (count < 0) {
+                // A track shorter than the pictures goes on as silence
+                if (video != null && info.duration() >= 0 && written < endSample()) soundDone = true;
+                else ring.end();
                 return true;
             }
-            return feed();
+            return feed() || pumped;
         } catch (IOException e) {
             fail(CgMediaError.Code.DECODE, e.getMessage());
             return false;
@@ -438,9 +570,9 @@ public final class CgMediaPlayer implements AutoCloseable {
         voiceStarted = false;
         base = seekTo;
         skipBefore = (long) (seekTo * 1e6);
-        silence = (long) (seekTo * RATE);
+        written = (long) (seekTo * RATE);
         pcmAt = pcmFrames = 0;
-        sentEnd = drained = canPlayThrough = false;
+        sentEnd = soundDone = canPlayThrough = false;
         starved = 0;
     }
 
@@ -460,21 +592,30 @@ public final class CgMediaPlayer implements AutoCloseable {
             pcmAt += n;
             wrote += n;
         }
+        written += wrote;
         return wrote > 0;
     }
 
-    /** A file with no sound plays silence as long as it is, which is its clock. */
+    private long endSample() {
+        return info.duration() < 0 ? Long.MAX_VALUE : info.duration() * RATE / 1_000_000;
+    }
+
+    /** A file with no sound plays silence, which is its clock; never far ahead of pictures that are being watched. */
     private boolean silence() {
-        long end = info.duration() < 0 ? Long.MAX_VALUE : info.duration() * RATE / 1_000_000;
-        if (silence >= end) {
+        long end = endSample();
+        if (written >= end) {
             voice.ring().end();
-            drained = true;
             return true;
         }
-        pcmFrames = (int) Math.min(pcm.length / CHANNELS, end - silence);
+        CgMediaVideo frames = video;
+        long limit = end;
+        if (frames != null && !unseen() && frames.decodedUpTo() != Long.MAX_VALUE) {
+            limit = Math.min(end, frames.decodedUpTo() * RATE / 1_000_000 + RATE / 4);
+        }
+        pcmFrames = (int) Math.max(0, Math.min(pcm.length / CHANNELS, limit - written));
+        if (pcmFrames == 0) return false;
         Arrays.fill(pcm, 0, pcmFrames * CHANNELS, 0);
         pcmAt = 0;
-        silence += pcmFrames;
         return write(voice.ring());
     }
 
@@ -483,9 +624,8 @@ public final class CgMediaPlayer implements AutoCloseable {
         boolean last = false;
         if (packet == null) {
             synchronized (this) {
-                packet = queue.poll();
-                if (packet != null) queuedBytes -= packet.size();
-                else last = endOfFile && !sentEnd;
+                packet = sound.take();
+                if (packet == null) last = endOfFile && !sentEnd;
                 notifyAll();
             }
         }
@@ -509,7 +649,7 @@ public final class CgMediaPlayer implements AutoCloseable {
     void update() {
         boolean dispose;
         synchronized (this) {
-            dispose = released && !demuxing && !disposed;
+            dispose = released && !demuxing && !disposed && (video == null || video.idle());
             if (dispose) disposed = true;
             if (released || error != null || voice == null || decodeGeneration != generation) {
                 if (!dispose) return;
@@ -533,7 +673,7 @@ public final class CgMediaPlayer implements AutoCloseable {
             }
         }
         if (waiting && voice.starved() == starved && queued <= 1 && !all) return;
-        boolean ready = all || queued >= target;
+        boolean ready = (all || queued >= target) && (video == null || unseen() || video.ready());
         if (ready && (state.compareTo(ReadyState.HAVE_FUTURE_DATA) < 0 || seeking)) {
             state = ReadyState.HAVE_FUTURE_DATA;
             waiting = false;
@@ -604,9 +744,11 @@ public final class CgMediaPlayer implements AutoCloseable {
         endOfFile = false;
         if (state.compareTo(ReadyState.HAVE_METADATA) > 0) state = ReadyState.HAVE_METADATA;
         if (voice != null) voice.hold(true);
-        spare.addAll(queue);
-        queue.clear();
-        queuedBytes = 0;
+        for (CgDemuxer.Packet packet; (packet = sound.take()) != null; ) spare.add(packet);
+        for (CgDemuxer.Packet packet; (packet = picture.take()) != null; ) spare.add(packet);
+        needKey = false;
+        videoRead = seconds;
+        lastSeen = nanos.getAsLong();
         emit(CgMediaEvent.SEEKING);
         notifyAll();
     }
@@ -653,12 +795,13 @@ public final class CgMediaPlayer implements AutoCloseable {
         synchronized (this) {
             if (held != null) held.close();
             held = null;
-            for (CgDemuxer.Packet packet : queue) packet.close();
+            for (CgDemuxer.Packet packet; (packet = sound.take()) != null; ) packet.close();
+            for (CgDemuxer.Packet packet; (packet = picture.take()) != null; ) packet.close();
             for (CgDemuxer.Packet packet : spare) packet.close();
-            queue.clear();
             spare.clear();
         }
         if (decoder != null) decoder.close();
+        if (video != null) video.close();
         if (demuxer != null) demuxer.close();
         closeQuietly(source);
     }

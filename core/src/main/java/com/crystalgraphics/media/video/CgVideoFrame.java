@@ -1,0 +1,150 @@
+package com.crystalgraphics.media.video;
+
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+
+/**
+ * A decoded picture as its planes, one after another with tight rows, top first. Pooled: a decoder fills it again
+ * and again, and nothing is allocated once it is big enough.
+ *
+ * <pre>{@code
+ * // a decoder filling one
+ * frame.describe(time, duration, 1920, 1080, 8);
+ * frame.colour(1, false, 1, 1, 1);
+ * frame.plane(0, 1920, 1080, 1920 * 1080);
+ * frame.plane(1, 960, 540, 960 * 540);
+ * frame.plane(2, 960, 540, 960 * 540);
+ * native.copy(frame.pixels(frame.bytes()));
+ * }</pre>
+ *
+ * <ul>
+ *   <li>Times are microseconds.</li>
+ *   <li>Above 8 bits a sample is two bytes in the low bits, or the high bits where {@link #semiPlanar()}.</li>
+ *   <li>Colour values are ISO/IEC 23091's, 2 where the file does not say.</li>
+ * </ul>
+ */
+public final class CgVideoFrame {
+
+    public static final int PLANES = 4;
+
+    private long time, duration;
+    private int width, height, planes, bitDepth, matrix, primaries, transfer, chromaLocation;
+    private boolean semiPlanar, fullRange;
+    private final int[] planeWidth = new int[PLANES], planeHeight = new int[PLANES], planeBytes = new int[PLANES];
+    private ByteBuffer pixels = ByteBuffer.allocateDirect(0);
+
+    /** Starts it again with no planes. */
+    public void describe(long time, long duration, int width, int height, int bitDepth) {
+        this.time = time;
+        this.duration = duration;
+        this.width = width;
+        this.height = height;
+        this.bitDepth = bitDepth;
+        planes = 0;
+        semiPlanar = false;
+        colour(2, false, 2, 2, 0);
+    }
+
+    public void colour(int matrix, boolean fullRange, int primaries, int transfer, int chromaLocation) {
+        this.matrix = matrix;
+        this.fullRange = fullRange;
+        this.primaries = primaries;
+        this.transfer = transfer;
+        this.chromaLocation = chromaLocation;
+    }
+
+    /** The planes in order; a semi-planar frame's second holds U and V in turn. */
+    public void plane(int plane, int width, int height, int bytes) {
+        planeWidth[plane] = width;
+        planeHeight[plane] = height;
+        planeBytes[plane] = bytes;
+        planes = plane + 1;
+    }
+
+    public void semiPlanar(boolean interleaved) {
+        semiPlanar = interleaved;
+    }
+
+    /** The buffer the planes go in, at least {@code bytes} long, position 0. */
+    public ByteBuffer pixels(int bytes) {
+        if (pixels.capacity() < bytes) pixels = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder());
+        pixels.clear();
+        return pixels;
+    }
+
+    public ByteBuffer pixels() {
+        return pixels;
+    }
+
+    public long time() {
+        return time;
+    }
+
+    public long duration() {
+        return duration;
+    }
+
+    public int width() {
+        return width;
+    }
+
+    public int height() {
+        return height;
+    }
+
+    public int bitDepth() {
+        return bitDepth;
+    }
+
+    public int planes() {
+        return planes;
+    }
+
+    public int planeWidth(int plane) {
+        return planeWidth[plane];
+    }
+
+    public int planeHeight(int plane) {
+        return planeHeight[plane];
+    }
+
+    /** Where a plane starts in {@link #pixels()}. */
+    public int planeOffset(int plane) {
+        int at = 0;
+        for (int i = 0; i < plane; i++) at += planeBytes[i];
+        return at;
+    }
+
+    public int planeBytes(int plane) {
+        return planeBytes[plane];
+    }
+
+    /** Every plane's bytes. */
+    public int bytes() {
+        return planeOffset(planes);
+    }
+
+    public boolean semiPlanar() {
+        return semiPlanar;
+    }
+
+    public boolean fullRange() {
+        return fullRange;
+    }
+
+    public int matrix() {
+        return matrix;
+    }
+
+    public int primaries() {
+        return primaries;
+    }
+
+    public int transfer() {
+        return transfer;
+    }
+
+    public int chromaLocation() {
+        return chromaLocation;
+    }
+}

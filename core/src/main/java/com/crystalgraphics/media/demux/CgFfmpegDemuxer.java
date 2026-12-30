@@ -6,6 +6,7 @@ import com.crystalgraphics.media.ffmpeg.FfFrame;
 import com.crystalgraphics.media.ffmpeg.FfInput;
 import com.crystalgraphics.media.ffmpeg.FfPacket;
 import com.crystalgraphics.media.ffmpeg.FfStream;
+import com.crystalgraphics.media.video.CgVideoFrame;
 import com.crystalgraphics.storage.web.CgByteSource;
 import javax.annotation.Nullable;
 
@@ -105,6 +106,13 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
     }
 
     @Override
+    @Nullable
+    public VideoDecoder video(int threads, long maxPixels) throws IOException {
+        if (info.videoTrack() < 0) return null;
+        return new Pictures(FfDecoder.video(file, file.streams().get(info.videoTrack()), threads, maxPixels));
+    }
+
+    @Override
     public void close() {
         file.close();
     }
@@ -123,8 +131,59 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
         }
 
         @Override
+        public boolean key() {
+            return packet.isKey();
+        }
+
+        @Override
         public void close() {
             packet.close();
+        }
+    }
+
+    private final class Pictures implements VideoDecoder {
+        private final FfDecoder decoder;
+        private final FfFrame frame = new FfFrame();
+
+        private Pictures(FfDecoder decoder) {
+            this.decoder = decoder;
+        }
+
+        @Override
+        public boolean send(@Nullable Packet packet) throws IOException {
+            return decoder.send(packet == null ? null : ((Held) packet).packet);
+        }
+
+        @Override
+        public int decode(CgVideoFrame into) throws IOException {
+            if (!decoder.receive(frame)) return decoder.drained() ? -1 : 0;
+            if (frame.planes() == 0) throw new IOException("Pictures of a kind that cannot be drawn: " + frame.pixelFormat());
+            long pts = frame.pts() == FfDemuxer.NO_TIME ? 0 : frame.pts() - start;
+            into.describe(pts, Math.max(0, frame.duration()), frame.width(), frame.height(), frame.bitDepth());
+            into.colour(frame.matrix(), frame.fullRange(), frame.primaries(), frame.transfer(), frame.chromaLocation());
+            into.semiPlanar(frame.semiPlanar());
+            for (int i = 0; i < frame.planes(); i++) {
+                into.plane(i, frame.planeWidth(i), frame.planeHeight(i), frame.planeBytes(i));
+            }
+            frame.copy(into.pixels(frame.bytes()));
+            frame.unref();
+            return 1;
+        }
+
+        @Override
+        public void hurry(boolean on) {
+            decoder.hurry(on);
+        }
+
+        @Override
+        public void flush() {
+            decoder.flush();
+        }
+
+        @Override
+        public void close() {
+            decoder.close();
+            frame.close();
         }
     }
 

@@ -11398,6 +11398,7 @@ com/crystalgraphics/media/CgMediaPlayer
   method public buffered ()D
   method public close ()V
   method public currentTime ()D
+  method public droppedFrames ()J
   method public duration ()D
   method public ended ()Z
   method public error ()Lcom/crystalgraphics/media/CgMediaError;
@@ -12021,6 +12022,7 @@ com/crystalgraphics/media/demux/CgDemuxer
   method public,abstract packet ()Lcom/crystalgraphics/media/demux/CgDemuxer$Packet;
   method public,abstract read (Lcom/crystalgraphics/media/demux/CgDemuxer$Packet;)Z
   method public,abstract seek (J)V
+  method public,abstract video (IJ)Lcom/crystalgraphics/media/demux/CgDemuxer$VideoDecoder;
 com/crystalgraphics/media/demux/CgDemuxer$AudioDecoder
   access public,abstract,interface
   extends java/lang/Object
@@ -12048,8 +12050,18 @@ com/crystalgraphics/media/demux/CgDemuxer$Packet
   extends java/lang/Object
   implements java/lang/AutoCloseable
   method public,abstract close ()V
+  method public,abstract key ()Z
   method public,abstract size ()I
   method public,abstract track ()I
+com/crystalgraphics/media/demux/CgDemuxer$VideoDecoder
+  access public,abstract,interface
+  extends java/lang/Object
+  implements java/lang/AutoCloseable
+  method public,abstract close ()V
+  method public,abstract decode (Lcom/crystalgraphics/media/video/CgVideoFrame;)I
+  method public,abstract flush ()V
+  method public,abstract hurry (Z)V
+  method public,abstract send (Lcom/crystalgraphics/media/demux/CgDemuxer$Packet;)Z
 com/crystalgraphics/media/demux/CgFfmpegDemuxer
   access public,final
   extends java/lang/Object
@@ -12060,6 +12072,7 @@ com/crystalgraphics/media/demux/CgFfmpegDemuxer
   method public packet ()Lcom/crystalgraphics/media/demux/CgDemuxer$Packet;
   method public read (Lcom/crystalgraphics/media/demux/CgDemuxer$Packet;)Z
   method public seek (J)V
+  method public video (IJ)Lcom/crystalgraphics/media/demux/CgDemuxer$VideoDecoder;
   method public,static open (Lcom/crystalgraphics/storage/web/CgByteSource;)Lcom/crystalgraphics/media/demux/CgFfmpegDemuxer;
 com/crystalgraphics/media/image/CgImage
   access public,final
@@ -12415,6 +12428,43 @@ com/crystalgraphics/media/image/gpu/CgImageTexture
   method public,static clear ()Lcom/crystalgraphics/gpu/resource/CgTexture2DArray;
   method public,static of (Lcom/crystalgraphics/media/image/CgImage;)Lcom/crystalgraphics/media/image/gpu/CgImageTexture;
   method public,static releaseAll ()V
+com/crystalgraphics/media/video/CgVideoFrame
+  access public,final
+  extends java/lang/Object
+  field public,static,final PLANES I
+  method public <init> ()V
+  method public bitDepth ()I
+  method public bytes ()I
+  method public chromaLocation ()I
+  method public colour (IZIII)V
+  method public describe (JJIII)V
+  method public duration ()J
+  method public fullRange ()Z
+  method public height ()I
+  method public matrix ()I
+  method public pixels ()Ljava/nio/ByteBuffer;
+  method public pixels (I)Ljava/nio/ByteBuffer;
+  method public plane (IIII)V
+  method public planeBytes (I)I
+  method public planeHeight (I)I
+  method public planeOffset (I)I
+  method public planeWidth (I)I
+  method public planes ()I
+  method public primaries ()I
+  method public semiPlanar ()Z
+  method public semiPlanar (Z)V
+  method public time ()J
+  method public transfer ()I
+  method public width ()I
+com/crystalgraphics/media/video/CgVideoFrameChooser
+  access public,final
+  extends java/lang/Object
+  method public <init> (ILjava/util/function/Consumer;)V
+  method public add (Lcom/crystalgraphics/media/video/CgVideoFrame;)Z
+  method public choose (JJJDZ)Lcom/crystalgraphics/media/video/CgVideoFrame;
+  method public clear ()V
+  method public dropped ()J
+  method public size ()I
 com/crystalgraphics/net/CgAudience
   access public,abstract,interface
   extends java/lang/Object
