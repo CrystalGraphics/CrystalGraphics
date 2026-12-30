@@ -2949,8 +2949,10 @@ com/crystalgraphics/api/font/CgFont
   method public faceLock ()Ljava/lang/Object;
   method public getData ()Lcom/crystalgraphics/api/font/CgFontData;
   method public getFaceIndex ()I
+  method public getFamilyName ()Ljava/lang/String;
   method public getFontBytes ()[B
   method public getFtFace ()Lcom/crystalgraphics/freetype/FTFace;
+  method public getGlyphCount ()I
   method public getGlyphIndex (I)I
   method public getHbFontInternal ()Lcom/crystalgraphics/harfbuzz/HBFont;
   method public getKey ()Lcom/crystalgraphics/api/font/CgFontKey;
@@ -2958,6 +2960,7 @@ com/crystalgraphics/api/font/CgFont
   method public getMetrics ()Lcom/crystalgraphics/api/font/CgFontMetrics;
   method public getMsdfFont ()Lcom/crystalgraphics/msdfgen/FreeTypeMSDFIntegration$Font;
   method public getStyle ()Lcom/crystalgraphics/api/font/CgFontStyle;
+  method public getStyleName ()Ljava/lang/String;
   method public getTargetPx ()F
   method public getVariationAxes ()Ljava/util/List;
   method public getVariations ()Ljava/util/List;

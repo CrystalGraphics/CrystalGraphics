@@ -427,6 +427,39 @@ public class CgFont {
         return variationAxes;
     }
 
+    /**
+     * The family the file names itself, such as {@code "IBM Plex Sans"}, or the logical name it was loaded under.
+     *
+     * <pre>{@code
+     * CgFont font = CgFont.load(bytes, "upload", CgFontStyle.REGULAR);
+     * title.setText(font.getFamilyName() + " " + font.getStyleName());   // "IBM Plex Sans Regular"
+     * }</pre>
+     */
+    public String getFamilyName() {
+        checkNotDisposed();
+        synchronized (faceLock()) {
+            String name = ftFace == null ? null : ftFace.getFamilyName();
+            return name == null ? logicalName : name;
+        }
+    }
+
+    /** The style the file names itself, such as {@code "Bold Italic"}; empty when it names none. */
+    public String getStyleName() {
+        checkNotDisposed();
+        synchronized (faceLock()) {
+            String name = ftFace == null ? null : ftFace.getStyleName();
+            return name == null ? "" : name;
+        }
+    }
+
+    /** How many glyphs the face holds, ligatures and alternates included; 0 for one of stored pictures alone. */
+    public int getGlyphCount() {
+        checkNotDisposed();
+        synchronized (faceLock()) {
+            return ftFace == null ? 0 : ftFace.getNumGlyphs();
+        }
+    }
+
     public boolean isVariableFont() {
         return !variationAxes.isEmpty();
     }
