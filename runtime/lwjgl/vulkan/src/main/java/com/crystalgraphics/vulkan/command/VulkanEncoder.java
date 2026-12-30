@@ -841,7 +841,10 @@ public final class VulkanEncoder implements CgCommandList {
         after(cmd);
     }
 
-    /** A same-size, unflipped blit between equal formats is a copy: a depth format need not support blits. */
+    /**
+     * A same-size, unflipped blit between equal formats is a copy, since a depth format need not support blits; from
+     * a multisampled image into a single-sampled one it resolves, as GL's blit does.
+     */
     @Override
     public void blit(CgTextureView src, int sx0, int sy0, int sx1, int sy1,
                      CgTextureView dst, int dx0, int dy0, int dx1, int dy1, CgGpuSampler.Filter filter) {
@@ -870,8 +873,14 @@ public final class VulkanEncoder implements CgCommandList {
             layers(k.bytes, VkImageCopy.DSTSUBRESOURCE, d.aspect, dst.baseMip(), dst.baseLayer());
             offset(k.bytes, VkImageCopy.DSTOFFSET, dx0, dy0, 0);
             offset(k.bytes, VkImageCopy.EXTENT, sx1 - sx0, sy1 - sy0, 1);
-            nvkCmdCopyImage(cmd, s.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, d.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                    1, k.address);
+            // VkImageResolve is laid out as VkImageCopy is
+            if (s.desc.samples() > 1 && d.desc.samples() == 1) {
+                nvkCmdResolveImage(cmd, s.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, d.image,
+                        VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, k.address);
+            } else {
+                nvkCmdCopyImage(cmd, s.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, d.image,
+                        VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, k.address);
+            }
         } else {
             VulkanScratch k = VulkanScratch.get(VkImageBlit.SIZEOF);
             layers(k.bytes, VkImageBlit.SRCSUBRESOURCE, s.aspect, src.baseMip(), src.baseLayer());

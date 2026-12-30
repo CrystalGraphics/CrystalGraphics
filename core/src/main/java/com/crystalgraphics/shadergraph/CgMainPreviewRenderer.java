@@ -560,9 +560,14 @@ public final class CgMainPreviewRenderer {
             // Cleared to transparent, so the panel's own backdrop shows through -- which is what makes a graph's
             // Alpha visible at all. Blending ON, unlike a node thumbnail: Alpha is a real master port, and an
             // opaque preview of a transparent material is a preview of something else.
+            CgPreviewDraw.prepare(recording, material);
             CgRasterPass pass = target.begin(recording, camera, PASS_STATE);
-            CgPreviewDraw.object(recording, pass, material, mesh.mesh(CgVertexFormat.SPATIAL));
-            target.end(recording, pass);
+            try {
+                CgPreviewDraw.object(recording, pass, material, mesh.mesh(CgVertexFormat.SPATIAL));
+            } finally {
+                // An open pass would fail the whole frame at seal, not this preview alone
+                target.end(recording, pass);
+            }
         }
     }
 

@@ -510,9 +510,13 @@ public final class CgPreviewRenderer {
                           CgRecording recording) {
         try (CgTrace.Zone traced = CgTrace.zone(CgChannels.SHADERGRAPH, "preview.draw")) {
             applyCamera(camera, geometry);
+            CgPreviewDraw.prepare(recording, material);
             CgRasterPass pass = target.begin(recording, camera, PASS_STATE);
-            CgPreviewDraw.object(recording, pass, material, meshFor(geometry));
-            target.end(recording, pass);
+            try {
+                CgPreviewDraw.object(recording, pass, material, meshFor(geometry));
+            } finally {
+                target.end(recording, pass);
+            }
         }
     }
 
