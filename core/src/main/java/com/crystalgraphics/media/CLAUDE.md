@@ -116,7 +116,9 @@ player.release();
 - Never for a link a server names.
 - **The answer is taken as it is printed**, before yt-dlp exits, and the playlist it downloaded is taken from its
   `--dump-pages` output and offered to `CgHlsSource`, so opening the video fetches no master playlist.
-- `standBy` keeps one started and waiting on its input. It ends with the game; its temp files are swept next run.
+- `standBy` keeps one started and waiting on its input, for the whole engine; unused for ten minutes it is ended. One
+  waiting as the game closes ends with it, and its temp files are swept next run.
+- Look-ups of one video take turns, so the second finds the first's answer kept.
 - **The first ask is without yt-dlp's JavaScript** (`--no-js-runtimes`): the same playlist in about half the time, and no
   single file. `lookAgain` asks in full.
 - Answers are kept in the game's cache until their addresses near expiry. The file is not trusted: addresses must be

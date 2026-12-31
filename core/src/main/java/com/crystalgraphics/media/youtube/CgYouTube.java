@@ -30,8 +30,10 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -78,12 +80,22 @@ public final class CgYouTube {
     private static final AtomicReference<Waiting> waiting = new AtomicReference<>();
 
     private record Waiting(Path program, Process process, Path out, Path err) {
+        /* Its input closed with nothing on it, it ends by itself, and unpacks nothing it leaves behind */
         void discard() {
-            process.destroyForcibly();
-            delete(out);
-            delete(err);
+            try {
+                process.getOutputStream().close();
+            } catch (IOException gone) {
+                process.destroyForcibly();
+            }
+            CgYouTube.discard(process, out, err);
         }
     }
+
+    private static final CgVar.Int STANDBY_SECONDS = CgVar.integer("crystalgraphics.media.youtube.standbySeconds", 600,
+            1, 86_400, "Seconds a yt-dlp waits unused before it is told to end.");
+
+    /* A look-up of one video at a time: those behind it find its answer kept */
+    private static final Map<String, ReentrantLock> asking = new ConcurrentHashMap<>();
 
     private CgYouTube() {
     }
@@ -101,7 +113,7 @@ public final class CgYouTube {
     /**
      * Starts a yt-dlp that waits to be asked, so the next {@link #look} skips the second or so the program takes to
      * start. It asks YouTube nothing until then, and ends with this process. Does nothing where one waits already or
-     * there is none to start. Any thread.
+     * there is none to start. One unused for ten minutes is ended; call this again. Any thread.
      */
     public static void standBy() {
         Waiting one = waiting.get();
@@ -118,13 +130,28 @@ public final class CgYouTube {
             Path out = Files.createTempFile("cg-youtube", ".json"), err = Files.createTempFile("cg-youtube", ".log");
             out.toFile().deleteOnExit();
             err.toFile().deleteOnExit();
-            Waiting spent = waiting.getAndSet(new Waiting(programs.get(0),
-                    start(programs.get(0), false, out, err, "-a", "-"), out, err));
+            Waiting started = new Waiting(programs.get(0), start(programs.get(0), false, out, err, "-a", "-"), out, err);
+            Waiting spent = waiting.getAndSet(started);
             if (spent != null) spent.discard();
+            retireLater(started);
         } catch (IOException ignored) {
             // The look-up starts its own, and says why it cannot
         }
         return null;
+    }
+
+    private static void retireLater(Waiting one) {
+        Thread thread = new Thread(() -> {
+            try {
+                one.process.waitFor(STANDBY_SECONDS.get(), TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                return;
+            }
+            // Still the one waiting: nobody asked it
+            if (waiting.compareAndSet(one, null)) one.discard();
+        }, "crystalgraphics-media-youtube");
+        thread.setDaemon(true);
+        thread.start();
     }
 
     /**
@@ -161,6 +188,21 @@ public final class CgYouTube {
     }
 
     private static CgYouTubeVideo ask(String id, boolean inFull, CgJobContext context) {
+        ReentrantLock turn = asking.computeIfAbsent(id, key -> new ReentrantLock());
+        try {
+            while (!turn.tryLock(25, TimeUnit.MILLISECONDS)) context.throwIfCancelled();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("interrupted", e);
+        }
+        try {
+            return answerFor(id, inFull, context);
+        } finally {
+            turn.unlock();
+        }
+    }
+
+    private static CgYouTubeVideo answerFor(String id, boolean inFull, CgJobContext context) {
         long now = System.currentTimeMillis() / 1000;
         if (inFull) {
             cache().drop(id);
