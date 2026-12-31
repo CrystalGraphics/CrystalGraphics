@@ -146,6 +146,10 @@ public class CgLineBreaker {
             throw new IllegalArgumentException("metrics must not be null");
         }
 
+        // A box sized to its text, then less its padding, is a few millionths short of it. Browsers lay out in
+        // 64ths of a pixel, so that much over still fits
+        if (maxWidth > 0) maxWidth += 1f / 64f;
+
         List<List<CgShapedRun>> lines = new ArrayList<List<CgShapedRun>>();
         List<CgShapedRun> currentLine = new ArrayList<CgShapedRun>();
         float totalHeight = 0.0f;

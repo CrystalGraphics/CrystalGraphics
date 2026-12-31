@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 
 public class CgYouTubeCaptionsTest {
@@ -28,6 +30,14 @@ public class CgYouTubeCaptionsTest {
                 + "{\"utf8\":\"\u200B\",\"pPenId\":1},{\"utf8\":\"\u200B \u200B\",\"pPenId\":2},"
                 + "{\"utf8\":\"商\",\"pPenId\":" + base + "},{\"utf8\":\"(\",\"pPenId\":4},"
                 + "{\"utf8\":\"しょう\",\"pPenId\":" + reading + "},{\"utf8\":\")\",\"pPenId\":4}]}";
+    }
+
+    @Test
+    public void onlyALowLineHeldByItsBottomIsLeftToStack() {
+        String held = "{\"wpWinPositions\":[{\"apPoint\":%d,\"ahHorPos\":50,\"avVerPos\":85}],"
+                + "\"events\":[{\"tStartMs\":0,\"dDurationMs\":900,\"wpWinPosId\":0,\"segs\":[{\"utf8\":\"a\"}]}]}";
+        assertFalse(CgYouTubeCaptions.vtt(String.format(held, 7)).contains("line:"));
+        assertTrue(CgYouTubeCaptions.vtt(String.format(held, 4)).contains("line:84%,center"));
     }
 
     @Test

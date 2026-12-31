@@ -219,14 +219,15 @@ final class CgYouTubeCaptions {
     }
 
     /*
-     * apPoint is the corner of the text that is placed, in rows of three from the top left. A line centred near the
-     * bottom is left to stack there, clear of the player's controls.
+     * apPoint is the corner of the text that is placed, in rows of three from the top left. YouTube lifts a line
+     * held by its bottom clear of the controls and leaves one held elsewhere where it is, so only a low line held by
+     * its bottom centre is left to stack, as the view lifts those.
      */
     private static String settings(JsonObject place) {
         if (!place.has("avVerPos")) return "";
         int anchor = (int) number(place, "apPoint", 7), row = anchor / 3, column = anchor % 3;
         long down = number(place, "avVerPos", 100), across = number(place, "ahHorPos", 50);
-        if (down >= 80 && across == 50 && column == 1) return "";
+        if (down >= 80 && across == 50 && anchor == 7) return "";
         String[] ends = {"start", "center", "end"};
         String out = " line:" + percent(down) + "%," + ends[row];
         if (across != 50 || column != 1) out += " position:" + percent(across) + "% align:" + ends[column];
