@@ -146,6 +146,8 @@ public final class CgMediaPlayer implements AutoCloseable {
     private int generation, decodeGeneration = -1;
     private volatile int demuxGeneration;
     private double seekTo;
+    /** The last time told while the voice was not being mixed. */
+    private double heldAt;
     private volatile boolean endOfFile;
     private final CgMediaPackets sound = new CgMediaPackets(), picture = new CgMediaPackets();
     private final ArrayDeque<CgDemuxer.Packet> spare = new ArrayDeque<>();
@@ -1372,7 +1374,8 @@ public final class CgMediaPlayer implements AutoCloseable {
 
     private double position() {
         if (voice == null || decodeGeneration != generation) return seekTo;
-        double played = voice.played() - (paused || waiting || gameHeld ? 0 : sink.latency());
+        boolean held = paused || waiting || gameHeld;
+        double played = voice.played() - (held ? 0 : sink.latency());
         double at = timeline.media(Math.max(0, played));
         double length = duration();
         return Double.isNaN(length) ? at : Math.min(at, length);
@@ -1386,6 +1389,7 @@ public final class CgMediaPlayer implements AutoCloseable {
         if (voiceStarted) sink.gain(voice, sentGain = gain());
         emit(CgMediaEvent.VOLUMECHANGE);
     }
+        heldAt = 0;
 
     void fail(CgMediaError.Code code, @Nullable String message) {
         synchronized (this) {
@@ -1413,6 +1417,10 @@ public final class CgMediaPlayer implements AutoCloseable {
             if (held != null) held.close();
             held = null;
             for (CgDemuxer.Packet packet; (packet = sound.take()) != null; ) packet.close();
+        // A held time counts what the device still had to play, so taking the delay off again must not step back
+        // over it: a caption from before the pause would show for a frame. A loop goes back by far more
+        if (held) heldAt = at;
+        else if (at < heldAt && heldAt - at < 1) at = heldAt;
             for (CgDemuxer.Packet packet; (packet = picture.take()) != null; ) packet.close();
             for (CgDemuxer.Packet packet : spare) packet.close();
             spare.clear();

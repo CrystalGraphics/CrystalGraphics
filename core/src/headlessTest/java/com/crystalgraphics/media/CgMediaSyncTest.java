@@ -29,6 +29,7 @@ public class CgMediaSyncTest {
         private final float[] out = new float[512 * 2];
         private CgPcmVoice voice;
         private long rendered, quiet = 48_000;
+        private double latency;
 
         @Override
         public void play(CgPcmVoice v, float gain) {
@@ -47,7 +48,7 @@ public class CgMediaSyncTest {
 
         @Override
         public double latency() {
-            return 0;
+            return latency;
         }
 
         @Override
@@ -76,6 +77,39 @@ public class CgMediaSyncTest {
             bytes = in.readAllBytes();
         }
         for (double rate : new double[] {1, 1.5, 2}) measure(bytes, rate);
+    }
+
+    /* A device's delay is not taken off a paused time, so playing again must not take the clock back over it */
+    @Test
+    public void playingAgainDoesNotStepTheClockBack() throws IOException {
+        byte[] bytes;
+        try (InputStream in = getClass().getResourceAsStream("/media/flash-beep.mp4")) {
+            bytes = in.readAllBytes();
+        }
+        nanos = 1_000_000_000L;
+        Ear ear = new Ear();
+        ear.latency = 0.2;
+        CgMediaPlayer player = new CgMediaPlayer(opening -> {
+            CgByteSource source = CgByteSource.of(bytes);
+            return new CgMediaPlayer.Opened(CgFfmpegDemuxer.open(source), source);
+        }, ear, () -> nanos, Runnable::run, () -> {
+        }, Runnable::run);
+        player.play();
+        double last = 0;
+        for (int i = 0; i < 1200; i++) {
+            nanos += STEP;
+            if (i == 200) player.pause();
+            if (i == 220) player.play();
+            for (int n = 0; n < 64 && player.demuxStep(); n++) { }
+            for (int n = 0; n < 64 && player.decodeStep(); n++) { }
+            player.update();
+            ear.tick();
+            double now = player.currentTime();
+            assertTrue("step " + i + " went from " + last + " back to " + now, now >= last - 1e-9);
+            last = now;
+        }
+        assertTrue("never got going: " + last, last > 0.5);
+        player.release();
     }
 
     private void measure(byte[] bytes, double rate) {
