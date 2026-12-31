@@ -1,0 +1,58 @@
+package com.crystalgraphics.media.youtube;
+
+import com.crystalgraphics.media.subtitle.CgCueSpan;
+import com.crystalgraphics.media.subtitle.CgSubtitles;
+import com.crystalgraphics.media.subtitle.CgTextCue;
+import org.junit.Test;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Set;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
+
+public class CgYouTubeCaptionsTest {
+
+    private static final String PENS = "\"pens\":[{},{\"foForeAlpha\":0},"
+            + "{\"etEdgeType\":4,\"fcForeColor\":14487873,\"foForeAlpha\":254,\"boBackAlpha\":0},"
+            + "{\"etEdgeType\":4,\"fcForeColor\":14487873,\"boBackAlpha\":0,\"rbRuby\":1},"
+            + "{\"etEdgeType\":4,\"boBackAlpha\":0,\"rbRuby\":2},"
+            + "{\"etEdgeType\":4,\"fcForeColor\":16711422,\"boBackAlpha\":0,\"rbRuby\":4},"
+            + "{\"etEdgeType\":3,\"fcForeColor\":14487873,\"boBackAlpha\":0,\"rbRuby\":1},"
+            + "{\"etEdgeType\":3,\"fcForeColor\":16711422,\"boBackAlpha\":0,\"rbRuby\":4}],"
+            + "\"wpWinPositions\":[{},{\"apPoint\":4,\"ahHorPos\":50,\"avVerPos\":7}]";
+
+    private static String line(int base, int reading) {
+        return "{\"tStartMs\":62746,\"dDurationMs\":434,\"wpWinPosId\":1,\"segs\":["
+                + "{\"utf8\":\"\u200B\",\"pPenId\":1},{\"utf8\":\"\u200B \u200B\",\"pPenId\":2},"
+                + "{\"utf8\":\"商\",\"pPenId\":" + base + "},{\"utf8\":\"(\",\"pPenId\":4},"
+                + "{\"utf8\":\"しょう\",\"pPenId\":" + reading + "},{\"utf8\":\")\",\"pPenId\":4}]}";
+    }
+
+    @Test
+    public void aStyledLineIsOneCueWithItsColoursReadingAndEdges() {
+        String json = "{" + PENS + ",\"events\":[" + line(3, 5) + "," + line(6, 7) + "]}";
+        List<CgTextCue> cues = CgSubtitles.parse(CgYouTubeCaptions.vtt(json).getBytes(StandardCharsets.UTF_8));
+        assertEquals(1, cues.size());
+        CgTextCue cue = cues.get(0);
+        assertEquals(62.746, cue.start(), 1e-6);
+        assertEquals(9f, cue.line(), 0f);
+        assertEquals(CgTextCue.Align.CENTER, cue.lineAlign());
+        assertEquals(Set.of("edge-soft", "edge-glow", "nobg"), cue.classes());
+        CgCueSpan word = cue.spans().get(0);
+        assertEquals("商", word.text());
+        assertEquals("しょう", word.ruby());
+        assertEquals(0xFFDD1141, word.color());
+        assertEquals(0xFFFEFEFE, word.rubyColor());
+    }
+
+    @Test
+    public void plainTagsMakePlainRuns() {
+        List<CgCueSpan> spans = CgTextCue.of(0, 1, "a <i>b &amp;</i> <c.yellow>c</c>").spans();
+        assertEquals("b &", spans.get(1).text());
+        assertEquals(true, spans.get(1).italic());
+        assertEquals(0xFFFFFF00, spans.get(3).color());
+        assertNull(spans.get(0).ruby());
+    }
+}

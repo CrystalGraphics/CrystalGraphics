@@ -263,7 +263,8 @@ public final class CgYouTube {
                 for (JsonElement element : each.getValue().getAsJsonArray()) {
                     JsonObject format = element.getAsJsonObject();
                     String url = secure(string(format, "url"));
-                    if (url.isEmpty() || !string(format, "ext").equals("vtt")) continue;
+                    // The uploader's in YouTube's own format, which keeps their styling; the heard ones roll, and VTT says enough
+                    if (url.isEmpty() || !string(format, "ext").equals(automatic ? "vtt" : "json3")) continue;
                     String name = string(format, "name").replace(" (Original)", "");
                     if (name.isEmpty()) name = language;
                     found.add(new CgYouTubeVideo.Caption(url, language, automatic ? name + " (auto-generated)" : name));
@@ -299,7 +300,13 @@ public final class CgYouTube {
                 if (out.size() > MOST_CAPTIONS) throw new IOException("A caption file over " + MOST_CAPTIONS + " bytes");
             }
         }
-        return tidy(new String(out.toByteArray(), StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8);
+        String text = new String(out.toByteArray(), StandardCharsets.UTF_8);
+        try {
+            text = text.startsWith("{") ? CgYouTubeCaptions.vtt(text) : tidy(text);
+        } catch (RuntimeException e) {
+            throw new IOException("A caption file that could not be read", e);
+        }
+        return text.getBytes(StandardCharsets.UTF_8);
     }
 
     private static final Pattern TIMING = Pattern.compile("^([\\d:.]+) --> ([\\d:.]+).*");

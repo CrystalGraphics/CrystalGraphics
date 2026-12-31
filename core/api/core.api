@@ -12708,6 +12708,20 @@ com/crystalgraphics/media/image/gpu/CgImageTexture
   method public,static clear ()Lcom/crystalgraphics/gpu/resource/CgTexture2DArray;
   method public,static of (Lcom/crystalgraphics/media/image/CgImage;)Lcom/crystalgraphics/media/image/gpu/CgImageTexture;
   method public,static releaseAll ()V
+com/crystalgraphics/media/subtitle/CgCueSpan
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Ljava/lang/String;Ljava/lang/String;IIZZZ)V
+  method public bold ()Z
+  method public color ()I
+  method public italic ()Z
+  method public ruby ()Ljava/lang/String;
+  method public rubyColor ()I
+  method public text ()Ljava/lang/String;
+  method public underline ()Z
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/media/subtitle/CgSubtitles
   access public,final
   extends java/lang/Object
@@ -12717,15 +12731,18 @@ com/crystalgraphics/media/subtitle/CgSubtitles
 com/crystalgraphics/media/subtitle/CgTextCue
   access public,final,record
   extends java/lang/Record
-  method public <init> (DDLjava/lang/String;FZFFLcom/crystalgraphics/media/subtitle/CgTextCue$Align;)V
+  method public <init> (DDLjava/lang/String;FZFFLcom/crystalgraphics/media/subtitle/CgTextCue$Align;Lcom/crystalgraphics/media/subtitle/CgTextCue$Align;)V
   method public align ()Lcom/crystalgraphics/media/subtitle/CgTextCue$Align;
+  method public classes ()Ljava/util/Set;
   method public end ()D
   method public line ()F
+  method public lineAlign ()Lcom/crystalgraphics/media/subtitle/CgTextCue$Align;
   method public markup ()Ljava/lang/String;
   method public percent ()Z
   method public plain ()Ljava/lang/String;
   method public position ()F
   method public size ()F
+  method public spans ()Ljava/util/List;
   method public start ()D
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I

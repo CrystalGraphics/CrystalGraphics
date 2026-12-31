@@ -77,7 +77,10 @@ player.release();
 
 ### Subtitles
 
-- An embedded text track's packets are read as they arrive, shown or not. A view lays out WebVTT and SRT itself.
+- An embedded text track's packets are read as they arrive, shown or not. A view lays out WebVTT and SRT itself,
+  from `CgTextCue.spans()` (colours, ruby, italics) and `classes()`.
+- A YouTube uploader's captions are fetched as `json3` and turned into styled WebVTT (`CgYouTubeCaptions`): its own
+  VTT writes ruby as brackets and repeats a line for each edge effect. Heard captions stay VTT.
 - ASS is drawn into the picture by libass. The decode job fills each frame's `overlay()`; the drawing thread redraws
   it only when the track or size changed, or a paused picture got events.
 - It is drawn at the size a view passes to `frame(into, width, height)`, where that is larger than the video.

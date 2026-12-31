@@ -26,6 +26,8 @@ final class CgYouTubeCache {
 
     private static final String FILE = "youtube.json";
     private static final int MOST = 200;
+    /* Raised when an answer is asked for differently, so ones kept from before are asked again */
+    private static final int FORMAT = 2;
     /* Left on an address when it is handed out, so a long video does not outlive it */
     private static final long SPARE_SECONDS = TimeUnit.HOURS.toSeconds(1);
     private static final Pattern EXPIRES = Pattern.compile("[/?&]expire[/=](\\d{1,12})(?!\\d)");
@@ -150,6 +152,10 @@ final class CgYouTubeCache {
             } catch (RuntimeException damaged) {
                 data = new JsonObject();
             }
+        }
+        if (!data.has("format") || !data.get("format").toString().equals(String.valueOf(FORMAT))) {
+            data.remove("videos");
+            data.addProperty("format", FORMAT);
         }
         return data;
     }
