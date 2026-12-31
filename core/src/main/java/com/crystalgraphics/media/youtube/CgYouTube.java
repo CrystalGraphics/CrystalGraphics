@@ -2,6 +2,7 @@ package com.crystalgraphics.media.youtube;
 
 import com.crystalgraphics.job.CgJob;
 import com.crystalgraphics.job.CgJobContext;
+import com.crystalgraphics.media.demux.hls.CgHlsSource;
 import com.crystalgraphics.storage.web.CgByteSource;
 import com.crystalgraphics.variable.CgVar;
 import com.google.gson.JsonElement;
@@ -12,6 +13,7 @@ import javax.annotation.Nullable;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.RandomAccessFile;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -23,6 +25,7 @@ import java.util.Set;
 import java.util.HashSet;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -110,6 +113,7 @@ public final class CgYouTube {
         if (one != null && one.process.isAlive()) return null;
         List<Path> programs = programs();
         if (programs.isEmpty()) return null;
+        sweep();
         try {
             Path out = Files.createTempFile("cg-youtube", ".json"), err = Files.createTempFile("cg-youtube", ".log");
             out.toFile().deleteOnExit();
@@ -203,6 +207,7 @@ public final class CgYouTube {
 
     private static CgYouTubeVideo ask(Path program, String id, boolean inFull, CgJobContext context) {
         Path out = null, err = null;
+        Process running = null;
         try {
             Process process = null;
             Waiting ready = inFull ? null : waiting.getAndSet(null);
@@ -224,19 +229,37 @@ public final class CgYouTube {
                 err = Files.createTempFile("cg-youtube", ".log");
                 process = start(program, inFull, out, err, "--", watch(id));
             }
-            await(process, context);
+            running = process;
+            await(process, out, context);
             // Not standBy(): this is a job already, and one is not started from inside another
             if (stoodBy) startWaiting();
             if (Files.size(out) > MOST_ANSWER) throw new IllegalStateException("yt-dlp answered too much");
-            String json = text(out);
-            if (json.trim().isEmpty()) throw new IllegalStateException(why(text(err)));
-            return read(json);
+            String printed = text(out);
+            String json = answer(printed);
+            if (json.isEmpty()) throw new IllegalStateException(why(text(err)));
+            CgYouTubeVideo video = read(json);
+            byte[] master = master(printed);
+            // yt-dlp read it to list the formats: the player need not
+            if (master != null && !video.stream().isEmpty()) CgHlsSource.offer(video.stream(), master);
+            return video;
         } catch (IOException e) {
             throw new IllegalStateException("yt-dlp could not be run: " + e.getMessage(), e);
         } finally {
-            delete(out);
-            delete(err);
+            discard(running, out, err);
         }
+    }
+
+    private static volatile boolean swept;
+
+    /* An earlier run's waiting program held its files as the game closed, so they are still there */
+    private static void sweep() {
+        if (swept) return;
+        swept = true;
+        long old = System.currentTimeMillis() - TimeUnit.HOURS.toMillis(1);
+        File[] left = new File(System.getProperty("java.io.tmpdir", ".")).listFiles(
+                (folder, name) -> name.startsWith("cg-youtube") && (name.endsWith(".json") || name.endsWith(".log")));
+        if (left == null) return;
+        for (File file : left) if (file.lastModified() < old) delete(file.toPath());
     }
 
     private static String watch(String id) {
@@ -249,7 +272,8 @@ public final class CgYouTube {
                 "--no-warnings", "--socket-timeout", "15", "--encoding", "utf-8"));
         // Half the time: the playlist needs no JavaScript run, and no other client asked. The single file does
         if (!inFull) command.add("--no-js-runtimes");
-        command.add("-J");
+        // The answer on its own line, after every page it downloaded, in base64
+        command.addAll(Arrays.asList("-J", "--dump-pages", "--no-quiet", "--no-progress"));
         command.addAll(Arrays.asList(asked));
         ProcessBuilder builder = new ProcessBuilder(command);
         builder.redirectOutput(out.toFile()).redirectError(err.toFile());
@@ -264,19 +288,80 @@ public final class CgYouTube {
         return builder.start();
     }
 
-    private static void await(Process process, CgJobContext context) {
+    /* Until it has answered, or ended without: it takes a while to exit after answering */
+    private static void await(Process process, Path out, CgJobContext context) throws IOException {
         long until = System.nanoTime() + PATIENCE_NANOS;
+        boolean answered = false;
         try {
-            while (!process.waitFor(100, TimeUnit.MILLISECONDS)) {
+            while (!process.waitFor(25, TimeUnit.MILLISECONDS)) {
                 context.throwIfCancelled();
                 if (System.nanoTime() > until) throw new IllegalStateException("YouTube took too long to answer");
+                if (endsWithAnswer(out)) break;
             }
+            answered = true;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("interrupted", e);
         } finally {
-            if (process.isAlive()) process.destroyForcibly();
+            if (!answered) process.destroyForcibly();
         }
+    }
+
+    private static boolean endsWithAnswer(Path out) throws IOException {
+        try (RandomAccessFile file = new RandomAccessFile(out.toFile(), "r")) {
+            long length = file.length();
+            if (length < 3) return false;
+            byte[] tail = new byte[3];
+            file.seek(length - 3);
+            file.readFully(tail);
+            return tail[2] == '\n' && (tail[1] == '}' || tail[1] == '\r' && tail[0] == '}');
+        }
+    }
+
+    /*
+     * A program that has answered is left to end by itself: killed, its packaged form leaves its unpacked files behind.
+     * Windows deletes no file it still holds.
+     */
+    private static void discard(@Nullable Process process, @Nullable Path out, @Nullable Path err) {
+        if (process == null || !process.isAlive()) {
+            delete(out);
+            delete(err);
+            return;
+        }
+        Thread thread = new Thread(() -> {
+            try {
+                if (!process.waitFor(30, TimeUnit.SECONDS)) process.destroyForcibly().waitFor();
+            } catch (InterruptedException e) {
+                process.destroyForcibly();
+            }
+            delete(out);
+            delete(err);
+        }, "crystalgraphics-media-youtube");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    /** The last line that is an object, or empty. */
+    static String answer(String printed) {
+        for (int end = printed.length(); end > 0; ) {
+            int start = printed.lastIndexOf('\n', end - 2) + 1;
+            if (printed.charAt(start) == '{') return printed.substring(start, end).trim();
+            end = start;
+        }
+        return "";
+    }
+
+    /** The playlist of variants among the dumped pages, or null. */
+    @Nullable
+    static byte[] master(String printed) {
+        // "#EXTM3" in base64
+        for (int at = printed.indexOf("\nI0VYVE0z"); at >= 0; at = printed.indexOf("\nI0VYVE0z", at + 1)) {
+            int end = printed.indexOf('\n', at + 1);
+            if (end < 0) break;
+            byte[] page = Base64.getDecoder().decode(printed.substring(at + 1, end).trim());
+            if (new String(page, StandardCharsets.UTF_8).contains("#EXT-X-STREAM-INF")) return page;
+        }
+        return null;
     }
 
     /** What {@code yt-dlp -J} says of one video. */

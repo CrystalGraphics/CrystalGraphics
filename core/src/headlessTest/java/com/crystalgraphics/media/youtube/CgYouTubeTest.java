@@ -1,5 +1,6 @@
 package com.crystalgraphics.media.youtube;
 
+import java.util.Base64;
 import com.crystalgraphics.storage.config.CgInMemoryConfigStorage;
 import org.junit.Test;
 
@@ -100,5 +101,19 @@ public class CgYouTubeTest {
     public void whatItSaidLosesItsPrefixes() {
         assertEquals("Private video", CgYouTube.why("WARNING: x\nERROR: [youtube] aXHecPdLqEs: Private video\n"));
         assertTrue(CgYouTube.why("").length() > 0);
+    }
+
+    @Test
+    public void theAnswerAndThePlaylistAreFoundAmongThePagesPrinted() {
+        String playlist = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow.m3u8\n";
+        String printed = "[youtube] x: Downloading webpage\n"
+                + Base64.getEncoder().encodeToString("<html>".getBytes()) + "\n"
+                + Base64.getEncoder().encodeToString(playlist.getBytes()) + "\n"
+                + "[info] x: Downloading 1 format(s)\n"
+                + "{\"title\": \"a\"}\n";
+        assertEquals("{\"title\": \"a\"}", CgYouTube.answer(printed));
+        assertEquals(playlist, new String(CgYouTube.master(printed)));
+        assertEquals("", CgYouTube.answer("ERROR: nothing\n"));
+        assertEquals("", CgYouTube.answer(""));
     }
 }

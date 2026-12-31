@@ -114,6 +114,9 @@ player.release();
 - `CgYouTube` runs yt-dlp; nothing of it is shipped or downloaded. Only the 11-character video id reaches the command
   line, and the program is found by absolute path, never in the working folder.
 - Never for a link a server names.
+- **The answer is taken as it is printed**, before yt-dlp exits, and the playlist it downloaded is taken from its
+  `--dump-pages` output and offered to `CgHlsSource`, so opening the video fetches no master playlist.
+- `standBy` keeps one started and waiting on its input. It ends with the game; its temp files are swept next run.
 - **The first ask is without yt-dlp's JavaScript** (`--no-js-runtimes`): the same playlist in about half the time, and no
   single file. `lookAgain` asks in full.
 - Answers are kept in the game's cache until their addresses near expiry. The file is not trusted: addresses must be

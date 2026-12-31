@@ -7,6 +7,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Where a playlist is and how addresses beside it are read, under the same rules as the playlist's own: a web one can
@@ -35,8 +37,26 @@ public record CgHlsSource(String url, Fetch fetch) {
         }
     }
 
+    private static final Map<String, byte[]> offered = new ConcurrentHashMap<>();
+    private static final int MOST_OFFERED = 4;
+
+    /**
+     * Gives the playlist at {@code url}, already downloaded by whoever found it, to the next {@link #load} of it, which
+     * then fetches nothing. Used once.
+     *
+     * <pre>{@code
+     * CgHlsSource.offer(master, text);      // as a look-up read it
+     * CgMedia.open(master).play();
+     * }</pre>
+     */
+    public static void offer(String url, byte[] playlist) {
+        if (offered.size() >= MOST_OFFERED) offered.clear();
+        offered.put(url, playlist);
+    }
+
     public CgHlsPlaylist load() throws IOException {
-        byte[] text = read(url, 0, -1, MOST_PLAYLIST, source -> {
+        byte[] given = offered.remove(url);
+        byte[] text = given != null ? given : read(url, 0, -1, MOST_PLAYLIST, source -> {
         });
         return CgHlsPlaylist.parse(new String(text, StandardCharsets.UTF_8));
     }

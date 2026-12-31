@@ -12352,6 +12352,7 @@ com/crystalgraphics/media/demux/hls/CgHlsSource
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
+  method public,static offer (Ljava/lang/String;[B)V
 com/crystalgraphics/media/demux/hls/CgHlsSource$Fetch
   access public,abstract,interface
   extends java/lang/Object
