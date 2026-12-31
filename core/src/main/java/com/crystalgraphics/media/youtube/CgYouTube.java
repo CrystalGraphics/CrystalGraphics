@@ -16,10 +16,10 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -38,7 +38,9 @@ import java.util.regex.Pattern;
  *
  * <ul>
  *   <li>Client only, and only for a link the player chose to play: it runs a program and reaches YouTube.</li>
- *   <li>A look-up takes some seconds. The answer is kept for an hour; {@link #forget} one that would not play.</li>
+ *   <li>A look-up takes some seconds, and is quick: without yt-dlp's JavaScript step, which gives the playlist but
+ *       no single file. {@link #lookAgain} where it would not play asks in full.</li>
+ *   <li>Answers are kept across runs until their addresses near their end, some hours.</li>
  *   <li>{@code -Dcrystalgraphics.media.youtube.ytdlp} names the program where it is not found, or {@code off}.</li>
  * </ul>
  */
@@ -55,16 +57,10 @@ public final class CgYouTube {
             + "(?:(?:www\\.|m\\.|music\\.)?youtube\\.com|www\\.youtube-nocookie\\.com)/(?:watch\\?(?:[^#]*&)?v=|shorts/|live/|embed/)"
             + "|youtu\\.be/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])");
 
-    private static final long KEPT_NANOS = TimeUnit.HOURS.toNanos(1);
     private static final long PATIENCE_NANOS = TimeUnit.SECONDS.toNanos(45);
     private static final long MOST_ANSWER = 32L << 20;
 
-    private record Answer(CgYouTubeVideo video, long at) {
-    }
-
-    private static final Map<String, Answer> answers = new ConcurrentHashMap<>();
-    @Nullable
-    private static volatile Path preferred;
+    private static volatile CgYouTubeCache cache;
 
     private CgYouTube() {
     }
@@ -87,13 +83,17 @@ public final class CgYouTube {
     public static CgJob<CgYouTubeVideo> look(String link) {
         String id = id(link);
         if (id == null) throw new IllegalArgumentException("Not a YouTube video: " + link);
-        return CgJob.run(context -> ask(id, context));
+        return CgJob.run(context -> ask(id, false, context));
     }
 
-    /** Drops a kept answer, so the next look asks again. */
-    public static void forget(String link) {
+    /**
+     * Asks afresh and in full, for a video whose answer would not play: the kept one is dropped, and the single file
+     * comes too.
+     */
+    public static CgJob<CgYouTubeVideo> lookAgain(String link) {
         String id = id(link);
-        if (id != null) answers.remove(id);
+        if (id == null) throw new IllegalArgumentException("Not a YouTube video: " + link);
+        return CgJob.run(context -> ask(id, true, context));
     }
 
     @Nullable
@@ -102,39 +102,63 @@ public final class CgYouTube {
         return match.find() ? match.group(1) : null;
     }
 
+    private static CgYouTubeCache cache() {
+        CgYouTubeCache kept = cache;
+        if (kept == null) cache = kept = CgYouTubeCache.inCache();
+        return kept;
+    }
+
+    private static CgYouTubeVideo ask(String id, boolean inFull, CgJobContext context) {
+        long now = System.currentTimeMillis() / 1000;
+        if (inFull) {
+            cache().drop(id);
+        } else {
+            CgYouTubeVideo kept = cache().get(id, now);
+            if (kept != null) return kept;
+        }
+        CgYouTubeVideo found = null;
+        if (!inFull) {
+            try {
+                found = any(id, false, context);
+            } catch (IllegalStateException e) {
+                // Asked in full below, which says why if it fails too
+            }
+        }
+        if (found == null || found.stream().isEmpty()) found = any(id, true, context);
+        cache().put(id, found, now);
+        return found;
+    }
+
     /*
-     * A stale copy left on the PATH is common, and YouTube gives an old one only the whole file or nothing: so each is
+     * A stale copy left on the PATH is common, and YouTube gives an old one only the single file or nothing: so each is
      * asked until one answers with the playlist, and that one goes first from then on.
      */
-    private static CgYouTubeVideo ask(String id, CgJobContext context) {
-        Answer kept = answers.get(id);
-        if (kept != null && System.nanoTime() - kept.at < KEPT_NANOS) return kept.video;
+    private static CgYouTubeVideo any(String id, boolean inFull, CgJobContext context) {
         CgYouTubeVideo found = null;
         IllegalStateException failure = new IllegalStateException("yt-dlp is not installed");
         for (Path program : programs()) {
             context.throwIfCancelled();
             try {
-                CgYouTubeVideo video = ask(program, id, context);
-                if (found == null || !video.stream().isEmpty()) found = video;
+                CgYouTubeVideo video = ask(program, id, inFull, context);
                 if (!video.stream().isEmpty()) {
-                    preferred = program;
-                    break;
+                    cache().program(program.toString());
+                    return video;
                 }
+                found = video;
             } catch (IllegalStateException e) {
                 failure = e;
             }
         }
         if (found == null) throw failure;
-        answers.put(id, new Answer(found, System.nanoTime()));
         return found;
     }
 
-    private static CgYouTubeVideo ask(Path program, String id, CgJobContext context) {
+    private static CgYouTubeVideo ask(Path program, String id, boolean inFull, CgJobContext context) {
         Path out = null, err = null;
         try {
             out = Files.createTempFile("cg-youtube", ".json");
             err = Files.createTempFile("cg-youtube", ".log");
-            run(program, id, out, err, context);
+            run(program, id, inFull, out, err, context);
             if (Files.size(out) > MOST_ANSWER) throw new IllegalStateException("yt-dlp answered too much");
             String json = text(out);
             if (json.trim().isEmpty()) throw new IllegalStateException(why(text(err)));
@@ -148,10 +172,14 @@ public final class CgYouTube {
     }
 
     /* To files, so nothing has to drain its pipes while this waits */
-    private static void run(Path program, String id, Path out, Path err, CgJobContext context) throws IOException {
-        ProcessBuilder builder = new ProcessBuilder(program.toString(), "--ignore-config", "--no-playlist",
-                "--no-warnings", "--socket-timeout", "15", "--encoding", "utf-8", "-J", "--",
-                "https://www.youtube.com/watch?v=" + id);
+    private static void run(Path program, String id, boolean inFull, Path out, Path err, CgJobContext context)
+            throws IOException {
+        List<String> command = new ArrayList<>(Arrays.asList(program.toString(), "--ignore-config", "--no-playlist",
+                "--no-warnings", "--socket-timeout", "15", "--encoding", "utf-8"));
+        // Half the time: the playlist needs no JavaScript run, and no other client asked. The single file does
+        if (!inFull) command.add("--no-js-runtimes");
+        command.addAll(Arrays.asList("-J", "--", "https://www.youtube.com/watch?v=" + id));
+        ProcessBuilder builder = new ProcessBuilder(command);
         builder.redirectOutput(out.toFile()).redirectError(err.toFile());
         // A game started before the install has a PATH without it, and yt-dlp finds its JavaScript runtime there
         Map<String, String> environment = builder.environment();
@@ -237,8 +265,6 @@ public final class CgYouTube {
             add(programs, named, "");
             return programs;
         }
-        Path first = preferred;
-        if (first != null && Files.isRegularFile(first)) programs.add(first);
         String file = os("win") ? "yt-dlp.exe" : "yt-dlp";
         String path = System.getenv("PATH");
         List<String> folders = new ArrayList<>();
@@ -249,6 +275,14 @@ public final class CgYouTube {
         for (String folder : folders) {
             // A relative entry would be the game's own folder, which a download can put a file in
             if (!folder.isEmpty()) add(programs, folder, file);
+        }
+        // Only ever one of those found: what the cache names is not run for being named there
+        String last = cache().program();
+        for (int i = 1; i < programs.size(); i++) {
+            if (programs.get(i).toString().equals(last)) {
+                programs.add(0, programs.remove(i));
+                break;
+            }
         }
         return programs;
     }

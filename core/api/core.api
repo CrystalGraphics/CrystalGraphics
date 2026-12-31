@@ -12819,9 +12819,9 @@ com/crystalgraphics/media/youtube/CgYouTube
   access public,final
   extends java/lang/Object
   field public,static,final INSTALL Ljava/lang/String;
-  method public,static forget (Ljava/lang/String;)V
   method public,static installed ()Z
   method public,static look (Ljava/lang/String;)Lcom/crystalgraphics/job/CgJob;
+  method public,static lookAgain (Ljava/lang/String;)Lcom/crystalgraphics/job/CgJob;
   method public,static plays (Ljava/lang/String;)Z
 com/crystalgraphics/media/youtube/CgYouTubeVideo
   access public,final,record

@@ -101,7 +101,11 @@ player.release();
 
 - `CgYouTube` runs yt-dlp; nothing of it is shipped or downloaded. Only the 11-character video id reaches the command
   line, and the program is found by absolute path, never in the working folder.
-- Only for a link the player chose, never one a server names.
+- Never for a link a server names.
+- **The first ask is without yt-dlp's JavaScript** (`--no-js-runtimes`): the same playlist in about half the time, and no
+  single file. `lookAgain` asks in full.
+- Answers are kept in the game's cache until their addresses near expiry. The file is not trusted: addresses must be
+  YouTube's, and the program it names only moves to the front of those found.
 
 ### Safety
 

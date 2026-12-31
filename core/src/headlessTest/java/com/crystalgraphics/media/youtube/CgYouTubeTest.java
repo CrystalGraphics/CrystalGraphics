@@ -1,5 +1,6 @@
 package com.crystalgraphics.media.youtube;
 
+import com.crystalgraphics.storage.config.CgInMemoryConfigStorage;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -44,6 +45,27 @@ public class CgYouTubeTest {
     @Test(expected = IllegalStateException.class)
     public void anAddressThatIsNotTheWebIsNotTaken() {
         CgYouTube.read("{\"formats\":[{\"protocol\":\"m3u8\",\"manifest_url\":\"C:/secret\"}]}");
+    }
+
+    @Test
+    public void anAnswerIsKeptAcrossRunsWhileItsAddressLasts() {
+        CgInMemoryConfigStorage storage = new CgInMemoryConfigStorage();
+        String stream = "https://manifest.googlevideo.com/api/manifest/hls_variant/expire/20000/x.m3u8";
+        new CgYouTubeCache(storage).put("aXHecPdLqEs", new CgYouTubeVideo(stream, "", "A", false), 1000);
+
+        CgYouTubeCache next = new CgYouTubeCache(storage);
+        assertEquals(stream, next.get("aXHecPdLqEs", 1000).stream());
+        assertNull("an hour is left on it", next.get("aXHecPdLqEs", 20000 - 3600));
+        next.drop("aXHecPdLqEs");
+        assertNull(next.get("aXHecPdLqEs", 1000));
+    }
+
+    @Test
+    public void aKeptAddressThatIsNotYouTubesIsNotUsed() {
+        CgInMemoryConfigStorage storage = new CgInMemoryConfigStorage();
+        new CgYouTubeCache(storage).put("aXHecPdLqEs",
+                new CgYouTubeVideo("https://googlevideo.com.example.org/x", "C:/secret", "A", false), 1000);
+        assertNull(new CgYouTubeCache(storage).get("aXHecPdLqEs", 1000));
     }
 
     @Test
