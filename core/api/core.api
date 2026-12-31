@@ -11559,6 +11559,11 @@ com/crystalgraphics/media/CgWaveform
   method public,static read (Ljava/lang/String;I)Lcom/crystalgraphics/media/CgWaveform;
   method public,static read (Ljava/lang/String;[BI)Lcom/crystalgraphics/media/CgWaveform;
   method public,static readFromServer (Ljava/lang/String;I)Lcom/crystalgraphics/media/CgWaveform;
+com/crystalgraphics/media/CgVideoStills
+  access public,final
+  extends java/lang/Object
+  field public,static,final WIDTH I
+  method public,static of (Ljava/lang/String;)Lcom/crystalgraphics/job/CgJob;
 com/crystalgraphics/media/audio/CgAudioEngine
   access public,final
   extends com/crystalgraphics/frame/CgWorldSubsystem

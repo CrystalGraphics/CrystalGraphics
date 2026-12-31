@@ -96,6 +96,14 @@ public final class CgMedia {
         return player(() -> CgByteSource.open(url), CgMediaCaps.forPath(url), at, far, onPlay);
     }
 
+    /* For CgVideoStills: a playlist at a variant sharp enough to be looked at, not the smallest */
+    static CgMediaPlayer.Opened openForStill(String url) throws IOException {
+        return demuxer(() -> CgByteSource.open(url), CgMediaCaps.forPath(url),
+                new CgHlsSource(url.trim(), CgByteSource::open), true, false, STILL_LINES, closing -> { });
+    }
+
+    private static final int STILL_LINES = 720;
+
     /** An address a server's UI named: fetched by the server and sent over the game's connection. */
     public static CgMediaPlayer openFromServer(String url) {
         return player(() -> CgByteSource.openFromServer(url), CgMediaCaps.strict(),
