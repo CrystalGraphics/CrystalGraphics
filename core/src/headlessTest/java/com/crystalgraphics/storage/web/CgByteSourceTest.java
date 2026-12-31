@@ -1,5 +1,7 @@
 package com.crystalgraphics.storage.web;
 
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.CountDownLatch;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.After;
 import org.junit.Before;
@@ -22,6 +24,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -171,5 +174,35 @@ public class CgByteSourceTest {
     public void whatCannotBeReadSaysWhy() {
         assertThrows(IOException.class, () -> read(CgByteSource.open("mymod:media/missing.webm"), 0, 10));
         assertThrows(IOException.class, () -> CgByteSource.openFromServer("C:/secrets.txt"));
+    }
+
+    @Test(timeout = 5_000)
+    public void closingWhileAReadConnectsDoesNotWaitForIt() throws Exception {
+        CountDownLatch connecting = new CountDownLatch(1), answer = new CountDownLatch(1);
+        CgStreamByteSource source = new CgStreamByteSource(from -> {
+            connecting.countDown();
+            try {
+                answer.await();
+            } catch (InterruptedException e) {
+                throw new InterruptedIOException();
+            }
+            return new CgStreamByteSource.Opened(new ByteArrayInputStream(BODY), 0, -1, false);
+        }, new CgBlockCache(4 * CgBlockCache.BLOCK));
+        AtomicReference<IOException> failed = new AtomicReference<>();
+        Thread reader = new Thread(() -> {
+            try {
+                source.read(0, ByteBuffer.allocate(16));
+            } catch (IOException e) {
+                failed.set(e);
+            }
+        });
+        reader.start();
+        connecting.await();
+        source.close();
+        assertFalse("the read holds it, and nothing waits for it", source.releaseIfFree());
+        answer.countDown();
+        reader.join();
+        assertNotNull(failed.get());
+        assertTrue(source.releaseIfFree());
     }
 }
