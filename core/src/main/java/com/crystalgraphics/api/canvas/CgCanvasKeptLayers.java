@@ -159,10 +159,12 @@ final class CgCanvasKeptLayers {
         l.load = CgLoad.CLEAR;
         l.opened = true;
         l.passMark = recording.passCount();
-        cv.cullX0 = x0;
-        cv.cullY0 = y0;
-        cv.cullX1 = x0 + pw;
-        cv.cullY1 = y0 + ph;
+        // The clip outside applies where the picture composites: the picture is drawn whole, or what scrolls out of
+        // that clip and back stays missing from it
+        cv.cullX0 = cv.clipX0 = x0;
+        cv.cullY0 = cv.clipY0 = y0;
+        cv.cullX1 = cv.clipX1 = x0 + pw;
+        cv.cullY1 = cv.clipY1 = y0 + ph;
         // Its clear lands even when nothing is drawn: what vacated is cleared
         cv.pass();
         cv.recorder.openPass();

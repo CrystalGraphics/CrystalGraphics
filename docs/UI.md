@@ -668,6 +668,8 @@ target does.
   it shows changes. A move is held too: the same picture lands at the new place.
 - **Drawn whole** the first time, after a resize and after `invalidate()`; otherwise only the damage executes. Always
   draw everything on a walk that draws: damage limits where drawing lands, not what is recorded.
+- **Its picture is drawn whole**, whatever clips it outside: that clip applies where the picture composites, so
+  what a scroll brings back is there. A blur of `CgBackdrop` is likewise taken once per capture and sigma.
 - **Glass inside filters the picture itself** (§ 10), so it stays right as the layer moves. Damage that reaches what a
   pane reads grows over all of it: a caret blinking on a glass card redraws the card and blurs it again, and one clear
   of the card does not.
