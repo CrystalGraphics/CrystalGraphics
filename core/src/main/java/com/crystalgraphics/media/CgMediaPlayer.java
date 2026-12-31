@@ -28,6 +28,7 @@ import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -559,6 +560,40 @@ public final class CgMediaPlayer implements AutoCloseable {
                 emit(CgMediaEvent.CUECHANGE);
             });
         }
+        cuesChanged();
+        Callable<byte[]> unread = text.reading(index);
+        if (unread != null) {
+            CgJob.executor(CgJobLane.BACKGROUND).execute(() -> readTrack(index, unread));
+        }
+        return this;
+    }
+
+    private void readTrack(int index, Callable<byte[]> unread) {
+        List<CgTextCue> cues = null;
+        try {
+            cues = CgSubtitles.parse(unread.call());
+        } catch (Exception e) {
+            LOG.warn("No subtitles for that track: {}", e.toString());
+        }
+        synchronized (this) {
+            if (released) return;
+            text.read(index, cues, unread);
+            cuesShown = -1;
+            cuesChanged();
+        }
+    }
+
+    /**
+     * Adds a WebVTT or SubRip text track that is listed at once and read only when first shown: for many to choose
+     * from, such as a site's captions in every language.
+     *
+     * <pre>{@code
+     * player.addTextTrackOnDemand(() -> download(address), "en", "English");
+     * }</pre>
+     */
+    public synchronized CgMediaPlayer addTextTrackOnDemand(Callable<byte[]> file, String language, String label) {
+        text.add(new CgMediaTrack(-1, CgMediaTrack.Kind.TEXT, "", language, label, false), file);
+        cuesShown = -1;
         cuesChanged();
         return this;
     }

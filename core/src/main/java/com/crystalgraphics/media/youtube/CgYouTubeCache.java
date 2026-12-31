@@ -4,12 +4,14 @@ import com.crystalgraphics.platform.service.CgGameDirectory;
 import com.crystalgraphics.platform.service.CgStorageLayout;
 import com.crystalgraphics.storage.config.CgConfigStorage;
 import com.crystalgraphics.storage.config.CgLocalConfigStorage;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
@@ -54,7 +56,17 @@ final class CgYouTubeCache {
             if (kept == null || kept.get("until").getAsLong() <= nowSeconds) return null;
             String stream = address(kept.get("stream").getAsString()), file = address(kept.get("file").getAsString());
             if (stream.isEmpty() && file.isEmpty()) return null;
-            return new CgYouTubeVideo(stream, file, kept.get("title").getAsString(), kept.get("live").getAsBoolean());
+            List<CgYouTubeVideo.Caption> captions = new ArrayList<>();
+            for (JsonElement element : kept.getAsJsonArray("captions")) {
+                JsonObject caption = element.getAsJsonObject();
+                String url = address(caption.get("url").getAsString());
+                if (!url.isEmpty()) {
+                    captions.add(new CgYouTubeVideo.Caption(url, caption.get("language").getAsString(),
+                            caption.get("label").getAsString()));
+                }
+            }
+            return new CgYouTubeVideo(stream, file, kept.get("title").getAsString(), kept.get("live").getAsBoolean(),
+                    captions);
         } catch (RuntimeException damaged) {
             return null;
         }
@@ -70,6 +82,15 @@ final class CgYouTubeCache {
         kept.addProperty("title", video.title());
         kept.addProperty("live", video.live());
         kept.addProperty("until", until);
+        JsonArray captions = new JsonArray();
+        for (CgYouTubeVideo.Caption each : video.captions()) {
+            JsonObject caption = new JsonObject();
+            caption.addProperty("url", each.url());
+            caption.addProperty("language", each.language());
+            caption.addProperty("label", each.label());
+            captions.add(caption);
+        }
+        kept.add("captions", captions);
         videos().add(id, kept);
         prune(nowSeconds);
         save();

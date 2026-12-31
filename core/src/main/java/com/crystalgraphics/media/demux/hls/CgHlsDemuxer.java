@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Consumer;
 
 /**
@@ -30,7 +31,8 @@ import java.util.function.Consumer;
  * }</pre>
  *
  * <ul>
- *   <li>Only variants of one video codec are moved between, and the separate audio stays as it was opened.</li>
+ *   <li>Only variants of one video codec are moved between, and the separate audio stays with the group it was opened
+ *       in. Each of its languages is an audio track; the default plays first, or the original where none is marked.</li>
  *   <li>Not played: SAMPLE-AES, and timestamps that restart at a discontinuity.</li>
  * </ul>
  */
@@ -200,8 +202,12 @@ public final class CgHlsDemuxer implements CgDemuxer {
     private boolean switched, describeAudio;
     private volatile long playing;
     private final Input main;
+    /** The separate audio, one of {@link #sounds}; null where the variants carry it. */
     @Nullable
-    private final Input sound;
+    private Input sound;
+    /** The languages of the separate audio, and which {@code sound} reads. */
+    private final List<CgHlsPlaylist.Rendition> sounds = new ArrayList<>();
+    private int heard, first;
     private final Info info;
     private final boolean live;
     /** Only looked through: the smallest variant, without its separate audio. */
@@ -230,7 +236,10 @@ public final class CgHlsDemuxer implements CgDemuxer {
                 for (CgHlsPlaylist.Variant v : ladder) offered.add(new CgMediaQuality(v.width(), v.height(), v.bandwidth()));
                 pixels = (long) top.width() * top.height();
             }
-            if (!forPictures) rendition = audioOf(playlist, variant);
+            if (!forPictures) {
+                sounds.addAll(audioOf(playlist, variant));
+                if (!sounds.isEmpty()) rendition = sounds.get(0);
+            }
             source = source.beside(variant.uri());
             playlist = source.load();
             if (playlist.master()) throw new IOException("An HLS variant that is another master playlist");
@@ -240,7 +249,7 @@ public final class CgHlsDemuxer implements CgDemuxer {
         main = new Input(source, playlist, moves);
         Input other = null;
         if (rendition != null) {
-            CgHlsSource at = source.beside(rendition.uri());
+            CgHlsSource at = master.beside(rendition.uri());
             try {
                 other = new Input(at, at.load(), null);
             } catch (IOException e) {
@@ -253,7 +262,7 @@ public final class CgHlsDemuxer implements CgDemuxer {
         double seconds = 0;
         for (CgHlsPlaylist.Segment segment : playlist.segments()) seconds += segment.duration();
         Info of = main.demuxer.info();
-        int audio = sound == null ? of.audioTrack() : AUDIO_BASE + sound.demuxer.info().audioTrack();
+        int audio = sound == null ? of.audioTrack() : AUDIO_BASE + heard;
         // The largest variant's size, so that what lays the picture out does not move with the connection
         boolean sized = moves != null && top.width() > 0 && of.videoTrack() >= 0;
         info = new Info(live ? -1 : (long) (seconds * 1e6), audio, of.videoTrack(), sized ? top.width() : of.width(),
@@ -324,15 +333,42 @@ public final class CgHlsDemuxer implements CgDemuxer {
         return "";
     }
 
-    @Nullable
-    private static CgHlsPlaylist.Rendition audioOf(CgHlsPlaylist master, CgHlsPlaylist.Variant variant) {
-        CgHlsPlaylist.Rendition first = null;
+    /** The variant's audio, the one to start with first: the default, or the original, then by name. */
+    static List<CgHlsPlaylist.Rendition> audioOf(CgHlsPlaylist master, CgHlsPlaylist.Variant variant) {
+        List<CgHlsPlaylist.Rendition> group = new ArrayList<>();
         for (CgHlsPlaylist.Rendition r : master.audio()) {
-            if (!r.group().equals(variant.audioGroup())) continue;
-            if (r.isDefault()) return r;
-            if (first == null) first = r;
+            if (r.group().equals(variant.audioGroup())) group.add(r);
         }
-        return first;
+        group.sort(Comparator.<CgHlsPlaylist.Rendition, Boolean>comparing(r -> !r.isDefault())
+                .thenComparing(r -> !r.original()).thenComparing(CgHlsDemuxer::label));
+        return group;
+    }
+
+    /** A menu's words for one language. YouTube's own names are in each language's script, so are said over. */
+    static String label(CgHlsPlaylist.Rendition r) {
+        boolean dubbed = r.name().endsWith("dubbed-auto");
+        boolean marked = r.original() && r.name().contains("original");
+        if (!dubbed && !marked && !r.name().isEmpty()) return r.name();
+        Locale locale = Locale.forLanguageTag(r.language());
+        String language = locale.getDisplayLanguage(Locale.ENGLISH);
+        if (language.isEmpty()) return r.name();
+        if (!locale.getCountry().isEmpty()) language += " (" + locale.getCountry() + ")";
+        return language + (dubbed ? " (auto-dubbed)" : marked ? " original" : "");
+    }
+
+    /* Another language: the same place in its playlist, on the video's clock. The reading thread's, as read is */
+    private void hear(int rendition) throws IOException {
+        CgHlsSource at = master.beside(sounds.get(rendition).uri());
+        Input next = new Input(at, at.load(), null);
+        try {
+            if (!live) next.seek(main.last);
+        } catch (IOException e) {
+            next.close();
+            throw e;
+        }
+        sound.close();
+        sound = next;
+        heard = rendition;
     }
 
     @Override
@@ -379,9 +415,14 @@ public final class CgHlsDemuxer implements CgDemuxer {
             if (sound == null || track.kind() != CgMediaTrack.Kind.AUDIO) out.add(track);
         }
         if (sound != null) {
+            String codec = "";
             for (CgMediaTrack t : sound.demuxer.tracks()) {
-                if (t.kind() != CgMediaTrack.Kind.AUDIO) continue;
-                out.add(new CgMediaTrack(AUDIO_BASE + t.stream(), t.kind(), t.codec(), t.language(), t.label(), t.isDefault()));
+                if (t.kind() == CgMediaTrack.Kind.AUDIO) codec = t.codec();
+            }
+            for (int i = 0; i < sounds.size(); i++) {
+                CgHlsPlaylist.Rendition r = sounds.get(i);
+                out.add(new CgMediaTrack(AUDIO_BASE + i, CgMediaTrack.Kind.AUDIO, codec, r.language(), label(r),
+                        i == first));
             }
         }
         return out;
@@ -405,7 +446,10 @@ public final class CgHlsDemuxer implements CgDemuxer {
 
     @Override
     public synchronized AudioDecoder audio(int stream, int sampleRate, int channels) throws IOException {
-        if (stream >= AUDIO_BASE) return sound.demuxer.audio(stream - AUDIO_BASE, sampleRate, channels);
+        if (stream >= AUDIO_BASE) {
+            if (stream - AUDIO_BASE != heard) hear(stream - AUDIO_BASE);
+            return sound.demuxer.audio(sampleRate, channels);
+        }
         int of = stream == main.audio ? main.demuxer.info().audioTrack() : stream;
         return main.demuxer.audio(of, sampleRate, channels);
     }
@@ -437,7 +481,8 @@ public final class CgHlsDemuxer implements CgDemuxer {
                 from.ended = true;
                 continue;
             }
-            if (from == sound) CgFfmpegDemuxer.numberFrom(into, AUDIO_BASE);
+            // Numbered for the language heard, so a queued packet of the one before is dropped
+            if (from == sound) CgFfmpegDemuxer.numberFrom(into, AUDIO_BASE + heard - sound.demuxer.info().audioTrack());
             else if (abr != null) main.renumber(into);
             else CgFfmpegDemuxer.numberFrom(into, 0);
             if (into.time() != Long.MIN_VALUE) from.last = into.time();

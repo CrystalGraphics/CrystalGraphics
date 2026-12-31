@@ -2,14 +2,17 @@ package com.crystalgraphics.media.youtube;
 
 import com.crystalgraphics.job.CgJob;
 import com.crystalgraphics.job.CgJobContext;
+import com.crystalgraphics.storage.web.CgByteSource;
 import com.crystalgraphics.variable.CgVar;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import javax.annotation.Nullable;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
@@ -17,6 +20,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -212,7 +216,7 @@ public final class CgYouTube {
         } catch (RuntimeException unreadable) {
             throw new IllegalStateException("yt-dlp's answer could not be read", unreadable);
         }
-        String stream = "", file = "";
+        String stream = "", file = "", spoken = "";
         int tallest = 0;
         JsonElement formats = video.get("formats");
         if (formats != null && formats.isJsonArray()) {
@@ -220,6 +224,9 @@ public final class CgYouTube {
                 JsonObject format = element.getAsJsonObject();
                 String protocol = string(format, "protocol");
                 if (stream.isEmpty() && protocol.startsWith("m3u8")) stream = secure(string(format, "manifest_url"));
+                // yt-dlp's mark for the sound the video was made with
+                if (spoken.isEmpty() && format.has("language_preference") && !format.get("language_preference").isJsonNull()
+                        && format.get("language_preference").getAsInt() >= 10) spoken = string(format, "language");
                 if (!protocol.equals("https") || !string(format, "ext").equals("mp4")) continue;
                 String picture = string(format, "vcodec"), sound = string(format, "acodec");
                 if (picture.isEmpty() || picture.equals("none") || sound.isEmpty() || sound.equals("none")) continue;
@@ -233,7 +240,98 @@ public final class CgYouTube {
         }
         if (stream.isEmpty() && file.isEmpty()) throw new IllegalStateException("YouTube offered nothing that plays");
         return new CgYouTubeVideo(stream, file, string(video, "title"),
-                video.has("is_live") && !video.get("is_live").isJsonNull() && video.get("is_live").getAsBoolean());
+                video.has("is_live") && !video.get("is_live").isJsonNull() && video.get("is_live").getAsBoolean(),
+                captions(video, spoken));
+    }
+
+    /*
+     * The uploader's, then what was heard: an automatic caption ending -orig. The rest are machine translations of
+     * those, which YouTube refuses a plain request for.
+     */
+    private static List<CgYouTubeVideo.Caption> captions(JsonObject video, String spoken) {
+        List<CgYouTubeVideo.Caption> captions = new ArrayList<>();
+        for (boolean automatic : new boolean[] {false, true}) {
+            JsonElement all = video.get(automatic ? "automatic_captions" : "subtitles");
+            if (all == null || !all.isJsonObject()) continue;
+            List<CgYouTubeVideo.Caption> found = new ArrayList<>();
+            for (Map.Entry<String, JsonElement> each : all.getAsJsonObject().entrySet()) {
+                String key = each.getKey();
+                if (automatic && !key.endsWith("-orig") || !each.getValue().isJsonArray()) continue;
+                String language = automatic ? key.substring(0, key.length() - 5) : key;
+                for (JsonElement element : each.getValue().getAsJsonArray()) {
+                    JsonObject format = element.getAsJsonObject();
+                    String url = secure(string(format, "url"));
+                    if (url.isEmpty() || !string(format, "ext").equals("vtt")) continue;
+                    String name = string(format, "name").replace(" (Original)", "");
+                    if (name.isEmpty()) name = language;
+                    found.add(new CgYouTubeVideo.Caption(url, language, automatic ? name + " (auto-generated)" : name));
+                    break;
+                }
+            }
+            found.sort(Comparator.<CgYouTubeVideo.Caption, Boolean>comparing(c -> !primary(c.language()).equals(primary(spoken)))
+                    .thenComparing(CgYouTubeVideo.Caption::label));
+            captions.addAll(found);
+        }
+        return captions;
+    }
+
+    private static String primary(String language) {
+        int dash = language.indexOf('-');
+        return dash < 0 ? language : language.substring(0, dash);
+    }
+
+    /** The most of one caption file read. */
+    private static final int MOST_CAPTIONS = 4 << 20;
+
+    /**
+     * Downloads one caption as WebVTT fit to show. Blocks: off the frame thread, as
+     * {@code player.addTextTrackOnDemand(() -> CgYouTube.captions(caption), ...)} calls it.
+     */
+    public static byte[] captions(CgYouTubeVideo.Caption caption) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (CgByteSource from = CgByteSource.open(caption.url())) {
+            ByteBuffer chunk = ByteBuffer.allocate(16 * 1024);
+            while (from.read(out.size(), chunk) >= 0) {
+                out.write(chunk.array(), 0, chunk.position());
+                chunk.clear();
+                if (out.size() > MOST_CAPTIONS) throw new IOException("A caption file over " + MOST_CAPTIONS + " bytes");
+            }
+        }
+        return tidy(new String(out.toByteArray(), StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static final Pattern TIMING = Pattern.compile("^([\\d:.]+) --> ([\\d:.]+).*");
+    private static final Pattern WORD_MARKS = Pattern.compile("<\\d[\\d:.]*>|</?c[^>]*>");
+
+    /*
+     * YouTube's own captions roll: every word is timed, each cue is pinned to the left edge, and a cue of a hundredth
+     * of a second repeats the last line between two. Only the words and their times are kept.
+     */
+    static String tidy(String vtt) {
+        StringBuilder out = new StringBuilder("WEBVTT\n");
+        String[] lines = vtt.split("\r\n|\n|\r", -1);
+        for (int i = 0; i < lines.length; i++) {
+            Matcher timing = TIMING.matcher(lines[i]);
+            if (!timing.matches()) continue;
+            StringBuilder body = new StringBuilder();
+            while (i + 1 < lines.length && !lines[i + 1].isEmpty() && !TIMING.matcher(lines[i + 1]).matches()) {
+                String line = WORD_MARKS.matcher(lines[++i]).replaceAll("").trim();
+                if (!line.isEmpty()) body.append(line).append('\n');
+            }
+            if (body.length() == 0 || seconds(timing.group(2)) - seconds(timing.group(1)) < 0.05) continue;
+            out.append('\n').append(timing.group(1)).append(" --> ").append(timing.group(2)).append('\n').append(body);
+        }
+        return out.toString();
+    }
+
+    private static double seconds(String time) {
+        double total = 0;
+        try {
+            for (String part : time.split(":")) total = total * 60 + Double.parseDouble(part);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+        return total;
     }
 
     private static String string(JsonObject object, String name) {

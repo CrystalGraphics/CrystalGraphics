@@ -11429,6 +11429,7 @@ com/crystalgraphics/media/CgMediaPlayer
   method public addTextTrack (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public addTextTrack ([BLjava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public addTextTrackFromServer (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaPlayer;
+  method public addTextTrackOnDemand (Ljava/util/concurrent/Callable;Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public audioTrack ()I
   method public audioTrack (I)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public audioTracks ()Ljava/util/List;
@@ -11441,6 +11442,7 @@ com/crystalgraphics/media/CgMediaPlayer
   method public error ()Lcom/crystalgraphics/media/CgMediaError;
   method public frame ()Lcom/crystalgraphics/api/texture/CgTexture;
   method public frame (Lcom/crystalgraphics/render/graph/CgRecording;)Lcom/crystalgraphics/api/texture/CgTexture;
+  method public frame (Lcom/crystalgraphics/render/graph/CgRecording;II)Lcom/crystalgraphics/api/texture/CgTexture;
   method public frameRate ()D
   method public hasAudio ()Z
   method public hasVideo ()Z
@@ -11466,10 +11468,10 @@ com/crystalgraphics/media/CgMediaPlayer
   method public seeking ()Z
   method public snapshot ()Lcom/crystalgraphics/job/reply/CgReply;
   method public step (I)Lcom/crystalgraphics/media/CgMediaPlayer;
-  method public textTrack ()I
-  method public textTrack (I)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public subtitleLift ()F
   method public subtitleLift (F)V
+  method public textTrack ()I
+  method public textTrack (I)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public textTracks ()Ljava/util/List;
   method public thumbnails ()Lcom/crystalgraphics/media/CgMediaThumbnails;
   method public title ()Ljava/lang/String;
@@ -12283,11 +12285,12 @@ com/crystalgraphics/media/demux/hls/CgHlsPlaylist$Range
 com/crystalgraphics/media/demux/hls/CgHlsPlaylist$Rendition
   access public,final,record
   extends java/lang/Record
-  method public <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V
+  method public <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZ)V
   method public group ()Ljava/lang/String;
   method public isDefault ()Z
   method public language ()Ljava/lang/String;
   method public name ()Ljava/lang/String;
+  method public original ()Z
   method public uri ()Ljava/lang/String;
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
@@ -12819,6 +12822,7 @@ com/crystalgraphics/media/youtube/CgYouTube
   access public,final
   extends java/lang/Object
   field public,static,final INSTALL Ljava/lang/String;
+  method public,static captions (Lcom/crystalgraphics/media/youtube/CgYouTubeVideo$Caption;)[B
   method public,static installed ()Z
   method public,static look (Ljava/lang/String;)Lcom/crystalgraphics/job/CgJob;
   method public,static lookAgain (Ljava/lang/String;)Lcom/crystalgraphics/job/CgJob;
@@ -12826,12 +12830,23 @@ com/crystalgraphics/media/youtube/CgYouTube
 com/crystalgraphics/media/youtube/CgYouTubeVideo
   access public,final,record
   extends java/lang/Record
-  method public <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V
+  method public <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/util/List;)V
   method public best ()Ljava/lang/String;
+  method public captions ()Ljava/util/List;
   method public file ()Ljava/lang/String;
   method public live ()Z
   method public stream ()Ljava/lang/String;
   method public title ()Ljava/lang/String;
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/media/youtube/CgYouTubeVideo$Caption
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+  method public label ()Ljava/lang/String;
+  method public language ()Ljava/lang/String;
+  method public url ()Ljava/lang/String;
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;

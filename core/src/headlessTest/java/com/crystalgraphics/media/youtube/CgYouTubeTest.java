@@ -3,6 +3,8 @@ package com.crystalgraphics.media.youtube;
 import com.crystalgraphics.storage.config.CgInMemoryConfigStorage;
 import org.junit.Test;
 
+import java.util.List;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
@@ -51,7 +53,7 @@ public class CgYouTubeTest {
     public void anAnswerIsKeptAcrossRunsWhileItsAddressLasts() {
         CgInMemoryConfigStorage storage = new CgInMemoryConfigStorage();
         String stream = "https://manifest.googlevideo.com/api/manifest/hls_variant/expire/20000/x.m3u8";
-        new CgYouTubeCache(storage).put("aXHecPdLqEs", new CgYouTubeVideo(stream, "", "A", false), 1000);
+        new CgYouTubeCache(storage).put("aXHecPdLqEs", new CgYouTubeVideo(stream, "", "A", false, List.of()), 1000);
 
         CgYouTubeCache next = new CgYouTubeCache(storage);
         assertEquals(stream, next.get("aXHecPdLqEs", 1000).stream());
@@ -64,8 +66,26 @@ public class CgYouTubeTest {
     public void aKeptAddressThatIsNotYouTubesIsNotUsed() {
         CgInMemoryConfigStorage storage = new CgInMemoryConfigStorage();
         new CgYouTubeCache(storage).put("aXHecPdLqEs",
-                new CgYouTubeVideo("https://googlevideo.com.example.org/x", "C:/secret", "A", false), 1000);
+                new CgYouTubeVideo("https://googlevideo.com.example.org/x", "C:/secret", "A", false, List.of()), 1000);
         assertNull(new CgYouTubeCache(storage).get("aXHecPdLqEs", 1000));
+    }
+
+    @Test
+    public void captionsAreTheUploadersAndWhatWasHeard() {
+        CgYouTubeVideo found = CgYouTube.read("{\"formats\":[{\"protocol\":\"m3u8\",\"manifest_url\":\"https://m/a\","
+                + "\"language\":\"en-US\",\"language_preference\":10}],\"automatic_captions\":{"
+                + "\"ar-orig\":[{\"ext\":\"vtt\",\"url\":\"https://y/ar\",\"name\":\"Arabic (Original)\"}],"
+                + "\"en\":[{\"ext\":\"vtt\",\"url\":\"https://y/translated\",\"name\":\"English\"}],"
+                + "\"en-orig\":[{\"ext\":\"srt\",\"url\":\"https://y/srt\"},{\"ext\":\"vtt\",\"url\":\"https://y/en\",\"name\":\"English (Original)\"}]}}");
+        assertEquals(List.of(new CgYouTubeVideo.Caption("https://y/en", "en", "English (auto-generated)"),
+                new CgYouTubeVideo.Caption("https://y/ar", "ar", "Arabic (auto-generated)")), found.captions());
+    }
+
+    @Test
+    public void rollingCaptionsKeepTheirWordsAlone() {
+        String said = "WEBVTT\n\n00:00:04.640 --> 00:00:08.750 align:start position:0%\n \nM<00:00:05.640><c> um</c>\n\n"
+                + "00:00:08.750 --> 00:00:08.760 align:start position:0%\nM um\n \n\n";
+        assertEquals("WEBVTT\n\n00:00:04.640 --> 00:00:08.750\nM um\n", CgYouTube.tidy(said));
     }
 
     @Test

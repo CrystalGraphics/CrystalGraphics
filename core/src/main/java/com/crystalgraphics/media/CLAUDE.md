@@ -97,6 +97,9 @@ player.release();
 - Packed audio (plain AAC or MP3 segments, as YouTube's) is counted by FFmpeg from 0: its place comes from the
   segment's ID3 timestamp (`CgHlsStream.packedAt`), on the video's clock. The native libraries need the `aac` demuxer.
 
+- **The separate audio's languages are its group's renditions**, numbered from `AUDIO_BASE`; asking for another's decoder
+  opens its playlist at the same place. YouTube marks no `DEFAULT`, so the original is read from its name or tag.
+
 ### YouTube
 
 - `CgYouTube` runs yt-dlp; nothing of it is shipped or downloaded. Only the 11-character video id reaches the command
