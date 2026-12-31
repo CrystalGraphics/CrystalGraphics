@@ -5,8 +5,6 @@ import com.crystalgraphics.api.text.CgGlyphPicture;
 import com.crystalgraphics.api.emoji.CgEmoji;
 import com.crystalgraphics.freetype.FTBitmap;
 import com.crystalgraphics.freetype.FTFace;
-import com.crystalgraphics.freetype.FTLoadFlags;
-import com.crystalgraphics.freetype.FTRenderMode;
 import com.crystalgraphics.freetype.FreeTypeException;
 import com.crystalgraphics.msdfgen.FreeTypeMSDFIntegration;
 import com.crystalgraphics.api.font.CgFont;
@@ -165,6 +163,8 @@ public class CgFontRegistry {
     // CgGraphicsLifecycle). CgGlyphGenerationExecutor.shutdown() is permanent —
     // a fresh instance is the only way back to a submittable state.
     private CgGlyphGenerationExecutor glyphGenerationExecutor = new CgGlyphGenerationExecutor();
+    /** The faces a glyph is rasterised from on the drawing thread, under this registry\'s monitor. */
+    private CgWorkerFontContext drawingFaces = new CgWorkerFontContext();
 
     private CgEmojiGlyphs emojiGlyphs = new CgEmojiGlyphs();
 
@@ -213,7 +213,8 @@ public class CgFontRegistry {
     /**
      * Render-thread time a frame may spend rasterising the bitmap glyphs its draws miss, in nanoseconds; past it they
      * go to the workers and draw a frame or two later. Chromium rasterises a frame's glyphs inside that frame; this
-     * keeps that while bounding a cold screen (a new zoom step, a CJK page) to one long frame, not a stall.
+     * keeps that while bounding a cold screen of thousands to one long frame, not a stall. At some 20 us a glyph, 2 ms
+     * is about a hundred, so a zoom step takes a few frames.
      * {@code -Dcrystalgraphics.text.inlineGlyphMs=<ms>} sets it; 0 sends every miss to the workers.
      */
     private static final long INLINE_NANOS_PER_FRAME =
@@ -871,7 +872,11 @@ public class CgFontRegistry {
     //  § 5.  bitmap rasterization
     //
     //  Rasterizes a glyph via FreeType at the effective target pixel size
-    //  and allocates it into the  bitmap atlas. Placement metrics
+    //  and allocates it into the  bitmap atlas, by the workers' own code over
+    //  faces of the registry's (drawingFaces). Never over a CgFont's face:
+    //  that one stays at the size it shapes at, and moving it there and back
+    //  per glyph cost twenty times the raster, hinting set up afresh each way.
+    //  Placement metrics
     //  (bearing, width, height) MUST come from this same effectiveTargetPx
     //  render, matching the bitmap pixels just captured -- CgResolvedGlyphs
     //  #logicalMetricScale expects raw plane bounds in raster-time
@@ -889,113 +894,33 @@ public class CgFontRegistry {
     // ────────────────────────────────────────────────────────────────────
 
     private CgGlyphPlacement ensureBitmapGlyph(CgFont font, CgGlyphKey atlasKey,
-                                                      CgRasterFontKey rasterFontKey,
-                                                      float effectiveTargetPx,
-                                                      int subPixelBucket,
-                                                      long currentFrame) {
-        CgGlyphAtlas atlas = getBitmapAtlas();
-        CgGlyphPlacement cached = atlas.get(atlasKey, currentFrame);
+                                               CgRasterFontKey rasterFontKey,
+                                               float effectiveTargetPx,
+                                               int subPixelBucket,
+                                               long currentFrame) {
+        CgGlyphPlacement cached = getBitmapAtlas().get(atlasKey, currentFrame);
         if (cached != null) {
             CgTrace.add(CgChannels.TEXT, "glyph.bitmap.atlasHit", 1);
             return cached;
         }
-        // Deliberately uncapped, unlike the MSDF sync path's CgMsdfGenerator.MAX_PER_FRAME budget
-        // -- see the glyph.bitmap counters added here specifically to quantify how much
-        // render-thread time this uncapped fallback costs during MSDF atlas warmup, when most
-        // glyphs land here every frame until their real MSDF result completes asynchronously.
         CgTrace.add(CgChannels.TEXT, "glyph.bitmap.syncRasterized", 1);
-
-        // The face is moved to the raster size and back; shaping on another thread must not see it in between.
-        synchronized (font.faceLock()) {
-            FTFace face = font.getFtFace();
-            boolean synthesize = atlasKey.isSyntheticBold() || atlasKey.getSyntheticSkew() != 0;
-            try {
-                try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "freetype.rasterize")) {
-                    try (CgTrace.Zone ignoredSize = CgTrace.zone(CgChannels.TEXT, "ftRaster.setPixelSizes")) {
-                        CgFont.setSize(face, effectiveTargetPx);
-                    }
-
-                    int loadFlags = FTLoadFlags.FT_LOAD_DEFAULT;
-                    boolean subBucket = subPixelBucket > 0 && effectiveTargetPx < CgGlyphKey.SUB_PIXEL_BUCKET_MAX_PX;
-                    // Embolden/shear operate on FT_Outline — a bitmap-only glyph (e.g. an emoji/color
-                    // strike) has no outline to transform, so this is best-effort like real browsers'
-                    // synthesis: no outline means no visible faux-style, not a hard failure.
-                    if (subBucket || synthesize) loadFlags = FTLoadFlags.FT_LOAD_NO_BITMAP;
-                
-                    // Bytecode/autohinting grid-fits stems assuming an UPRIGHT glyph; shearing (or even
-                    // embolden's point-shift) after that hinting has already snapped stems to whole
-                    // pixels breaks the per-height grid-fit consistency, producing broken/jagged stems
-                    // at small sizes. Disabling hinting for synthesized glyphs avoids this — the same
-                    // reason production font engines skip/reduce hinting for synthetic oblique.
-                    if (synthesize) loadFlags |= FTLoadFlags.FT_LOAD_NO_HINTING;
-                
-
-                    try (CgTrace.Zone ignoredLoad = CgTrace.zone(CgChannels.TEXT, "ftRaster.loadGlyph")) {
-                        loadGlyphOrFallback(face, atlasKey.getGlyphId(), loadFlags);
-                    }
-                    try (CgTrace.Zone ignoredSynth = CgTrace.zone(CgChannels.TEXT, "ftRaster.synthetic")) {
-                        applySyntheticStyle(face, atlasKey.isSyntheticBold(), atlasKey.getSyntheticSkew(), effectiveTargetPx);
-                    }
-
-                    if (subBucket) face.outlineTranslate(subPixelBucket * 16L, 0L);
-                
-
-                    try (CgTrace.Zone ignoredRender = CgTrace.zone(CgChannels.TEXT, "ftRaster.renderGlyph")) {
-                        face.renderGlyph(FTRenderMode.FT_RENDER_MODE_NORMAL);
-                    }
-
-                    FTBitmap bitmap;
-                    try (CgTrace.Zone ignoredGet = CgTrace.zone(CgChannels.TEXT, "ftRaster.getBitmap")) {
-                        bitmap = face.getGlyphBitmap();
-                    }
-                    int width = bitmap.getWidth();
-                    int height = bitmap.getHeight();
-                    if (width == 0 || height == 0) {
-                        // A space/control/blank glyph. Record the verdict instead of returning a
-                        // bare null: null is indistinguishable from "not generated yet", so every
-                        // later resolve would re-run this whole MSDF-attempt + FreeType path to
-                        // rediscover the same nothing. See CgGlyphAtlas#emptyGlyphs.
-                        CgTrace.add(CgChannels.TEXT, "glyph.bitmap.markedEmpty", 1);
-                        return atlas.markEmpty(atlasKey);
-                    }
-
-                    byte[] pixels;
-                    try (CgTrace.Zone ignoredNorm = CgTrace.zone(CgChannels.TEXT, "ftRaster.normalizeBuffer")) {
-                        pixels = normalizeBitmapBuffer(bitmap);
-                    }
-                    // Bearing/size MUST come from this bitmap's own left/top/width/height, NOT from
-                    // FTGlyphMetrics (the outline's sub-pixel-precise bounding box) -- see
-                    // CgWorkerFontContext#generateBitmap's javadoc-comment for the full explanation.
-                    // FreeType hints/grid-fits the outline during rendering (a per-glyph, per-size,
-                    // non-linear adjustment) and bakes the result into bitmap.left/top/width/height,
-                    // but does not update FT_Glyph_Metrics to match. This used to also re-measure at
-                    // basePx when effectiveTargetPx != basePx (matching CgWorkerFontContext's old,
-                    // now-fixed bug) -- dead code here specifically, since toBitmapAtlasGlyphKey
-                    // already rewrites atlasKey's font key to effectiveTargetPx, so that condition
-                    // was always false -- but the FTGlyphMetrics-vs-bitmap mismatch itself was real
-                    // and is what this fixes.
-                    float bearingX = bitmap.getLeft();
-                    float bearingY = bitmap.getTop();
-                    float metricsWidth = width;
-                    float metricsHeight = height;
-                    try (CgTrace.Zone ignoredAlloc = CgTrace.zone(CgChannels.TEXT, "ftRaster.atlasAllocate")) {
-                        return atlas.allocateBitmap(atlasKey, pixels, width, height,
-                                bearingX, bearingY, metricsWidth, metricsHeight, currentFrame);
-                    }
-                }
-            } catch (FreeTypeException e) {
-                LOGGER.log(Level.WARNING, "Failed to rasterize glyph at effective size " + effectiveTargetPx + ": " + atlasKey, e);
-                return null;
-            } finally {
-                restoreFontShapingState(font);
-            }
+        CgGlyphGenerationJob job = CgGlyphGenerationJob.bitmap(
+                font.getKey(), font.getData(), atlasKey, rasterFontKey, effectiveTargetPx, subPixelBucket);
+        CgGlyphGenerationResult made;
+        try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT, "freetype.rasterize")) {
+            made = drawingFaces.generateBitmap(job);
+        } catch (FreeTypeException e) {
+            LOGGER.log(Level.WARNING, "Failed to rasterize glyph at effective size " + effectiveTargetPx + ": " + atlasKey, e);
+            return null;
         }
+        commitGeneratedGlyph(made, currentFrame);
+        return getBitmapAtlas().get(atlasKey, currentFrame);
     }
 
     /**
      * Applies synthetic bold and slant (see {@link CgGlyphKey#isSyntheticBold()}/
      * {@link CgGlyphKey#getSyntheticSkew()}) to the glyph currently loaded on {@code face}, at
-     * {@code pixelSizePx}. Must be called after {@code loadGlyphOrFallback} (with
+     * {@code pixelSizePx}. Must be called after the glyph is loaded (with
      * {@code FT_LOAD_NO_BITMAP}) and before {@code renderGlyph}/reading metrics. A no-op for a
      * bitmap-only glyph (no outline to transform) — matches how real browsers silently skip
      * synthesis for color/bitmap-strike glyphs rather than failing the whole draw.
@@ -1623,6 +1548,8 @@ public class CgFontRegistry {
         warmer.clear();
         glyphGenerationExecutor.shutdown();
         glyphGenerationExecutor = new CgGlyphGenerationExecutor();
+        drawingFaces.close();
+        drawingFaces = new CgWorkerFontContext();
     }
 
     /**
@@ -1651,15 +1578,6 @@ public class CgFontRegistry {
     // ────────────────────────────────────────────────────────────────────
     //  § 13. Low-level utilities
     // ────────────────────────────────────────────────────────────────────
-
-    private void loadGlyphOrFallback(FTFace face, int glyphIndex, int loadFlags) throws FreeTypeException {
-        try {
-            face.loadGlyph(glyphIndex, loadFlags);
-        } catch (FreeTypeException e) {
-            LOGGER.fine("Glyph " + glyphIndex + " not found, falling back to .notdef");
-            face.loadGlyph(0, loadFlags);
-        }
-    }
 
     /**
      * Restores the font's FreeType face to the base size used for text shaping.

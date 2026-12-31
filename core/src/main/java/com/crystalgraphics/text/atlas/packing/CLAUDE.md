@@ -22,9 +22,15 @@ Core contract:
   `describeFreeRegions`, `totalFreeArea`) — all have safe defaults, so a strategy that cannot
   answer simply opts out
 
+### `CgSkylinePacker`
+
+**Every glyph atlas's.** Skia's skyline rectanizer: a placement costs a walk of the bin's top edge, about a
+microsecond however full the page is. MaxRects took 20 us on an empty 2048 page and over 100 us on a busy one, more
+than drawing the glyph, so a zoom step could not make a screenful in its frame. Insert only.
+
 ### `MaxRectsPacker`
 
-MaxRects with Best Short-Side Fit. **The only packer**, used by every page including tests.
+MaxRects with Best Short-Side Fit. Used by `CgHostPictures`, and by tests of its own.
 
 `PackedRect` is nested inside it: the immutable result of one successful insert, carrying the
 packed position and the **requested** size — not the allocator's padded footprint.
@@ -46,12 +52,7 @@ for a single insert — a quarter of a 60 fps frame, on the render thread. Restr
 new-vs-new and new-vs-existing made packing **11.3× faster** with page count unchanged and
 per-page fill slightly better.
 
-**MaxRects is the right algorithm here, but only because `n` is per-page.** The free-rect list
-resets at every page boundary, so cost is bounded by per-page occupancy (~1200 packed, ~790 free
-rects on a 1024² page), not by total atlas glyphs. Skyline/shelf — what stb_rect_pack and Skia use
-— is the standard choice when packing thousands into one large bin, and would be the right target
-*if* insert cost ever became a problem again. It would trade density for speed, so measure before
-switching.
+**Glyph pages use the skyline for insert cost.** It trades a little density for speed; judge density by page count.
 
 ## Testing
 

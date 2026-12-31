@@ -23614,6 +23614,7 @@ com/crystalgraphics/text/atlas/CgGlyphAtlas
   extends java/lang/Object
   field public,static,final DEFAULT_MAX_PAGES I
   field public,static,final MAX_RECTS_FACTORY Lcom/crystalgraphics/text/atlas/CgGlyphAtlas$PackerFactory;
+  field public,static,final SKYLINE_FACTORY Lcom/crystalgraphics/text/atlas/CgGlyphAtlas$PackerFactory;
   field public,static,final UNBOUNDED_PAGES I
   method public allocateBitmap (Lcom/crystalgraphics/api/font/CgGlyphKey;[BIIFFFFJ)Lcom/crystalgraphics/api/font/CgGlyphPlacement;
   method public allocateMsdf (Lcom/crystalgraphics/api/font/CgGlyphKey;[BIIFFFFFFFFFJ)Lcom/crystalgraphics/api/font/CgGlyphPlacement;
@@ -23708,6 +23709,19 @@ com/crystalgraphics/text/atlas/packing/CgPackingStrategy
   method public,abstract insert (IIILjava/lang/Object;)Lcom/crystalgraphics/text/atlas/packing/MaxRectsPacker$PackedRect;
   method public,abstract insert (IILjava/lang/Object;)Lcom/crystalgraphics/text/atlas/packing/MaxRectsPacker$PackedRect;
   method public,abstract utilization ()F
+com/crystalgraphics/text/atlas/packing/CgSkylinePacker
+  access public,final
+  extends java/lang/Object
+  implements com/crystalgraphics/text/atlas/packing/CgPackingStrategy
+  method public <init> (II)V
+  method public <init> (III)V
+  method public getBinHeight ()I
+  method public getBinWidth ()I
+  method public getPackedCount ()I
+  method public insert (IIILjava/lang/Object;)Lcom/crystalgraphics/text/atlas/packing/MaxRectsPacker$PackedRect;
+  method public insert (IILjava/lang/Object;)Lcom/crystalgraphics/text/atlas/packing/MaxRectsPacker$PackedRect;
+  method public mayFit (II)Z
+  method public utilization ()F
 com/crystalgraphics/text/atlas/packing/MaxRectsPacker
   access public
   extends java/lang/Object

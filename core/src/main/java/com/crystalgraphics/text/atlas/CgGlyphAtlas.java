@@ -7,6 +7,7 @@ import com.crystalgraphics.api.font.CgGlyphPlacement;
 import com.crystalgraphics.gpu.resource.CgTexture2DArray;
 import com.crystalgraphics.text.atlas.packing.MaxRectsPacker;
 import com.crystalgraphics.text.atlas.packing.CgPackingStrategy;
+import com.crystalgraphics.text.atlas.packing.CgSkylinePacker;
 import com.crystalgraphics.trace.CgTrace;
 import com.crystalgraphics.util.trace.CgChannels;
 import lombok.Getter;
@@ -142,6 +143,9 @@ public class CgGlyphAtlas {
         CgPackingStrategy create(int pageWidth, int pageHeight, int spacingPx);
     }
 
+    /** Every glyph atlas's: a page is only ever added to, then dropped whole. */
+    public static final PackerFactory SKYLINE_FACTORY =
+            (pageWidth, pageHeight, spacingPx) -> new CgSkylinePacker(pageWidth, pageHeight, spacingPx);
     public static final PackerFactory MAX_RECTS_FACTORY = (pageWidth, pageHeight, spacingPx) -> new MaxRectsPacker(pageWidth, pageHeight);
 
     /**
@@ -351,9 +355,8 @@ public class CgGlyphAtlas {
      * Creates a test-mode paged atlas that skips all GL calls. Unbounded page budget.
      */
     public static CgGlyphAtlas createForTest(int pageWidth, int pageHeight, Type type) {
-        // MaxRects, matching production. Tests used to build pages with a guillotine packer while
-        // every real atlas used MaxRects, so nothing exercised the packer that actually ships.
-        return new CgGlyphAtlas(pageWidth, pageHeight, type, MAX_RECTS_FACTORY, true, CgPackingStrategy.DEFAULT_SPACING_PX);
+        // The packer production uses, so tests exercise the one that ships
+        return new CgGlyphAtlas(pageWidth, pageHeight, type, SKYLINE_FACTORY, true, CgPackingStrategy.DEFAULT_SPACING_PX);
     }
 
     /**
@@ -404,7 +407,7 @@ public class CgGlyphAtlas {
         // page means the glyph set can grow considerably further before a third page is needed.
         // Judge a packer by page count at the margin and by fill of non-final pages, never by
         // mean utilisation when page count is already minimal.
-        return new CgGlyphAtlas(pageWidth, pageHeight, type, MAX_RECTS_FACTORY, false, spacingPx, maxPages);
+        return new CgGlyphAtlas(pageWidth, pageHeight, type, SKYLINE_FACTORY, false, spacingPx, maxPages);
     }
 
     /** The texture of the atlas {@code atlasId} names, or null for 0, a test atlas or a deleted one. */

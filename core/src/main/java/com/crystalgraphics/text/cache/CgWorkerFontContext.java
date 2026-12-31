@@ -22,9 +22,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Per-worker-thread FreeType/msdfgen context for async glyph generation.
+ * FreeType faces and msdfgen fonts of one thread's own, to generate glyphs from without touching a {@code CgFont}'s.
  *
- * <p>Each worker in {@link CgGlyphGenerationExecutor} owns one instance.
+ * <p>Each worker in {@link CgGlyphGenerationExecutor} owns one instance, and {@link CgFontRegistry} one for the
+ * glyphs it makes in the frame.
  * It manages thread-local FreeType faces and msdfgen font handles,
  * rasterizing bitmap or MSDF glyphs from {@link CgGlyphGenerationJob}
  * descriptors into {@link CgGlyphGenerationResult} payloads.</p>
@@ -34,6 +35,8 @@ final class CgWorkerFontContext {
     private final FreeTypeLibrary ftLibrary;
     /** One face per FONT, keyed by {@link #perFont}: a job sets the size it rasterises at. */
     private final Map<CgFontKey, FTFace> bitmapFaces = new HashMap<CgFontKey, FTFace>();
+    /** The size each face was last set to. */
+    private final Map<FTFace, Float> sizes = new HashMap<FTFace, Float>();
     private FreeTypeMSDFIntegration msdfIntegration;
     /** Likewise per font: MSDF outlines are loaded in em units and have no size. */
     private final Map<CgFontKey, FreeTypeMSDFIntegration.Font> msdfFonts = new HashMap<CgFontKey, FreeTypeMSDFIntegration.Font>();
@@ -56,7 +59,7 @@ final class CgWorkerFontContext {
 
     private CgGlyphGenerationResult generateBitmapInternal(CgGlyphGenerationJob job) {
         FTFace face = getBitmapFace(job);
-        CgFont.setSize(face, job.getEffectiveTargetPx());
+        size(face, job.getEffectiveTargetPx());
 
         CgGlyphKey key = job.getAtlasKey();
         boolean synthesize = key.isSyntheticBold() || key.getSyntheticSkew() != 0;
@@ -66,8 +69,6 @@ final class CgWorkerFontContext {
         if (useSubPixel || synthesize) {
             loadFlags = FTLoadFlags.FT_LOAD_NO_BITMAP;
         }
-        // THE SAME RASTER AS CgFontRegistry#ensureBitmapGlyph: the atlas keeps whichever lands first under
-        // one key, so a worker skipping the synthesis stored a regular glyph as the bold one for good.
         if (synthesize) loadFlags |= FTLoadFlags.FT_LOAD_NO_HINTING;
 
         loadGlyphOrFallback(face, key.getGlyphId(), loadFlags);
@@ -188,6 +189,7 @@ final class CgWorkerFontContext {
             }
         }
         bitmapFaces.clear();
+        sizes.clear();
 
         try {
             ftLibrary.destroy();
@@ -205,6 +207,14 @@ final class CgWorkerFontContext {
         applyVariations(created, key.getVariations());
         bitmapFaces.put(key, created);
         return created;
+    }
+
+    /* Only on a change: setting a size, even the one it has, makes a hinted font run its setup again */
+    private void size(FTFace face, float px) {
+        Float at = sizes.get(face);
+        if (at != null && at == px) return;
+        CgFont.setSize(face, px);
+        sizes.put(face, px);
     }
 
     private FreeTypeMSDFIntegration.Font getMsdfFont(CgGlyphGenerationJob job) {
@@ -266,9 +276,9 @@ final class CgWorkerFontContext {
      * it most often sits under.
      */
     /** A glyph's coverage for a shadow cell: never sheared, since a shadow's quad takes the slant. */
-    private static CgShadowCoverage unhintedCoverage(FTFace face, int glyphId, float px, boolean bold) {
+    private CgShadowCoverage unhintedCoverage(FTFace face, int glyphId, float px, boolean bold) {
         try {
-            CgFont.setSize(face, px);
+            size(face, px);
             int flags = FTLoadFlags.FT_LOAD_NO_HINTING;
             if (bold) flags |= FTLoadFlags.FT_LOAD_NO_BITMAP;
             face.loadGlyph(glyphId, flags);
