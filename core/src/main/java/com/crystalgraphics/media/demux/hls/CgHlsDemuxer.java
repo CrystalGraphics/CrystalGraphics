@@ -42,8 +42,8 @@ public final class CgHlsDemuxer implements CgDemuxer {
             "The tallest variant of an HLS stream that is picked.").get();
     /** The separate audio's tracks are numbered from here. */
     private static final int AUDIO_BASE = 1000;
-    /** How far past the segment playing to have fetched, once a stream has played. */
-    private static final double AHEAD_SECONDS = 30;
+    /** How far past where the reader is to have fetched, once a stream has played: the player reads well ahead itself. */
+    private static final double AHEAD_SECONDS = 10;
 
     /* A picture is the first of a segment. FFmpeg reads a megabyte to open a stream that goes on: several segments */
     private static final CgHlsStream.Guide ONE_SEGMENT = new CgHlsStream.Guide() {
@@ -197,7 +197,7 @@ public final class CgHlsDemuxer implements CgDemuxer {
 
         @Override
         public double ahead() {
-            // Nothing until it has played: a video only readied, as a link card's is, should not fetch half a minute
+            // Nothing until it has played: a video only readied, as a link card's is, should not fetch ahead
             return played ? AHEAD_SECONDS : 0;
         }
 
