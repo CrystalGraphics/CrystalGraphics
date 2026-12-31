@@ -4,6 +4,7 @@ import com.crystalgraphics.platform.service.CgGameDirectory;
 import com.crystalgraphics.platform.service.CgStorageLayout;
 import com.crystalgraphics.storage.config.CgConfigStorage;
 import com.crystalgraphics.storage.config.CgLocalConfigStorage;
+import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -154,6 +155,9 @@ final class CgYouTubeCache {
     }
 
     private void save() {
-        if (storage != null && storage.isWritable()) storage.write(FILE, data().toString());
+        // Indented, for whoever opens it
+        if (storage != null && storage.isWritable()) {
+            storage.write(FILE, new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(data()));
+        }
     }
 }
