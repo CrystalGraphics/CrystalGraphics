@@ -5,6 +5,7 @@ import com.crystalgraphics.media.image.frames.CgImageFrames;
 import com.crystalgraphics.media.image.frames.CgImagePlayback;
 import com.crystalgraphics.media.image.frames.CgImageStream;
 import com.crystalgraphics.media.image.frames.CgImageTimeline;
+import com.crystalgraphics.storage.web.CgDataUrl;
 import com.crystalgraphics.storage.web.CgWeb;
 import com.crystalgraphics.media.image.cache.CgDecodedCache;
 import com.crystalgraphics.media.image.codec.CgDecodeRequest;
@@ -60,6 +61,8 @@ import java.util.function.IntSupplier;
 public final class CgImage {
 
     static final int FULL = -1;
+    /** The longest {@code data:} URL {@link #loadNow} decodes. */
+    private static final int INLINE_NOW = 64 << 10;
     /** Half-octaves up to 16384; a size past them is the full picture. */
     static final int BUCKETS = 29;
 
@@ -134,7 +137,7 @@ public final class CgImage {
 
     /**
      * Reads a still on the caller if nothing has, so a draw in this frame shows it, as a GUI texture is shown from the
-     * first. An animation, or a still over {@code maxPixels}, loads on a worker as ever.
+     * first. An animation, a still over {@code maxPixels} or a large {@code data:} URL loads on a worker.
      *
      * <pre>{@code
      * CgImages.of("mymod:textures/gui/panel.png").loadNow(1 << 20);     // there on its first frame
@@ -146,6 +149,8 @@ public final class CgImage {
      */
     public CgImage loadNow(long maxPixels) {
         if (content != null || requested || source.error != null) return this;
+        // Its whole file is in the string: decoding that here stalls the frame. A draw loads it, at the size drawn
+        if (CgDataUrl.is(source.path) && source.path.length() > INLINE_NOW) return this;
         // Nothing of the web's can be read here: it loads when it arrives
         if (source.pending()) {
             load();

@@ -446,6 +446,15 @@ public class CgImagesTest {
         CgImage missing = CgImages.of("imagestest:none.png").loadNow(1000);
         assertNotNull(missing.error());
         assertFalse(missing.loaded());
-        for (CgImage each : new CgImage[] {still, large, playing, missing}) each.release();
+
+        // A still within the cap, but its file is a long string; base64 skips the padding
+        String long64 = Base64.getEncoder().encodeToString(animation(16, 8, 1)) + " ".repeat(70_000);
+        CgImage inline = CgImages.of("data:image/webp;base64," + long64).loadNow(1000);
+        assertFalse(inline.loaded());
+        assertTrue("nothing is asked for until it is drawn", queued.isEmpty());
+        inline.ready();
+        while (!queued.isEmpty()) queued.poll().run();
+        assertTrue(inline.error(), inline.loaded());
+        for (CgImage each : new CgImage[] {still, large, playing, missing, inline}) each.release();
     }
 }
