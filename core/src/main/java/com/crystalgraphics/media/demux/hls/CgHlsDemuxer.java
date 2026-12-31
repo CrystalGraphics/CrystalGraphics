@@ -46,6 +46,9 @@ public final class CgHlsDemuxer implements CgDemuxer {
     private static final int AUDIO_BASE = 1000;
     /** How far past where the reader is to have fetched, once a stream has played: the player reads well ahead itself. */
     private static final double AHEAD_SECONDS = 6;
+    /* What the last stream measured, in bits a second, for the next to open at; and what the first one assumes */
+    private static volatile double connection;
+    private static final double FIRST_ESTIMATE = 3_000_000;
 
     /* A picture is the first of a segment. FFmpeg reads a megabyte to open a stream that goes on: several segments */
     private static final CgHlsStream.Guide ONE_SEGMENT = new CgHlsStream.Guide() {
@@ -205,12 +208,15 @@ public final class CgHlsDemuxer implements CgDemuxer {
 
         @Override
         public boolean leave() {
-            return abr != null && abr.choose() != level;
+            // Not before it plays: opening reads into the second segment, and a switch there is waited for
+            return abr != null && played && abr.choose() != level;
         }
 
         @Override
         public void fetched(long bytes, long nanos) {
-            if (abr != null) abr.sample(bytes, nanos);
+            if (abr == null) return;
+            abr.sample(bytes, nanos);
+            connection = abr.estimate();
         }
 
         @Override
@@ -264,8 +270,8 @@ public final class CgHlsDemuxer implements CgDemuxer {
         if (moves != null) moves.sample(bytes, nanos);
     }
 
-    private CgHlsDemuxer(CgHlsSource source, CgMediaCaps caps, boolean forPictures, Consumer<Closeable> opening)
-            throws IOException {
+    private CgHlsDemuxer(CgHlsSource source, CgMediaCaps caps, boolean forPictures, int lines,
+                         Consumer<Closeable> opening) throws IOException {
         this.caps = caps;
         this.forPictures = forPictures;
         opening.accept(this::stop);
@@ -280,7 +286,9 @@ public final class CgHlsDemuxer implements CgDemuxer {
             top = ladder.get(forPictures ? 0 : ladder.size() - 1);
             CgHlsPlaylist.Variant variant = top;
             if (!forPictures && ladder.size() > 1 && CgFfmpegDemuxer.canDescribe()) {
-                moves = new CgHlsAbr(ladder, CgWebUrl.is(source.url()));
+                moves = new CgHlsAbr(ladder, CgWebUrl.is(source.url()),
+                        connection > 0 ? connection : FIRST_ESTIMATE);
+                if (lines > 0) moves.fix(fitting(ladder, lines));
                 variant = ladder.get(moves.level());
                 for (CgHlsPlaylist.Variant v : ladder) offered.add(new CgMediaQuality(v.width(), v.height(), v.bandwidth()));
                 pixels = (long) top.width() * top.height();
@@ -357,7 +365,13 @@ public final class CgHlsDemuxer implements CgDemuxer {
     /** @param opening given what ends the open from another thread, before anything is fetched */
     public static CgHlsDemuxer open(CgHlsSource source, CgMediaCaps caps, Consumer<Closeable> opening)
             throws IOException {
-        return new CgHlsDemuxer(source, caps, false, opening);
+        return open(source, caps, 0, opening);
+    }
+
+    /** As {@link #open(CgHlsSource, CgMediaCaps, Consumer)}, keeping the tallest variant no taller than {@code lines}. */
+    public static CgHlsDemuxer open(CgHlsSource source, CgMediaCaps caps, int lines, Consumer<Closeable> opening)
+            throws IOException {
+        return new CgHlsDemuxer(source, caps, false, lines, opening);
     }
 
     /**
@@ -370,7 +384,27 @@ public final class CgHlsDemuxer implements CgDemuxer {
      */
     public static CgHlsDemuxer openForPictures(CgHlsSource source, CgMediaCaps caps, Consumer<Closeable> opening)
             throws IOException {
-        return new CgHlsDemuxer(source, caps, true, opening);
+        return new CgHlsDemuxer(source, caps, true, 0, opening);
+    }
+
+    /*
+     * The tallest no taller than asked, else the shortest; of one height the best. Its shorter side, as a player names
+     * a quality, so a portrait video's 720p is 720 wide. -1, for the connection to choose, where there is one height.
+     */
+    static int fitting(List<CgHlsPlaylist.Variant> ladder, int lines) {
+        int best = -1, shortest = 0;
+        boolean several = false;
+        for (int i = 0; i < ladder.size(); i++) {
+            int tall = lines(ladder.get(i));
+            several |= tall != lines(ladder.get(0));
+            if (tall <= lines(ladder.get(shortest))) shortest = i;
+            if (tall <= lines && (best < 0 || tall >= lines(ladder.get(best)))) best = i;
+        }
+        return !several ? -1 : best >= 0 ? best : shortest;
+    }
+
+    private static int lines(CgHlsPlaylist.Variant variant) {
+        return variant.width() > 0 ? Math.min(variant.width(), variant.height()) : variant.height();
     }
 
     /** Its own lock, not this: {@link #stop} must not wait for a seek's fetch. */

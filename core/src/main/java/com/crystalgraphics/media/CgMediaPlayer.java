@@ -108,6 +108,11 @@ public final class CgMediaPlayer implements AutoCloseable {
     interface Opener {
         Opened open(Consumer<Closeable> bytes) throws IOException;
 
+        /** As {@link #open(Consumer)}, a stream opening at {@code lines} tall, or as it chooses for 0. */
+        default Opened open(Consumer<Closeable> bytes, int lines) throws IOException {
+            return open(bytes);
+        }
+
         /** A second reader to look through, apart from the one that plays: as small as the source offers. */
         default Opened openForPictures(Consumer<Closeable> bytes) throws IOException {
             return open(bytes);
@@ -213,6 +218,24 @@ public final class CgMediaPlayer implements AutoCloseable {
         this.nanos = nanos;
         this.events = events;
         this.wake = wake;
+    }
+
+    private volatile int startingLines;
+
+    /**
+     * Before it opens: a stream of several qualities opens at its tallest one no taller than {@code lines} and keeps
+     * it, as {@link #quality} would, without first opening another. 0 leaves it to the connection. Only a player that
+     * has not opened yet hears it, such as one from {@link CgMedia#openOnPlay}.
+     *
+     * <pre>{@code
+     * CgMediaPlayer player = CgMedia.openOnPlay(url);
+     * player.startingQuality(480);
+     * player.play();
+     * }</pre>
+     */
+    public CgMediaPlayer startingQuality(int lines) {
+        startingLines = Math.max(0, lines);
+        return this;
     }
 
     /* Set for a player that opens nothing until it is asked to play or seek */
@@ -871,7 +894,7 @@ public final class CgMediaPlayer implements AutoCloseable {
     }
 
     private void open() throws IOException {
-        Opened opened = opener.open(this::opening);
+        Opened opened = opener.open(this::opening, startingLines);
         CgDemuxer.AudioDecoder sounds = opened.demuxer().audio(RATE, CHANNELS);
         CgDemuxer.VideoDecoder images = null;
         int threads = 1;

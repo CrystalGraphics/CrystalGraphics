@@ -96,7 +96,9 @@ player.release();
   fetched, and 6 s past what the player has read, once it has played; the
   player then reads its packets no further ahead than a file's. A seek to either reads nothing and keeps the variant it was fetched at.
   Every segment fetch goes through the store; one that reads around it is fetched twice.
-- **Quality follows the connection over the web** (`CgHlsAbr`, hls.js's estimator). A switch ends the stream before a
+- **Quality follows the connection over the web** (`CgHlsAbr`, hls.js's estimator). A stream opens at what the last
+  one measured, and changes nothing until it plays: a switch while opening holds back the first picture.
+  A height somebody chose is given before it opens (`startingQuality`): set after, it opens one and then another. A switch ends the stream before a
   segment and opens a new demuxer on the other variant; the decoders take its codec setup from its packets
   (`CgFfmpegDemuxer.describe`), so no frame is lost. `info()` reports the largest variant's size throughout.
 - Only variants of one video codec are moved between, and not at all with a native library without `FfPacket.setup`.

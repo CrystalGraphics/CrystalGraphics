@@ -11477,6 +11477,7 @@ com/crystalgraphics/media/CgMediaPlayer
   method public seeking ()Z
   method public seeksAtOnce (D)Z
   method public snapshot ()Lcom/crystalgraphics/job/reply/CgReply;
+  method public startingQuality (I)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public step (I)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public subtitleLift ()F
   method public subtitleLift (F)V
@@ -12274,6 +12275,7 @@ com/crystalgraphics/media/demux/hls/CgHlsDemuxer
   method public stop ()V
   method public tracks ()Ljava/util/List;
   method public video (IJ)Lcom/crystalgraphics/media/demux/CgDemuxer$VideoDecoder;
+  method public,static open (Lcom/crystalgraphics/media/demux/hls/CgHlsSource;Lcom/crystalgraphics/media/CgMediaCaps;ILjava/util/function/Consumer;)Lcom/crystalgraphics/media/demux/hls/CgHlsDemuxer;
   method public,static open (Lcom/crystalgraphics/media/demux/hls/CgHlsSource;Lcom/crystalgraphics/media/CgMediaCaps;Ljava/util/function/Consumer;)Lcom/crystalgraphics/media/demux/hls/CgHlsDemuxer;
   method public,static openForPictures (Lcom/crystalgraphics/media/demux/hls/CgHlsSource;Lcom/crystalgraphics/media/CgMediaCaps;Ljava/util/function/Consumer;)Lcom/crystalgraphics/media/demux/hls/CgHlsDemuxer;
 com/crystalgraphics/media/demux/hls/CgHlsPlaylist

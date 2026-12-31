@@ -147,12 +147,17 @@ public final class CgMedia {
         CgMediaPlayer.Opener demuxers = new CgMediaPlayer.Opener() {
             @Override
             public CgMediaPlayer.Opened open(Consumer<Closeable> opening) throws IOException {
-                return demuxer(source, caps, playlists, far, false, opening);
+                return open(opening, 0);
+            }
+
+            @Override
+            public CgMediaPlayer.Opened open(Consumer<Closeable> opening, int lines) throws IOException {
+                return demuxer(source, caps, playlists, far, false, lines, opening);
             }
 
             @Override
             public CgMediaPlayer.Opened openForPictures(Consumer<Closeable> opening) throws IOException {
-                return demuxer(source, caps, playlists, far, true, opening);
+                return demuxer(source, caps, playlists, far, true, 0, opening);
             }
         };
         CgMediaPlayer player = new CgMediaPlayer(demuxers, CgMediaThread.sink(), System::nanoTime, caller::post,
@@ -164,16 +169,16 @@ public final class CgMedia {
     }
 
     private static CgMediaPlayer.Opened demuxer(Opener source, CgMediaCaps caps, @Nullable CgHlsSource playlists,
-                                                boolean far, boolean pictures, Consumer<Closeable> opening)
-            throws IOException {
+                                                boolean far, boolean pictures, int lines,
+                                                Consumer<Closeable> opening) throws IOException {
         // Named as a playlist, it is not fetched once to see that it is one and again to read it
-        if (playlists != null && namesPlaylist(playlists.url())) return stream(playlists, caps, far, pictures, opening);
+        if (playlists != null && namesPlaylist(playlists.url())) return stream(playlists, caps, far, pictures, lines, opening);
         CgByteSource bytes = source.open();
         opening.accept(bytes);
         try {
             if (playlists != null && isPlaylist(bytes)) {
                 bytes.close();
-                return stream(playlists, caps, far, pictures, opening);
+                return stream(playlists, caps, far, pictures, lines, opening);
             }
             return new CgMediaPlayer.Opened(CgFfmpegDemuxer.open(bytes, caps), bytes, far);
         } catch (IOException | RuntimeException | UnsatisfiedLinkError e) {
@@ -183,9 +188,9 @@ public final class CgMedia {
     }
 
     private static CgMediaPlayer.Opened stream(CgHlsSource playlists, CgMediaCaps caps, boolean far, boolean pictures,
-                                               Consumer<Closeable> opening) throws IOException {
+                                               int lines, Consumer<Closeable> opening) throws IOException {
         CgHlsDemuxer stream = pictures ? CgHlsDemuxer.openForPictures(playlists, caps, opening)
-                : CgHlsDemuxer.open(playlists, caps, opening);
+                : CgHlsDemuxer.open(playlists, caps, lines, opening);
         return new CgMediaPlayer.Opened(stream, stream::stop, far);
     }
 

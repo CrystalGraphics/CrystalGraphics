@@ -99,4 +99,13 @@ public class CgHlsAbrTest {
         assertEquals(800_000, ladder.get(0).bandwidth());
         assertEquals(5_000_000, ladder.get(1).bandwidth());
     }
+
+    @Test
+    public void anAskedForHeightKeepsTheTallestWithinItElseTheShortest() {
+        List<CgHlsPlaylist.Variant> ladder = abr().ladder();   // 180, 360 and 720 lines
+        assertEquals(2, CgHlsDemuxer.fitting(ladder, 720));
+        assertEquals(2, CgHlsDemuxer.fitting(ladder, 900));
+        assertEquals(0, CgHlsDemuxer.fitting(ladder, 100));
+        assertEquals(-1, CgHlsDemuxer.fitting(ladder.subList(1, 2), 720));
+    }
 }

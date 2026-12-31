@@ -43,14 +43,20 @@ final class CgHlsAbr {
     private final List<CgHlsPlaylist.Variant> ladder;
     private final boolean adaptive;
     private Average fast = new Average(3), slow = new Average(9);
-    private double assumed = DEFAULT_ESTIMATE;
+    private double assumed;
     private volatile int level, fixed = -1;
 
     /** @param adaptive whether to move with the connection; else the highest is kept until {@link #fix} */
     CgHlsAbr(List<CgHlsPlaylist.Variant> ladder, boolean adaptive) {
+        this(ladder, adaptive, DEFAULT_ESTIMATE);
+    }
+
+    /** @param start the bits a second to open at, before anything is measured */
+    CgHlsAbr(List<CgHlsPlaylist.Variant> ladder, boolean adaptive, double start) {
         this.ladder = ladder;
         this.adaptive = adaptive;
-        level = adaptive ? fitting(DEFAULT_ESTIMATE * DOWN) : ladder.size() - 1;
+        assumed = start;
+        level = adaptive ? fitting(start * DOWN) : ladder.size() - 1;
     }
 
     List<CgHlsPlaylist.Variant> ladder() {
