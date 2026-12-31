@@ -15,8 +15,9 @@ import java.util.Set;
 
 /**
  * YouTube's own styled captions ({@code json3}) as WebVTT: colours as {@code <c.colorRRGGBB>}, readings over words as
- * {@code <ruby>}, and on each cue the classes {@code nobg}, {@code edge-soft}, {@code edge-shadow}, {@code edge-bevel}
- * and {@code edge-glow}.
+ * {@code <ruby>}, and on each cue the classes {@code yt}, {@code nobg}, {@code edge-soft}, {@code edge-shadow},
+ * {@code edge-bevel}, {@code edge-glow}, {@code edgecolor-RRGGBB} where the edge is not black, {@code font-1} to
+ * {@code font-7} where the author chose a face, and {@code size-N}, a percentage, where not the player's own.
  */
 final class CgYouTubeCaptions {
 
@@ -69,7 +70,16 @@ final class CgYouTubeCaptions {
             if (!text.trim().isEmpty()) {
                 boxed |= number(pen, "boBackAlpha", 192) > 0;
                 int edge = (int) number(pen, "etEdgeType", 0);
-                if (edge > 0 && edge < EDGES.length) classes.add(EDGES[edge]);
+                if (edge > 0 && edge < EDGES.length) {
+                    classes.add(EDGES[edge]);
+                    long shade = number(pen, "ecEdgeColor", 0) & 0xFFFFFF;
+                    if (shade != 0) classes.add(String.format(Locale.ROOT, "edgecolor-%06X", shade));
+                }
+                int face = (int) number(pen, "fsFontStyle", 0);
+                if (face > 0 && face <= 7) classes.add("font-" + face);
+                // YouTube draws a pen's size at a quarter of its distance from 100
+                long size = 100 + (number(pen, "szPenSize", 100) - 100) / 4;
+                if (size != 100) classes.add("size-" + size);
             }
             String colour = pen.has("fcForeColor")
                     ? String.format(Locale.ROOT, "color%06X", number(pen, "fcForeColor", 0) & 0xFFFFFF) : "";
@@ -83,6 +93,7 @@ final class CgYouTubeCaptions {
         if (runs.isEmpty()) return "";
         runs.get(0)[0] = runs.get(0)[0].replaceAll("^\\s+", "");
         runs.get(runs.size() - 1)[0] = runs.get(runs.size() - 1)[0].replaceAll("\\s+$", "");
+        classes.add("yt");
         if (!boxed) classes.add("nobg");
 
         StringBuilder out = new StringBuilder();

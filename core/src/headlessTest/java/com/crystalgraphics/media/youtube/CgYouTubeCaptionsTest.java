@@ -39,12 +39,20 @@ public class CgYouTubeCaptionsTest {
         assertEquals(62.746, cue.start(), 1e-6);
         assertEquals(9f, cue.line(), 0f);
         assertEquals(CgTextCue.Align.CENTER, cue.lineAlign());
-        assertEquals(Set.of("edge-soft", "edge-glow", "nobg"), cue.classes());
+        assertEquals(Set.of("edge-soft", "edge-glow", "nobg", "yt"), cue.classes());
         CgCueSpan word = cue.spans().get(0);
         assertEquals("商", word.text());
         assertEquals("しょう", word.ruby());
         assertEquals(0xFFDD1141, word.color());
         assertEquals(0xFFFEFEFE, word.rubyColor());
+    }
+
+    @Test
+    public void anAuthorsFaceSizeAndEdgeColourAreCueClasses() {
+        String json = "{\"pens\":[{},{\"fsFontStyle\":5,\"szPenSize\":200,\"etEdgeType\":3,\"ecEdgeColor\":255}],"
+                + "\"events\":[{\"tStartMs\":0,\"dDurationMs\":500,\"segs\":[{\"utf8\":\"hi\",\"pPenId\":1}]}]}";
+        CgTextCue cue = CgSubtitles.parse(CgYouTubeCaptions.vtt(json).getBytes(StandardCharsets.UTF_8)).get(0);
+        assertEquals(Set.of("yt", "font-5", "size-125", "edge-glow", "edgecolor-0000FF"), cue.classes());
     }
 
     @Test
