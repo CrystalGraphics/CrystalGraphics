@@ -215,7 +215,10 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
 
     @Override
     public boolean read(Packet into) throws IOException {
-        return file.read(((Held) into).packet);
+        Held held = (Held) into;
+        // One packet serves every file a stream is read from, and each counts from its own start
+        held.start = start;
+        return file.read(held.packet);
     }
 
     @Override
@@ -260,7 +263,7 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
 
     private static final class Held implements Packet {
         private final FfPacket packet = new FfPacket();
-        private final long start;
+        private long start;
         private int base;
 
         private Held(long start) {
@@ -490,6 +493,8 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
         private final FloatBuffer floats;
         private final int channels;
         private long time = Long.MIN_VALUE;
+        /* Of the last packet's file, not this one's: packed audio counts from 0 again in the file a seek opens */
+        private long from = start;
         /** The resampler may still hold sound of the last frame. */
         private boolean holding;
 
@@ -502,6 +507,7 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
 
         @Override
         public boolean send(@Nullable Packet packet) throws IOException {
+            if (packet != null) from = ((Held) packet).start;
             return decoder.send(packet == null ? null : ((Held) packet).packet);
         }
 
@@ -510,7 +516,7 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
             int frames = holding ? decoder.samples(null, pcm) : 0;
             while (frames == 0) {
                 if (!decoder.receive(frame)) return decoder.drained() ? -1 : 0;
-                time = frame.pts() == FfDemuxer.NO_TIME ? Long.MIN_VALUE : frame.pts() - start;
+                time = frame.pts() == FfDemuxer.NO_TIME ? Long.MIN_VALUE : frame.pts() - from;
                 frames = decoder.samples(frame, pcm);
             }
             holding = frames == pcm.capacity() / (channels * 4);

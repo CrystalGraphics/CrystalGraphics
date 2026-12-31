@@ -1,0 +1,294 @@
+package com.crystalgraphics.media.youtube;
+
+import com.crystalgraphics.job.CgJob;
+import com.crystalgraphics.job.CgJobContext;
+import com.crystalgraphics.variable.CgVar;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import javax.annotation.Nullable;
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Where a YouTube video plays from, asked of the <a href="https://github.com/yt-dlp/yt-dlp">yt-dlp</a> the player has
+ * installed. Nothing of it is shipped or downloaded here: where it is absent, open the page in a browser instead.
+ *
+ * <pre>{@code
+ * if (CgYouTube.plays(link) && CgYouTube.installed()) {
+ *     CgYouTube.look(link)
+ *             .then(found -> video.src(found.best()))
+ *             .onError(e -> say(e.detail()));
+ * }
+ * }</pre>
+ *
+ * <ul>
+ *   <li>Client only, and only for a link the player chose to play: it runs a program and reaches YouTube.</li>
+ *   <li>A look-up takes some seconds. The answer is kept for an hour; {@link #forget} one that would not play.</li>
+ *   <li>{@code -Dcrystalgraphics.media.youtube.ytdlp} names the program where it is not found, or {@code off}.</li>
+ * </ul>
+ */
+public final class CgYouTube {
+
+    /** The command that installs what is needed on this system. */
+    public static final String INSTALL = os("win") ? "winget install yt-dlp.yt-dlp"
+            : os("mac") ? "brew install yt-dlp" : "pipx install \"yt-dlp[default]\"";
+
+    private static final CgVar.Text PROGRAM = CgVar.text("crystalgraphics.media.youtube.ytdlp", "",
+            "The yt-dlp that finds a YouTube video's streams: a path, 'off', or empty to look for it.");
+
+    private static final Pattern LINK = Pattern.compile("^https?://(?:"
+            + "(?:(?:www\\.|m\\.|music\\.)?youtube\\.com|www\\.youtube-nocookie\\.com)/(?:watch\\?(?:[^#]*&)?v=|shorts/|live/|embed/)"
+            + "|youtu\\.be/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])");
+
+    private static final long KEPT_NANOS = TimeUnit.HOURS.toNanos(1);
+    private static final long PATIENCE_NANOS = TimeUnit.SECONDS.toNanos(45);
+    private static final long MOST_ANSWER = 32L << 20;
+
+    private record Answer(CgYouTubeVideo video, long at) {
+    }
+
+    private static final Map<String, Answer> answers = new ConcurrentHashMap<>();
+    @Nullable
+    private static volatile Path preferred;
+
+    private CgYouTube() {
+    }
+
+    /** Whether {@code link} is a YouTube video's page. */
+    public static boolean plays(String link) {
+        return id(link) != null;
+    }
+
+    /** Whether there is a yt-dlp to ask. Looks at the disk each time, so one installed since shows. */
+    public static boolean installed() {
+        return !programs().isEmpty();
+    }
+
+    /**
+     * Asks where the video plays from, answering on this thread.
+     *
+     * <p>Fails with what yt-dlp said, or that it is not installed. Cancelling ends the program.</p>
+     */
+    public static CgJob<CgYouTubeVideo> look(String link) {
+        String id = id(link);
+        if (id == null) throw new IllegalArgumentException("Not a YouTube video: " + link);
+        return CgJob.run(context -> ask(id, context));
+    }
+
+    /** Drops a kept answer, so the next look asks again. */
+    public static void forget(String link) {
+        String id = id(link);
+        if (id != null) answers.remove(id);
+    }
+
+    @Nullable
+    static String id(String link) {
+        Matcher match = LINK.matcher(link);
+        return match.find() ? match.group(1) : null;
+    }
+
+    /*
+     * A stale copy left on the PATH is common, and YouTube gives an old one only the whole file or nothing: so each is
+     * asked until one answers with the playlist, and that one goes first from then on.
+     */
+    private static CgYouTubeVideo ask(String id, CgJobContext context) {
+        Answer kept = answers.get(id);
+        if (kept != null && System.nanoTime() - kept.at < KEPT_NANOS) return kept.video;
+        CgYouTubeVideo found = null;
+        IllegalStateException failure = new IllegalStateException("yt-dlp is not installed");
+        for (Path program : programs()) {
+            context.throwIfCancelled();
+            try {
+                CgYouTubeVideo video = ask(program, id, context);
+                if (found == null || !video.stream().isEmpty()) found = video;
+                if (!video.stream().isEmpty()) {
+                    preferred = program;
+                    break;
+                }
+            } catch (IllegalStateException e) {
+                failure = e;
+            }
+        }
+        if (found == null) throw failure;
+        answers.put(id, new Answer(found, System.nanoTime()));
+        return found;
+    }
+
+    private static CgYouTubeVideo ask(Path program, String id, CgJobContext context) {
+        Path out = null, err = null;
+        try {
+            out = Files.createTempFile("cg-youtube", ".json");
+            err = Files.createTempFile("cg-youtube", ".log");
+            run(program, id, out, err, context);
+            if (Files.size(out) > MOST_ANSWER) throw new IllegalStateException("yt-dlp answered too much");
+            String json = text(out);
+            if (json.trim().isEmpty()) throw new IllegalStateException(why(text(err)));
+            return read(json);
+        } catch (IOException e) {
+            throw new IllegalStateException("yt-dlp could not be run: " + e.getMessage(), e);
+        } finally {
+            delete(out);
+            delete(err);
+        }
+    }
+
+    /* To files, so nothing has to drain its pipes while this waits */
+    private static void run(Path program, String id, Path out, Path err, CgJobContext context) throws IOException {
+        ProcessBuilder builder = new ProcessBuilder(program.toString(), "--ignore-config", "--no-playlist",
+                "--no-warnings", "--socket-timeout", "15", "--encoding", "utf-8", "-J", "--",
+                "https://www.youtube.com/watch?v=" + id);
+        builder.redirectOutput(out.toFile()).redirectError(err.toFile());
+        // A game started before the install has a PATH without it, and yt-dlp finds its JavaScript runtime there
+        Map<String, String> environment = builder.environment();
+        String key = "PATH";
+        for (String name : environment.keySet()) {
+            if (name.equalsIgnoreCase("PATH")) key = name;
+        }
+        environment.put(key, program.getParent() + File.pathSeparator + environment.getOrDefault(key, "")
+                + File.pathSeparator + String.join(File.pathSeparator, installFolders()));
+        Process process = builder.start();
+        long until = System.nanoTime() + PATIENCE_NANOS;
+        try {
+            while (!process.waitFor(100, TimeUnit.MILLISECONDS)) {
+                context.throwIfCancelled();
+                if (System.nanoTime() > until) throw new IllegalStateException("YouTube took too long to answer");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("interrupted", e);
+        } finally {
+            if (process.isAlive()) process.destroyForcibly();
+        }
+    }
+
+    /** What {@code yt-dlp -J} says of one video. */
+    static CgYouTubeVideo read(String json) {
+        JsonObject video;
+        try {
+            video = new JsonParser().parse(json).getAsJsonObject();
+        } catch (RuntimeException unreadable) {
+            throw new IllegalStateException("yt-dlp's answer could not be read", unreadable);
+        }
+        String stream = "", file = "";
+        int tallest = 0;
+        JsonElement formats = video.get("formats");
+        if (formats != null && formats.isJsonArray()) {
+            for (JsonElement element : formats.getAsJsonArray()) {
+                JsonObject format = element.getAsJsonObject();
+                String protocol = string(format, "protocol");
+                if (stream.isEmpty() && protocol.startsWith("m3u8")) stream = secure(string(format, "manifest_url"));
+                if (!protocol.equals("https") || !string(format, "ext").equals("mp4")) continue;
+                String picture = string(format, "vcodec"), sound = string(format, "acodec");
+                if (picture.isEmpty() || picture.equals("none") || sound.isEmpty() || sound.equals("none")) continue;
+                int height = format.has("height") && !format.get("height").isJsonNull() ? format.get("height").getAsInt() : 0;
+                String url = secure(string(format, "url"));
+                if (!url.isEmpty() && (file.isEmpty() || height > tallest)) {
+                    file = url;
+                    tallest = height;
+                }
+            }
+        }
+        if (stream.isEmpty() && file.isEmpty()) throw new IllegalStateException("YouTube offered nothing that plays");
+        return new CgYouTubeVideo(stream, file, string(video, "title"),
+                video.has("is_live") && !video.get("is_live").isJsonNull() && video.get("is_live").getAsBoolean());
+    }
+
+    private static String string(JsonObject object, String name) {
+        JsonElement value = object.get(name);
+        return value == null || !value.isJsonPrimitive() ? "" : value.getAsString();
+    }
+
+    /* The player opens files too: only the web is taken from the answer */
+    private static String secure(String url) {
+        return url.startsWith("https://") ? url : "";
+    }
+
+    /** yt-dlp's last complaint, without its prefixes. */
+    static String why(String log) {
+        String said = "";
+        for (String line : log.split("\n")) {
+            if (line.startsWith("ERROR:")) said = line.substring(6).trim();
+        }
+        said = said.replaceFirst("^\\[[^\\]]*\\] [A-Za-z0-9_-]{11}: ", "");
+        return said.isEmpty() ? "yt-dlp gave no answer" : said;
+    }
+
+    /** Every yt-dlp there is, the one that last gave a playlist first. */
+    private static List<Path> programs() {
+        String named = PROGRAM.get();
+        List<Path> programs = new ArrayList<>();
+        if (named.equalsIgnoreCase("off")) return programs;
+        if (!named.isEmpty()) {
+            add(programs, named, "");
+            return programs;
+        }
+        Path first = preferred;
+        if (first != null && Files.isRegularFile(first)) programs.add(first);
+        String file = os("win") ? "yt-dlp.exe" : "yt-dlp";
+        String path = System.getenv("PATH");
+        List<String> folders = new ArrayList<>();
+        if (path != null) {
+            for (String folder : path.split(Pattern.quote(File.pathSeparator))) folders.add(folder.replace("\"", ""));
+        }
+        folders.addAll(installFolders());
+        for (String folder : folders) {
+            // A relative entry would be the game's own folder, which a download can put a file in
+            if (!folder.isEmpty()) add(programs, folder, file);
+        }
+        return programs;
+    }
+
+    private static void add(List<Path> programs, String folder, String file) {
+        try {
+            Path path = Paths.get(folder);
+            if (!file.isEmpty() && !path.isAbsolute()) return;
+            path = path.resolve(file).toAbsolutePath();
+            if (Files.isRegularFile(path) && !programs.contains(path)) programs.add(path);
+        } catch (InvalidPathException ignored) {
+        }
+    }
+
+    /** Where package managers put programs, for a game whose PATH is older than the install. */
+    private static List<String> installFolders() {
+        List<String> folders = new ArrayList<>();
+        String local = System.getenv("LOCALAPPDATA"), home = System.getProperty("user.home", "");
+        if (local != null) folders.add(local + "\\Microsoft\\WinGet\\Links");
+        if (!os("win")) {
+            folders.add("/opt/homebrew/bin");
+            folders.add("/usr/local/bin");
+            folders.add(home + "/.local/bin");
+        }
+        return folders;
+    }
+
+    private static boolean os(String prefix) {
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith(prefix);
+    }
+
+    private static String text(Path file) throws IOException {
+        return new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+    }
+
+    private static void delete(@Nullable Path file) {
+        if (file == null) return;
+        try {
+            Files.deleteIfExists(file);
+        } catch (IOException ignored) {
+        }
+    }
+}

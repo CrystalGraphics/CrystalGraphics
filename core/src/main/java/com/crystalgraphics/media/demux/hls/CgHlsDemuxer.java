@@ -107,7 +107,12 @@ public final class CgHlsDemuxer implements CgDemuxer {
                     if (next.leftAt() >= 0 && !closed) continue;
                     throw e;
                 }
-                if (start == Long.MIN_VALUE) start = opened.startTime();
+                long packed = next.packedAt();
+                if (packed >= 0) {
+                    // Separate audio counts on the video's clock, not from wherever its own first segment is
+                    if (start == Long.MIN_VALUE) start = main != null ? main.start : packed;
+                    opened.startAt(start - packed);
+                } else if (start == Long.MIN_VALUE) start = opened.startTime();
                 else opened.startAt(start);
                 if (abr != null) opened.expect(pixels);
                 // Under the lock: a video job may be asking the old one for a decoder

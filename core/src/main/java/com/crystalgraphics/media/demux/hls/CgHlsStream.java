@@ -9,6 +9,7 @@ import javax.crypto.spec.SecretKeySpec;
 import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.util.Arrays;
 
@@ -41,6 +42,7 @@ final class CgHlsStream implements CgByteSource {
     private final Guide guide;
     private long leftAt = -1;
     private boolean served;
+    private long packedAt = -1;
     private CgHlsPlaylist playlist;
     /** The next segment, by its sequence number. */
     private long next;
@@ -105,8 +107,9 @@ final class CgHlsStream implements CgByteSource {
             leftAt = segment.sequence();
             return null;
         }
-        served = true;
         if (segment.key() != null) body = decrypt(segment, body);
+        if (!served) packedAt = packedTime(body);
+        served = true;
         next = segment.sequence() + 1;
         if (segment.map() == null || segment.map().equals(map)) return body;
         map = segment.map();
@@ -136,6 +139,41 @@ final class CgHlsStream implements CgByteSource {
             }
             if (!closed) playlist = list.load();
         }
+    }
+
+    /**
+     * Where the first segment served begins, in microseconds of the stream's own clock, where it is packed audio (plain
+     * AAC or MP3): FFmpeg counts such a file from 0. -1 for a segment that carries its own times.
+     */
+    long packedAt() {
+        return packedAt;
+    }
+
+    private static final byte[] TIMESTAMP = "com.apple.streaming.transportStreamTimestamp\0".getBytes(StandardCharsets.US_ASCII);
+
+    /* RFC 8216 3.4: an ID3 PRIV frame holding a 33-bit MPEG-2 time, in 90 kHz ticks */
+    static long packedTime(byte[] segment) {
+        if (segment.length < 10 || segment[0] != 'I' || segment[1] != 'D' || segment[2] != '3') return -1;
+        boolean syncsafe = segment[3] >= 4;
+        long end = Math.min(segment.length, 10L + size(segment, 6, true));
+        for (int at = 10; at + 10 <= end; ) {
+            int length = size(segment, at + 4, syncsafe), data = at + 10;
+            if (length <= 0 || data + length > end) break;
+            if (segment[at] == 'P' && segment[at + 1] == 'R' && segment[at + 2] == 'I' && segment[at + 3] == 'V'
+                    && length == TIMESTAMP.length + 8
+                    && Arrays.equals(Arrays.copyOfRange(segment, data, data + TIMESTAMP.length), TIMESTAMP)) {
+                long ticks = ByteBuffer.wrap(segment, data + TIMESTAMP.length, 8).getLong() & 0x1FFFFFFFFL;
+                return ticks * 100 / 9;
+            }
+            at = data + length;
+        }
+        return -1;
+    }
+
+    private static int size(byte[] bytes, int at, boolean syncsafe) {
+        int bits = syncsafe ? 7 : 8, size = 0;
+        for (int i = 0; i < 4; i++) size = size << bits | bytes[at + i] & 0xFF;
+        return size;
     }
 
     /** The segment it ended before, for another variant to start at; -1 where it did not. */

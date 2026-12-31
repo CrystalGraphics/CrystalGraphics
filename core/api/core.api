@@ -12815,6 +12815,26 @@ com/crystalgraphics/media/video/CgVideoSurface
   method public,abstract letGo ()V
   method public,abstract read (Ljava/nio/ByteBuffer;)Z
   method public,abstract release ()V
+com/crystalgraphics/media/youtube/CgYouTube
+  access public,final
+  extends java/lang/Object
+  field public,static,final INSTALL Ljava/lang/String;
+  method public,static forget (Ljava/lang/String;)V
+  method public,static installed ()Z
+  method public,static look (Ljava/lang/String;)Lcom/crystalgraphics/job/CgJob;
+  method public,static plays (Ljava/lang/String;)Z
+com/crystalgraphics/media/youtube/CgYouTubeVideo
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V
+  method public best ()Ljava/lang/String;
+  method public file ()Ljava/lang/String;
+  method public live ()Z
+  method public stream ()Ljava/lang/String;
+  method public title ()Ljava/lang/String;
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/net/CgAudience
   access public,abstract,interface
   extends java/lang/Object

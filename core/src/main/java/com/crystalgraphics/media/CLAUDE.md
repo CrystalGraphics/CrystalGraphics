@@ -16,6 +16,7 @@ player.release();
 | Opening, the player, its events and errors | `CgMedia`, `CgMediaPlayer`, `CgMediaEvent`, `CgMediaError` |
 | Reading and decoding (FFmpeg) | `demux/CgDemuxer` (the interface), `demux/CgFfmpegDemuxer` |
 | HLS streams | `demux/hls` |
+| YouTube, through the player's own yt-dlp | `youtube/CgYouTube` |
 | Choosing and pooling video frames | `CgMediaVideo`, `video/` |
 | Turning a frame into a texture | `gpu/CgVideoTexture`, `shaders/media/yuv.shader` |
 | The clock, speed changes | `clock/`, `CgRateMap`, `CgTimeStretch` |
@@ -93,6 +94,14 @@ player.release();
   (`CgFfmpegDemuxer.describe`), so no frame is lost. `info()` reports the largest variant's size throughout.
 - Only variants of one video codec are moved between, and not at all with a native library without `FfPacket.setup`.
 - `CgHlsDemuxer.stop` must never wait on a fetch.
+- Packed audio (plain AAC or MP3 segments, as YouTube's) is counted by FFmpeg from 0: its place comes from the
+  segment's ID3 timestamp (`CgHlsStream.packedAt`), on the video's clock. The native libraries need the `aac` demuxer.
+
+### YouTube
+
+- `CgYouTube` runs yt-dlp; nothing of it is shipped or downloaded. Only the 11-character video id reaches the command
+  line, and the program is found by absolute path, never in the working folder.
+- Only for a link the player chose, never one a server names.
 
 ### Safety
 
