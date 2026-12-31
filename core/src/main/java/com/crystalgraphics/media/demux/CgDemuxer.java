@@ -88,6 +88,11 @@ public interface CgDemuxer extends Closeable {
     /** To the keyframe at or before {@code micros}. */
     void seek(long micros) throws IOException;
 
+    /** {@link #seek} for somebody looking closely, as a frame step is: a stream keeps its quality though it comes later. */
+    default void seekPrecisely(long micros) throws IOException {
+        seek(micros);
+    }
+
     /** A decoder of the audio track, or null where it has none. Call before the first read. */
     @Nullable
     AudioDecoder audio(int sampleRate, int channels) throws IOException;

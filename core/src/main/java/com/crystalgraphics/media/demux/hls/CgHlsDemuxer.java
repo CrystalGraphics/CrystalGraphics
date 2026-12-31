@@ -447,6 +447,12 @@ public final class CgHlsDemuxer implements CgDemuxer {
         if (live) return;
         // Nothing is left to play, so the quality that arrives soonest first; it climbs again after a segment
         if (abr != null) abr.hurry(main.playlist.targetDuration());
+        seekPrecisely(micros);
+    }
+
+    @Override
+    public synchronized void seekPrecisely(long micros) throws IOException {
+        if (live) return;
         main.seek(micros);
         if (sound != null) sound.seek(micros);
     }

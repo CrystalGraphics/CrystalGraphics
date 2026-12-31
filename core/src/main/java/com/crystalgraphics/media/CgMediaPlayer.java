@@ -156,6 +156,9 @@ public final class CgMediaPlayer implements AutoCloseable {
     private final CgMediaText text = new CgMediaText();
     private long cuesShown;
     private boolean resumeBySeek;
+    /** Where a step among decoded pictures went, with no seek; NaN otherwise. */
+    private double steppedTo = Double.NaN;
+    private boolean stepSeek;
     private List<CgMediaTrack> pictured = Collections.emptyList();
     @Nullable
     private CgMediaThumbnails thumbnails;
@@ -255,18 +258,38 @@ public final class CgMediaPlayer implements AutoCloseable {
      * }</pre>
      */
     public CgMediaPlayer step(int frames) {
-        double target;
         synchronized (this) {
             double rate = frameRate();
             CgMediaVideo pictures = video;
             if (released || error != null || pictures == null || rate <= 0) return this;
             pause();
+            // One at a time: a held key waits for the picture rather than cancelling the seek for it
+            if (seeking && stepSeek) return this;
+            long held = seeking ? -1 : pictures.stepBy(frames);
             // A quarter into the picture, so that steps add up exactly
-            long shown = pictures.shownAt();
-            double at = seeking ? seekTo : shown < 0 ? currentTime() : shown / 1e6 + 0.25 / rate;
-            target = at + frames / rate;
+            double into = 0.25 / rate;
+            if (held >= 0) {
+                steppedTo = held / 1e6 + into;
+                // Sound and the queued packets are where they were
+                resumeBySeek = true;
+                ended = false;
+                lastSeen = nanos.getAsLong();
+                emit(CgMediaEvent.TIMEUPDATE);
+            } else {
+                long shown = pictures.shownAt();
+                double at = seeking ? seekTo : !Double.isNaN(steppedTo) ? steppedTo : shown < 0 ? currentTime() : shown / 1e6 + into;
+                double length = duration(), target = Math.max(0, at + frames / rate);
+                seekLocked(Double.isNaN(length) ? target : Math.min(target, length));
+                stepSeek = true;
+            }
         }
-        return seek(target);
+        wake.run();
+        return this;
+    }
+
+    /** Whether the seek under way is a step's, whose pictures are kept to step among. */
+    synchronized boolean seekingForStep() {
+        return stepSeek;
     }
 
     /** Pictures a second, averaged over the file; 0 before its metadata, for sound, or where it does not say. */
@@ -384,6 +407,7 @@ public final class CgMediaPlayer implements AutoCloseable {
 
     /** Where it is, in seconds: what has been heard, or what a seek is going to. */
     public synchronized double currentTime() {
+        if (!Double.isNaN(steppedTo)) return steppedTo;
         if (ended) return Double.isNaN(duration()) ? position() : duration();
         return seeking ? seekTo : position();
     }
@@ -669,12 +693,14 @@ public final class CgMediaPlayer implements AutoCloseable {
             CgDemuxer.Packet packet;
             int mine;
             double to;
+            boolean step;
             long at = 0;
             synchronized (this) {
                 if (released || error != null) return false;
                 file = demuxer;
                 mine = asked = generation;
                 to = seekTo;
+                step = stepSeek;
                 if (file != null) at = (long) (position() * 1e6);
                 if (file != null && demuxGeneration == mine) {
                     if (!wantsPackets()) return false;
@@ -688,7 +714,10 @@ public final class CgMediaPlayer implements AutoCloseable {
             if (demuxGeneration != mine) {
                 changeTrack(file);
                 // A file just opened is already at its start
-                if (demuxGeneration >= 0 || to > 0) file.seek((long) (to * 1e6));
+                if (demuxGeneration >= 0 || to > 0) {
+                    if (step) file.seekPrecisely((long) (to * 1e6));
+                    else file.seek((long) (to * 1e6));
+                }
                 synchronized (this) {
                     demuxGeneration = mine;
                     endOfFile = false;
@@ -1284,6 +1313,8 @@ public final class CgMediaPlayer implements AutoCloseable {
 
     private void seekLocked(double seconds) {
         seekTo = seconds;
+        steppedTo = Double.NaN;
+        stepSeek = false;
         generation++;
         // A stream's fetch for where it was is a second or more the new place would wait for
         if (demuxer != null) demuxer.interrupt();

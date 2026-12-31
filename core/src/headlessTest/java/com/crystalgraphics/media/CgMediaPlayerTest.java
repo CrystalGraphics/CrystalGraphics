@@ -318,6 +318,44 @@ public class CgMediaPlayerTest {
         assertTrue(player.paused());
     }
 
+    /* As a held key: a step a redraw, each showing the next picture, and only one seek for a run of them going back */
+    @Test
+    public void aHeldStepShowsEveryPictureBothWays() {
+        file.pictures = true;
+        file.packets = 100;
+        file.group = 30;
+        CgMediaPlayer player = player();
+        watch(player, 0.2);
+        player.seek(5.05);
+        watch(player, 0.2);
+
+        for (int i = 1; i <= 20; i++) {
+            player.step(1);
+            assertEquals(5.0 + i * 0.1, watch(player, 1.0 / 60), 1e-9);
+        }
+        for (int i = 1; i <= 20; i++) {
+            player.step(-1);
+            assertEquals(7.0 - i * 0.1, watch(player, 1.0 / 60), 1e-9);
+        }
+
+        // Past what was held: one seek, which keeps what it decodes on the way
+        player.seek(5.05);
+        watch(player, 0.2);
+        player.step(-1);
+        assertEquals(4.9, watch(player, 0.2), 1e-9);
+        long sought = file.soughtTo;
+        for (int i = 1; i <= 19; i++) {
+            player.step(-1);
+            assertEquals(4.9 - i * 0.1, watch(player, 1.0 / 60), 1e-9);
+        }
+        assertEquals("no seek while the pictures are held", sought, file.soughtTo);
+        assertEquals(3.0, player.currentTime(), 0.05);
+
+        player.play();
+        run(player, 0.3);
+        assertTrue("plays on from where it was stepped to", player.currentTime() > 3.1 && player.currentTime() < 3.5);
+    }
+
     @Test
     public void cuesShowOnTimeAndSayWhenTheyChange() {
         CgMediaPlayer player = player();
@@ -532,6 +570,8 @@ public class CgMediaPlayerTest {
         private int packets = 30, next, openPackets, decodedPictures, openedDecoders, closedDecoders;
         private boolean pictures, sounds = true;
         private long soughtTo = -1;
+        /** A seek goes back to a multiple of this many pictures, as to a keyframe. */
+        private int group = 1;
         private boolean closed, broken, refused;
 
         @Override
@@ -560,7 +600,7 @@ public class CgMediaPlayerTest {
         @Override
         public void seek(long micros) {
             soughtTo = micros;
-            next = (int) (micros / 100_000) * ((sounds ? 1 : 0) + (pictures ? 1 : 0));
+            next = (int) (micros / 100_000) / group * group * ((sounds ? 1 : 0) + (pictures ? 1 : 0));
         }
 
         /** Ten pictures a second. */

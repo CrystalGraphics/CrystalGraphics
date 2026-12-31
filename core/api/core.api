@@ -12141,6 +12141,7 @@ com/crystalgraphics/media/demux/CgDemuxer
   method public qualities ()Ljava/util/List;
   method public quality ()I
   method public quality (I)V
+  method public seekPrecisely (J)V
   method public softwareVideo (IJ)Lcom/crystalgraphics/media/demux/CgDemuxer$VideoDecoder;
   method public tracks ()Ljava/util/List;
   method public,abstract audio (II)Lcom/crystalgraphics/media/demux/CgDemuxer$AudioDecoder;
@@ -12247,6 +12248,7 @@ com/crystalgraphics/media/demux/hls/CgHlsDemuxer
   method public quality (I)V
   method public read (Lcom/crystalgraphics/media/demux/CgDemuxer$Packet;)Z
   method public seek (J)V
+  method public seekPrecisely (J)V
   method public stop ()V
   method public tracks ()Ljava/util/List;
   method public video (IJ)Lcom/crystalgraphics/media/demux/CgDemuxer$VideoDecoder;
@@ -12781,6 +12783,7 @@ com/crystalgraphics/media/video/CgVideoFrameChooser
   method public add (Lcom/crystalgraphics/media/video/CgVideoFrame;)Z
   method public choose (JJJDZ)Lcom/crystalgraphics/media/video/CgVideoFrame;
   method public clear ()V
+  method public drainTo (Ljava/util/List;)V
   method public dropped ()J
   method public size ()I
 com/crystalgraphics/media/video/CgVideoOverlay

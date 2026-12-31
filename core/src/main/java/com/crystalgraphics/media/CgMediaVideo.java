@@ -27,6 +27,9 @@ final class CgMediaVideo {
     private static final long GROWTH_BUDGET = 96L << 20;
     private static final AtomicLong GROWN = new AtomicLong();
     private static final double LATE = 0.1;
+    /** While stepping: the frames decoded past the one shown, and the most kept behind it and their bytes. */
+    private static final int AHEAD = 4, LEAST_BACK = 6, MOST_BACK = 60;
+    private static final long BACK_BYTES = 192L << 20;
 
     private final CgMediaPlayer player;
     /** Null while {@link #suspended}; the job's. */
@@ -46,10 +49,17 @@ final class CgMediaVideo {
     // The job's
     @Nullable
     private CgDemuxer.Packet held;
-    @Nullable
-    private CgVideoFrame before;
     private boolean sentEnd;
 
+    /* Decoded before where a seek asked for: the last alone, or while stepping as many as a step back can show */
+    private final ArrayDeque<CgVideoFrame> lead = new ArrayDeque<>();
+    /* While stepping, the frames round the one shown, oldest first, in the chooser's place */
+    private final List<CgVideoFrame> reel = new ArrayList<>();
+    private volatile boolean stepping;
+    /** The frame of {@link #reel} stepped to; null until a seek's decode reaches it. */
+    @Nullable
+    private CgVideoFrame cursor;
+    private int back = LEAST_BACK;
     private long shownAt = -1;
     /** The frame last shown: as the chooser's front, untouched until another choice or a clear. */
     @Nullable
@@ -92,13 +102,13 @@ final class CgMediaVideo {
         if (generation != player.videoGeneration()) return true;
         if (drained || blocked && !player.hasVideoPacket()) return false;
         synchronized (this) {
-            return !free.isEmpty();
+            return !free.isEmpty() && !farEnough();
         }
     }
 
     /** Whether a picture of where the player now is can be shown. */
     synchronized boolean ready() {
-        return generation == player.videoGeneration() && (chooser.size() > 0 || drained);
+        return generation == player.videoGeneration() && (stepping ? cursor != null : chooser.size() > 0 || drained);
     }
 
     boolean idle() {
@@ -131,11 +141,54 @@ final class CgMediaVideo {
         return chooser.dropped();
     }
 
+    /**
+     * Steps {@code frames} pictures on from the one shown, or back where negative, among those held: the next redraw
+     * shows it. Its media time in microseconds, or -1 where it is not held and only a seek reaches it. The one shown
+     * where the decode has not got that far yet.
+     */
+    synchronized long stepBy(int frames) {
+        if (generation != player.videoGeneration() || suspended || last == null) return -1;
+        if (!stepping) {
+            startStepping(last.bytes());
+            chooser.drainTo(reel);
+            cursor = last;
+        }
+        int at = reel.indexOf(cursor);
+        if (at < 0 || at + frames < 0) return -1;
+        cursor = reel.get(Math.min(at + frames, reel.size() - 1));
+        // Never the one on screen: it is only a step behind, and LEAST_BACK are kept
+        while (reel.indexOf(cursor) > back) free.add(reel.remove(0));
+        return cursor.time();
+    }
+
+    private void startStepping(long bytes) {
+        stepping = true;
+        back = (int) Math.max(LEAST_BACK, Math.min(MOST_BACK, BACK_BYTES / Math.max(1, bytes)));
+        while (frames.size() < FRAMES + back) addFrame();
+    }
+
+    /* The frames stepping added go again; every frame is free when this is called */
+    private void stopStepping() {
+        stepping = false;
+        while (frames.size() > FRAMES) {
+            CgVideoFrame frame = free.poll();
+            if (frame == null) break;
+            frames.remove(frame);
+            frame.discard();
+        }
+        GROWN.addAndGet(-grown);
+        grown = 0;
+    }
+
+    private boolean farEnough() {
+        return stepping && cursor != null && reel.size() - 1 - reel.indexOf(cursor) >= AHEAD;
+    }
+
     /** Shows the frame for this redraw to {@code show}, which must have copied it by the time it returns. */
     synchronized boolean choose(long now, long interval, long media, double rate, boolean moving, Consumer<CgVideoFrame> show) {
         if (generation != player.videoGeneration()) return false;
-        CgVideoFrame frame = chooser.choose(now, now + interval, media, rate, moving);
-        if (chooser.underflows() != underflows) {
+        CgVideoFrame frame = stepping ? cursor : chooser.choose(now, now + interval, media, rate, moving);
+        if (!stepping && chooser.underflows() != underflows) {
             underflows = chooser.underflows();
             long bytes = last == null ? 0 : last.bytes();
             if (!drained && frames.size() < MOST_FRAMES && GROWN.get() + bytes <= GROWTH_BUDGET) {
@@ -184,6 +237,7 @@ final class CgMediaVideo {
     }
 
     private void restart(int to) {
+        boolean forStep = player.seekingForStep();
         decoder.flush();
         decoder.hurry(false);
         if (held != null) player.recycle(held);
@@ -192,8 +246,13 @@ final class CgMediaVideo {
         decodedUpTo = player.videoFrom();
         synchronized (this) {
             chooser.clear();
-            if (before != null) free.add(before);
-            before = null;
+            free.addAll(lead);
+            lead.clear();
+            free.addAll(reel);
+            reel.clear();
+            cursor = null;
+            if (forStep) startStepping(last == null ? Long.MAX_VALUE : last.bytes());
+            else if (stepping) stopStepping();
             shownAt = -1;
             last = null;
             generation = to;
@@ -203,7 +262,7 @@ final class CgMediaVideo {
     private boolean step() throws IOException {
         CgVideoFrame frame;
         synchronized (this) {
-            frame = free.poll();
+            frame = farEnough() ? null : free.poll();
         }
         if (frame == null) return false;
         decoder.keepOnGpu(staging && CgVideoTexture.takesSurfaces());
@@ -218,9 +277,12 @@ final class CgMediaVideo {
         if (result < 0) {
             synchronized (this) {
                 // A seek past the last picture still shows it
-                if (chooser.size() == 0 && before != null) {
-                    chooser.add(before);
-                    before = null;
+                if (stepping && cursor == null && !lead.isEmpty()) {
+                    reel.addAll(lead);
+                    lead.clear();
+                    cursor = reel.get(reel.size() - 1);
+                } else if (!stepping && chooser.size() == 0 && !lead.isEmpty()) {
+                    chooser.add(lead.pollLast());
                 }
                 drained = true;
             }
@@ -242,10 +304,19 @@ final class CgMediaVideo {
         }
         long from = player.videoFrom(); // never the player's lock under this one: the media thread holds them in that order
         synchronized (this) {
-            if (before != null) free.add(before);
-            before = null;
-            if (end <= from) before = frame;
-            else chooser.add(frame);
+            if (end <= from) {
+                lead.addLast(frame);
+                if (lead.size() > (stepping ? back : 1)) free.add(lead.removeFirst());
+            } else if (stepping) {
+                reel.addAll(lead);
+                lead.clear();
+                reel.add(frame);
+                if (cursor == null) cursor = frame;
+            } else {
+                free.addAll(lead);
+                lead.clear();
+                chooser.add(frame);
+            }
         }
     }
 
