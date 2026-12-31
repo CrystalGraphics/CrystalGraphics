@@ -415,6 +415,18 @@ public final class CgMediaPlayer implements AutoCloseable {
         return seeking ? seekTo : position();
     }
 
+    /**
+     * Whether a seek to {@code seconds} would fetch nothing, so it can follow a pointer as it drags. True for what is
+     * not streamed.
+     *
+     * <pre>{@code
+     * if (!dragging || !player.seeking() && player.seeksAtOnce(at)) player.seek(at);
+     * }</pre>
+     */
+    public synchronized boolean seeksAtOnce(double seconds) {
+        return demuxer == null || demuxer.holds((long) (seconds * 1e6));
+    }
+
     /** How far from the start is decoded and ready, in seconds. */
     public synchronized double buffered() {
         double at = currentTime();

@@ -64,8 +64,9 @@ public final class CgHlsDemuxer implements CgDemuxer {
 
     /** One playlist's segments, read through FFmpeg from somewhere in them. */
     private final class Input implements Closeable, CgHlsStream.Guide {
-        private CgHlsSource source;
-        private CgHlsPlaylist playlist;
+        /* Read by {@link CgHlsDemuxer#holds} from other threads */
+        private volatile CgHlsSource source;
+        private volatile CgHlsPlaylist playlist;
         /** The variants this moves between, null for the separate audio; and the one {@code source} is. */
         @Nullable
         private final CgHlsAbr abr;
@@ -229,7 +230,7 @@ public final class CgHlsDemuxer implements CgDemuxer {
     private final Input main;
     /** The separate audio, one of {@link #sounds}; null where the variants carry it. */
     @Nullable
-    private Input sound;
+    private volatile Input sound;
     /** The languages of the separate audio, and which {@code sound} reads. */
     private final List<CgHlsPlaylist.Rendition> sounds = new ArrayList<>();
     private int heard, first;
@@ -528,6 +529,15 @@ public final class CgHlsDemuxer implements CgDemuxer {
             return true;
         }
         return false;
+    }
+
+    /* Not synchronized: a seek holds this through its fetch */
+    @Override
+    public boolean holds(long micros) {
+        if (live) return true;
+        Input other = sound;
+        return main.holds(main.segmentAt(micros).sequence())
+                && (other == null || other.holds(other.segmentAt(micros).sequence()));
     }
 
     /** A live stream stays where it is. */

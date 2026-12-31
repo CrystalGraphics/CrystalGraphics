@@ -11436,9 +11436,9 @@ com/crystalgraphics/media/CgMediaPlayer
   method public audioTracks ()Ljava/util/List;
   method public buffered ()D
   method public close ()V
-  method public currentTime ()D
   method public colourSpace ()Ljava/lang/String;
   method public connectionSpeed ()J
+  method public currentTime ()D
   method public droppedFrames ()J
   method public duration ()D
   method public ended ()Z
@@ -11447,8 +11447,8 @@ com/crystalgraphics/media/CgMediaPlayer
   method public frame (Lcom/crystalgraphics/render/graph/CgRecording;)Lcom/crystalgraphics/api/texture/CgTexture;
   method public frame (Lcom/crystalgraphics/render/graph/CgRecording;II)Lcom/crystalgraphics/api/texture/CgTexture;
   method public frameRate ()D
-  method public hasAudio ()Z
   method public hardwareDecoding ()Z
+  method public hasAudio ()Z
   method public hasVideo ()Z
   method public loop ()Z
   method public loop (Z)Lcom/crystalgraphics/media/CgMediaPlayer;
@@ -11470,6 +11470,7 @@ com/crystalgraphics/media/CgMediaPlayer
   method public release ()V
   method public seek (D)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public seeking ()Z
+  method public seeksAtOnce (D)Z
   method public snapshot ()Lcom/crystalgraphics/job/reply/CgReply;
   method public step (I)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public subtitleLift ()F
@@ -12140,8 +12141,9 @@ com/crystalgraphics/media/demux/CgDemuxer
   method public audio (III)Lcom/crystalgraphics/media/demux/CgDemuxer$AudioDecoder;
   method public cheapSeeks ()Z
   method public codecData (I)[B
-  method public fonts ()Ljava/util/List;
   method public connectionSpeed ()J
+  method public fonts ()Ljava/util/List;
+  method public holds (J)Z
   method public interrupt ()V
   method public playingAt (J)V
   method public playingQuality ()I
@@ -12245,8 +12247,9 @@ com/crystalgraphics/media/demux/hls/CgHlsDemuxer
   method public cheapSeeks ()Z
   method public close ()V
   method public codecData (I)[B
-  method public fonts ()Ljava/util/List;
   method public connectionSpeed ()J
+  method public fonts ()Ljava/util/List;
+  method public holds (J)Z
   method public info ()Lcom/crystalgraphics/media/demux/CgDemuxer$Info;
   method public interrupt ()V
   method public packet ()Lcom/crystalgraphics/media/demux/CgDemuxer$Packet;

@@ -55,6 +55,11 @@ public interface CgDemuxer extends Closeable {
     default void interrupt() {
     }
 
+    /** Any thread, and never waits: whether a seek to {@code micros} would fetch nothing. */
+    default boolean holds(long micros) {
+        return true;
+    }
+
     /** Whether a seek costs little enough to be made just to look: not over a stream of segments. */
     default boolean cheapSeeks() {
         return true;
