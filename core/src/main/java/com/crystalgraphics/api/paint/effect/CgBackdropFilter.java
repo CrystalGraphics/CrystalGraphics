@@ -61,6 +61,7 @@ import com.crystalgraphics.api.material.CgMaterialValues;
  *       (its identity where there is none); their withers change that step where it is, or add it where acrylic puts it:
  *       blur first, saturation after the blur, luminosity before the tint, the tint last. The luminosity is toward the
  *       tint's brightness, so a new tint moves it too. With materials, all four are of the steps before the first.</li>
+ *   <li>A pane {@link #through} the glass it lies on reads what that glass reads, not the glass: a window in it.</li>
  *   <li>{@link #fallback} is what a pane in a kept layer paints where the layer holds nothing behind it
  *       ({@code CgKeptLayer}).</li>
  * </ul>
@@ -71,7 +72,7 @@ public final class CgBackdropFilter {
     private static final int FALLBACK = 0xFF2B2D30;
 
     /** No filter, CSS's {@code backdrop-filter: none}: a box given it captures nothing and draws no pane. */
-    public static final CgBackdropFilter NONE = new CgBackdropFilter(CgFilter.NONE, Lens.NONE, 0);
+    public static final CgBackdropFilter NONE = new CgBackdropFilter(CgFilter.NONE, Lens.NONE, 0, false);
     /** A pane over a blur, a lens at its edge, lit and grained: what a pane is when nothing says otherwise. */
     public static final CgBackdropFilter DEFAULT = acrylic(4f, 1.35f, 0f, 0x662B2D30).lens(Lens.DEFAULT);
     /** Plain glass: no blur, a gentle lens, a faint highlight. */
@@ -92,6 +93,7 @@ public final class CgBackdropFilter {
     private final CgFilter filter;
     private final Lens lens;
     private final int fallback;
+    private final boolean through;
     private final Plan plan;
     private final List<Stage> stages;
     /** The pane after the last material: this, where there is none. */
@@ -101,17 +103,18 @@ public final class CgBackdropFilter {
     public record Stage(CgBackdropFilter look, CgFilter.Op material) {
     }
 
-    private CgBackdropFilter(CgFilter filter, Lens lens, int fallback) {
+    private CgBackdropFilter(CgFilter filter, Lens lens, int fallback, boolean through) {
         this.filter = Objects.requireNonNull(filter, "filter");
         this.lens = Objects.requireNonNull(lens, "lens");
         this.fallback = fallback;
+        this.through = through;
         List<CgFilter.Step> steps = filter.steps();
         List<Stage> cut = new ArrayList<>();
         int from = 0;
         for (int i = 0; i < steps.size(); i++) {
             if (!isMaterial(steps.get(i))) continue;
             mixesMaterials(steps.get(i));
-            cut.add(new Stage(new CgBackdropFilter(CgFilter.of(steps.subList(from, i)), Lens.NONE, fallback),
+            cut.add(new Stage(new CgBackdropFilter(CgFilter.of(steps.subList(from, i)), Lens.NONE, fallback, through),
                     steps.get(i).op()));
             from = i + 1;
         }
@@ -120,7 +123,7 @@ public final class CgBackdropFilter {
             this.pane = this;
             this.plan = Plan.of(filter);
         } else {
-            this.pane = new CgBackdropFilter(CgFilter.of(steps.subList(from, steps.size())), lens, fallback);
+            this.pane = new CgBackdropFilter(CgFilter.of(steps.subList(from, steps.size())), lens, fallback, through);
             this.plan = cut.get(0).look.plan;
         }
     }
@@ -149,7 +152,7 @@ public final class CgBackdropFilter {
      *                                  blur not the same across and down
      */
     public static CgBackdropFilter of(CgFilter filter) {
-        return new CgBackdropFilter(filter, Lens.NONE, FALLBACK);
+        return new CgBackdropFilter(filter, Lens.NONE, FALLBACK, false);
     }
 
     /**
@@ -167,17 +170,40 @@ public final class CgBackdropFilter {
 
     /** This filter with {@code lens} at the pane's edge; {@link Lens#NONE} for none. */
     public CgBackdropFilter lens(Lens lens) {
-        return new CgBackdropFilter(filter, lens, fallback);
+        return new CgBackdropFilter(filter, lens, fallback, through);
     }
 
     /** This filter painting {@code argb} where there is nothing to filter: a kept layer's empty parts. */
     public CgBackdropFilter fallback(int argb) {
-        return new CgBackdropFilter(filter, lens, argb);
+        return new CgBackdropFilter(filter, lens, argb, through);
+    }
+
+    /**
+     * This filter reading past the glass the pane lies on, to what that glass reads: a window cut into it. Where the
+     * pane lies on no glass it changes nothing.
+     *
+     * <pre>{@code
+     * canvas.box(card).backdropFilter(CgBackdropFilter.FROSTED).draw();
+     * canvas.box(field).backdropFilter(CgBackdropFilter.CLEAR.through(true)).draw();   // sees under the card
+     * }</pre>
+     *
+     * <ul>
+     *   <li>It replaces the card in its rectangle, so give it the tint its own contents need.</li>
+     *   <li>A pane with a material in its chain, in a kept or filtered layer, reads as any pane there does.</li>
+     * </ul>
+     */
+    public CgBackdropFilter through(boolean through) {
+        return new CgBackdropFilter(filter, lens, fallback, through);
+    }
+
+    /** @see #through(boolean) */
+    public boolean through() {
+        return through;
     }
 
     /** Its lens's lengths times {@code unitsPerPixel}, for a pane measured in other units; the blur stays the target's. */
     public CgBackdropFilter scaled(float unitsPerPixel) {
-        return new CgBackdropFilter(filter, lens.scaled(unitsPerPixel), fallback);
+        return new CgBackdropFilter(filter, lens.scaled(unitsPerPixel), fallback, through);
     }
 
     /** The chain over the backdrop, as written. */
@@ -272,7 +298,7 @@ public final class CgBackdropFilter {
     private CgBackdropFilter with(List<CgFilter.Step> head) {
         List<CgFilter.Step> steps = filter.steps();
         head.addAll(steps.subList(head().size(), steps.size()));
-        return new CgBackdropFilter(CgFilter.of(head), lens, fallback);
+        return new CgBackdropFilter(CgFilter.of(head), lens, fallback, through);
     }
 
     private CgFilter.Step step(CgFilter.Fn fn) {
@@ -548,12 +574,12 @@ public final class CgBackdropFilter {
 
     @Override
     public boolean equals(Object o) {
-        return o instanceof CgBackdropFilter f && fallback == f.fallback && filter.equals(f.filter) && lens.equals(f.lens);
+        return o instanceof CgBackdropFilter f && fallback == f.fallback && through == f.through && filter.equals(f.filter) && lens.equals(f.lens);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(filter, lens, fallback);
+        return Objects.hash(filter, lens, fallback, through);
     }
 
     @Override
