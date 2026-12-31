@@ -12,6 +12,7 @@ import javax.annotation.Nullable;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -27,6 +28,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -36,7 +38,8 @@ import java.util.regex.Pattern;
  *
  * <pre>{@code
  * if (CgYouTube.plays(link) && CgYouTube.installed()) {
- *     CgYouTube.look(link)
+ *     CgYouTube.standBy();             // once a play button is in sight: the press skips yt-dlp's start
+ *     CgYouTube.look(link)             // at the press
  *             .then(found -> video.src(found.best()))
  *             .onError(e -> say(e.detail()));
  * }
@@ -68,6 +71,17 @@ public final class CgYouTube {
 
     private static volatile CgYouTubeCache cache;
 
+    /* A yt-dlp already started, waiting on its input for the video to look up */
+    private static final AtomicReference<Waiting> waiting = new AtomicReference<>();
+
+    private record Waiting(Path program, Process process, Path out, Path err) {
+        void discard() {
+            process.destroyForcibly();
+            delete(out);
+            delete(err);
+        }
+    }
+
     private CgYouTube() {
     }
 
@@ -79,6 +93,34 @@ public final class CgYouTube {
     /** Whether there is a yt-dlp to ask. Looks at the disk each time, so one installed since shows. */
     public static boolean installed() {
         return !programs().isEmpty();
+    }
+
+    /**
+     * Starts a yt-dlp that waits to be asked, so the next {@link #look} skips the second or so the program takes to
+     * start. It asks YouTube nothing until then, and ends with this process. Does nothing where one waits already or
+     * there is none to start. Any thread.
+     */
+    public static void standBy() {
+        Waiting one = waiting.get();
+        if (one == null || !one.process.isAlive()) CgJob.run(context -> startWaiting());
+    }
+
+    private static synchronized Void startWaiting() {
+        Waiting one = waiting.get();
+        if (one != null && one.process.isAlive()) return null;
+        List<Path> programs = programs();
+        if (programs.isEmpty()) return null;
+        try {
+            Path out = Files.createTempFile("cg-youtube", ".json"), err = Files.createTempFile("cg-youtube", ".log");
+            out.toFile().deleteOnExit();
+            err.toFile().deleteOnExit();
+            Waiting spent = waiting.getAndSet(new Waiting(programs.get(0),
+                    start(programs.get(0), false, out, err, "-a", "-"), out, err));
+            if (spent != null) spent.discard();
+        } catch (IOException ignored) {
+            // The look-up starts its own, and says why it cannot
+        }
+        return null;
     }
 
     /**
@@ -162,9 +204,29 @@ public final class CgYouTube {
     private static CgYouTubeVideo ask(Path program, String id, boolean inFull, CgJobContext context) {
         Path out = null, err = null;
         try {
-            out = Files.createTempFile("cg-youtube", ".json");
-            err = Files.createTempFile("cg-youtube", ".log");
-            run(program, id, inFull, out, err, context);
+            Process process = null;
+            Waiting ready = inFull ? null : waiting.getAndSet(null);
+            if (ready != null && ready.program.equals(program) && ready.process.isAlive()) {
+                try (OutputStream in = ready.process.getOutputStream()) {
+                    in.write((watch(id) + "\n").getBytes(StandardCharsets.UTF_8));
+                    process = ready.process;
+                    out = ready.out;
+                    err = ready.err;
+                } catch (IOException gone) {
+                    ready.discard();
+                }
+            } else if (ready != null) {
+                ready.discard();
+            }
+            boolean stoodBy = process != null;
+            if (process == null) {
+                out = Files.createTempFile("cg-youtube", ".json");
+                err = Files.createTempFile("cg-youtube", ".log");
+                process = start(program, inFull, out, err, "--", watch(id));
+            }
+            await(process, context);
+            // Not standBy(): this is a job already, and one is not started from inside another
+            if (stoodBy) startWaiting();
             if (Files.size(out) > MOST_ANSWER) throw new IllegalStateException("yt-dlp answered too much");
             String json = text(out);
             if (json.trim().isEmpty()) throw new IllegalStateException(why(text(err)));
@@ -177,14 +239,18 @@ public final class CgYouTube {
         }
     }
 
-    /* To files, so nothing has to drain its pipes while this waits */
-    private static void run(Path program, String id, boolean inFull, Path out, Path err, CgJobContext context)
-            throws IOException {
+    private static String watch(String id) {
+        return "https://www.youtube.com/watch?v=" + id;
+    }
+
+    /* To files, so nothing has to drain its pipes while it runs */
+    private static Process start(Path program, boolean inFull, Path out, Path err, String... asked) throws IOException {
         List<String> command = new ArrayList<>(Arrays.asList(program.toString(), "--ignore-config", "--no-playlist",
                 "--no-warnings", "--socket-timeout", "15", "--encoding", "utf-8"));
         // Half the time: the playlist needs no JavaScript run, and no other client asked. The single file does
         if (!inFull) command.add("--no-js-runtimes");
-        command.addAll(Arrays.asList("-J", "--", "https://www.youtube.com/watch?v=" + id));
+        command.add("-J");
+        command.addAll(Arrays.asList(asked));
         ProcessBuilder builder = new ProcessBuilder(command);
         builder.redirectOutput(out.toFile()).redirectError(err.toFile());
         // A game started before the install has a PATH without it, and yt-dlp finds its JavaScript runtime there
@@ -195,7 +261,10 @@ public final class CgYouTube {
         }
         environment.put(key, program.getParent() + File.pathSeparator + environment.getOrDefault(key, "")
                 + File.pathSeparator + String.join(File.pathSeparator, installFolders()));
-        Process process = builder.start();
+        return builder.start();
+    }
+
+    private static void await(Process process, CgJobContext context) {
         long until = System.nanoTime() + PATIENCE_NANOS;
         try {
             while (!process.waitFor(100, TimeUnit.MILLISECONDS)) {

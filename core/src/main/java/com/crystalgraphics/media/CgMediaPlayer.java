@@ -215,6 +215,21 @@ public final class CgMediaPlayer implements AutoCloseable {
         this.wake = wake;
     }
 
+    /* Set for a player that opens nothing until it is asked to play or seek */
+    private boolean deferred;
+
+    /** Before {@link #startDemuxing}. */
+    void deferOpening() {
+        synchronized (this) {
+            deferred = true;
+        }
+    }
+
+    /** Whether it waits for {@link #play} or a seek before opening its source: nothing has been fetched. */
+    public synchronized boolean deferred() {
+        return deferred;
+    }
+
     // -- commands ------------------------------------------------------------------------------------------------
 
     public CgMediaPlayer play() {
@@ -223,6 +238,7 @@ public final class CgMediaPlayer implements AutoCloseable {
             if (ended) seekLocked(0);
             else if (resumeBySeek) seekLocked(currentTime());
             paused = false;
+            deferred = false;
             emit(CgMediaEvent.PLAY);
             if (state.compareTo(ReadyState.HAVE_FUTURE_DATA) >= 0 && !seeking) begin();
             else emit(CgMediaEvent.WAITING);
@@ -767,7 +783,7 @@ public final class CgMediaPlayer implements AutoCloseable {
             boolean step;
             long at = 0;
             synchronized (this) {
-                if (released || error != null) return false;
+                if (released || error != null || deferred) return false;
                 file = demuxer;
                 mine = asked = generation;
                 to = seekTo;
@@ -1417,6 +1433,7 @@ public final class CgMediaPlayer implements AutoCloseable {
         seekTo = seconds;
         steppedTo = Double.NaN;
         heldAsked = 0;
+        deferred = false;
         stepSeek = false;
         generation++;
         // A stream's fetch for where it was is a second or more the new place would wait for

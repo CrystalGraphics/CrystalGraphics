@@ -11357,6 +11357,7 @@ com/crystalgraphics/media/CgMedia
   method public,static open (Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public,static open (Ljava/lang/String;[B)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public,static openFromServer (Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaPlayer;
+  method public,static openOnPlay (Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public,static warm ()V
 com/crystalgraphics/media/CgMediaCaps
   access public,final,record
@@ -11440,6 +11441,7 @@ com/crystalgraphics/media/CgMediaPlayer
   method public colourSpace ()Ljava/lang/String;
   method public connectionSpeed ()J
   method public currentTime ()D
+  method public deferred ()Z
   method public droppedFrames ()J
   method public duration ()D
   method public ended ()Z
@@ -12861,6 +12863,7 @@ com/crystalgraphics/media/youtube/CgYouTube
   method public,static look (Ljava/lang/String;)Lcom/crystalgraphics/job/CgJob;
   method public,static lookAgain (Ljava/lang/String;)Lcom/crystalgraphics/job/CgJob;
   method public,static plays (Ljava/lang/String;)Z
+  method public,static standBy ()V
 com/crystalgraphics/media/youtube/CgYouTubeVideo
   access public,final,record
   extends java/lang/Record

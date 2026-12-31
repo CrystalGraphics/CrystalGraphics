@@ -72,11 +72,28 @@ public final class CgMedia {
     }
 
     public static CgMediaPlayer open(String url) {
+        return open(url, false);
+    }
+
+    /**
+     * As {@link #open(String)}, but nothing is fetched until {@link CgMediaPlayer#play} or a seek, as HTML's
+     * {@code preload="none"}: for a video the player may never start. Its length and size are unknown until then.
+     *
+     * <pre>{@code
+     * CgMediaPlayer trailer = CgMedia.openOnPlay("https://example.com/trailer.mp4");
+     * trailer.play();   // opens it
+     * }</pre>
+     */
+    public static CgMediaPlayer openOnPlay(String url) {
+        return open(url, true);
+    }
+
+    private static CgMediaPlayer open(String url, boolean onPlay) {
         CgHlsSource at = CgWeb.isOfServer(url.trim())
                 ? new CgHlsSource(CgWeb.address(url.trim()), CgByteSource::openFromServer)
                 : new CgHlsSource(url.trim(), CgByteSource::open);
         boolean far = CgWeb.isOfServer(url.trim()) || url.trim().regionMatches(true, 0, "http", 0, 4) && url.contains("://");
-        return player(() -> CgByteSource.open(url), CgMediaCaps.forPath(url), at, far);
+        return player(() -> CgByteSource.open(url), CgMediaCaps.forPath(url), at, far, onPlay);
     }
 
     /** An address a server's UI named: fetched by the server and sent over the game's connection. */
@@ -121,6 +138,11 @@ public final class CgMedia {
      * further ahead, as for a network.
      */
     private static CgMediaPlayer player(Opener source, CgMediaCaps caps, @Nullable CgHlsSource playlists, boolean far) {
+        return player(source, caps, playlists, far, false);
+    }
+
+    private static CgMediaPlayer player(Opener source, CgMediaCaps caps, @Nullable CgHlsSource playlists, boolean far,
+                                        boolean onPlay) {
         CgJobLoop caller = CgJobLoop.current();
         CgMediaPlayer.Opener demuxers = new CgMediaPlayer.Opener() {
             @Override
@@ -136,6 +158,7 @@ public final class CgMedia {
         CgMediaPlayer player = new CgMediaPlayer(demuxers, CgMediaThread.sink(), System::nanoTime, caller::post,
                 CgMediaThread::wake, CgMediaThread.pictures());
         CgMediaThread.add(player);
+        if (onPlay) player.deferOpening();
         player.startDemuxing();
         return player;
     }
