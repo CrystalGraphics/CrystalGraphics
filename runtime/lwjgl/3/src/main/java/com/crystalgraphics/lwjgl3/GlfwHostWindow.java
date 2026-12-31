@@ -62,7 +62,9 @@ public final class GlfwHostWindow implements CgHostWindow.Host {
         if (borderless) {
             int[] left = new int[1], top = new int[1];
             GLFW.glfwGetMonitorPos(monitor, left, top);
-            GLFW.glfwSetWindowMonitor(handle, 0L, left[0], top[0], mode.width(), mode.height(), GLFW.GLFW_DONT_CARE);
+            // A pixel taller than the monitor: at exactly its size a driver makes the window exclusive full screen, and
+            // whatever then takes the focus, such as a screen snip, shows a stale frame. Godot's full screen does this
+            GLFW.glfwSetWindowMonitor(handle, 0L, left[0], top[0], mode.width(), mode.height() + 1, GLFW.GLFW_DONT_CARE);
         } else {
             GLFW.glfwSetWindowMonitor(handle, monitor, 0, 0, mode.width(), mode.height(), mode.refreshRate());
         }
