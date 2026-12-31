@@ -5,6 +5,7 @@ import com.crystalgraphics.media.CgMediaTrack;
 import com.crystalgraphics.media.ffmpeg.FfDecoder;
 import com.crystalgraphics.media.ffmpeg.FfDemuxer;
 import com.crystalgraphics.media.ffmpeg.FfFrame;
+import com.crystalgraphics.media.ffmpeg.Ffmpeg;
 import com.crystalgraphics.media.ffmpeg.FfSurface;
 import com.crystalgraphics.media.gpu.CgVideoTexture;
 import com.crystalgraphics.media.video.CgVideoSurface;
@@ -138,6 +139,21 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
         expected = pixels;
     }
 
+    /**
+     * Loads FFmpeg and makes the device pictures are decoded on, so the first file does not wait for them. Any thread;
+     * {@code CgMedia.warm()} runs it on a worker.
+     */
+    public static void warm() {
+        Ffmpeg.load();
+        shareSurfaces();
+        FfSurface.prepare();
+    }
+
+    private static void shareSurfaces() {
+        boolean shares = CgVideoTexture.takesSurfaces();
+        FfSurface.sharing(shares, shares ? CgRHI.get().d3d11Adapter() : 0);
+    }
+
     /** Whether {@link #describe} works: a native library built before it has not got it. */
     public static boolean canDescribe() {
         return FfPacket.canSetUp();
@@ -250,8 +266,7 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
     @Nullable
     private VideoDecoder decoder(int threads, long most, boolean gpu) throws IOException {
         if (info.videoTrack() < 0) return null;
-        boolean shares = CgVideoTexture.takesSurfaces();
-        FfSurface.sharing(shares, shares ? CgRHI.get().d3d11Adapter() : 0);
+        shareSurfaces();
         return new Pictures(FfDecoder.video(file, file.streams().get(info.videoTrack()), threads, Math.min(most, maxPixels), gpu));
     }
 

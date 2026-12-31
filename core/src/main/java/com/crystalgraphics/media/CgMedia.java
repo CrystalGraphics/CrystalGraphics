@@ -1,5 +1,7 @@
 package com.crystalgraphics.media;
 
+import com.crystalgraphics.job.CgJob;
+import com.crystalgraphics.job.CgJobLane;
 import com.crystalgraphics.job.CgJobLoop;
 import com.crystalgraphics.media.demux.CgFfmpegDemuxer;
 import com.crystalgraphics.media.demux.hls.CgHlsDemuxer;
@@ -7,6 +9,8 @@ import com.crystalgraphics.media.demux.hls.CgHlsPlaylist;
 import com.crystalgraphics.media.demux.hls.CgHlsSource;
 import com.crystalgraphics.storage.web.CgByteSource;
 import com.crystalgraphics.storage.web.CgWeb;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 import javax.annotation.Nullable;
 import java.util.function.Consumer;
@@ -42,7 +46,29 @@ import java.nio.ByteBuffer;
  */
 public final class CgMedia {
 
+    private static final Logger LOG = LogManager.getLogger("CgMedia");
+
     private CgMedia() {
+    }
+
+    /**
+     * Loads the decoding libraries and makes the video device on a worker, so the first file opened does not wait for
+     * them, about a second.
+     *
+     * <pre>{@code
+     * CgMedia.warm();   // something here is likely to play: an editor over files, a media browser
+     * }</pre>
+     *
+     * <p>Returns at once and does nothing the second time. A file opened meanwhile waits for the rest of the load.</p>
+     */
+    public static void warm() {
+        CgJob.executor(CgJobLane.BACKGROUND).execute(() -> {
+            try {
+                CgFfmpegDemuxer.warm();
+            } catch (UnsatisfiedLinkError e) {
+                LOG.warn("Video and compressed audio will not play: {}", e.getMessage());
+            }
+        });
     }
 
     public static CgMediaPlayer open(String url) {

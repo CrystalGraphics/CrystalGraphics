@@ -11357,6 +11357,7 @@ com/crystalgraphics/media/CgMedia
   method public,static open (Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public,static open (Ljava/lang/String;[B)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public,static openFromServer (Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaPlayer;
+  method public,static warm ()V
 com/crystalgraphics/media/CgMediaCaps
   access public,final,record
   extends java/lang/Record
@@ -12238,6 +12239,7 @@ com/crystalgraphics/media/demux/CgFfmpegDemuxer
   method public,static numberFrom (Lcom/crystalgraphics/media/demux/CgDemuxer$Packet;I)V
   method public,static open (Lcom/crystalgraphics/storage/web/CgByteSource;)Lcom/crystalgraphics/media/demux/CgFfmpegDemuxer;
   method public,static open (Lcom/crystalgraphics/storage/web/CgByteSource;Lcom/crystalgraphics/media/CgMediaCaps;)Lcom/crystalgraphics/media/demux/CgFfmpegDemuxer;
+  method public,static warm ()V
 com/crystalgraphics/media/demux/hls/CgHlsDemuxer
   access public,final
   extends java/lang/Object
