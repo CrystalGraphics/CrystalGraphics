@@ -12,6 +12,7 @@ import com.crystalgraphics.mc.modern.platform.gl.GLDeviceModern;
 import com.crystalgraphics.sdl.InputSdl;
 import com.crystalgraphics.sdl.SdlCursorService;
 import com.crystalgraphics.sdl.SdlDisplayScale;
+import com.crystalgraphics.sdl.SdlHostWindow;
 import com.crystalgraphics.sdl.SdlNativeWindow;
 *///?} else {
 import com.crystalgraphics.lwjgl3.ClipboardGlfw;
@@ -212,7 +213,7 @@ public final class PlatformServiceModern implements CgPlatformService {
         CgPlatform.provide(CgInput.HOST, new InputModern(InputSdl.INSTANCE));
         CgPlatform.provide(CgClipboard.HOST, ClipboardSdl.INSTANCE);
         CgDesktopLibrary.installIfPresent(SdlNativeWindow.INSTANCE, SdlNativeWindow::display);
-        CgPlatform.provide(CgHostWindow.HOST, new HostWindowModern(CgHostWindow.Host.NONE));
+        CgPlatform.provide(CgHostWindow.HOST, new HostWindowModern(new SdlHostWindow(PlatformServiceModern::windowHandle)));
         *///?} else {
         CgPlatform.provide(CgCursorService.SERVICE,
                 new GlfwCursorService(PlatformServiceModern::windowHandle));

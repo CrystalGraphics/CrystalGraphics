@@ -9,6 +9,7 @@ import com.crystalgraphics.lifecycle.CgEngineLifecycle;
 import com.crystalgraphics.lwjgl2.JOrbisDecoder;
 import com.crystalgraphics.lwjgl2.Lwjgl2AudioOutput;
 import com.crystalgraphics.lwjgl2.Lwjgl2CursorService;
+import com.crystalgraphics.lwjgl2.Lwjgl2HostWindow;
 import com.crystalgraphics.lwjgl2.ClipboardLwjgl2;
 import com.crystalgraphics.lwjgl2.InputLwjgl2;
 import com.crystalgraphics.mc.legacy.platform.actor.ActorsLegacy;
@@ -80,6 +81,7 @@ import com.crystalgraphics.mc.render.label.CgLabels;
 import com.crystalgraphics.mc.render.tooltip.CgTooltips;
 import com.crystalgraphics.probe.CgPicturesProbe;
 import com.crystalgraphics.probe.CgValuesProbe;
+import net.minecraft.client.Minecraft;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.FMLCommonHandler;
 
@@ -154,7 +156,8 @@ public final class PlatformServiceLegacy implements CgPlatformService {
         CgPlatform.provide(CgGameDirectory.HOST, new GameDirectoryService());
         CgPlatform.provide(CgGameThreads.HOST, new GameThreadsLegacy());
         CgPlatform.provide(CgScreens.HOST, ScreensLegacy.INSTANCE);
-        CgPlatform.provide(CgHostWindow.HOST, new HostWindowLegacy());
+        CgPlatform.provide(CgHostWindow.HOST, new Lwjgl2HostWindow(
+                () -> Minecraft.getMinecraft().isFullScreen(), () -> Minecraft.getMinecraft().toggleFullscreen()));
         CgPlatform.provide(CgContainers.HOST, ContainersLegacy.INSTANCE);
         CgPlatform.provide(CgGameSession.HOST, GameSessionLegacy.INSTANCE);
         CgPlatform.provide(CgHostPictures.HOST, new PicturesLegacy());

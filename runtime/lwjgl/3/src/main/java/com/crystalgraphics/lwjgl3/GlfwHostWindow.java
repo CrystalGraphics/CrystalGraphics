@@ -59,6 +59,13 @@ public final class GlfwHostWindow implements CgHostWindow.Host {
         GLFWVidMode mode = monitor == 0L ? null : GLFW.glfwGetVideoMode(monitor);
         if (mode == null) return () -> { };
         boolean borderless = WINDOWS && decorated(handle, false);
+        if (WINDOWS && !borderless) {
+            Runnable back = Win32Frameless.fill(handle, monitor, mode, x[0], y[0], width[0], height[0]);
+            return () -> {
+                back.run();
+                if (maximised) GLFW.glfwMaximizeWindow(handle);
+            };
+        }
         if (borderless) {
             int[] left = new int[1], top = new int[1];
             GLFW.glfwGetMonitorPos(monitor, left, top);
