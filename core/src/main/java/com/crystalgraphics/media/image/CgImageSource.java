@@ -100,6 +100,22 @@ public final class CgImageSource implements CgReloadable {
         }
     }
 
+    /* The decoded size nearest bucket, but not itself: larger ones first, then the file's own, then smaller */
+    @Nullable
+    CgImage loadedNear(int bucket) {
+        boolean whole = bucket == CgImage.FULL;
+        for (int i = whole ? CgImage.BUCKETS : bucket + 1; i < CgImage.BUCKETS; i++) {
+            CgImage at = buckets[i];
+            if (at != null && at.loaded()) return at;
+        }
+        if (!whole && full.loaded()) return full;
+        for (int i = (whole ? CgImage.BUCKETS : bucket) - 1; i >= 0; i--) {
+            CgImage at = buckets[i];
+            if (at != null && at.loaded()) return at;
+        }
+        return null;
+    }
+
     public CgDecodeRequest request() {
         return CgDecodeRequest.of(name).caps(CgImageCaps.forPath(path)).cancelled(() -> disposed);
     }

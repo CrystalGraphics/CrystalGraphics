@@ -459,6 +459,20 @@ public final class CgImage {
         return source.bucket(wanted);
     }
 
+    /**
+     * Another size of this picture that is decoded, to draw while this one loads: the next larger, else the next
+     * smaller. Null where none is. Asking starts nothing.
+     *
+     * <pre>{@code
+     * CgImage drawn = image.sized(w, h);
+     * if (!drawn.ready() && drawn.standIn() != null) drawn = drawn.standIn();   // ready() started its load
+     * }</pre>
+     */
+    @Nullable
+    public CgImage standIn() {
+        return source.loadedNear(bucket);
+    }
+
     /** Gives back one {@code CgImages.of}. The last frees every size. */
     public void release() {
         CgImages.release(source);

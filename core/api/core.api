@@ -12376,6 +12376,7 @@ com/crystalgraphics/media/image/CgImage
   method public release ()V
   method public remote ()Z
   method public sized (FF)Lcom/crystalgraphics/media/image/CgImage;
+  method public standIn ()Lcom/crystalgraphics/media/image/CgImage;
   method public stream ()Lcom/crystalgraphics/media/image/frames/CgImageStream;
   method public timeline ()Lcom/crystalgraphics/media/image/frames/CgImageTimeline;
   method public version ()I
