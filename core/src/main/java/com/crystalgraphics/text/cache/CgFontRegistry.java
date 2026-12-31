@@ -213,12 +213,12 @@ public class CgFontRegistry {
     /**
      * Render-thread time a frame may spend rasterising the bitmap glyphs its draws miss, in nanoseconds; past it they
      * go to the workers and draw a frame or two later. Chromium rasterises a frame's glyphs inside that frame; this
-     * keeps that while bounding a cold screen of thousands to one long frame, not a stall. At some 20 us a glyph, 2 ms
-     * is about a hundred, so a zoom step takes a few frames.
+     * keeps that while bounding a cold screen of thousands to one long frame, not a stall. At some 20 us a glyph, 4 ms
+     * is about two hundred, so a zoom step takes a frame or two.
      * {@code -Dcrystalgraphics.text.inlineGlyphMs=<ms>} sets it; 0 sends every miss to the workers.
      */
     private static final long INLINE_NANOS_PER_FRAME =
-            (long) (CgVar.number("crystalgraphics.text.inlineGlyphMs", 2f, 0f, 100f,
+            (long) (CgVar.number("crystalgraphics.text.inlineGlyphMs", 4f, 0f, 100f,
             CgVar.DEV | CgVar.RESTART, "Milliseconds a frame spends generating missing glyphs itself; 0 sends every miss to the workers.").get() * 1_000_000f);
 
     /** Time spent inline this frame. @see #INLINE_NANOS_PER_FRAME */

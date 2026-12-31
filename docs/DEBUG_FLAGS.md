@@ -368,7 +368,7 @@ The 1.7.10 hotswap plugin and integration test run before CrystalGraphics' class
 |---|---|---|---|
 | `crystalgraphics.text.deterministicGlyphs` | true, false | `false` | Every glyph job runs on the thread that asks for it, in the order asked, so the atlas fills the same way every run: for pixel comparisons of text, never for play. Read at launch. |
 | `crystalgraphics.text.gamma` | true, false | `true` | What a new text renderer starts with: Skia's text gamma and contrast; false draws coverage exactly as rasterised, for comparing. |
-| `crystalgraphics.text.inlineGlyphMs` | 0.0 to 100.0 | `2.0` | Milliseconds a frame spends generating missing glyphs itself; 0 sends every miss to the workers. Read at launch. |
+| `crystalgraphics.text.inlineGlyphMs` | 0.0 to 100.0 | `4.0` | Milliseconds a frame spends generating missing glyphs itself; 0 sends every miss to the workers. Read at launch. |
 | `crystalgraphics.text.replay` | true, false | `true` | Replay unchanged text draws; off records every draw, for comparison. Read at launch. |
 | `crystalgraphics.text.traceQuadLoop` | true, false | `false` | Time every iteration of text's quad-submission loop and report the slowest: tells a blocking call inside the loop from the render thread being descheduled. Costs a fifth of the loop. Read at launch. |
 
