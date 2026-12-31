@@ -1,5 +1,6 @@
 package com.crystalgraphics.desktophost;
 
+import com.crystalgraphics.desktop.DesktopAlert;
 import com.crystalgraphics.desktop.DesktopClipboard;
 import com.crystalgraphics.desktop.DesktopDrag;
 import com.crystalgraphics.desktop.DesktopFileDialog;
@@ -10,6 +11,7 @@ import com.crystalgraphics.platform.CgFileDialog;
 import com.crystalgraphics.platform.CgFileIcons;
 import com.crystalgraphics.platform.CgMediaControls;
 import com.crystalgraphics.platform.CgPlatform;
+import com.crystalgraphics.platform.CgSystemSounds;
 import com.crystalgraphics.platform.input.CgClipboard;
 import com.crystalgraphics.platform.input.CgDragDrop;
 import com.crystalgraphics.platform.input.CgModifiers;
@@ -23,8 +25,8 @@ import java.util.function.LongSupplier;
 
 /**
  * The adapter between the engine and the Natives {@code desktop} library: answers {@link CgClipboard} with
- * {@link DesktopClipboard}, {@link CgDragDrop} with {@link DesktopDrag}, {@link CgFileIcons} with {@link DesktopIcons}
- * and {@link CgMediaControls} with {@link DesktopMediaControls}.
+ * {@link DesktopClipboard}, {@link CgDragDrop} with {@link DesktopDrag}, {@link CgFileIcons} with {@link DesktopIcons},
+ * {@link CgSystemSounds} with {@link DesktopAlert} and {@link CgMediaControls} with {@link DesktopMediaControls}.
  *
  * <p>Nothing calls it by name. It is listed as a {@link CgDesktopLibrary} service, so putting this module on a
  * classpath is what turns it on:</p>
@@ -47,6 +49,7 @@ public final class DesktopLibraryHost implements CgDesktopLibrary {
         CgPlatform.provide(CgClipboard.HOST, new Clipboard());
         CgPlatform.provide(CgDragDrop.HOST, new Drops(nativeWindow, nativeDisplay));
         CgPlatform.provide(CgFileIcons.HOST, new Icons());
+        CgPlatform.provide(CgSystemSounds.HOST, DesktopAlert::play);
         if (DesktopMediaControls.isAvailable()) CgPlatform.provide(CgMediaControls.HOST, new Media(nativeWindow));
         if (DesktopFileDialog.isAvailable()) CgPlatform.provide(CgFileDialog.HOST, new Dialogs(nativeWindow));
     }
