@@ -78,6 +78,11 @@ public interface CgDemuxer extends Closeable {
         return -1;
     }
 
+    /** How fast it has been arriving from a network, in bits a second; 0 where that is not measured. */
+    default long connectionSpeed() {
+        return 0;
+    }
+
     /** Where playing has got to, in microseconds: how much of what was read is still to be played. */
     default void playingAt(long micros) {
     }
@@ -172,6 +177,11 @@ public interface CgDemuxer extends Closeable {
 
         /** Leave pictures on the card where it can, as {@link CgVideoFrame#surface()}. */
         default void keepOnGpu(boolean keep) {}
+
+        /** Whether the GPU decoded the last picture. */
+        default boolean hardware() {
+            return false;
+        }
 
         /** Behind: skip what no other frame needs. */
         void hurry(boolean on);

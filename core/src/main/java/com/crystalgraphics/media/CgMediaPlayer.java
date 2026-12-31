@@ -520,6 +520,14 @@ public final class CgMediaPlayer implements AutoCloseable {
         return demuxer == null ? -1 : demuxer.playingQuality();
     }
 
+    /**
+     * How fast a stream has been arriving, in bits a second, as Auto quality goes by it; 0 for a file, and before
+     * anything has arrived.
+     */
+    public synchronized long connectionSpeed() {
+        return demuxer == null ? 0 : demuxer.connectionSpeed();
+    }
+
     /** Keeps one of {@link #qualities}, fetching again from where it is; -1 returns to Auto from the next segment. */
     public CgMediaPlayer quality(int index) {
         synchronized (this) {
@@ -1047,6 +1055,37 @@ public final class CgMediaPlayer implements AutoCloseable {
         CgTexture picture = frame(own);
         CgRenderer.executeNow(own);
         return picture;
+    }
+
+    /** Whether the GPU decoded the last picture; false before the first. */
+    public boolean hardwareDecoding() {
+        CgMediaVideo frames = video;
+        return frames != null && frames.onGpu;
+    }
+
+    /**
+     * The film's colours, as its transfer and primaries: {@code "bt709 / bt709"}, {@code "pq / bt2020"}. Empty before
+     * the first picture, or where the file says neither.
+     */
+    public String colourSpace() {
+        CgMediaVideo frames = video;
+        if (frames == null) return "";
+        String transfer = switch (frames.transfer) {
+            case 1, 6, 14, 15 -> "bt709";
+            case 13 -> "srgb";
+            case 16 -> "pq";
+            case 18 -> "hlg";
+            default -> "";
+        };
+        String primaries = switch (frames.primaries) {
+            case 1 -> "bt709";
+            case 5, 6, 7 -> "bt601";
+            case 9 -> "bt2020";
+            case 11, 12 -> "p3";
+            default -> "";
+        };
+        if (transfer.isEmpty() && primaries.isEmpty()) return "";
+        return (transfer.isEmpty() ? "unstated" : transfer) + " / " + (primaries.isEmpty() ? "unstated" : primaries);
     }
 
     /** Pictures that came too late to be shown. */

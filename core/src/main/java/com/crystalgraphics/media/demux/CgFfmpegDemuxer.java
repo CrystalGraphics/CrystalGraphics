@@ -316,6 +316,11 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
         /** Surfaces taken from a frame while the card was still copying from them. */
         private final List<SharedSurface> spares = new ArrayList<>();
 
+        @Override
+        public boolean hardware() {
+            return decoder.hardware();
+        }
+
         private Pictures(FfDecoder decoder) {
             this.decoder = decoder;
         }

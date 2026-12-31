@@ -404,6 +404,11 @@ public final class CgHlsDemuxer implements CgDemuxer {
     }
 
     @Override
+    public long connectionSpeed() {
+        return abr == null || !abr.measured() ? 0 : (long) abr.estimate();
+    }
+
+    @Override
     public void playingAt(long micros) {
         playing = micros;
     }

@@ -73,6 +73,11 @@ final class CgHlsAbr {
         else if (!adaptive) level = ladder.size() - 1;
     }
 
+    /** Whether {@link #estimate} rests on anything that has arrived. */
+    boolean measured() {
+        return fast.weight >= 0.001;
+    }
+
     /** Bits a second. */
     double estimate() {
         return fast.weight < 0.001 ? assumed : Math.min(fast.get(), slow.get());

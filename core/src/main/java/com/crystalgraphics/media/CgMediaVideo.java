@@ -35,6 +35,9 @@ final class CgMediaVideo {
     /** Null while {@link #suspended}; the job's. */
     @Nullable
     private volatile CgDemuxer.VideoDecoder decoder;
+    /** Of the last picture decoded: who decoded it, and its colours as FFmpeg numbers them. */
+    volatile boolean onGpu;
+    volatile int primaries, transfer;
     private final Reopen reopen;
     /** Nothing has drawn it for long: the job gives the decoder back, and makes another once this clears. */
     volatile boolean suspended;
@@ -268,6 +271,9 @@ final class CgMediaVideo {
         decoder.keepOnGpu(staging && CgVideoTexture.takesSurfaces());
         int result = decoder.decode(frame);
         if (result > 0) {
+            onGpu = decoder.hardware();
+            primaries = frame.primaries();
+            transfer = frame.transfer();
             keep(frame);
             return true;
         }
