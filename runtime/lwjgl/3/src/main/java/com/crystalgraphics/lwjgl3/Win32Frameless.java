@@ -41,8 +41,8 @@ final class Win32Frameless {
      */
     private static final int COVER_STYLE = 0x80000000 | 0x10000000 | 0x000D;
     private static final int BLACK_BRUSH = 4;
-    // SRCCOPY | CAPTUREBLT: layered windows too
-    private static final int COPY_ALL = 0x00CC0020 | 0x40000000;
+    // Without CAPTUREBLT: the composed screen has layered windows already
+    private static final int SRCCOPY = 0x00CC0020;
     // ITaskbarList2's place in its vtable: after IUnknown's three and ITaskbarList's five
     private static final int RELEASE = 2, HR_INIT = 3, MARK_FULLSCREEN = 8;
 
@@ -107,7 +107,7 @@ final class Win32Frameless {
         int copied = (Integer) call("PPPPPPPI",
                 new Class<?>[] {long.class, long.class, long.class, int.class, int.class, long.class, long.class,
                         int.class, long.class, int.class, long.class, int.class, long.class},
-                into, 0L, 0L, width, height, screen, (long) x, y, (long) COPY_ALL, 0, 0L, 0,
+                into, 0L, 0L, width, height, screen, (long) x, y, (long) SRCCOPY, 0, 0L, 0,
                 address("gdi32", "BitBlt"));
         // Raw, with an argument to spare: LWJGL refuses the screen's null window
         call("PPI", new Class<?>[] {long.class, long.class, int.class, long.class},
