@@ -155,6 +155,11 @@ final class CgHlsStream implements CgByteSource {
     }
 
     private CgHlsStore.Want want(CgHlsPlaylist.Range range) {
+        return want(list, range);
+    }
+
+    /* As a reader of {@code list} asks the store for it */
+    static CgHlsStore.Want want(CgHlsSource list, CgHlsPlaylist.Range range) {
         return new CgHlsStore.Want(list, range.uri(), range.offset(), range.length(), MOST_SEGMENT);
     }
 

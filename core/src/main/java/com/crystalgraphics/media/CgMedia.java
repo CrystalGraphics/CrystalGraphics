@@ -166,20 +166,33 @@ public final class CgMedia {
     private static CgMediaPlayer.Opened demuxer(Opener source, CgMediaCaps caps, @Nullable CgHlsSource playlists,
                                                 boolean far, boolean pictures, Consumer<Closeable> opening)
             throws IOException {
+        // Named as a playlist, it is not fetched once to see that it is one and again to read it
+        if (playlists != null && namesPlaylist(playlists.url())) return stream(playlists, caps, far, pictures, opening);
         CgByteSource bytes = source.open();
         opening.accept(bytes);
         try {
             if (playlists != null && isPlaylist(bytes)) {
                 bytes.close();
-                CgHlsDemuxer stream = pictures ? CgHlsDemuxer.openForPictures(playlists, caps, opening)
-                        : CgHlsDemuxer.open(playlists, caps, opening);
-                return new CgMediaPlayer.Opened(stream, stream::stop, far);
+                return stream(playlists, caps, far, pictures, opening);
             }
             return new CgMediaPlayer.Opened(CgFfmpegDemuxer.open(bytes, caps), bytes, far);
         } catch (IOException | RuntimeException | UnsatisfiedLinkError e) {
             bytes.close();
             throw e;
         }
+    }
+
+    private static CgMediaPlayer.Opened stream(CgHlsSource playlists, CgMediaCaps caps, boolean far, boolean pictures,
+                                               Consumer<Closeable> opening) throws IOException {
+        CgHlsDemuxer stream = pictures ? CgHlsDemuxer.openForPictures(playlists, caps, opening)
+                : CgHlsDemuxer.open(playlists, caps, opening);
+        return new CgMediaPlayer.Opened(stream, stream::stop, far);
+    }
+
+    private static boolean namesPlaylist(String url) {
+        int query = url.indexOf('?');
+        String path = query < 0 ? url : url.substring(0, query);
+        return path.regionMatches(true, path.length() - 5, ".m3u8", 0, 5);
     }
 
     private static boolean isPlaylist(CgByteSource bytes) throws IOException {

@@ -238,7 +238,10 @@ public final class CgMediaPlayer implements AutoCloseable {
             if (ended) seekLocked(0);
             else if (resumeBySeek) seekLocked(currentTime());
             paused = false;
-            deferred = false;
+            if (deferred) {
+                deferred = false;
+                notifyAll();   // the demux thread, at once rather than at its next look
+            }
             emit(CgMediaEvent.PLAY);
             if (state.compareTo(ReadyState.HAVE_FUTURE_DATA) >= 0 && !seeking) begin();
             else emit(CgMediaEvent.WAITING);

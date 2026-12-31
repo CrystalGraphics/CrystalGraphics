@@ -15,6 +15,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.Locale;
 import java.util.function.Consumer;
 
@@ -291,6 +293,9 @@ public final class CgHlsDemuxer implements CgDemuxer {
             playlist = source.load();
             if (playlist.master()) throw new IOException("An HLS variant that is another master playlist");
         }
+        // The separate audio's playlist and first segments, fetched while the video opens
+        CompletableFuture<CgHlsPlaylist> heardList = null;
+        if (rendition != null) heardList = fetchEarly(master.beside(rendition.uri()));
         abr = moves;
         qualities = Collections.unmodifiableList(offered);
         main = new Input(source, playlist, moves);
@@ -298,7 +303,7 @@ public final class CgHlsDemuxer implements CgDemuxer {
         if (rendition != null) {
             CgHlsSource at = master.beside(rendition.uri());
             try {
-                other = new Input(at, at.load(), null);
+                other = new Input(at, await(heardList), null);
             } catch (IOException e) {
                 main.close();
                 throw e;
@@ -314,6 +319,39 @@ public final class CgHlsDemuxer implements CgDemuxer {
         boolean sized = moves != null && top.width() > 0 && of.videoTrack() >= 0;
         info = new Info(live ? -1 : (long) (seconds * 1e6), audio, of.videoTrack(), sized ? top.width() : of.width(),
                 sized ? top.height() : of.height(), of.frameRate(), of.title());
+    }
+
+    /* The playlist at once, and its first two segments into the store behind it, where a reader finds them */
+    private CompletableFuture<CgHlsPlaylist> fetchEarly(CgHlsSource at) {
+        CompletableFuture<CgHlsPlaylist> list = new CompletableFuture<>();
+        Thread thread = new Thread(() -> {
+            try {
+                CgHlsPlaylist playlist = at.load();
+                list.complete(playlist);
+                if (forPictures || !playlist.ended()) return;
+                List<CgHlsPlaylist.Segment> segments = playlist.segments();
+                for (int i = 0; i < Math.min(2, segments.size()) && !closed; i++) {
+                    store.get(CgHlsStream.want(at, segments.get(i).at()), source -> {
+                        if (closed) source.close();
+                    }, () -> closed);
+                }
+            } catch (IOException | RuntimeException e) {
+                // The reader asks for it again, and says why it cannot
+                list.completeExceptionally(e);
+            }
+        }, "crystalgraphics-media-fetch");
+        thread.setDaemon(true);
+        thread.start();
+        return list;
+    }
+
+    private static CgHlsPlaylist await(CompletableFuture<CgHlsPlaylist> list) throws IOException {
+        try {
+            return list.join();
+        } catch (CompletionException e) {
+            if (e.getCause() instanceof IOException cause) throw cause;
+            throw new IOException(e.getCause());
+        }
     }
 
     /** @param opening given what ends the open from another thread, before anything is fetched */
