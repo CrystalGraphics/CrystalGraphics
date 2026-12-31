@@ -427,11 +427,25 @@ public final class CgMediaPlayer implements AutoCloseable {
         return demuxer == null || demuxer.holds((long) (seconds * 1e6));
     }
 
-    /** How far from the start is decoded and ready, in seconds. */
+    /* What the demuxer held last it was asked, and when: asked a few times a second, not each redraw */
+    private long heldUntil, heldAsked;
+
+    /**
+     * How far from the start is ready, in seconds: what a stream has fetched past where it is, else what is decoded.
+     */
     public synchronized double buffered() {
         double at = currentTime();
         double ahead = voice == null || seeking ? 0 : voice.ring().queued() / (double) RATE * playbackRate;
-        return Double.isNaN(duration()) ? at + ahead : Math.min(duration(), at + ahead);
+        double to = at + ahead;
+        if (demuxer != null) {
+            long now = nanos.getAsLong();
+            if (heldAsked == 0 || now - heldAsked > 200_000_000L) {
+                heldUntil = demuxer.heldUntil((long) (at * 1e6));
+                heldAsked = now;
+            }
+            to = Math.max(to, heldUntil / 1e6);
+        }
+        return Double.isNaN(duration()) ? to : Math.min(duration(), to);
     }
 
     public synchronized boolean hasAudio() {
@@ -1402,6 +1416,7 @@ public final class CgMediaPlayer implements AutoCloseable {
     private void seekLocked(double seconds) {
         seekTo = seconds;
         steppedTo = Double.NaN;
+        heldAsked = 0;
         stepSeek = false;
         generation++;
         // A stream's fetch for where it was is a second or more the new place would wait for

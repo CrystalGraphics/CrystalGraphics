@@ -12144,6 +12144,7 @@ com/crystalgraphics/media/demux/CgDemuxer
   method public codecData (I)[B
   method public connectionSpeed ()J
   method public fonts ()Ljava/util/List;
+  method public heldUntil (J)J
   method public holds (J)Z
   method public interrupt ()V
   method public playingAt (J)V
@@ -12251,6 +12252,7 @@ com/crystalgraphics/media/demux/hls/CgHlsDemuxer
   method public codecData (I)[B
   method public connectionSpeed ()J
   method public fonts ()Ljava/util/List;
+  method public heldUntil (J)J
   method public holds (J)Z
   method public info ()Lcom/crystalgraphics/media/demux/CgDemuxer$Info;
   method public interrupt ()V

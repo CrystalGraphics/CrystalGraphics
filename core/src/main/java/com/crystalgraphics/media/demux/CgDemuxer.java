@@ -60,6 +60,11 @@ public interface CgDemuxer extends Closeable {
         return true;
     }
 
+    /** Any thread, and never waits: how far from {@code micros} on is in memory; {@code micros} where none says. */
+    default long heldUntil(long micros) {
+        return micros;
+    }
+
     /** Whether a seek costs little enough to be made just to look: not over a stream of segments. */
     default boolean cheapSeeks() {
         return true;

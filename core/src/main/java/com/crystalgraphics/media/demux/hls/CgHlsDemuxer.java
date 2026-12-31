@@ -169,6 +169,21 @@ public final class CgHlsDemuxer implements CgDemuxer {
             return false;
         }
 
+        /* The end of the run of held segments from the one at micros, which is playing whether or not it is held */
+        private long heldUntil(long micros) {
+            CgHlsPlaylist.Segment playing = segmentAt(micros);
+            double end = 0;
+            boolean any = false;
+            for (CgHlsPlaylist.Segment segment : playlist.segments()) {
+                if (segment.sequence() > playing.sequence()) {
+                    if (!holds(segment.sequence())) break;
+                    any = true;
+                } else if (segment.sequence() == playing.sequence()) any = holds(segment.sequence());
+                end += segment.duration();
+            }
+            return any ? Math.max(micros, (long) (end * 1e6)) : micros;
+        }
+
         private CgHlsPlaylist.Segment segmentAt(long micros) {
             double at = 0;
             CgHlsPlaylist.Segment into = playlist.segments().get(0);
@@ -538,6 +553,14 @@ public final class CgHlsDemuxer implements CgDemuxer {
         Input other = sound;
         return main.holds(main.segmentAt(micros).sequence())
                 && (other == null || other.holds(other.segmentAt(micros).sequence()));
+    }
+
+    @Override
+    public long heldUntil(long micros) {
+        if (live) return micros;
+        Input other = sound;
+        long end = main.heldUntil(micros);
+        return other == null ? end : Math.min(end, other.heldUntil(micros));
     }
 
     /** A live stream stays where it is. */
