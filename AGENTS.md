@@ -55,6 +55,18 @@ dev clients, `serverSmoke`, `prodSmoke` — is CrystalGUI's: this mod alone draw
 
 ---
 
+## Running tests
+
+**Never Gradle.** From CrystalGUI's root, which holds this submodule:
+
+```bash
+python -I tools/quicktest/qt.py CgAnimationTest CgCommandsTest   # name classes, never the whole suite
+```
+
+Gradle's test tasks are for when `qt.py` itself fails to run them. `:core:unicode` and the build checks stay Gradle's.
+
+---
+
 ## Render testing — the GL debug harness
 
 For anything that touches rendering, shaders, FBOs, text or atlases, **test in the harness, not

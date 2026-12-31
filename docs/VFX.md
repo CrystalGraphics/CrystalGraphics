@@ -2244,7 +2244,7 @@ In game and in the harness, `vfx-modules` is a station per feature, replayed eve
 | Particle strips | a Cascade trail behind every particle (sparks, embers, fireworks); Niagara's ribbons through particles |
 | Flocking | spirits round a heart, a school round a vortex, a murmuration of embers |
 
-Unit tests (`./gradlew :core:test --tests "<class>"`): `CgVfxLookTest`, `CgVfxEndingTest`,
+Unit tests (`python -I tools/quicktest/qt.py <class>`, from CrystalGUI's root): `CgVfxLookTest`, `CgVfxEndingTest`,
 `CgPropertyRowsTest`, `CgVfxCueTest`, `CgVfxAuthorityTest`, `CgVfxHitsTest`, `CgVfxOwnerTest`, `CgVfxStartAtTest`,
 `CgVfxSmokeFillTest`, `CgVfxSortGroupTest`.
 Every shipped shader, each keyword variant, builds a pipeline on both devices in `:runtime:lwjgl:vulkan:test --tests

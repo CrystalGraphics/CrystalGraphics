@@ -22,8 +22,8 @@ Every engine switch is a variable (`com.crystalgraphics.variable.CgVar`): typed,
   launch.
 - Declaring a new switch: a `static final CgVar` beside what reads it, in the package that owns it, with a description.
   `RawPropertyReadsTest` fails on a `System.getProperty("crystalgraphics...")` anywhere else, and this file's table
-  is regenerated from the registry by `DebugFlagsDocTest` (`./gradlew :core:test --tests
-  "com.crystalgraphics.variable.DebugFlagsDocTest"`): it rewrites the file and fails, and you commit the diff.
+  is regenerated from the registry by `DebugFlagsDocTest` (`python -I tools/quicktest/qt.py DebugFlagsDocTest`, from
+  CrystalGUI's root): it rewrites the file and fails, and you commit the diff.
 
 ## Read before the engine loads
 
