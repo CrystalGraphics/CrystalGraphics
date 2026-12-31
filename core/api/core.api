@@ -2486,6 +2486,7 @@ com/crystalgraphics/api/canvas/CgCanvas
   method public fill (Lcom/crystalgraphics/api/vector/CgVectorPath;I)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public fill (Lcom/crystalgraphics/api/vector/CgVectorPath;Lcom/crystalgraphics/api/paint/CgPaint;)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public flatLayer (FFFF)Lcom/crystalgraphics/api/canvas/CgCanvasLayer;
+  method public glyphSnap (Z)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public hold (Lcom/crystalgraphics/api/canvas/CgFrameHold;)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public image (Lcom/crystalgraphics/api/paint/brush/CgBrush;FFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public image (Lcom/crystalgraphics/api/texture/CgTexture;FFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;
@@ -24307,7 +24308,7 @@ com/crystalgraphics/text/render/CgTextBatch
   method public camera (Lorg/joml/Matrix4fc;Lorg/joml/Matrix4fc;FF)Lcom/crystalgraphics/text/render/CgTextBatch;
   method public capture (Lcom/crystalgraphics/text/render/CgTextDraw;Lcom/crystalgraphics/text/render/CgTextCapture;)Z
   method public degradedDraws ()J
-  method public draw (Lcom/crystalgraphics/api/text/CgText;FFILorg/joml/Matrix4f;IIILcom/crystalgraphics/text/render/CgTextGamma;)Z
+  method public draw (Lcom/crystalgraphics/api/text/CgText;FFILorg/joml/Matrix4f;IIILcom/crystalgraphics/text/render/CgTextGamma;Z)Z
   method public draw (Lcom/crystalgraphics/text/render/CgTextDraw;)Z
   method public draw (Lorg/joml/Matrix4f;IIIF)Lcom/crystalgraphics/text/render/CgTextDraw;
   method public incompleteDraws ()J
@@ -24381,6 +24382,7 @@ com/crystalgraphics/text/render/CgTextDraw
   method public,static detached ()Lcom/crystalgraphics/text/render/CgTextDraw;
   method public,static queued (Ljava/util/function/Consumer;)Lcom/crystalgraphics/text/render/CgTextDraw;
 com/crystalgraphics/text/render/CgTextGamma
+  method public glyphSnap (Z)Lcom/crystalgraphics/text/render/CgTextDraw;
   access public,final,record
   extends java/lang/Record
   field public,static,final DEFAULT Lcom/crystalgraphics/text/render/CgTextGamma;

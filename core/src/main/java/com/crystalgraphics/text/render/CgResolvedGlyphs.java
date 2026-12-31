@@ -142,7 +142,7 @@ final class CgResolvedGlyphs {
 
     int resolve(CgTextLayout layout, float x, float y, long frame,
                 boolean world, float effectiveTargetPx, boolean wantMsdf, boolean large,
-                CgFontKey fontKey, int rgba, float posedOriginX, float pixelsPerUnit) {
+                CgFontKey fontKey, int rgba, float posedOriginX, float pixelsPerUnit, boolean snap) {
         basePx = fontKey.getTargetPx();
         hasDeferredGlyphs = false;
         hasPictures = false;
@@ -167,7 +167,8 @@ final class CgResolvedGlyphs {
         // has its distance-field early-return to prevent, reintroduced one level up where matches()
         // cannot see it. Costs nothing to exclude: the bitmap/MSDF handoff is the same 32px as
         // CgGlyphKey.SUB_PIXEL_BUCKET_MAX_PX, so anything taking the MSDF path has no buckets anyway.
-        boolean subPixelApplies = !world && !wantMsdf;
+        // Buckets are the raster half of the snap: off the grid, a glyph keeps the unshifted one
+        boolean subPixelApplies = !world && !wantMsdf && snap;
 
         // The RAW phase drives the buckets and a coarser one keys the entry -- see posePhaseKey.
         // Keying on the raw fraction would mint a fresh entry for every sub-pixel step of a moving
@@ -178,7 +179,7 @@ final class CgResolvedGlyphs {
         CgGlyphPlacementCache.Key key = lookup;
         CgGlyphPlacementCache.Entry hit;
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT_DETAIL, "placementCache.lookup")) {
-            key.set(layout, wantMsdf, fontKey, rgba, subPixelApplies ? posePhaseKey(posedOriginX) : large ? LARGE_KEY : 0);
+            key.set(layout, wantMsdf, fontKey, rgba, subPixelApplies ? posePhaseKey(posedOriginX) : large ? LARGE_KEY : !snap && !world && !wantMsdf ? UNSNAPPED_KEY : 0);
             hit = CgGlyphPlacementCache.get(key, effectiveTargetPx, pixelsPerUnit, contentGeneration, evictionGeneration, frame);
         }
         if (hit != null) {
@@ -213,7 +214,7 @@ final class CgResolvedGlyphs {
 
         int glyphCount;
         try (CgTrace.Zone ignored = CgTrace.zone(CgChannels.TEXT_DETAIL, "glyph.flatten")) {
-            glyphCount = flatten(layout, world, effectiveTargetPx, wantMsdf, rgba, posePhase, pixelsPerUnit);
+            glyphCount = flatten(layout, world || !snap, effectiveTargetPx, wantMsdf, rgba, posePhase, pixelsPerUnit);
         }
         // Salvage already-converged placements from the stale entry we're replacing, so a
         // refresh only re-queries the glyphs that can actually still improve. See
@@ -473,6 +474,8 @@ final class CgResolvedGlyphs {
 
     /** The cache key's phase for a large draw: a field has no phase of its own, and both fields of a layout are kept. */
     private static final int LARGE_KEY = -1;
+    /** An unsnapped draw's glyphs keep no bucket, so they share no entry with a snapped one's. */
+    private static final int UNSNAPPED_KEY = -2;
 
     /**
      * Cache-key resolution for the pose's sub-pixel phase.

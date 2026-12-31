@@ -123,6 +123,7 @@ public final class CgCanvas {
     private float targetHeight;
     private float scale = 1f;
     boolean snap = true;
+    boolean glyphSnap = true;
     /** Set while a picture draws: its small axis-aligned paths come from the path cache even off the pixel grid, filtered where they land. */
     boolean subpixelPaths;
 
@@ -207,7 +208,7 @@ public final class CgCanvas {
         d = scale;
         b = c = tx = ty = 0f;
         opacity = intensity = 1f;
-        snap = true;
+        snap = glyphSnap = true;
         resetClip();
         cullX0 = cullY0 = 0f;
         cullX1 = camera.width();
@@ -344,7 +345,7 @@ public final class CgCanvas {
 
     // ── State ──────────────────────────────────────────────────────────
 
-    /** Pushes the transform, opacity, intensity, clip and pixel snapping; {@link #restore} pops them. */
+    /** Pushes the transform, opacity, intensity, clip, pixel and glyph snapping; {@link #restore} pops them. */
     public CgCanvas save() {
         if ((depth + 1) * SAVED > stack.length) stack = Arrays.copyOf(stack, stack.length * 2);
         int o = depth++ * SAVED;
@@ -365,7 +366,7 @@ public final class CgCanvas {
         stack[o + 14] = Float.intBitsToFloat(clipNode);
         stack[o + 15] = Float.intBitsToFloat(base);
         stack[o + 16] = Float.intBitsToFloat(clipBase);
-        stack[o + 17] = snap ? 1f : 0f;
+        stack[o + 17] = (snap ? 1f : 0f) + (glyphSnap ? 2f : 0f);
         stack[o + 18] = Float.intBitsToFloat(effect);
         stack[o + 19] = cullX0;
         stack[o + 20] = cullY0;
@@ -408,7 +409,9 @@ public final class CgCanvas {
         if (savedBase != base) nodeStale = true;
         base = savedBase;
         clipBase = Float.floatToRawIntBits(stack[o + 16]);
-        snap = stack[o + 17] != 0f;
+        int snaps = (int) stack[o + 17];
+        snap = (snaps & 1) != 0;
+        glyphSnap = (snaps & 2) != 0;
         effect = Float.floatToRawIntBits(stack[o + 18]);
         cullX0 = stack[o + 19];
         cullY0 = stack[o + 20];
@@ -505,6 +508,21 @@ public final class CgCanvas {
     /** Whether {@link #pixelSnap(boolean)} is on now. */
     public boolean pixelSnap() {
         return snap;
+    }
+
+    /**
+     * Whether later text's glyphs sit on the pixel grid; on by default, apart from {@link #pixelSnap}. Turn it off
+     * while text is moving, so it slides between pixels instead of stepping, and on again where it comes to rest.
+     *
+     * <pre>{@code
+     * canvas.save().glyphSnap(!sliding);
+     * canvas.text(title, x, y);
+     * canvas.restore();
+     * }</pre>
+     */
+    public CgCanvas glyphSnap(boolean on) {
+        glyphSnap = on;
+        return this;
     }
 
     /** Clips later items to a rect, intersected with the clip now. */

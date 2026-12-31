@@ -224,10 +224,11 @@ public final class CgTextBatch {
      * @return whether everything drew as asked; false while a glyph or shadow is still generating
      */
     public boolean draw(CgText text, float x, float y, int argb, Matrix4f pose, int clip, int spatial, int effect,
-                        CgTextGamma gamma) {
+                        CgTextGamma gamma, boolean glyphSnap) {
         // A draw's constraints are screen pixels; the value's are the pose's units
         float scale = CgTextRaster.maxScale(pose);
-        CgTextDraw draw = scratch.reset().of(text).at(x, y).color(argb).pose(pose).clip(clip).node(spatial, effect).gamma(gamma);
+        CgTextDraw draw = scratch.reset().of(text).at(x, y).color(argb).pose(pose).clip(clip).node(spatial, effect).gamma(gamma)
+                .glyphSnap(glyphSnap);
         draw.constraints(text.maxWidth() * scale, text.maxHeight() * scale);
         return draw(draw);
     }
@@ -751,7 +752,7 @@ public final class CgTextBatch {
             synchronized (registry) {
                 // 0: a glyph's colour is its span's, or none, so a fill tells a span's colour from its own paint.
                 glyphCount = resolvedGlyphs.resolve(layout, originX, originY, frame, world,
-                        effectiveTargetPx, wantMsdf, large, fontKey, 0, posePhase.x, 1f / bitmapScale);
+                        effectiveTargetPx, wantMsdf, large, fontKey, 0, posePhase.x, 1f / bitmapScale, draw.glyphSnap);
             }
         }
         CgTrace.counter(CgChannels.TEXT, "draw.glyphCount", glyphCount);
@@ -993,7 +994,7 @@ public final class CgTextBatch {
         if (keys > sortKeys.length) sortKeys = Arrays.copyOf(sortKeys, Math.max(keys, sortKeys.length * 2));
 
         // Snap to pixels on screen only: in the world a block spans under a unit and every glyph would floor together.
-        boolean pixelSnap = !world;
+        boolean pixelSnap = !world && draw.glyphSnap;
         if (pixelSnap) inverseModelView.set(pixelPose).invert();
         float devicePerLocal = effectiveTargetPx / (float) Math.max(1, baseTargetPx);
 

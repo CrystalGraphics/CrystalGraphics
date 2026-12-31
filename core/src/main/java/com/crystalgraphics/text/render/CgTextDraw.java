@@ -87,6 +87,7 @@ public final class CgTextDraw {
     int clip;
     int spatialNode, effectNode;
     CgTextGamma gamma = CgTextGamma.initial();
+    boolean glyphSnap = true;
     @Nullable
     private String transformedFrom, transformed;
 
@@ -130,6 +131,7 @@ public final class CgTextDraw {
         clip = 0;
         spatialNode = effectNode = 0;
         gamma = CgTextGamma.initial();
+        glyphSnap = true;
         return this;
     }
 
@@ -144,6 +146,7 @@ public final class CgTextDraw {
                 && rgba == other.rgba && opacity == other.opacity && style == other.style && contained == other.contained && solid == other.solid && clip == other.clip
                 && paintX == other.paintX && paintY == other.paintY && paintW == other.paintW && paintH == other.paintH
                 && spatialNode == other.spatialNode && effectNode == other.effectNode && gamma.equals(other.gamma)
+                && glyphSnap == other.glyphSnap
                 && sameScopes(other);
     }
 
@@ -176,6 +179,7 @@ public final class CgTextDraw {
         spatialNode = other.spatialNode;
         effectNode = other.effectNode;
         gamma = other.gamma;
+        glyphSnap = other.glyphSnap;
         return this;
     }
 
@@ -365,6 +369,11 @@ public final class CgTextDraw {
     }
 
     /** The coverage correction its fill is drawn with. {@link CgTextGamma#initial()} by default. */
+    public CgTextDraw glyphSnap(boolean on) {
+        this.glyphSnap = on;
+        return this;
+    }
+
     public CgTextDraw gamma(CgTextGamma gamma) {
         this.gamma = Objects.requireNonNull(gamma, "gamma");
         return this;
