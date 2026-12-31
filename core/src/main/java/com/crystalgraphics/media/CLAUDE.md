@@ -93,7 +93,8 @@ player.release();
 - FFmpeg reads a playlist's segments as one forward-only file. A seek opens a new demuxer at the segment holding the
   time, and the decoders live on.
 - **A recorded stream's segments are held** (`CgHlsStore`, `crystalgraphics.media.segments` bytes a player): what was
-  fetched, and 10 s past what the player has read, once it has played. A seek to either reads nothing and keeps the variant it was fetched at.
+  fetched, and 6 s past what the player has read, once it has played; the
+  player then reads its packets no further ahead than a file's. A seek to either reads nothing and keeps the variant it was fetched at.
   Every segment fetch goes through the store; one that reads around it is fetched twice.
 - **Quality follows the connection over the web** (`CgHlsAbr`, hls.js's estimator). A switch ends the stream before a
   segment and opens a new demuxer on the other variant; the decoders take its codec setup from its packets

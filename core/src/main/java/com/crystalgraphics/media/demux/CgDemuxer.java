@@ -65,6 +65,11 @@ public interface CgDemuxer extends Closeable {
         return micros;
     }
 
+    /** Whether it fetches ahead by itself, so a reader over a network need not read far to be safe from it. */
+    default boolean buffersAhead() {
+        return false;
+    }
+
     /** Whether a seek costs little enough to be made just to look: not over a stream of segments. */
     default boolean cheapSeeks() {
         return true;

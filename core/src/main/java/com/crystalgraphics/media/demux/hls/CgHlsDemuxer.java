@@ -43,7 +43,7 @@ public final class CgHlsDemuxer implements CgDemuxer {
     /** The separate audio's tracks are numbered from here. */
     private static final int AUDIO_BASE = 1000;
     /** How far past where the reader is to have fetched, once a stream has played: the player reads well ahead itself. */
-    private static final double AHEAD_SECONDS = 10;
+    private static final double AHEAD_SECONDS = 6;
 
     /* A picture is the first of a segment. FFmpeg reads a megabyte to open a stream that goes on: several segments */
     private static final CgHlsStream.Guide ONE_SEGMENT = new CgHlsStream.Guide() {
@@ -553,6 +553,11 @@ public final class CgHlsDemuxer implements CgDemuxer {
         Input other = sound;
         return main.holds(main.segmentAt(micros).sequence())
                 && (other == null || other.holds(other.segmentAt(micros).sequence()));
+    }
+
+    @Override
+    public boolean buffersAhead() {
+        return !live && !forPictures;
     }
 
     @Override
