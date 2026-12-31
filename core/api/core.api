@@ -24373,6 +24373,7 @@ com/crystalgraphics/text/render/CgTextDraw
   method public sameAs (Lcom/crystalgraphics/text/render/CgTextDraw;)Z
   method public scopes ([I)Lcom/crystalgraphics/text/render/CgTextDraw;
   method public set (Lcom/crystalgraphics/text/render/CgTextDraw;)Lcom/crystalgraphics/text/render/CgTextDraw;
+  method public shift (FF)Lcom/crystalgraphics/text/render/CgTextDraw;
   method public solid (I)Lcom/crystalgraphics/text/render/CgTextDraw;
   method public style ()Lcom/crystalgraphics/text/style/CgTextStyle;
   method public style (Lcom/crystalgraphics/text/style/CgTextStyle;)Lcom/crystalgraphics/text/render/CgTextDraw;
@@ -24391,7 +24392,6 @@ com/crystalgraphics/text/render/CgTextGamma
   method public large ()Lcom/crystalgraphics/text/render/CgTextGamma$Level;
   method public largePx ()F
   method public small ()Lcom/crystalgraphics/text/render/CgTextGamma$Level;
-  method public shift (FF)Lcom/crystalgraphics/text/render/CgTextDraw;
   method public smallPx ()F
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
