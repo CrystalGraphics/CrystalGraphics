@@ -89,6 +89,14 @@ public class CgYouTubeTest {
     }
 
     @Test
+    public void layeredCaptionsAreSaidOnceOnTheirOwnLine() {
+        String layer = "00:00:30.681 --> 00:00:31.915\n<c.colorDD1141>\u200B \u200BLipstick?\u200B \u200B</c>\n\n";
+        String sung = "00:00:30.681 --> 00:00:30.748 line:0%\n<c.colorDD1141>rippu</c>\n\n";
+        assertEquals("WEBVTT\n\n00:00:30.681 --> 00:00:30.748 line:0%\nrippu\n\n00:00:30.681 --> 00:00:31.915\nLipstick?\n",
+                CgYouTube.tidy("WEBVTT\n\n" + sung + layer + sung + layer + layer));
+    }
+
+    @Test
     public void whatItSaidLosesItsPrefixes() {
         assertEquals("Private video", CgYouTube.why("WARNING: x\nERROR: [youtube] aXHecPdLqEs: Private video\n"));
         assertTrue(CgYouTube.why("").length() > 0);

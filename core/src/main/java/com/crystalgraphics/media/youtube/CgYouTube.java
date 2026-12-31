@@ -18,6 +18,8 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Set;
+import java.util.HashSet;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -301,25 +303,31 @@ public final class CgYouTube {
     }
 
     private static final Pattern TIMING = Pattern.compile("^([\\d:.]+) --> ([\\d:.]+).*");
+    private static final Pattern LINE_SETTING = Pattern.compile("\\bline:\\S+");
     private static final Pattern WORD_MARKS = Pattern.compile("<\\d[\\d:.]*>|</?c[^>]*>");
 
     /*
      * YouTube's own captions roll: every word is timed, each cue is pinned to the left edge, and a cue of a hundredth
-     * of a second repeats the last line between two. Only the words and their times are kept.
+     * of a second repeats the last line between two. An uploader's styled ones draw each line several times over at once,
+     * for a glow, and pad it with zero-width spaces. Only the words, their times and the line they sit on are kept.
      */
     static String tidy(String vtt) {
         StringBuilder out = new StringBuilder("WEBVTT\n");
+        Set<String> shown = new HashSet<>();
         String[] lines = vtt.split("\r\n|\n|\r", -1);
         for (int i = 0; i < lines.length; i++) {
             Matcher timing = TIMING.matcher(lines[i]);
             if (!timing.matches()) continue;
             StringBuilder body = new StringBuilder();
             while (i + 1 < lines.length && !lines[i + 1].isEmpty() && !TIMING.matcher(lines[i + 1]).matches()) {
-                String line = WORD_MARKS.matcher(lines[++i]).replaceAll("").trim();
+                String line = WORD_MARKS.matcher(lines[++i]).replaceAll("").replace("\u200B", "").trim();
                 if (!line.isEmpty()) body.append(line).append('\n');
             }
-            if (body.length() == 0 || seconds(timing.group(2)) - seconds(timing.group(1)) < 0.05) continue;
-            out.append('\n').append(timing.group(1)).append(" --> ").append(timing.group(2)).append('\n').append(body);
+            if (body.length() == 0 || seconds(timing.group(2)) - seconds(timing.group(1)) < 0.015) continue;
+            String times = timing.group(1) + " --> " + timing.group(2);
+            Matcher line = LINE_SETTING.matcher(timing.group());
+            if (line.find()) times += " " + line.group();
+            if (shown.add(times + '\n' + body)) out.append('\n').append(times).append('\n').append(body);
         }
         return out.toString();
     }
