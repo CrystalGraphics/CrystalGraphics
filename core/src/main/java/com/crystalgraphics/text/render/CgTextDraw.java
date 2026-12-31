@@ -87,7 +87,8 @@ public final class CgTextDraw {
     int clip;
     int spatialNode, effectNode;
     CgTextGamma gamma = CgTextGamma.initial();
-    boolean glyphSnap = true;
+    /** How far it stands from where it rests, in target pixels. */
+    float shiftX, shiftY;
     @Nullable
     private String transformedFrom, transformed;
 
@@ -131,7 +132,7 @@ public final class CgTextDraw {
         clip = 0;
         spatialNode = effectNode = 0;
         gamma = CgTextGamma.initial();
-        glyphSnap = true;
+        shiftX = shiftY = 0f;
         return this;
     }
 
@@ -146,7 +147,7 @@ public final class CgTextDraw {
                 && rgba == other.rgba && opacity == other.opacity && style == other.style && contained == other.contained && solid == other.solid && clip == other.clip
                 && paintX == other.paintX && paintY == other.paintY && paintW == other.paintW && paintH == other.paintH
                 && spatialNode == other.spatialNode && effectNode == other.effectNode && gamma.equals(other.gamma)
-                && glyphSnap == other.glyphSnap
+                && shiftX == other.shiftX && shiftY == other.shiftY
                 && sameScopes(other);
     }
 
@@ -179,7 +180,8 @@ public final class CgTextDraw {
         spatialNode = other.spatialNode;
         effectNode = other.effectNode;
         gamma = other.gamma;
-        glyphSnap = other.glyphSnap;
+        shiftX = other.shiftX;
+        shiftY = other.shiftY;
         return this;
     }
 
@@ -369,8 +371,10 @@ public final class CgTextDraw {
     }
 
     /** The coverage correction its fill is drawn with. {@link CgTextGamma#initial()} by default. */
-    public CgTextDraw glyphSnap(boolean on) {
-        this.glyphSnap = on;
+    /** {@link com.crystalgraphics.api.canvas.CgCanvas#glyphShift}, for this draw alone. */
+    public CgTextDraw shift(float dx, float dy) {
+        this.shiftX = dx;
+        this.shiftY = dy;
         return this;
     }
 

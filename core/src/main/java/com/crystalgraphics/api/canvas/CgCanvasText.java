@@ -44,7 +44,8 @@ final class CgCanvasText {
         CgCanvas cv = canvas;
         cv.pass();
         int tint = cv.opacity >= 1f ? argb : (argb & 0x00FFFFFF) | Math.round((argb >>> 24) * cv.opacity) << 24;
-        batch().draw(text, x, y, tint, pose(), cv.clip, cv.base, cv.effect, gamma, cv.glyphSnap);
+        CgTextBatch batch = batch();
+        batch.draw(text, x, y, tint, pose(), cv.clip, cv.base, cv.effect, gamma, cv.shiftX, cv.shiftY);
         draws++;
     }
 
@@ -53,7 +54,7 @@ final class CgCanvasText {
         cv.pass();
         Matrix4f at = pose();
         draws++;
-        return batch().draw(at, cv.clip, cv.base, cv.effect, cv.opacity).gamma(gamma).glyphSnap(cv.glyphSnap);
+        return batch().draw(at, cv.clip, cv.base, cv.effect, cv.opacity).gamma(gamma).shift(cv.shiftX, cv.shiftY);
     }
 
     /** A picture's effects under it or over it: {@link CgCanvas#pictureEffects}. */
