@@ -42,6 +42,8 @@ public final class CgHlsDemuxer implements CgDemuxer {
             "The tallest variant of an HLS stream that is picked.").get();
     /** The separate audio's tracks are numbered from here. */
     private static final int AUDIO_BASE = 1000;
+    /** How far past the segment playing to have fetched, once a stream has played. */
+    private static final double AHEAD_SECONDS = 30;
 
     /* A picture is the first of a segment. FFmpeg reads a megabyte to open a stream that goes on: several segments */
     private static final CgHlsStream.Guide ONE_SEGMENT = new CgHlsStream.Guide() {
@@ -90,15 +92,16 @@ public final class CgHlsDemuxer implements CgDemuxer {
         private void open(long sequence, long micros) throws IOException {
             while (true) {
                 int want = abr == null ? 0 : abr.level();
-                if (abr != null && want != level) {
+                // A held segment is played as it is, whatever would be chosen now, unless the player fixed one
+                if (abr != null && want != level && !(abr.fixed() < 0 && holds(sequence))) {
                     CgHlsSource at = master.beside(abr.ladder().get(want).uri());
                     playlist = at.load();
                     source = at;
                     level = want;
                     switched = true;
                 }
-                CgHlsStream next = new CgHlsStream(source, playlist, sequence,
-                        forPictures ? ONE_SEGMENT : abr == null ? null : this);
+                CgHlsStream next = new CgHlsStream(source, playlist, sequence, forPictures ? ONE_SEGMENT : this,
+                        forPictures ? null : store, this);
                 current(next);
                 CgFfmpegDemuxer opened;
                 try {
@@ -156,22 +159,16 @@ public final class CgHlsDemuxer implements CgDemuxer {
             }
         }
 
-        @Override
-        public boolean leave() {
-            return abr.choose() != level;
+        private boolean holds(long sequence) {
+            for (CgHlsPlaylist.Segment segment : playlist.segments()) {
+                if (segment.sequence() != sequence) continue;
+                return store.has(new CgHlsStore.Want(source, segment.at().uri(), segment.at().offset(),
+                        segment.at().length(), 0));
+            }
+            return false;
         }
 
-        @Override
-        public void fetched(long bytes, long nanos) {
-            abr.sample(bytes, nanos);
-        }
-
-        @Override
-        public boolean abandon(long got, long total, long nanos, double seconds) {
-            return abr.abandon(got, total, nanos, seconds, Math.max(0, last - playing) / 1e6);
-        }
-
-        private void seek(long micros) throws IOException {
+        private CgHlsPlaylist.Segment segmentAt(long micros) {
             double at = 0;
             CgHlsPlaylist.Segment into = playlist.segments().get(0);
             for (CgHlsPlaylist.Segment segment : playlist.segments()) {
@@ -179,7 +176,32 @@ public final class CgHlsDemuxer implements CgDemuxer {
                 into = segment;
                 at += segment.duration();
             }
-            open(into.sequence(), micros);
+            return into;
+        }
+
+        @Override
+        public double ahead() {
+            // Nothing until it has played: a video only readied, as a link card's is, should not fetch half a minute
+            return played ? AHEAD_SECONDS : 0;
+        }
+
+        @Override
+        public boolean leave() {
+            return abr != null && abr.choose() != level;
+        }
+
+        @Override
+        public void fetched(long bytes, long nanos) {
+            if (abr != null) abr.sample(bytes, nanos);
+        }
+
+        @Override
+        public boolean abandon(long got, long total, long nanos, double seconds) {
+            return abr != null && abr.abandon(got, total, nanos, seconds, Math.max(0, last - playing) / 1e6);
+        }
+
+        private void seek(long micros) throws IOException {
+            open(segmentAt(micros).sequence(), micros);
         }
 
         @Override
@@ -192,6 +214,8 @@ public final class CgHlsDemuxer implements CgDemuxer {
     }
 
     private final CgMediaCaps caps;
+    /** What has been fetched, and fetches what comes next: a seek to either reads nothing again. */
+    private final CgHlsStore store = new CgHlsStore(this::measured);
     /** Where variants are named from. */
     private final CgHlsSource master;
     @Nullable
@@ -201,6 +225,7 @@ public final class CgHlsDemuxer implements CgDemuxer {
     private long pixels;
     private boolean switched, describeAudio;
     private volatile long playing;
+    private volatile boolean played;
     private final Input main;
     /** The separate audio, one of {@link #sounds}; null where the variants carry it. */
     @Nullable
@@ -214,6 +239,12 @@ public final class CgHlsDemuxer implements CgDemuxer {
     private final boolean forPictures;
     private volatile boolean closed;
     private final List<CgHlsStream> streams = new ArrayList<>(2);
+
+    /* A fetch ahead, on the store's thread */
+    private void measured(long bytes, long nanos) {
+        CgHlsAbr moves = abr;
+        if (moves != null) moves.sample(bytes, nanos);
+    }
 
     private CgHlsDemuxer(CgHlsSource source, CgMediaCaps caps, boolean forPictures, Consumer<Closeable> opening)
             throws IOException {
@@ -367,6 +398,7 @@ public final class CgHlsDemuxer implements CgDemuxer {
             throw e;
         }
         sound.close();
+        store.forget(sound);
         sound = next;
         heard = rendition;
     }
@@ -410,6 +442,8 @@ public final class CgHlsDemuxer implements CgDemuxer {
 
     @Override
     public void playingAt(long micros) {
+        // Moved on by playing, not by a seek: a readied or resumed video stays where it is
+        if (micros > playing && micros - playing < 1_000_000 && playing > 0) played = true;
         playing = micros;
     }
 
@@ -501,7 +535,7 @@ public final class CgHlsDemuxer implements CgDemuxer {
     public synchronized void seek(long micros) throws IOException {
         if (live) return;
         // Nothing is left to play, so the quality that arrives soonest first; it climbs again after a segment
-        if (abr != null) abr.hurry(main.playlist.targetDuration());
+        if (abr != null && !main.holds(main.segmentAt(micros).sequence())) abr.hurry(main.playlist.targetDuration());
         seekPrecisely(micros);
     }
 
@@ -523,6 +557,7 @@ public final class CgHlsDemuxer implements CgDemuxer {
 
     /** Any thread: ends a fetch or a wait in progress. {@link #close} frees the rest, on the reading thread. */
     public void stop() {
+        store.close();
         synchronized (streams) {
             closed = true;
             for (CgHlsStream stream : streams) stream.close();

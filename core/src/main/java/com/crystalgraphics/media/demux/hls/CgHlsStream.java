@@ -11,7 +11,9 @@ import java.io.InterruptedIOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 /**
  * A media playlist's segments as one forward-only file, from a segment on: each is fetched whole when the reader reaches
@@ -32,6 +34,11 @@ final class CgHlsStream implements CgByteSource {
 
         /** Asked as a segment arrives: whether to give it up and end here. */
         boolean abandon(long got, long total, long nanos, double seconds);
+
+        /** How many seconds of segments to have coming, past the one just served. */
+        default double ahead() {
+            return 0;
+        }
     }
 
     private static final class Abandoned extends IOException {
@@ -40,6 +47,10 @@ final class CgHlsStream implements CgByteSource {
     private final CgHlsSource list;
     @Nullable
     private final Guide guide;
+    @Nullable
+    private final CgHlsStore store;
+    @Nullable
+    private final Object reader;
     private long leftAt = -1;
     private boolean served;
     private long packedAt = -1;
@@ -63,6 +74,14 @@ final class CgHlsStream implements CgByteSource {
     }
 
     CgHlsStream(CgHlsSource list, CgHlsPlaylist playlist, long from, @Nullable Guide guide) {
+        this(list, playlist, from, guide, null, null);
+    }
+
+    /** {@code store} holds what is fetched and fetches {@code reader}'s next segments; null fetches each as read. */
+    CgHlsStream(CgHlsSource list, CgHlsPlaylist playlist, long from, @Nullable Guide guide,
+                @Nullable CgHlsStore store, @Nullable Object reader) {
+        this.store = store;
+        this.reader = reader;
         this.guide = guide;
         this.list = list;
         this.playlist = playlist;
@@ -111,12 +130,32 @@ final class CgHlsStream implements CgByteSource {
         if (!served) packedAt = packedTime(body);
         served = true;
         next = segment.sequence() + 1;
+        fetchAhead();
         if (segment.map() == null || segment.map().equals(map)) return body;
         map = segment.map();
         byte[] head = fetch(map, 0);
         byte[] both = Arrays.copyOf(head, head.length + body.length);
         System.arraycopy(body, 0, both, head.length, body.length);
         return both;
+    }
+
+    private void fetchAhead() {
+        if (store == null || guide == null || !playlist.ended() || playlist.segments().isEmpty()) return;
+        double seconds = guide.ahead();
+        List<CgHlsStore.Want> wants = new ArrayList<>();
+        int at = (int) Math.max(0, next - playlist.segments().get(0).sequence());
+        CgHlsPlaylist.Range head = map;
+        for (; at < playlist.segments().size() && seconds > 0; at++) {
+            CgHlsPlaylist.Segment segment = playlist.segments().get(at);
+            if (segment.map() != null && !segment.map().equals(head)) wants.add(want(head = segment.map()));
+            wants.add(want(segment.at()));
+            seconds -= segment.duration();
+        }
+        store.ahead(reader, wants);
+    }
+
+    private CgHlsStore.Want want(CgHlsPlaylist.Range range) {
+        return new CgHlsStore.Want(list, range.uri(), range.offset(), range.length(), MOST_SEGMENT);
     }
 
     @Nullable
@@ -184,9 +223,11 @@ final class CgHlsStream implements CgByteSource {
     /** @param seconds the segment's length, 0 for what is not one */
     private byte[] fetch(CgHlsPlaylist.Range range, double seconds) throws IOException {
         long from = System.nanoTime();
-        byte[] body = list.fetch(range.uri(), range.offset(), range.length(), MOST_SEGMENT, new CgHlsSource.Watch() {
+        boolean[] fetched = new boolean[1];
+        CgHlsSource.Watch watch = new CgHlsSource.Watch() {
             @Override
             public void opened(CgByteSource source) {
+                fetched[0] = true;
                 fetching = source;
                 if (closed) source.close();
             }
@@ -197,8 +238,12 @@ final class CgHlsStream implements CgByteSource {
                     throw new Abandoned();
                 }
             }
-        });
-        if (guide != null && seconds > 0) guide.fetched(body.length, System.nanoTime() - from);
+        };
+        byte[] body = store == null
+                ? list.fetch(range.uri(), range.offset(), range.length(), MOST_SEGMENT, watch)
+                : store.get(want(range), watch, () -> closed);
+        // One held or fetched ahead says nothing of the connection here
+        if (fetched[0] && guide != null && seconds > 0) guide.fetched(body.length, System.nanoTime() - from);
         return body;
     }
 

@@ -79,11 +79,11 @@ final class CgHlsAbr {
     }
 
     /** Bits a second. */
-    double estimate() {
+    synchronized double estimate() {
         return fast.weight < 0.001 ? assumed : Math.min(fast.get(), slow.get());
     }
 
-    void sample(long bytes, long nanos) {
+    synchronized void sample(long bytes, long nanos) {
         if (bytes <= 0) return;
         double seconds = Math.max(nanos / 1e9, Math.min(0.05, bytes / 1e8));
         double bits = 8 * bytes / seconds;
