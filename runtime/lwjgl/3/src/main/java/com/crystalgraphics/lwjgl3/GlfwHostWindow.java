@@ -68,6 +68,18 @@ public final class GlfwHostWindow implements CgHostWindow.Host {
         };
     }
 
+    @Override
+    public Runnable cover() {
+        long handle = window.getAsLong();
+        if (handle == 0L || !WINDOWS) return () -> { };
+        int[] x = new int[1], y = new int[1], width = new int[1], height = new int[1];
+        GLFW.glfwGetWindowPos(handle, x, y);
+        GLFW.glfwGetWindowSize(handle, width, height);
+        long monitor = monitorOf(x[0] + width[0] / 2, y[0] + height[0] / 2);
+        GLFWVidMode mode = monitor == 0L ? null : GLFW.glfwGetVideoMode(monitor);
+        return mode == null ? () -> { } : Win32Frameless.cover(monitor, mode);
+    }
+
     /** The monitor holding {@code (x, y)}, else the primary one. */
     private static long monitorOf(int x, int y) {
         PointerBuffer monitors = GLFW.glfwGetMonitors();

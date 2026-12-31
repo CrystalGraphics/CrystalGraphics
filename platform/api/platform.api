@@ -3260,6 +3260,7 @@ com/crystalgraphics/platform/service/CgHostWindow
   access public,final
   extends java/lang/Object
   field public,static,final HOST Lcom/crystalgraphics/platform/CgService;
+  method public,static cover ()Ljava/lang/Runnable;
   method public,static fillMonitor ()Ljava/lang/Runnable;
   method public,static hide ()V
   method public,static show ()V
@@ -3268,6 +3269,7 @@ com/crystalgraphics/platform/service/CgHostWindow$Host
   access public,abstract,interface
   extends java/lang/Object
   field public,static,final NONE Lcom/crystalgraphics/platform/service/CgHostWindow$Host;
+  method public cover ()Ljava/lang/Runnable;
   method public,abstract fillMonitor ()Ljava/lang/Runnable;
   method public,abstract hide ()V
   method public,abstract show ()V

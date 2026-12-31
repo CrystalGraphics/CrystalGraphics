@@ -371,13 +371,15 @@ public final class OwnedVulkanHost implements CgVulkanHost, AutoCloseable {
         else retirements.computeIfAbsent(f, k -> new ArrayList<>()).add(action);
     }
 
+    private boolean dropped;
+
     @Override
     public void endFrame(CgVulkanImage output) {
         if (recordingAsync) throw new IllegalStateException("The frame ends inside async work");
         int s = slot();
         int image;
         try (CgTrace.Zone z = CgTrace.zone(TRACE, ACQUIRE)) {
-            image = acquire();
+            image = outgrown(output) ? -1 : acquire();
         }
         try (CgTrace.Zone z = CgTrace.zone(TRACE, SUBMIT)) {
             if (image >= 0) present(current, output, images[image]);
@@ -680,6 +682,20 @@ public final class OwnedVulkanHost implements CgVulkanHost, AutoCloseable {
     }
 
     // ── presentation ───────────────────────────────────────────────────────────
+
+    /**
+     * Whether the window has changed size since this frame was drawn, so it is not to be sent: at the old size in the new
+     * window it shows for a refresh. Never two frames running, for a picture that is meant to differ.
+     */
+    private boolean outgrown(CgVulkanImage output) {
+        int[] width = new int[1], height = new int[1];
+        GLFW.glfwGetFramebufferSize(window, width, height);
+        if (width[0] == 0 || height[0] == 0) return false;
+        // Rebuilt before the next picture, rather than after Windows refuses one
+        if (width[0] != swapWidth || height[0] != swapHeight) stale = true;
+        dropped = !dropped && (output.width() != width[0] || output.height() != height[0]);
+        return dropped;
+    }
 
     /** The swapchain image to present this frame into, or -1 while the window has no area. */
     private int acquire() {

@@ -39,6 +39,11 @@ public final class HostWindowModern implements CgHostWindow.Host {
     }
 
     @Override
+    public Runnable cover() {
+        return toolkit.cover();
+    }
+
+    @Override
     public Runnable fillMonitor() {
         //? if >=26.3 {
         /*// The window keeps no public state from here on: the option is what F11 reads and writes

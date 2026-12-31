@@ -46,6 +46,11 @@ public final class CgHostWindow {
         /** Fills the window's monitor; answers what puts it back. */
         Runnable fillMonitor();
 
+        /** Covers the window's monitor; answers what takes the cover away. Nothing where the host cannot. */
+        default Runnable cover() {
+            return () -> { };
+        }
+
         /** A host that cannot: nothing is hidden, and the window counts as shown. */
         Host NONE = new Host() {
             @Override public void hide() { }
@@ -82,6 +87,24 @@ public final class CgHostWindow {
      */
     public static Runnable fillMonitor() {
         return host().fillMonitor();
+    }
+
+    /**
+     * Covers the window's monitor, above everything, for a change to the window that would otherwise be seen half made:
+     * the operating system shows a resized window's old frame until the first picture at its new size. The cover is a
+     * still of the screen as it is, black where the host cannot copy it. Clicks go through it, and it takes no focus.
+     *
+     * <pre>{@code
+     * Runnable uncover = CgHostWindow.cover();    // on the client thread
+     * Runnable back = CgHostWindow.fillMonitor();
+     * ...                                         // frames at the new size
+     * uncover.run();
+     * }</pre>
+     *
+     * @return what takes it away; <b>it stays until that runs</b>
+     */
+    public static Runnable cover() {
+        return host().cover();
     }
 
     /** Whether the window is on the screen; true where the host cannot hide it. */
