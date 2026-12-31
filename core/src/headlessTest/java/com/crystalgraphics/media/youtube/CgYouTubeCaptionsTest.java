@@ -39,7 +39,7 @@ public class CgYouTubeCaptionsTest {
         assertEquals(62.746, cue.start(), 1e-6);
         assertEquals(9f, cue.line(), 0f);
         assertEquals(CgTextCue.Align.CENTER, cue.lineAlign());
-        assertEquals(Set.of("edge-soft", "edge-glow", "nobg", "yt"), cue.classes());
+        assertEquals(Set.of("edge-soft", "edge-glow", "edgecolor-222222", "nobg", "yt"), cue.classes());
         CgCueSpan word = cue.spans().get(0);
         assertEquals("商", word.text());
         assertEquals("しょう", word.ruby());
@@ -53,6 +53,35 @@ public class CgYouTubeCaptionsTest {
                 + "\"events\":[{\"tStartMs\":0,\"dDurationMs\":500,\"segs\":[{\"utf8\":\"hi\",\"pPenId\":1}]}]}";
         CgTextCue cue = CgSubtitles.parse(CgYouTubeCaptions.vtt(json).getBytes(StandardCharsets.UTF_8)).get(0);
         assertEquals(Set.of("yt", "font-5", "size-125", "edge-glow", "edgecolor-0000FF"), cue.classes());
+    }
+
+    private static List<CgTextCue> read(String pens, String events) {
+        String json = "{\"pens\":[{}," + pens + "],\"wsWinStyles\":[{},{\"juJustifCode\":0,\"pdPrintDir\":2}],"
+                + "\"events\":[" + events + "]}";
+        return CgSubtitles.parse(CgYouTubeCaptions.vtt(json).getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    public void wordsTimedWithinALineAppearInTurnHoldingTheirPlace() {
+        List<CgTextCue> cues = read("{}", "{\"tStartMs\":1000,\"dDurationMs\":900,\"segs\":["
+                + "{\"utf8\":\"one \"},{\"utf8\":\"two\",\"tOffsetMs\":400}]}");
+        assertEquals(2, cues.size());
+        assertEquals(1.4, cues.get(0).end(), 1e-6);
+        assertEquals(Set.of("hidden"), cues.get(0).spans().get(1).classes());
+        assertEquals("one two", cues.get(1).plain());
+        assertEquals(Set.of(), cues.get(1).spans().get(0).classes());
+    }
+
+    @Test
+    public void whatOneRunHasAloneStaysOnIt() {
+        List<CgTextCue> cues = read("{\"ofOffset\":2,\"foForeAlpha\":128,\"bcBackColor\":255},{\"hgHorizGroup\":1}",
+                "{\"tStartMs\":0,\"dDurationMs\":500,\"wsWinStyleId\":1,\"segs\":["
+                        + "{\"utf8\":\"a\",\"pPenId\":1},{\"utf8\":\"12\",\"pPenId\":2}]}");
+        CgTextCue cue = cues.get(0);
+        assertEquals(Set.of("yt", "nobg", "justify-start", "vertical-rl"), cue.classes());
+        assertEquals(Set.of("sup", "bg-0000FFC0"), cue.spans().get(0).classes());
+        assertEquals(0x80FFFFFF, cue.spans().get(0).color());
+        assertEquals(Set.of("upright", "bg-080808C0"), cue.spans().get(1).classes());
     }
 
     @Test

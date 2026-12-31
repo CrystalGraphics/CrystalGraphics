@@ -12711,8 +12711,9 @@ com/crystalgraphics/media/image/gpu/CgImageTexture
 com/crystalgraphics/media/subtitle/CgCueSpan
   access public,final,record
   extends java/lang/Record
-  method public <init> (Ljava/lang/String;Ljava/lang/String;IIZZZ)V
+  method public <init> (Ljava/lang/String;Ljava/lang/String;IIZZZLjava/util/Set;)V
   method public bold ()Z
+  method public classes ()Ljava/util/Set;
   method public color ()I
   method public italic ()Z
   method public ruby ()Ljava/lang/String;
