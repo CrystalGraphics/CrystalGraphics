@@ -126,7 +126,15 @@ def main():
     os.makedirs(javac.RECORDS)
     with open(os.path.join(javac.RECORDS, "app.json"), "w", encoding="utf-8") as f:
         json.dump(dict(loaded[1], jar=jar), f)
-    entries = javac.ahead(launch_file, {"classpath": [jar]}, os.path.join(top, "run"))
+    def stored(into):
+        def make(files):
+            target = os.path.join(top, into)
+            for source, inside in files:
+                tests.copy_whole(source, os.path.join(target, inside))
+            return target
+        return make
+
+    entries = javac.ahead(launch_file, {"classpath": [jar]}, stored("run"))
     got = sorted(os.path.basename(p) for e in entries for p in tests.listing(e))
     ok = got == ["Other.class"]
     print("%-4s only what is newer than the jar goes ahead of it: %s" % ("ok" if ok else "FAIL", got))
@@ -134,7 +142,7 @@ def main():
         failures.append("ahead")
 
     javac.WHOLE = ("app",)
-    entries = javac.ahead(launch_file, {"classpath": [jar]}, os.path.join(top, "whole"))
+    entries = javac.ahead(launch_file, {"classpath": [jar]}, stored("whole"))
     got = sorted(os.path.basename(p) for e in entries for p in tests.listing(e))
     ok = got == ["Other.class", "User.class"]
     print("%-4s a module with its own loader goes ahead whole: %s" % ("ok" if ok else "FAIL", got))

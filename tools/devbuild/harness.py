@@ -13,6 +13,7 @@ where a source file is newer. It reads a copy of the build, as runHarness does, 
 --downlevel still needs runHarness (-Pharness.downlevel).
 """
 import contextlib
+import hashlib
 import json
 import os
 import shutil
@@ -30,6 +31,7 @@ import timings  # noqa: E402
 ROOT = Path(javac.ROOT)
 LAUNCH = ROOT / "build" / "devbuild" / "launch.json"
 COPIES = ROOT / "build" / "run-copies"
+STORE = COPIES / "store"
 TABLE = ROOT / ".gradle" / "output-locks.txt"
 
 
@@ -123,35 +125,48 @@ def reading(classpath):
             lines[:] = [l for l in lines if not l.startswith(mine)]
 
 
-def own_copies(recorded, given, into):
-    """The recorded JVM options, the engines folder among them copied as the classpath is."""
-    out = []
-    for option in recorded:
-        name, _, value = option.partition("=")
-        if name == "-Dcrystalgui.engines.dir" and Path(value).is_dir():
-            target = into / Path(value).relative_to(ROOT)
-            shutil.copytree(value, target, dirs_exist_ok=True)
-            option = f"{name}={target}"
-        # Roots given by hand come ahead of the run's own, as runHarness merges them
-        if name == "-Dcrystalgraphics.resourceOverrideDirs":
-            for mine in [g for g in given if g.startswith(name + "=")]:
-                given[given.index(mine)] = name + "=" + os.pathsep.join([mine.partition("=")[2], value])
-        out.append(option)
-    return out
+def stored(files):
+    """A folder holding exactly these (source, path inside it) files, made once and shared by every run until one of
+    them changes: a launch with nothing new copies nothing. A run only reads it."""
+    sizes = []
+    for source, inside in files:
+        stat = os.stat(source)
+        sizes.append(f"{inside}|{stat.st_mtime_ns}|{stat.st_size}")
+    target = STORE / hashlib.sha1("\n".join(sorted(sizes)).encode()).hexdigest()[:16]
+    if target.is_dir():
+        with contextlib.suppress(OSError):
+            os.utime(target)  # in use: not pruned
+        return target
+    part = STORE / f"{target.name}.{os.getpid()}.part"
+    for source, inside in files:
+        (part / inside).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, part / inside)
+    try:
+        os.replace(part, target)
+    except OSError:  # another run made it first
+        shutil.rmtree(part, ignore_errors=True)
+    return target
 
 
-def copy(classpath, into):
-    """The run's own copy of every built entry, under build/run-copies; folders of finished runs are removed."""
-    COPIES.mkdir(parents=True, exist_ok=True)
-    for old in COPIES.glob("instant-*"):
+def prune():
+    """Removes what no launch has used for a day; Windows refuses to move what a run still holds."""
+    for old in [*STORE.glob("*"), *COPIES.glob("instant-*")]:
         try:
-            if time.time() - old.stat().st_mtime <= 600:
+            if time.time() - old.stat().st_mtime <= 86400:
                 continue
             aside = old.with_name(old.name + "-done")
-            old.rename(aside)  # refused on Windows while a run holds its jars
+            old.rename(aside)
         except OSError:  # held, or another run removed it first
             continue
         shutil.rmtree(aside, ignore_errors=True)
+
+
+def files_of(folder, prefix):
+    return [(os.path.join(folder, path), os.path.join(prefix, path)) for path in javac.tests.listing(folder)]
+
+
+def copy(classpath):
+    """The run's own copy of every built entry, each at its path under ROOT inside a stored folder."""
     out = []
     for entry in classpath:
         path = Path(entry)
@@ -163,13 +178,26 @@ def copy(classpath, into):
         if ROOT not in path.parents or "build" not in path.relative_to(ROOT).parts:
             out.append(str(path))
             continue
-        target = into / path.relative_to(ROOT)
-        if path.is_dir():
-            shutil.copytree(path, target)
-        else:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(path, target)
-        out.append(str(target))
+        inside = str(path.relative_to(ROOT))
+        files = files_of(str(path), inside) if path.is_dir() else [(str(path), inside)]
+        if files:
+            out.append(str(stored(files) / inside))
+    return out
+
+
+def own_copies(recorded, given):
+    """The recorded JVM options, the engines folder among them copied as the classpath is."""
+    out = []
+    for option in recorded:
+        name, _, value = option.partition("=")
+        if name == "-Dcrystalgui.engines.dir" and Path(value).is_dir():
+            inside = str(Path(value).relative_to(ROOT))
+            option = f"{name}={stored(files_of(value, inside)) / inside}"
+        # Roots given by hand come ahead of the run's own, as runHarness merges them
+        if name == "-Dcrystalgraphics.resourceOverrideDirs":
+            for mine in [g for g in given if g.startswith(name + "=")]:
+                given[given.index(mine)] = name + "=" + os.pathsep.join([mine.partition("=")[2], value])
+        out.append(option)
     return out
 
 
@@ -208,26 +236,28 @@ def main():
     if "--check" in args:
         note()
         return
-    if not built:
-        newer = stale(launch["classpath"])
-        if newer:
-            print(f"harness: {os.path.relpath(newer, ROOT)} is newer than the build; --build to include it")
     jvm = [a for a in args if a.startswith(("-D", "-X", "-javaagent", "-agentlib"))]
     rest = [a for a in args if a not in ("--build", "--gradle") and a not in jvm and a not in properties]
-    into = COPIES / f"instant-{int(time.time() * 1000):x}"
+    STORE.mkdir(parents=True, exist_ok=True)
     held = time.time()
     with reading(launch["classpath"]):
         seen["waited"] = seen.get("waited", 0.0) + time.time() - held
-        entries = copy(launch["classpath"], into)
-        classpath = os.pathsep.join(javac.ahead(str(LAUNCH), launch, into) + entries).replace("\\", "/")
-        options = own_copies(launch["jvmArgs"], jvm, into)
+        entries = copy(launch["classpath"])
+        classpath = os.pathsep.join(javac.ahead(str(LAUNCH), launch, stored) + entries).replace("\\", "/")
+        options = own_copies(launch["jvmArgs"], jvm)
     # An argument file: the classpath alone is longer than Windows lets a command be
     with tempfile.NamedTemporaryFile("w", suffix=".args", delete=False, encoding="utf-8") as listed:
         listed.write(f'-cp "{classpath}"\n')
     try:
         command = [launch["java"], *options, *jvm, "@" + listed.name, launch["main"], *rest]
         note(ready=time.time() - began)  # before the window, which may stay open for hours
-        sys.exit(subprocess.run(command, cwd=launch["dir"]).returncode)
+        game = subprocess.Popen(command, cwd=launch["dir"])
+        # Both behind the starting game: the scan alone took a second before it
+        newer = not built and stale(launch["classpath"])
+        if newer:
+            print(f"harness: {os.path.relpath(newer, ROOT)} is newer than the build; --build to include it", flush=True)
+        prune()
+        sys.exit(game.wait())
     finally:
         os.unlink(listed.name)
 

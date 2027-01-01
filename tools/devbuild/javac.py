@@ -287,22 +287,21 @@ def build(launch):
     return count, waited
 
 
-def ahead(launch_file, launch, into):
-    """Copies what is newer than Gradle's build into the run's folder (a WHOLE module's classes all of them, once any is
-    newer); the entries to put ahead of its classpath."""
+def ahead(launch_file, launch, stored):
+    """What to put ahead of the run's classpath: a folder per module of what is newer than Gradle's build (a WHOLE
+    module's classes all of them, once any is newer). stored makes a folder of (source, path inside it) files."""
     entries = []
     with locked():
         for module in modules(launch["classpath"]):
             loaded = module["entry"]
             since = os.stat(loaded if loaded.endswith(".jar") and os.path.exists(loaded) else launch_file).st_mtime_ns
-            target = os.path.join(str(into), "fast", module["key"])
             found = [(folder, path, written > since) for folder in [view(module)] + module["resources"]
                      for path, (written, _) in tests.listing(folder).items()]
             if not any(newer for _, _, newer in found):
                 continue
             every = module["key"] in WHOLE
-            for folder, path, newer in found:
-                if newer or every and folder == view(module):
-                    tests.copy_whole(os.path.join(folder, path), os.path.join(target, path))
-            entries.append(target)
+            # A later folder's file of the same path wins, as its copy over the earlier one would
+            files = {path: os.path.join(folder, path) for folder, path, newer in found
+                     if newer or every and folder == view(module)}
+            entries.append(str(stored([(source, path) for path, source in files.items()])))
     return entries
