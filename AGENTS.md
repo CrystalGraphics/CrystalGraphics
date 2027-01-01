@@ -74,11 +74,16 @@ Minecraft**: it boots in seconds, needs no Minecraft context, and writes PNGs. I
 submodule (`gl-debug-harness/`, Java 25) and runs from CrystalGUI's root; authoring rules are its own
 `AGENTS.md`.
 
+**Never build or launch it with Gradle, and never check a compile with `gradlew compileJava`**: it takes minutes and
+slows every other session. From CrystalGUI's root, these compile only what changed:
+
 ```bash
-./gradlew :gl-debug-harness:runHarness --args="--list"
-./gradlew :gl-debug-harness:runHarness --args="--mode=forward-renderer"       # the scene renderer through both world callbacks
-./gradlew :gl-debug-harness:runHarness --args="--mode=cgui-desktop --rhi=vulkan"  # any scene on the Vulkan device
-# Every scene: gl-debug-harness/AGENTS.md § Quick Start. Outputs land in gl-debug-harness/harness-output/{scene}/
+python -I tools/quicktest/harness.py --build --mode=forward-renderer          # after editing Java
+python -I tools/quicktest/harness.py --mode=cgui-desktop --rhi=vulkan         # any scene on the Vulkan device
+python -I tools/quicktest/harness.py --check                                  # does it compile?
+python -I tools/quicktest/harness.py --list
+# Flags: tools/quicktest/CLAUDE.md. Every scene: gl-debug-harness/AGENTS.md § Quick Start.
+# Outputs land in gl-debug-harness/harness-output/{scene}/
 ```
 
 `--rhi=gl` (the default) or `vulkan` picks the device. Scenes call no raw GL; writing
