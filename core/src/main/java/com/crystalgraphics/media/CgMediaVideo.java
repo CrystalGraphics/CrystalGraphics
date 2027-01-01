@@ -69,6 +69,10 @@ final class CgMediaVideo {
     private CgVideoFrame cursor;
     private int back = LEAST_BACK;
     private long shownAt = -1;
+    /** Counts the pictures chosen, a subtitle drawn over one being another. */
+    private volatile long serial;
+    /** Whether {@link #last} is still the picture to show: not once a restart has given the frames back. */
+    private boolean redrawable;
     /** The frame last shown: as the chooser's front, untouched until another choice or a clear. */
     @Nullable
     private CgVideoFrame last;
@@ -208,12 +212,29 @@ final class CgMediaVideo {
             }
         }
         if (frame == null) return false;
+        boolean another = !redrawable || frame != last || frame.time() != shownAt;
         shownAt = frame.time();
         last = frame;
+        redrawable = true;
         CgMediaAss ass = player.ass();
-        if (stale(frame, ass, moving)) subtitle(frame);
+        if (stale(frame, ass, moving)) {
+            subtitle(frame);
+            another = true;
+        }
+        if (another) serial++;
         show.accept(frame);
         return true;
+    }
+
+    /** The picture last chosen, shown again; false where there is none to. */
+    synchronized boolean redraw(Consumer<CgVideoFrame> show) {
+        if (!redrawable || generation != player.videoGeneration()) return false;
+        show.accept(last);
+        return true;
+    }
+
+    long serial() {
+        return serial;
     }
 
     private void decode() {
@@ -264,6 +285,7 @@ final class CgMediaVideo {
         decodedUpTo = player.videoFrom();
         synchronized (this) {
             chooser.clear();
+            redrawable = false;
             free.addAll(lead);
             lead.clear();
             free.addAll(reel);

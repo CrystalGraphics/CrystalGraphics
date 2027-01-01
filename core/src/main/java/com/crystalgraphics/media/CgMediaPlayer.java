@@ -158,6 +158,8 @@ public final class CgMediaPlayer implements AutoCloseable {
     /** Nothing has drawn it lately: pictures are dropped until it has, then taken up at a keyframe. */
     private boolean needKey;
     private long lastSeen, lastChosen;
+    /** When {@link #updatePicture} last chose: while it does, a draw redraws its choice. */
+    private long updatedAt = Long.MIN_VALUE / 2;
     private final CgMediaText text = new CgMediaText();
     private long cuesShown;
     private boolean resumeBySeek;
@@ -1359,6 +1361,47 @@ public final class CgMediaPlayer implements AutoCloseable {
 
     // -- the drawing thread --------------------------------------------------------------------------------------
 
+    private static final Consumer<CgVideoFrame> NOT_DRAWN = frame -> { };
+
+    /**
+     * Chooses the picture for now and answers its number, which changes only when the picture does: a view that calls
+     * this every frame redraws at the video's rate, not its own.
+     *
+     * <pre>{@code
+     * long now = player.updatePicture();      // every UI frame, drawn or not
+     * if (now != drawn) {
+     *     drawn = now;
+     *     element.repaint();                  // its frame() draws this choice
+     * }
+     * }</pre>
+     *
+     * <ul>
+     *   <li>It does not count as drawing: a player nobody draws still stops decoding.</li>
+     *   <li>Without it, each {@link #frame} chooses for itself, as before.</li>
+     * </ul>
+     */
+    public long updatePicture() {
+        CgMediaVideo frames;
+        long now, interval, media;
+        boolean moving;
+        double rate;
+        synchronized (this) {
+            frames = video;
+            if (frames == null || released) return 0;
+            now = updatedAt = nanos.getAsLong();
+            // Another view of this player asked in this frame already
+            if (frames.suspended || now - lastChosen < 2_000_000) return frames.serial();
+            interval = lastChosen == 0 ? 16_666_667 : Math.min(50_000_000, now - lastChosen);
+            moving = !paused && !waiting && !seeking && !ended && !gameHeld;
+            lastChosen = now;
+            media = (long) (clock(now) * 1e6);
+            rate = playbackRate;
+        }
+        frames.choose(now / 1000, interval / 1000, media, rate, moving, NOT_DRAWN);
+        wake.run();
+        return frames.serial();
+    }
+
     /**
      * Shows this redraw's picture to {@code show}, which copies it before returning; false where there is none yet.
      * Drawing it is also what keeps its pictures decoding.
@@ -1366,7 +1409,7 @@ public final class CgMediaPlayer implements AutoCloseable {
     boolean picture(Consumer<CgVideoFrame> show) {
         CgMediaVideo frames;
         long now, interval, media;
-        boolean moving;
+        boolean moving, updated;
         double rate;
         synchronized (this) {
             frames = video;
@@ -1377,14 +1420,17 @@ public final class CgMediaPlayer implements AutoCloseable {
                 video.suspended = false;
                 wake.run();
             }
+            updated = now - updatedAt < 100_000_000;
             // Asked twice in one redraw, it answers the same frame
             interval = lastChosen == 0 ? 16_666_667 : Math.max(2_000_000, Math.min(50_000_000, now - lastChosen));
             moving = !paused && !waiting && !seeking && !ended && !gameHeld && now - lastChosen >= 2_000_000;
-            lastChosen = now;
+            if (!updated) lastChosen = now;
             media = (long) (clock(now) * 1e6);
             rate = playbackRate;
         }
-        boolean shown = frames.choose(now / 1000, interval / 1000, media, rate, moving, show);
+        // A second choice in one frame would upset the chooser's cadence
+        boolean shown = updated && frames.redraw(show)
+                || frames.choose(now / 1000, interval / 1000, media, rate, moving, show);
         wake.run();
         return shown;
     }
