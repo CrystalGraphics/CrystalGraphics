@@ -258,9 +258,18 @@ public final class CgPartyView implements CgNetBehaviour {
 
     /** Asks to play the entry {@link #queued} has at {@code index} now, dropping those ahead of it. */
     public void jump(int index) {
+        entry(index, CgWatchParty.QueueEdit.PLAYS);
+    }
+
+    /** Asks to take the entry {@link #queued} has at {@code index} out of the queue. */
+    public void remove(int index) {
+        entry(index, CgWatchParty.QueueEdit.REMOVES);
+    }
+
+    private void entry(int index, int what) {
         List<CgMediaRef> waiting = queued();
         if (index >= 0 && index < waiting.size()) {
-            object.send(CgWatchParty.EDIT, new CgWatchParty.QueueEdit(index, -1, waiting.get(index)));
+            object.send(CgWatchParty.EDIT, new CgWatchParty.QueueEdit(index, what, waiting.get(index)));
         }
     }
 

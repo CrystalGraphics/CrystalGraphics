@@ -257,6 +257,21 @@ public class CgWatchPartyTest {
     }
 
     @Test
+    public void anEntryIsRemoved() {
+        party.play(film("a"));
+        party.queue(film("b"));
+        party.queue(film("c"));
+        run(1);
+        view(1).remove(0);           // a stranger
+        run(1);
+        assertEquals(List.of(film("b"), film("c")), party.queued());
+        view(0).remove(0);
+        run(1);
+        assertEquals(List.of(film("c")), party.queued());
+        assertEquals(film("a"), party.current());
+    }
+
+    @Test
     public void aMoveFollowsItsEntryWhenTheQueueMovedOn() {
         party.play(film("a"));
         party.queue(film("b"));

@@ -110,8 +110,10 @@ public final class CgWatchParty {
                 Drive::new);
     }
 
-    /* One change to the queue: from -1 puts ref at `to`, to -1 plays it; otherwise it is moved */
+    /* One change to the queue: from -1 puts ref at `to`, to PLAYS plays it, REMOVES drops it; otherwise it is moved */
     record QueueEdit(int from, int to, CgMediaRef ref) {
+        static final int PLAYS = -1, REMOVES = -2;
+
         static final CgCodec<QueueEdit> CODEC = CgCodecs.record(
                 CgCodecs.field("f", CgCodecs.INT, QueueEdit::from),
                 CgCodecs.field("t", CgCodecs.INT, QueueEdit::to),
@@ -379,6 +381,15 @@ public final class CgWatchParty {
         return this;
     }
 
+    /** Takes the entry at {@code index} out of the queue. */
+    public CgWatchParty remove(int index) {
+        List<CgMediaRef> waiting = new ArrayList<>(object.get(QUEUE));
+        if (index < 0 || index >= waiting.size()) return this;
+        waiting.remove(index);
+        object.set(QUEUE, waiting);
+        return this;
+    }
+
     /** Plays the queue's entry at {@code index} now; those ahead of it are dropped, as skipping to it would. */
     public CgWatchParty jump(int index) {
         List<CgMediaRef> waiting = new ArrayList<>(object.get(QUEUE));
@@ -412,7 +423,8 @@ public final class CgWatchParty {
         int from = edit.from() < waiting.size() && waiting.get(edit.from()).equals(edit.ref())
                 ? edit.from() : waiting.indexOf(edit.ref());
         if (from < 0) return;
-        if (edit.to() < 0) jump(from);
+        if (edit.to() == QueueEdit.PLAYS) jump(from);
+        else if (edit.to() == QueueEdit.REMOVES) remove(from);
         else move(from, edit.to());
     }
 
