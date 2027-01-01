@@ -169,6 +169,13 @@ def sync(module):
     return {p[:-6].replace(os.sep, "/") for p in gone}
 
 
+def declares(path):
+    """Whether a source has a type in it. A file a version directive comments out whole makes no class, ever."""
+    with open(path, encoding="utf-8", errors="replace") as f:
+        code = re.sub(r"//[^\n]*|/\*.*?\*/", "", f.read(), flags=re.S)
+    return re.search(r"\b(class|interface|enum|record)\s+\w", code) is not None
+
+
 class Sources(tests.Sources):
     """tests.py's sources over each module's folder: what it compiles against, and what an edited file is compared with."""
 
@@ -186,6 +193,13 @@ class Sources(tests.Sources):
                         if name.endswith(".java") and name not in ("package-info.java", "module-info.java"):
                             path = os.path.join(at, name)
                             self.files[path] = (os.path.relpath(path, root)[:-5].replace(os.sep, "."), index)
+
+    def stale(self):
+        for path in super().stale():
+            name, index = self.files[path]
+            built = os.path.join(self.classes(index), name.replace(".", os.sep) + ".class")
+            if os.path.exists(built) or declares(path):
+                yield path
 
     def drop(self, index, paths):
         self.gone.update(p[:-6].replace(os.sep, "/") for p in paths)

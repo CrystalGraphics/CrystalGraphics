@@ -1,0 +1,220 @@
+"""Compiles what changed for a Minecraft run, without Gradle. mc.py --build calls it.
+
+javac.py's compiler brings each recorded module's folder up to date, at the compiler's Java. A run loads older class
+files than that, so what is newer than Gradle's build is downgraded (jvmdg), and overlay() puts it, with newer
+resources, into the run's own copy of each entry that holds the module. Gradle's output is never written.
+"""
+import glob
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import time
+import zipfile
+from pathlib import Path
+
+import javac
+import tests  # javac put its folder on the path
+
+ROOT = javac.ROOT
+MADE = os.path.join(javac.FAST, "mc")  # downgraded classes and merged jars, kept between runs
+
+
+def norm(path):
+    return os.path.normcase(os.path.normpath(path))
+
+
+def modules(records, loaded):
+    """The recorded modules the run loads, each with the entries that are its."""
+    loaded = {norm(e): e for e in loaded}
+    found = []
+    for path in sorted(glob.glob(os.path.join(glob.escape(records), "*.json"))):
+        with open(path, encoding="utf-8") as f:
+            module = json.load(f)
+        lowered = module["lowered"] or {}
+        built = (module["jar"], module["classes"], lowered.get("jar"), lowered.get("classes"))
+        entries = [loaded[norm(b)] for b in built if b and norm(b) in loaded]
+        if not entries:
+            continue
+        name, _, kind = os.path.basename(path)[:-5].rpartition("-")
+        # javac.py's key, so the harness and a game share the engine's folders
+        key = os.path.relpath(module["dir"], ROOT).replace(os.sep, "-") + ("" if kind == "main" else "-" + kind)
+        module.update(key=key, entries=entries)
+        # The mixin processor writes beside Gradle's output, and a dev run needs nothing it makes
+        module["apt"] = [e for e in module["apt"] if "mixin" not in os.path.basename(e)]
+        module["args"] = [a for a in module["args"] if not a.startswith("-A")]
+        found.append(module)
+    return found
+
+
+def lwjgl_first(found):
+    """The modules compile against LWJGLs of their own, and one javac takes the first it finds: the newest."""
+    jars = {e for m in found for e in m["classpath"] if os.path.basename(e).startswith("lwjgl") and os.path.exists(e)}
+    version = lambda e: [int(n) for n in os.path.basename(os.path.dirname(os.path.dirname(e))).split(".") if n.isdigit()]
+    return sorted(jars, key=version, reverse=True)
+
+
+def compile_changed(found):
+    """Brings every loaded module's folder up to its sources; returns (files compiled, seconds waited)."""
+    newest = max(found, key=lambda m: m["release"])
+    java = os.path.join(os.path.dirname(newest["javac"]), "java.exe" if os.name == "nt" else "java")
+    began = time.time()
+    with javac.locked(), javac.ceiling():
+        waited = time.time() - began
+        count = javac.compile_changed(java, found, lwjgl_first(found))
+        for module in found:
+            lower(module, java, found)
+    print("mc: compiled %d file%s in %.1fs" % (count, "" if count == 1 else "s", time.time() - began), flush=True)
+    return count, waited
+
+
+def built_at(module):
+    """When Gradle last wrote what the run loads of the module, by class path inside it; 0 for a class that build lacks.
+
+    A downgraded copy answers with its jar's time: its class folder keeps the old time of a file that did not change."""
+    lowered = module["lowered"]
+    folders = [] if lowered else [e for e in module["entries"] if os.path.isdir(e)]
+    jars = [(os.stat(e).st_mtime_ns, set(zipfile.ZipFile(e).namelist()))
+            for e in ([lowered["jar"]] if lowered else module["entries"]) if e.endswith(".jar") and os.path.exists(e)]
+
+    def at(path):
+        for folder in folders:
+            file = os.path.join(folder, path)
+            if os.path.exists(file):
+                return os.stat(file).st_mtime_ns
+        for written, names in jars:
+            if path.replace(os.sep, "/") in names:
+                return written
+        return 0
+
+    return at
+
+
+def newer_classes(module):
+    """The classes in the module's folder that the run's own entries are behind on."""
+    at, mine = built_at(module), javac.view(module)
+    return {path: written for path, (written, _) in tests.listing(mine).items()
+            if path.endswith(".class") and written > at(path)}
+
+
+def downgrader(found):
+    """jvmdg's command line, the api it reads and that api at Java 8, as the recorded build used them."""
+    lowered = next(m["lowered"] for m in found if m["lowered"])
+    api = lowered["api"][0]
+    at_8 = glob.glob(os.path.join(glob.escape(os.path.dirname(api)), "*-downgraded52.jar"))
+    return lowered["tool"], api, at_8[0] if at_8 else api
+
+
+def prefix(module):
+    """Where the stubs of what is downgraded here go: a package of their own, since the module's jar already holds those
+    its last build needed."""
+    lowered = module["lowered"]
+    return (lowered["shade"] if lowered else "cgfast/" + module["key"].replace("-", "_").replace(".", "_")) + "/fast"
+
+
+def lower(module, java, found):
+    """Downgrades the newer classes to the Java the run's copy of the module is in, into MADE/<module>."""
+    lowered = module["lowered"]
+    target = lowered["java"] if lowered else module["release"]
+    out = os.path.join(MADE, module["key"])
+    had = tests.listing(out)
+    stale = [p for p, written in newer_classes(module).items() if p not in had or had[p][0] < written]
+    if not stale:
+        return
+    work = tempfile.mkdtemp(prefix="low-", dir=javac.FAST)
+    try:
+        given, made = os.path.join(work, "changed"), os.path.join(work, "lowered")
+        os.makedirs(made)
+        for path in stale:
+            os.makedirs(os.path.dirname(os.path.join(given, path)), exist_ok=True)
+            shutil.copy2(os.path.join(javac.view(module), path), os.path.join(given, path))
+        classpath, api, api8 = downgrader(found)
+        # Only what this checkout builds and the game: the JDK's command line cannot hold every library
+        seen = [javac.view(m) for m in found] + [e for e in module["classpath"]
+                                                 if os.path.exists(e) and (norm(e).startswith(norm(ROOT)) or "neoform" in e)]
+        done = subprocess.run([java, "-cp", os.pathsep.join(classpath), "xyz.wagyourtail.jvmdg.cli.Main", "-q",
+                               "-a", api, "-c", str(target + 44),
+                               "downgrade", "-t", given, "-", "-cp", os.pathsep.join(seen),
+                               "shade", "-p", prefix(module), "-d", api8, "-t", "-", made], capture_output=True, text=True)
+        if done.returncode:
+            raise javac.Failed("the downgrade failed:\n" + done.stdout + done.stderr)
+        written = newer_classes(module)
+        results = set(tests.listing(made))
+        for path in results:
+            # A stub only some Javas need comes out under META-INF/versions, which nothing here reads: Gradle's jar has
+            # it at its plain path
+            plain = re.sub(r"^META-INF.versions.\d+.", "", path)
+            if plain != path and plain in results:
+                continue
+            target_file = os.path.join(out, plain)
+            os.makedirs(os.path.dirname(target_file), exist_ok=True)
+            shutil.copy2(os.path.join(made, path), target_file)
+            path = plain
+            if path in written:  # dated as its source, so an unchanged class is not downgraded again
+                os.utime(target_file, ns=(written[path], written[path]))
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def overrides(found, entries, since):
+    """For each of the run's entries that is behind: {path inside it: the newer file}. Classes are the module's that are
+    newer than its build; a resource newer than `since` goes into every entry that has it, which includes the folders
+    resources are staged into, and a new one into its module's."""
+    changed, resources = {}, {}
+    for module in found:
+        low = os.path.join(MADE, module["key"])
+        files = {p: os.path.join(low, p) for p in newer_classes(module) if os.path.exists(os.path.join(low, p))}
+        if files:  # and the stubs they were downgraded onto, which no source names
+            stubs = os.path.normpath(prefix(module)) + os.sep
+            files.update((p, os.path.join(low, p)) for p in tests.listing(low) if p.startswith(stubs))
+        for folder in module["resources"]:
+            for path, (written, _) in tests.listing(folder).items():
+                # The build merges the service files of all modules, which one module's must not replace
+                if written > since and not path.startswith("META-INF"):
+                    resources[path] = (os.path.join(folder, path), module["entries"])
+        if files:
+            for entry in module["entries"]:
+                changed.setdefault(norm(entry), {}).update(files)
+    if resources:
+        having = {path: [] for path in resources}
+        for entry in dict.fromkeys(entries):
+            if os.path.isdir(entry):
+                inside = [p for p in resources if os.path.exists(os.path.join(entry, p))]
+            elif entry.endswith(".jar") and os.path.exists(entry) and norm(entry).startswith(norm(ROOT)):
+                names = set(zipfile.ZipFile(entry).namelist())
+                inside = [p for p in resources if p.replace(os.sep, "/") in names]
+            else:
+                continue
+            for path in inside:
+                having[path].append(entry)
+        for path, (source, own) in resources.items():
+            for entry in having[path] or own:
+                changed.setdefault(norm(entry), {})[path] = source
+    return changed
+
+
+def overlay(entry, files, stored):
+    """A copy of the built entry with `files` over it. stored makes a folder of (source, path inside it) files."""
+    inside = os.path.relpath(entry, ROOT)
+    if os.path.isdir(entry):
+        merged = {path: os.path.join(entry, path) for path in tests.listing(entry)}
+        merged.update(files)
+        return str(Path(stored([(source, os.path.join(inside, path)) for path, source in merged.items()])) / inside)
+    stamp = [f"{p}|{os.stat(s).st_mtime_ns}" for p, s in sorted(files.items())]
+    stamp.append(f"{entry}|{os.stat(entry).st_mtime_ns}")
+    # The file's own name: the loader names a module after it
+    out = os.path.join(MADE, "jars", hashlib.sha1("\n".join(stamp).encode()).hexdigest()[:16], os.path.basename(entry))
+    if not os.path.exists(out):
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        replaced = {p.replace(os.sep, "/"): s for p, s in files.items()}
+        with zipfile.ZipFile(entry) as old, zipfile.ZipFile(out + ".part", "w") as new:
+            for item in old.infolist():
+                if item.filename not in replaced:
+                    new.writestr(item, old.read(item.filename), compress_type=zipfile.ZIP_STORED)
+            for path, source in replaced.items():
+                new.write(source, path)
+        os.replace(out + ".part", out)
+    return out

@@ -2,18 +2,18 @@
 
 > Loads itself: Claude Code reads this file the first time an agent reads any file in this folder.
 
-The crew's own build stack, for CrystalGraphics and CrystalGUI alike: Gradle stays for release jars, Minecraft and the
-checks. Run these from CrystalGUI's root, with `python -I`: they build a CrystalGUI checkout and the CrystalGraphics in it.
+The crew's own build stack, for CrystalGraphics and CrystalGUI alike: Gradle stays for release jars and the checks. Run these from CrystalGUI's root, with `python -I`: they build a CrystalGUI checkout and the CrystalGraphics in it.
 
 | Script | Does |
 |---|---|
 | `harness.py` | starts the GL debug harness with java directly |
 | `javac.py` | compiles what changed for `harness.py --build`, without Gradle |
+| `mc.py` | starts a Minecraft dev client or server with java directly (`mcbuild.py` compiles for it) |
 | `tests.py` | runs JUnit tests (`tests.py ClassName ...`, never the whole suite) |
 
 ## `timings.py` — what the builds cost
 
-Every `harness.py` and `tests.py` run adds a line to the checkout's `.gradle/devbuild-timings.jsonl`.
+Every `harness.py`, `mc.py` and `tests.py` run adds a line to the checkout's `.gradle/devbuild-timings.jsonl`.
 
 ```bash
 python -I CrystalGraphics/tools/devbuild/timings.py --hours 3     # the last three hours
@@ -30,6 +30,23 @@ python -I CrystalGraphics/tools/devbuild/tests.py "com.crystalgui.style.*"      
 Every JUnit set of CrystalGUI, CrystalGraphics and taffy; the last line is `tests: PASSED` or `tests: FAILED`. Gradle's
 test tasks only where it fails to run them. After changing it, run `bench_tests.py` (edits and builds beside it) and
 `compare_tests.py` (the same classes through Gradle).
+
+## `mc.py` — launching Minecraft
+
+```bash
+python -I CrystalGraphics/tools/devbuild/mc.py forge 1.20.1 --build     # after editing Java: compiles, then launches
+python -I CrystalGraphics/tools/devbuild/mc.py forge 1.20.1             # what is built already
+python -I CrystalGraphics/tools/devbuild/mc.py forge 1.20.1 --check     # does it compile, Minecraft modules included?
+python -I CrystalGraphics/tools/devbuild/mc.py forge 1.20.1 -Dcrystalgui.autotest=true --quickPlaySingleplayer World
+```
+
+| | |
+|---|---|
+| Proven | the **Forge 1.20.1 client**. `server`, other versions, NeoForge and Fabric take the same path and are untried: say what happened. 1.7.10 and legacy Forge are not taken at all |
+| `--build` | compiles what changed in the engine and the Minecraft modules, downgrades it to what the run loads, and puts it and newer resources into the run's own copy. A version other than the active one compiles from copies Gradle generates, so it goes through Gradle |
+| Gradle | the first time for a node and side, after a build file changes, and with `--gradle`: it prepares the run and records it in `build/devbuild/mc/` without starting the game (`mc.gradle`) |
+| Time, cached | about 5 s to the window, 30-40 s to the title screen, most of it the game's own loading. An edit adds about 10 s |
+| Stopping | the game is `mc.py`'s child process: stop that, never another session's |
 
 ## `harness.py` — the way to launch the harness
 

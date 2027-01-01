@@ -1,0 +1,138 @@
+// For mc.py, as an init script so no build file changes: a run task named by -PcgRecord prepares everything it would,
+// writes how it would start the game to that file, and stops there. Each module the run may load records beside it
+// how its classes are compiled (<record>.modules/), which is what mc.py recompiles by.
+// Run it with -PcgNoRunCopies and no configuration cache, so the record names the build folders. -PcgNode names the
+// node's project, and the run also takes :recordModules of the build and of CrystalGraphics.
+
+import groovy.json.JsonOutput
+import org.gradle.api.tasks.StopExecutionException
+
+// ':runtime:mc:modern:forge:1.20.1' -- the node the record is of
+def node = gradle.startParameter.projectProperties['cgNode']
+def nodeOf = gradle
+while (nodeOf.parent != null) nodeOf = nodeOf.parent
+if (node == null) node = nodeOf.startParameter.projectProperties['cgNode']
+def wantedRecord = nodeOf.startParameter.projectProperties['cgRecord']
+
+gradle.projectsEvaluated {
+    if (node == null || wantedRecord == null) return
+    def (loader, version) = node.tokenize(':')[-2..-1]
+    def out = new File(wantedRecord + '.modules')
+    // The engine in either build and the node's own branches
+    def mine = ~"(:core|:language|:taffy|:platform|:natives:.+|:runtime:lwjgl:.+|:runtime:mc:shared|:runtime:mc:forge-bootstrap|:runtime:mc:forge-stubs|:runtime:mc:modern:(common|${loader}):${version.replace('.', '\\.')})"
+    // The run's example mods, which the loader's build script chose
+    def run = gradle.rootProject.findProject(node)
+    def examples = run?.extensions?.extraProperties?.has('cgExamples')
+            ? run.extensions.extraProperties.get('cgExamples').collect { ':examples:' + it.replace('/', ':') } : []
+    def recorded = []
+    gradle.rootProject.allprojects.each { p ->
+        if (!(p.path ==~ mine) && !(p.path in examples)) return
+        p.extensions.findByName('sourceSets')?.each { set ->
+            if (!(set.name in ['main', 'lang', loader])) return
+            def compile = p.tasks.findByName(set.compileJavaTaskName)
+            if (compile == null) return
+            def jarTask = p.tasks.findByName(set.name == 'main' ? 'jar' : set.jarTaskName)
+            def downgrade = set.name == 'main' ? p.tasks.findByName('downgradedJar') : null
+            def key = "${gradle.rootProject.name}${p.path}-${set.name}".replaceAll('[^A-Za-z0-9._-]', '-')
+            def file = new File(out, key + '.json')
+            def dir = p.projectDir.canonicalPath
+            // A Stonecutter node's declared folders leave out its branch's, which the active node builds from
+            def branch = new File(dir, "../../src/${set.name}/resources").canonicalFile
+            def resources = (set.resources.srcDirs + (p.projectDir.parentFile.name == 'versions' ? [branch] : []))
+                    .findAll { it.exists() }.collect { it.path }.unique()
+            def classes = compile.destinationDirectory.map { it.asFile.path }
+            def jar = jarTask == null ? null : jarTask.archiveFile.get().asFile.path
+            def classpath = p.files({ compile.classpath })
+            def processors = p.files({ compile.options.annotationProcessorPath ?: [] })
+            def args = p.provider { compile.options.compilerArgs.collect { it.toString() } }
+            def release = p.provider {
+                compile.options.release.present ? compile.options.release.get()
+                        : JavaVersion.toVersion(compile.targetCompatibility).majorVersion as int
+            }
+            def javac = compile.javaCompiler.map { it.executablePath.asFile.path }
+            // The downgraded copy a run below the module's Java loads instead, and where its stubs go
+            def lowered = downgrade == null ? null : p.provider {
+                [jar    : downgrade.archiveFile.get().asFile.path,
+                 classes: downgrade.classesDirectory.get().asFile.path,
+                 java   : downgrade.downgradeTo.get().majorVersion as int,
+                 // The plugin takes a function of the jar's name
+                 shade  : downgrade.shadePath.get().invoke(downgrade.archiveFile.get().asFile.name),
+                 // The downgrader this build loaded: Gradle's cache holds others that do not mix with its api
+                 tool   : ['xyz.wagyourtail.jvmdg.cli.Main', 'org.objectweb.asm.ClassReader',
+                           'org.objectweb.asm.tree.ClassNode', 'org.objectweb.asm.commons.Remapper',
+                           'org.objectweb.asm.util.CheckClassAdapter', 'org.objectweb.asm.tree.analysis.Analyzer'].collect {
+                     new File(downgrade.class.classLoader.loadClass(it).protectionDomain.codeSource.location.toURI()).path
+                 }.unique(),
+                 api    : downgrade.apiJar.get().collect { it.path }]
+            }
+            recorded << p.tasks.register("record${set.name.capitalize()}Compile") {
+                dependsOn compile
+                doLast {
+                    // The folders of what is compiled, each file's less its package
+                    def sources = compile.source.files.collect { source ->
+                        def declared = source.getText('UTF-8') =~ /(?m)^package\s+([\w.]+)/
+                        def folder = source.parentFile
+                        if (declared.find()) declared.group(1).split('\\.').each { folder = folder.parentFile }
+                        folder.path
+                    }.unique()
+                    if (sources.isEmpty()) return
+                    file.parentFile.mkdirs()
+                    file.setText(JsonOutput.toJson([
+                            dir      : dir,
+                            sources  : sources,
+                            resources: resources,
+                            classes  : classes.get(),
+                            jar      : jar,
+                            classpath: classpath.files.collect { it.path },
+                            apt      : processors.files.collect { it.path },
+                            args     : args.get(),
+                            release  : release.get(),
+                            javac    : javac.get(),
+                            lowered  : lowered?.get(),
+                    ]), 'UTF-8')
+                }
+            }
+        }
+    }
+    gradle.rootProject.tasks.register('recordModules') { dependsOn recorded }
+}
+
+gradle.taskGraph.whenReady { graph ->
+    def wanted = gradle.startParameter.projectProperties['cgRecord']
+    def runs = graph.allTasks.findAll { it instanceof JavaExec && it.name in ['runClient', 'runServer'] }
+    if (wanted == null || runs.isEmpty()) return
+    // One node is asked for at a time: a second run task would start its game
+    if (runs.size() != 1) throw new GradleException("mc.gradle records one run, not ${runs*.path}")
+    JavaExec run = runs[0]
+
+    // A property only some plugins' run tasks have
+    def read = { String getter -> run.metaClass.respondsTo(run, getter) ? run."$getter"() : null }
+    def record = {
+        def env = new LinkedHashMap(run.environment)
+        def extra = read('getEnvironmentProperty')
+        if (extra != null) env.putAll(extra.get())
+        def classpath = new LinkedHashSet(run.classpath.files)
+        def added = read('getClasspathProvider')
+        if (added != null) classpath.addAll(added.files)
+        def dir = read('getGameDirectory')
+        def out = new File(wanted)
+        out.parentFile.mkdirs()
+        out.setText(JsonOutput.toJson([
+                java     : run.javaLauncher.get().executablePath.asFile.path,
+                jvmArgs  : run.allJvmArgs.collect { it.toString() },
+                classpath: classpath.collect { it.path },
+                main     : run.mainClass.getOrNull(),
+                args     : (run.args ?: []).collect { it.toString() }
+                        + run.argumentProviders.collectMany { it.asArguments().collect { a -> a.toString() } },
+                env      : env.findAll { k, v -> System.getenv(k) != v.toString() }.collectEntries { k, v -> [k, v.toString()] },
+                dir      : (dir == null ? run.workingDir : dir.get().asFile).path,
+        ]), 'UTF-8')
+        throw new StopExecutionException()
+    } as Action
+
+    // Right before the launch step, after whatever the plugins' own first actions write
+    def actions = run.actions
+    int launch = actions.findIndexOf { it.class.name.startsWith('org.gradle.api.internal.project.taskfactory.') }
+    if (launch < 0) throw new GradleException("no launch step found in ${run.path}")
+    actions.add(launch, record)
+}
