@@ -144,6 +144,7 @@ class Project:
         self.core = os.path.join(self.root, "core")
         os.makedirs(os.path.join(self.root, "CrystalGraphics", "tools", "devbuild"))
         shutil.copy(qt, os.path.join(self.root, "CrystalGraphics", "tools", "devbuild", "tests.py"))
+        shutil.copy(os.path.join(HERE, "timings.py"), os.path.join(self.root, "CrystalGraphics", "tools", "devbuild"))
         open(os.path.join(self.root, "settings.gradle.kts"), "w").close()
         os.makedirs(self.core)
         with open(os.path.join(self.core, "build.gradle.kts"), "w"):

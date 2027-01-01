@@ -224,8 +224,13 @@ def whole(path):
 
 def mirror(folder, copy):
     now, had = listing(folder), listing(copy)
+    if os.path.exists(copy + ".keeping"):  # a run died while keeping what it compiled
+        shutil.rmtree(copy, ignore_errors=True)
+        with contextlib.suppress(OSError):
+            os.remove(copy + ".keeping")
+        had = {}
     for path, stamp in now.items():
-        if had.get(path) != stamp:
+        if had.get(path) != stamp and not (path.endswith(".class") and path in had and had[path][0] >= stamp[0]):
             source = os.path.join(folder, path)
             with contextlib.suppress(OSError):
                 if whole(source):
@@ -311,6 +316,8 @@ class Sources:
                     if name.endswith(".java") and name not in ("package-info.java", "module-info.java"):
                         path = os.path.join(folder, name)
                         self.files[path] = (os.path.relpath(path, root)[:-5].replace(os.sep, "."), index)
+        self.home = [classes for _, classes, _, _ in wanted]  # the copies, which outlive the run
+        self.dropped = set()  # (root index, class file) whose source is gone or no longer makes it
         for root, classes, module, folder in wanted:
             self.roots.append((root, classes, module))
             roots = source_roots(folder)
@@ -328,6 +335,7 @@ class Sources:
     def drop(self, index, paths):
         """Takes classes out of what this run sees."""
         root, classes, module = self.roots[index]
+        self.dropped.update((index, path) for path in paths)
         self.gone.update(path[:-6].replace(os.sep, "/") for path in paths)
         if classes in self.views.values():
             for path in paths:
@@ -595,6 +603,45 @@ def unseen_imports(sources, out, compiled, visible):
 CORES = max(1, (os.cpu_count() or 2) // 2)
 
 
+def keep(sources, out, written):
+    """Keeps what compiled, for the runs after: each class into its folder's copy, dated from when its sources were
+    read, and the classes that are gone taken out. So a run compiles what changed since the last one, not since Gradle's
+    last build, which grows all day where nothing builds with Gradle."""
+    owners = {name.replace(".", os.sep): index for name, index in sources.files.values()}
+    beside = {(os.path.dirname(name.replace(".", os.sep)), os.path.basename(path)): index
+              for path, (name, index) in sources.files.items()}
+    moves = {}
+    for path in listing(out):
+        if not path.endswith(".class"):
+            continue
+        index = owners.get(path[:-6].split("$")[0])
+        if index is None:  # a second class in a file is named after neither
+            read = read_class(os.path.join(out, path))
+            index = beside.get((os.path.dirname(path), read[0] if read else ""))
+        if index is not None:
+            moves.setdefault(index, []).append(path)
+    for index in set(moves) | {i for i, _ in sources.dropped}:
+        home = sources.home[index]
+        os.makedirs(home, exist_ok=True)
+        open(home + ".keeping", "w").close()
+        for _, path in [d for d in sources.dropped if d[0] == index]:
+            if path not in moves.get(index, ()):
+                with contextlib.suppress(OSError):
+                    os.remove(os.path.join(home, path))
+        for path in moves.get(index, ()):
+            target = os.path.join(home, path)
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            part = "%s.%d.part" % (target, os.getpid())
+            shutil.copy2(os.path.join(out, path), part)
+            os.utime(part, ns=(written, written))
+            try:
+                os.replace(part, target)
+            except OSError:  # a test JVM has it open: compiled again next time
+                os.remove(part)
+        with contextlib.suppress(OSError):
+            os.remove(home + ".keeping")
+
+
 def give_way():
     """Lowers this process's priority, which what it starts inherits."""
     if os.name == "nt":
@@ -632,12 +679,15 @@ def run(module, source_set, classes):
         # A set such as unicodeTest can use what `test` compiled
         helpers = [m for m in modules if os.path.join(m, "build", "classes", "java", "test")
                    in map(os.path.normpath, read_config(module, source_set)["COMPILECP"])]
+        written = time.time_ns()
         sources = Sources(modules, test_module, source_set, snapshot, work, helpers)
         out = os.path.join(work, "classes")
         os.makedirs(out)
         tests = os.path.join(test_module, "src", source_set, "java")
         wanted = {os.path.join(tests, name.replace(".", os.sep) + ".java") for name in classes}
         count, stale = compile_stale(cfg, sources, front, out, work, test_module, tests, wanted)
+        if not stale and (count or sources.dropped):
+            keep(sources, out, written)
         compiled = time.time()
         print("compiled %d files in %.1fs" % (count, compiled - start), flush=True)
 
