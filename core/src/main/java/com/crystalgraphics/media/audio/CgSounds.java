@@ -52,6 +52,8 @@ import java.util.Set;
  *   <li>Callable from any thread. A play, stop or mix runs at once on the frame thread; from any other it is queued
  *       for the client thread ({@link CgHostThread#CLIENT}) and a play answers 0, its id not known yet. {@link #load} is the
  *       frame thread's; {@link #preload} is a worker's.</li>
+ *   <li>What is played or pushed belongs to {@link CgSoundOwner#current()}, such as the application whose code is
+ *       running, and stops when that closes. A one-shot in {@link CgSoundClass#UI} is not held.</li>
  * </ul>
  */
 public final class CgSounds {
@@ -171,7 +173,7 @@ public final class CgSounds {
         if (audio == null || sound == null || !at.place(p, null)) return 0L;
         long id = audio.play(sound, soundClass, volume, 1f, true, Double.NaN);
         audio.activeSounds().at(id, p[0], p[1], p[2]).attenuation(id, CgSoundAttenuation.DEFAULT).follow(id, at, true);
-        return id;
+        return held(id, soundClass, true);
     }
 
     /**
@@ -213,7 +215,7 @@ public final class CgSounds {
     public static long play(@Nullable CgSound sound, CgSoundClass soundClass, float volume) {
         if (later(() -> play(sound, soundClass, volume))) return 0L;
         CgAudioEngine audio = engine();
-        return audio == null || sound == null ? 0L : audio.play(sound, soundClass, volume);
+        return audio == null || sound == null ? 0L : held(audio.play(sound, soundClass, volume), soundClass, false);
     }
 
     /**
@@ -227,7 +229,8 @@ public final class CgSounds {
     public static long loop(@Nullable CgSound sound, CgSoundClass soundClass, float volume) {
         if (later(() -> loop(sound, soundClass, volume))) return 0L;
         CgAudioEngine audio = engine();
-        return audio == null || sound == null ? 0L : audio.play(sound, soundClass, volume, 1f, true, Double.NaN);
+        if (audio == null || sound == null) return 0L;
+        return held(audio.play(sound, soundClass, volume, 1f, true, Double.NaN), soundClass, true);
     }
 
     /** Stops the sound of id {@code id}; nothing for 0 or one that ended. */
@@ -276,12 +279,17 @@ public final class CgSounds {
     public static void push(CgSoundMix mix) {
         if (later(() -> push(mix))) return;
         CgAudioEngine audio = engine();
-        if (audio != null) audio.push(mix);
+        if (audio == null) return;
+        audio.push(mix);
+        CgSoundOwner owner = CgSoundOwner.current();
+        if (owner != null) owner.adopt(mix);
     }
 
     /** Pops {@code mix}: its adjustments fade out. */
     public static void pop(CgSoundMix mix) {
         if (later(() -> pop(mix))) return;
+        CgSoundOwner owner = CgSoundOwner.current();
+        if (owner != null) owner.popped(mix);
         CgAudioEngine audio = engine();
         if (audio != null) audio.pop(mix);
     }
@@ -293,17 +301,29 @@ public final class CgSounds {
         CgSoundRef ref = audio == null ? null : ref(sound);
         if (ref == null) return 0L;
         try {
-            return audio.play(ref, soundClass, x, y, z, volume, pitch, false, Double.NaN, 0L);
+            return held(audio.play(ref, soundClass, x, y, z, volume, pitch, false, Double.NaN, 0L), soundClass, false);
         } catch (IllegalArgumentException | IllegalStateException unknown) {
             if (MISSING.add(sound)) LOGGER.warn("Sound {} plays nothing: {}", sound, unknown.getMessage());
             return 0L;
         }
     }
 
-    /** Off the client thread: sends {@code call} there and answers true; on it, false. */
+    /* The running owner takes it, unless it is an interface's one-shot */
+    private static long held(long id, CgSoundClass soundClass, boolean loop) {
+        CgSoundOwner owner = loop || soundClass != CgSoundClass.UI ? CgSoundOwner.current() : null;
+        if (owner != null) owner.adopt(id);
+        return id;
+    }
+
+    /** Off the client thread: sends {@code call} there, still its owner's, and answers true; on it, false. */
     private static boolean later(Runnable call) {
         if (CgHostThread.CLIENT.isCurrent()) return false;
-        CgHostThread.CLIENT.run(call);
+        CgSoundOwner owner = CgSoundOwner.current();
+        CgHostThread.CLIENT.run(owner == null ? call : () -> {
+            try (CgSoundOwner.Running ignored = owner.makeCurrent()) {
+                call.run();
+            }
+        });
         return true;
     }
 }
