@@ -281,6 +281,11 @@ public final class CgYouTube {
             String json = answer(printed);
             if (json.isEmpty()) throw new IllegalStateException(why(text(err)));
             CgYouTubeVideo video = read(json);
+            String avatar = avatar(printed);
+            if (!avatar.isEmpty()) {
+                video = new CgYouTubeVideo(video.stream(), video.file(), video.title(), video.channel(), avatar,
+                        video.live(), video.captions());
+            }
             byte[] master = master(printed);
             // yt-dlp read it to list the formats: the player need not
             if (master != null && !video.stream().isEmpty()) CgHlsSource.offer(video.stream(), master);
@@ -407,6 +412,24 @@ public final class CgYouTube {
         return null;
     }
 
+    private static final Pattern OWNER = Pattern.compile("\"videoOwnerRenderer\":\\{\"thumbnail\":\\{\"thumbnails\":"
+            + "\\[\\{\"url\":\"(https://yt3\\.(?:ggpht|googleusercontent)\\.com/[^\"\\\\]+)\"");
+
+    /** The channel's picture from the watch page yt-dlp downloaded, 176 pixels, or empty. The answer has none. */
+    static String avatar(String printed) {
+        // "<!DOCTYPE" and "<!doctype" in base64
+        for (String head : new String[] {"\nPCFET0NUWVBF", "\nPCFkb2N0eXBl"}) {
+            for (int at = printed.indexOf(head); at >= 0; at = printed.indexOf(head, at + 1)) {
+                int end = printed.indexOf('\n', at + 1);
+                if (end < 0) break;
+                byte[] page = Base64.getDecoder().decode(printed.substring(at + 1, end).trim());
+                Matcher owner = OWNER.matcher(new String(page, StandardCharsets.UTF_8));
+                if (owner.find()) return owner.group(1).replaceFirst("=s\\d+", "=s176");
+            }
+        }
+        return "";
+    }
+
     /** What {@code yt-dlp -J} says of one video. */
     static CgYouTubeVideo read(String json) {
         JsonObject video;
@@ -440,7 +463,7 @@ public final class CgYouTube {
         if (stream.isEmpty() && file.isEmpty()) throw new IllegalStateException("YouTube offered nothing that plays");
         String channel = string(video, "channel");
         return new CgYouTubeVideo(stream, file, string(video, "title"),
-                channel.isEmpty() ? string(video, "uploader") : channel,
+                channel.isEmpty() ? string(video, "uploader") : channel, "",
                 video.has("is_live") && !video.get("is_live").isJsonNull() && video.get("is_live").getAsBoolean(),
                 captions(video, spoken));
     }

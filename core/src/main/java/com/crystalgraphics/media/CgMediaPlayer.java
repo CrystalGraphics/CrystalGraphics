@@ -237,7 +237,7 @@ public final class CgMediaPlayer implements AutoCloseable {
 
     /* Set for a player that opens nothing until it is asked to play or seek */
     private boolean deferred;
-    private String called = "", by = "";
+    private String called = "", by = "", face = "";
 
     /** Before {@link #startDemuxing}. */
     void deferOpening() {
@@ -866,6 +866,23 @@ public final class CgMediaPlayer implements AutoCloseable {
      */
     public synchronized CgMediaPlayer author(String name) {
         by = Objects.requireNonNull(name, "name");
+        return this;
+    }
+
+    /** The address of the author's picture; empty until {@link #authorPicture(String)} gives one. */
+    public synchronized String authorPicture() {
+        return face;
+    }
+
+    /**
+     * Where a page has a picture of who made it: a channel's.
+     *
+     * <pre>{@code
+     * player.authorPicture("https://yt3.ggpht.com/...");
+     * }</pre>
+     */
+    public synchronized CgMediaPlayer authorPicture(String address) {
+        face = Objects.requireNonNull(address, "address");
         return this;
     }
 

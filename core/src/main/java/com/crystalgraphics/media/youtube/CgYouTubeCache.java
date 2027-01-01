@@ -27,10 +27,11 @@ final class CgYouTubeCache {
     private static final String FILE = "youtube.json";
     private static final int MOST = 200;
     /* Raised when an answer is asked for differently, so ones kept from before are asked again */
-    private static final int FORMAT = 3;
+    private static final int FORMAT = 4;
     /* Left on an address when it is handed out, so a long video does not outlive it */
     private static final long SPARE_SECONDS = TimeUnit.HOURS.toSeconds(1);
     private static final Pattern EXPIRES = Pattern.compile("[/?&]expire[/=](\\d{1,12})(?!\\d)");
+    private static final Pattern PICTURE = Pattern.compile("^https://yt3\\.(?:ggpht|googleusercontent)\\.com/.*");
     private static final Pattern YOUTUBE = Pattern.compile("^https://[A-Za-z0-9.-]+\\.(?:googlevideo|youtube)\\.com/.*");
 
     @Nullable
@@ -69,7 +70,8 @@ final class CgYouTubeCache {
                 }
             }
             return new CgYouTubeVideo(stream, file, kept.get("title").getAsString(),
-                    kept.get("channel").getAsString(), kept.get("live").getAsBoolean(), captions);
+                    kept.get("channel").getAsString(), picture(kept.get("avatar").getAsString()),
+                    kept.get("live").getAsBoolean(), captions);
         } catch (RuntimeException damaged) {
             return null;
         }
@@ -84,6 +86,7 @@ final class CgYouTubeCache {
         kept.addProperty("file", video.file());
         kept.addProperty("title", video.title());
         kept.addProperty("channel", video.channel());
+        kept.addProperty("avatar", video.avatar());
         kept.addProperty("live", video.live());
         kept.addProperty("until", until);
         JsonArray captions = new JsonArray();
@@ -118,6 +121,10 @@ final class CgYouTubeCache {
 
     private static String address(String url) {
         return YOUTUBE.matcher(url).matches() ? url : "";
+    }
+
+    private static String picture(String url) {
+        return PICTURE.matcher(url).matches() ? url : "";
     }
 
     private void prune(long nowSeconds) {

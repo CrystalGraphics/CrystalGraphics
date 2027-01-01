@@ -4,6 +4,7 @@ import java.util.Base64;
 import com.crystalgraphics.storage.config.CgInMemoryConfigStorage;
 import org.junit.Test;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
@@ -12,6 +13,14 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class CgYouTubeTest {
+
+    @Test
+    public void theChannelsPictureIsReadFromTheWatchPage() {
+        String page = "<!DOCTYPE html>{\"videoOwnerRenderer\":{\"thumbnail\":{\"thumbnails\":[{\"url\":"
+                + "\"https://yt3.ggpht.com/abc=s48-c-k\",\"width\":48}]}}}";
+        String printed = "log\n" + Base64.getEncoder().encodeToString(page.getBytes(StandardCharsets.UTF_8)) + "\n{}\n";
+        assertEquals("https://yt3.ggpht.com/abc=s176-c-k", CgYouTube.avatar(printed));
+    }
 
     @Test
     public void onlyAVideoPageIsOne() {
@@ -54,7 +63,7 @@ public class CgYouTubeTest {
     public void anAnswerIsKeptAcrossRunsWhileItsAddressLasts() {
         CgInMemoryConfigStorage storage = new CgInMemoryConfigStorage();
         String stream = "https://manifest.googlevideo.com/api/manifest/hls_variant/expire/20000/x.m3u8";
-        new CgYouTubeCache(storage).put("aXHecPdLqEs", new CgYouTubeVideo(stream, "", "A", "", false, List.of()), 1000);
+        new CgYouTubeCache(storage).put("aXHecPdLqEs", new CgYouTubeVideo(stream, "", "A", "", "", false, List.of()), 1000);
 
         CgYouTubeCache next = new CgYouTubeCache(storage);
         assertEquals(stream, next.get("aXHecPdLqEs", 1000).stream());
@@ -67,7 +76,7 @@ public class CgYouTubeTest {
     public void aKeptAddressThatIsNotYouTubesIsNotUsed() {
         CgInMemoryConfigStorage storage = new CgInMemoryConfigStorage();
         new CgYouTubeCache(storage).put("aXHecPdLqEs",
-                new CgYouTubeVideo("https://googlevideo.com.example.org/x", "C:/secret", "A", "", false, List.of()), 1000);
+                new CgYouTubeVideo("https://googlevideo.com.example.org/x", "C:/secret", "A", "", "", false, List.of()), 1000);
         assertNull(new CgYouTubeCache(storage).get("aXHecPdLqEs", 1000));
     }
 
