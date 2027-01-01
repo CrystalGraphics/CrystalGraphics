@@ -8,9 +8,9 @@ import com.crystalgraphics.frame.CgWorld;
 import com.crystalgraphics.media.audio.CgAudioEngine;
 import com.crystalgraphics.media.audio.active.CgAudioListener;
 import com.crystalgraphics.media.audio.sound.CgSoundAttenuation;
-import com.crystalgraphics.render.graph.CgRecording;
 import com.crystalgraphics.render.scene.component.CgQuadComponent;
 import com.crystalgraphics.render.stage.CgRenderStage;
+import com.crystalgraphics.render.stage.CgStageFrame;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -43,6 +43,7 @@ import javax.annotation.Nullable;
  *   <li>A quad is black until the first picture, and is painted again only when the picture changes.</li>
  *   <li>The picture is decoded and converted once a frame however many meshes draw it, and holds a mip chain.</li>
  *   <li>A material shows nothing of the film before its first picture: give it a texture of its own until then.</li>
+ *   <li>A {@link Picture} replaces the film's own picture, and leaves its sound.</li>
  *   <li>With no speaker the sound is heard everywhere, as any player's. With several, each side takes the loudest.</li>
  *   <li>Frame thread only.</li>
  * </ul>
@@ -56,6 +57,28 @@ public final class CgMediaScreen implements AutoCloseable {
     @Nullable
     private static CgRenderStage.Registration drawing;
 
+    /**
+     * A picture shown in place of the film's own: the film with whatever is drawn over it, as subtitles.
+     *
+     * <pre>{@code
+     * screen.picture(myPicture);   // the screen closes it
+     * }</pre>
+     */
+    public interface Picture extends AutoCloseable {
+        /**
+         * This frame's, drawn in {@code stage}: its row 0 at the bottom, as a canvas's picture. Null before there is
+         * one, and the film shows meanwhile. Render thread.
+         */
+        @Nullable
+        CgTexture draw(CgStageFrame stage);
+
+        /** Changes when the picture does. */
+        long version();
+
+        @Override
+        void close();
+    }
+
     private record Shown(CgMaterialInstance material, String sampler) {
     }
 
@@ -67,6 +90,12 @@ public final class CgMediaScreen implements AutoCloseable {
     @Nullable
     private CgTexture bound;
     private long painted;
+    @Nullable
+    private Picture picture;
+    @Nullable
+    private CgScreenCopy copy;
+    /* Whether what is bound is the picture's copy rather than the film's own */
+    private boolean composed;
     private final float[] pan = new float[2];
 
     private CgMediaScreen(CgMediaPlayer player) {
@@ -79,7 +108,7 @@ public final class CgMediaScreen implements AutoCloseable {
         synchronized (OPEN) {
             OPEN.add(screen);
             if (drawing == null) {
-                drawing = CgRenderStage.PREPARE.register(ORDER, stage -> frame(stage.recording())).allScenes();
+                drawing = CgRenderStage.PREPARE.register(ORDER, CgMediaScreen::frame).allScenes();
             }
         }
         return screen;
@@ -106,6 +135,13 @@ public final class CgMediaScreen implements AutoCloseable {
     /** Takes it off {@code material}, which keeps its last picture until bound to something else. */
     public CgMediaScreen hide(CgMaterialInstance material) {
         materials.removeIf(shown -> shown.material == material);
+        return this;
+    }
+
+    /** Shows {@code shown} in place of the film's picture; the screen closes it with itself. */
+    public CgMediaScreen picture(Picture shown) {
+        if (picture != null) picture.close();
+        picture = shown;
         return this;
     }
 
@@ -140,20 +176,39 @@ public final class CgMediaScreen implements AutoCloseable {
         materials.clear();
         quads.clear();
         clearSpeakers();
+        if (picture != null) picture.close();
+        if (copy != null) copy.release();
+        picture = null;
+        copy = null;
     }
 
-    private static void frame(CgRecording into) {
+    private static void frame(CgStageFrame stage) {
         CgAudioEngine audio = CgAudioEngine.active(CgWorld.client());
         for (CgMediaScreen screen : OPEN) {
-            screen.picture(into);
+            screen.show(stage);
             if (audio != null) screen.hear(audio.listener());
         }
     }
 
-    private void picture(CgRecording into) {
-        CgTexture now = player.frame(into);
-        if (now == null) return;
-        long version = player.pictureVersion();
+    private void show(CgStageFrame stage) {
+        CgTexture now = null;
+        long version = 0;
+        if (picture != null) {
+            CgTexture drawn = picture.draw(stage);
+            if (drawn != null) {
+                version = picture.version();
+                if (copy == null) copy = new CgScreenCopy();
+                if (composed && version == painted) return;
+                now = copy.of(drawn, stage.recording());
+                composed = true;
+            }
+        }
+        if (now == null) {
+            composed = false;
+            now = player.frame(stage.recording());
+            if (now == null) return;
+            version = player.pictureVersion();
+        }
         if (now != bound) {
             bound = now;
             for (Shown shown : materials) shown.material.sampler(shown.sampler, 0, now);

@@ -12,10 +12,12 @@ import com.crystalgraphics.camera.CgCamera;
 import com.crystalgraphics.media.CgMediaPlayer;
 import com.crystalgraphics.media.CgMediaResolvers;
 import com.crystalgraphics.media.CgMediaScreen;
+import com.crystalgraphics.media.CgScreenPictures;
 import com.crystalgraphics.media.CgMediaTrust;
 import com.crystalgraphics.media.image.CgImage;
 import com.crystalgraphics.media.image.CgImages;
 import com.crystalgraphics.net.object.CgNetObject;
+import com.crystalgraphics.platform.CgPlatform;
 import com.crystalgraphics.render.scene.CgScene;
 import com.crystalgraphics.render.scene.component.CgQuadComponent;
 import com.crystalgraphics.render.scene.component.CgTextComponent;
@@ -104,6 +106,8 @@ final class CgPartyScreens {
                 return;
             }
             film = CgMediaScreen.of(now);
+            CgMediaScreen.Picture drawn = CgPlatform.get(CgScreenPictures.SERVICE).open(now);
+            if (drawn != null) film.picture(drawn);
             for (CgMaterialInstance material : materials) film.show(material, "_MainTex");
             CgNetObject at = view.object();
             for (CgScreenSpec spec : specs) {
