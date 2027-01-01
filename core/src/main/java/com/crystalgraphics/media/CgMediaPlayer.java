@@ -164,6 +164,10 @@ public final class CgMediaPlayer implements AutoCloseable {
     private final CgMediaText text = new CgMediaText();
     private long cuesShown;
     private boolean resumeBySeek;
+    /** Its decoders and output are given back until it is played or sought. */
+    private boolean suspended;
+    /** The seek under way is a resume's, which nobody asked for: it tells no seek events. */
+    private boolean quietSeek;
     /** Where a step among decoded pictures went, with no seek; NaN otherwise. */
     private double steppedTo = Double.NaN;
     private boolean stepSeek;
@@ -259,6 +263,7 @@ public final class CgMediaPlayer implements AutoCloseable {
         synchronized (this) {
             if (released || error != null || !paused) return this;
             if (ended) seekLocked(0);
+            else if (suspended) resumeLocked();
             else if (resumeBySeek) seekLocked(currentTime());
             paused = false;
             if (deferred) {
@@ -280,6 +285,65 @@ public final class CgMediaPlayer implements AutoCloseable {
         emit(CgMediaEvent.TIMEUPDATE);
         emit(CgMediaEvent.PAUSE);
         return this;
+    }
+
+    /**
+     * Gives back what a paused player can make again: its decoders, their surfaces, its voice and what it had queued.
+     * The place, the tracks and the picture on screen are kept, and {@link #play}, a seek or {@link #resume} takes it up
+     * there. False where it is playing, seeking or not yet loaded.
+     */
+    boolean suspend() {
+        synchronized (this) {
+            if (suspended) return true;
+            if (released || error != null || !paused || seeking || info == null) return false;
+            seekTo = currentTime();
+            steppedTo = Double.NaN;
+            resumeBySeek = false;
+            suspended = true;
+        }
+        wake.run();
+        return true;
+    }
+
+    /** Makes a suspended player ready to play again, paused where it was; no seek is told. */
+    void resume() {
+        synchronized (this) {
+            if (released || !suspended) return;
+            resumeLocked();
+        }
+        wake.run();
+    }
+
+    synchronized boolean suspended() {
+        return suspended;
+    }
+
+    private void resumeLocked() {
+        seekLocked(currentTime());
+        quietSeek = true;
+    }
+
+    /* The media thread's, under the lock: the decoders are its own */
+    private void giveBack() {
+        if (voice != null) sink.stop(voice);
+        voice = null;
+        voiceStarted = false;
+        if (decoder != null) decoder.close();
+        if (nextDecoder != null) nextDecoder.close();
+        decoder = nextDecoder = null;
+        decoderStream = -1;   // opened again by the demux thread's change of track
+        stretch = null;
+        raw = null;
+        if (held != null) held.close();
+        held = null;
+        for (CgDemuxer.Packet packet; (packet = sound.take()) != null; ) packet.close();
+        for (CgDemuxer.Packet packet; (packet = picture.take()) != null; ) packet.close();
+        for (CgDemuxer.Packet packet : spare) packet.close();
+        spare.clear();
+        if (video != null) {
+            video.suspended = true;
+            if (screen != null) video.trim(screen);
+        }
     }
 
     /** To {@code seconds} in, playing or paused as it was. */
@@ -809,7 +873,7 @@ public final class CgMediaPlayer implements AutoCloseable {
             boolean step;
             long at = 0;
             synchronized (this) {
-                if (released || error != null || deferred) return false;
+                if (released || error != null || deferred || suspended) return false;
                 file = demuxer;
                 mine = asked = generation;
                 to = seekTo;
@@ -1036,7 +1100,7 @@ public final class CgMediaPlayer implements AutoCloseable {
             frames = video;
             if (frames == null || released) return false;
             now = lastSeen = nanos.getAsLong();
-            if (video.suspended) {
+            if (video.suspended && !suspended) {
                 if (resumeBySeek) seekLocked(currentTime());
                 video.suspended = false;
                 wake.run();
@@ -1177,10 +1241,19 @@ public final class CgMediaPlayer implements AutoCloseable {
 
     /** Decodes some sound into the ring; false when there is no room or nothing to decode. */
     boolean decodeStep() {
+        boolean idle;
         synchronized (this) {
-            if (released || error != null || info == null || demuxGeneration != generation) return false;
-            if (decodeGeneration != generation) restart();
+            if (released || error != null || info == null) return false;
+            idle = suspended;
+            if (idle) {
+                giveBack();
+            } else {
+                if (demuxGeneration != generation) return false;
+                if (decodeGeneration != generation) restart();
+            }
         }
+        // The video's job closes its decoder
+        if (idle) return video != null && video.pump();
         CgMediaVideo frames = video;
         boolean pumped = frames != null && frames.pump();
         if (stretch == null && playbackRate() != 1) {
@@ -1399,8 +1472,10 @@ public final class CgMediaPlayer implements AutoCloseable {
             waiting = false;
             if (seeking) {
                 seeking = false;
-                emit(CgMediaEvent.TIMEUPDATE);
-                emit(CgMediaEvent.SEEKED);
+                if (!quietSeek) {
+                    emit(CgMediaEvent.TIMEUPDATE);
+                    emit(CgMediaEvent.SEEKED);
+                }
             }
             emit(CgMediaEvent.CANPLAY);
             if (!paused) begin();
@@ -1469,6 +1544,9 @@ public final class CgMediaPlayer implements AutoCloseable {
         seeking = true;
         waiting = false;
         resumeBySeek = false;
+        boolean quiet = suspended;
+        suspended = false;
+        quietSeek = false;
         if (video != null) video.suspended = false;
         endOfFile = false;
         if (state.compareTo(ReadyState.HAVE_METADATA) > 0) state = ReadyState.HAVE_METADATA;
@@ -1478,12 +1556,13 @@ public final class CgMediaPlayer implements AutoCloseable {
         needKey = false;
         videoRead = seconds;
         lastSeen = nanos.getAsLong();
-        emit(CgMediaEvent.SEEKING);
+        // A resume is not a seek to anybody listening
+        if (!quiet) emit(CgMediaEvent.SEEKING);
         notifyAll();
     }
 
     private double position() {
-        if (voice == null || decodeGeneration != generation) return seekTo;
+        if (suspended || voice == null || decodeGeneration != generation) return seekTo;
         boolean held = paused || waiting || gameHeld;
         double played = voice.played() - (held ? 0 : sink.latency());
         double at = timeline.media(Math.max(0, played));

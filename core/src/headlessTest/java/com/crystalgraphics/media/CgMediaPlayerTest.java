@@ -417,6 +417,39 @@ public class CgMediaPlayerTest {
     }
 
     @Test
+    public void aSuspendedPlayerGivesItsDecodersBackAndTakesUpWhereItWas() {
+        file.pictures = true;
+        file.packets = 100;
+        CgMediaPlayer player = player();
+        player.play();
+        run(player, 2);
+        assertFalse("not while it plays", player.suspend());
+        player.pause();
+        run(player, 0.2);
+        double at = player.currentTime();
+
+        assertTrue(player.suspend());
+        run(player, 1);
+        assertEquals("the sound's decoder", 1, file.closedSounds);
+        assertEquals("the picture's", 1, file.closedDecoders);
+        assertEquals("the place is kept", at, player.currentTime(), 1e-6);
+        assertEquals(CgMediaPlayer.ReadyState.HAVE_ENOUGH_DATA, player.readyState());
+        assertFalse("the file stays open", file.closed);
+
+        events.clear();
+        player.play();
+        assertEquals("from there", at, player.currentTime(), 1e-6);
+        run(player, 1);
+        assertEquals(2, file.openedDecoders);
+        assertEquals("and on", at + 1, player.currentTime(), 0.35);
+        assertFalse("a resume is no seek to anyone listening", events.contains(CgMediaEvent.SEEKING)
+                || events.contains(CgMediaEvent.SEEKED));
+        player.release();
+        run(player, 0.1);
+        assertEquals(2, file.closedDecoders);
+    }
+
+    @Test
     public void aFileOfPicturesAloneKeepsItsOwnTime() {
         file.pictures = true;
         file.sounds = false;
@@ -567,7 +600,7 @@ public class CgMediaPlayerTest {
     }
 
     private static final class Fake implements CgDemuxer {
-        private int packets = 30, next, openPackets, decodedPictures, openedDecoders, closedDecoders;
+        private int packets = 30, next, openPackets, decodedPictures, openedDecoders, closedDecoders, closedSounds;
         private boolean pictures, sounds = true;
         private long soughtTo = -1;
         /** A seek goes back to a multiple of this many pictures, as to a keyframe. */
@@ -682,6 +715,7 @@ public class CgMediaPlayerTest {
 
                 @Override
                 public void close() {
+                    closedSounds++;
                 }
             };
         }
