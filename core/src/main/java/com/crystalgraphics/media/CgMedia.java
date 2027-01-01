@@ -127,7 +127,7 @@ public final class CgMedia {
                 ? new CgHlsSource(CgWeb.address(url.trim()), CgByteSource::openFromServer)
                 : new CgHlsSource(url.trim(), CgByteSource::open);
         boolean far = CgWeb.isOfServer(url.trim()) || url.trim().regionMatches(true, 0, "http", 0, 4) && url.contains("://");
-        CgMediaPlayer player = player(() -> CgByteSource.open(url), CgMediaCaps.forPath(url), at, far, onPlay);
+        CgMediaPlayer player = player(() -> CgByteSource.open(url), CgMediaCaps.forPath(url), at, far, onPlay, 0);
         if (!far) sidecars(player, url.trim());
         return player;
     }
@@ -172,8 +172,13 @@ public final class CgMedia {
 
     /** An address a server's UI named: fetched by the server and sent over the game's connection. */
     public static CgMediaPlayer openFromServer(String url) {
+        return openFromServer(url, 0);
+    }
+
+    /** As {@link #openFromServer(String)}, at a starting quality as {@link #openPublic(String, int)}. */
+    public static CgMediaPlayer openFromServer(String url, int lines) {
         return player(() -> CgByteSource.openFromServer(url), CgMediaCaps.strict(),
-                new CgHlsSource(CgWeb.address(url.trim()), CgByteSource::openFromServer), true);
+                new CgHlsSource(CgWeb.address(url.trim()), CgByteSource::openFromServer), true, false, lines);
     }
 
     /**
@@ -181,7 +186,19 @@ public final class CgMedia {
      * nobody vouches for. Ask the player before it: the site learns who they are. A playlist's files are read the same way.
      */
     public static CgMediaPlayer openPublic(String url) {
-        return openThrough(url.trim(), CgByteSource::openPublic);
+        return openPublic(url, 0);
+    }
+
+    /**
+     * As {@link #openPublic(String)}, a stream of several qualities opening at its tallest no taller than {@code lines}
+     * and keeping it; 0 leaves it to the connection. Said here because the player is already opening when it is returned.
+     *
+     * <pre>{@code
+     * CgMediaPlayer player = CgMedia.openPublic(url, 1080);
+     * }</pre>
+     */
+    public static CgMediaPlayer openPublic(String url, int lines) {
+        return openThrough(url.trim(), CgByteSource::openPublic, lines);
     }
 
     /**
@@ -193,7 +210,12 @@ public final class CgMedia {
      * }</pre>
      */
     public static CgMediaPlayer openThrough(String url, CgHlsSource.Fetch source) {
-        return player(() -> source.open(url), CgMediaCaps.strict(), new CgHlsSource(url, source), true);
+        return openThrough(url, source, 0);
+    }
+
+    /** As {@link #openThrough(String, CgHlsSource.Fetch)}, at a starting quality as {@link #openPublic(String, int)}. */
+    public static CgMediaPlayer openThrough(String url, CgHlsSource.Fetch source, int lines) {
+        return player(() -> source.open(url), CgMediaCaps.strict(), new CgHlsSource(url, source), true, false, lines);
     }
 
     /**
@@ -232,11 +254,11 @@ public final class CgMedia {
      * further ahead, as for a network.
      */
     private static CgMediaPlayer player(Opener source, CgMediaCaps caps, @Nullable CgHlsSource playlists, boolean far) {
-        return player(source, caps, playlists, far, false);
+        return player(source, caps, playlists, far, false, 0);
     }
 
     private static CgMediaPlayer player(Opener source, CgMediaCaps caps, @Nullable CgHlsSource playlists, boolean far,
-                                        boolean onPlay) {
+                                        boolean onPlay, int lines) {
         CgJobLoop caller = CgJobLoop.current();
         CgMediaPlayer.Opener demuxers = new CgMediaPlayer.Opener() {
             @Override
@@ -260,6 +282,7 @@ public final class CgMedia {
         CgMediaHost host = CgMediaHost.current();
         if (host != null) host.adopt(player);
         if (onPlay) player.deferOpening();
+        player.startingQuality(lines);
         player.startDemuxing();
         return player;
     }

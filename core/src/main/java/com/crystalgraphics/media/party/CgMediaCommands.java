@@ -8,6 +8,7 @@ import com.crystalgraphics.net.object.CgNetObject;
 import com.crystalgraphics.platform.command.CgCommandSource;
 import com.crystalgraphics.platform.command.CgCommands;
 import com.crystalgraphics.platform.world.CgPlayers;
+import com.crystalgraphics.settings.CgGraphicsSettings;
 import com.crystalgraphics.world.CgEntityQueries;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
@@ -38,6 +39,7 @@ import static com.mojang.brigadier.arguments.StringArgumentType.word;
  *
  * /cgmediac allow [once|server|always]     let this screen load from its site
  * /cgmediac deny | hide | show | volume 40
+ * /cgmediac quality 1080 | auto           yours alone, saved
  * </pre>
  */
 public final class CgMediaCommands {
@@ -189,6 +191,9 @@ public final class CgMediaCommands {
                                 CgWatchParties.views().forEach(party -> party.hidden(false));
                                 return 1;
                             }))
+                    .then(LiteralArgumentBuilder.<S>literal("quality")
+                            .then(RequiredArgumentBuilder.<S, String>argument("lines", word())
+                                    .executes(ctx -> quality(view.apply(ctx.getSource()), getString(ctx, "lines")))))
                     .then(LiteralArgumentBuilder.<S>literal("volume")
                             .then(RequiredArgumentBuilder.<S, Integer>argument("percent", IntegerArgumentType.integer(0, 100))
                                     .executes(ctx -> on(view.apply(ctx.getSource()),
@@ -205,6 +210,24 @@ public final class CgMediaCommands {
         }
         source.fail("No screen is asking");
         return 0;
+    }
+
+    private static int quality(CgCommandSource source, String asked) {
+        int lines;
+        try {
+            lines = asked.equalsIgnoreCase("auto") ? 0
+                    : Integer.parseInt(asked.toLowerCase(Locale.ROOT).replaceAll("p$", ""));
+        } catch (NumberFormatException unreadable) {
+            lines = -1;
+        }
+        if (lines < 0 || lines > 4320) {
+            source.fail("Quality is a height such as 1080 or 720, or auto");
+            return 0;
+        }
+        CgGraphicsSettings.MEDIA_QUALITY.set(lines);
+        for (CgPartyView view : CgWatchParties.views()) view.quality(lines);
+        source.reply(lines == 0 ? "Video quality follows your connection" : "Videos play at up to " + lines + "p");
+        return 1;
     }
 
     private static int on(CgCommandSource source, BiConsumer<CgPartyView, CgCommandSource> what) {

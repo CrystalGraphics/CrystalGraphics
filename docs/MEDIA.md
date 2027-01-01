@@ -934,11 +934,12 @@ Put a `CgLimiter` after it where you boost.
 
 ### A screen
 
-`CgMediaScreen` puts one player on any number of materials, decoded once, and sounds it from where its speakers stand:
+`CgMediaScreen` puts one player on quads and materials, decoded once, and sounds it from where its speakers stand:
 
 ```java
+CgQuadComponent wall = CgScene.client().quad(8f, 4.5f, null).at(124, 68, 40).spawn();
 CgMediaScreen screen = CgMediaScreen.of(player)
-        .show(wall, "_MainTex")              // any material with a sampler: lit, unlit or a billboard
+        .show(wall)                          // painted by the canvas: anti-aliased edges
         .speaker(120, 66, 40)                // blocks
         .speaker(128, 66, 40);
 player.play();
@@ -946,12 +947,21 @@ player.play();
 screen.close();                              // the player is still yours to release
 ```
 
+- **Use `show(quad)` for a flat screen.** The quad is black until the first picture, and repainted only when the
+  picture changes.
 - The picture holds a mip chain, so a far screen does not shimmer.
 - With no speaker the sound is heard everywhere. With several, each ear takes the loudest.
 - `attenuation(...)` changes how distance takes it down; unset, it is full within 4 blocks and gone by 36.
 
-The picture arrives upside down unless the shader flips it, because a mesh's `v` runs bottom to top and a picture's
-rows run top to bottom. A screen that glows like a TV:
+On a surface of your own (a model, or a screen the world's light falls on), give a material the picture instead, with
+the hard edges of any mesh:
+
+```java
+screen.show(tvGlass, "_MainTex");
+```
+
+The picture arrives upside down there unless the shader flips it, because a mesh's `v` runs bottom to top and a
+picture's rows run top to bottom. A screen that glows like a TV:
 
 ```glsl
 #domain surface
@@ -1053,6 +1063,7 @@ reach the player's own network.
 ```
 /cgmediac allow always | deny        answers the nearest screen
 /cgmediac volume 40 | hide | show    this player's alone
+/cgmediac quality 1080 | auto        the tallest quality this player fetches, saved
 ```
 
 The most screens that load at once is a video setting of the player's (4 unless changed); the nearest win.

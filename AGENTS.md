@@ -220,6 +220,11 @@ it, and never change one through the shell that you have not Read**: a shell edi
 
 These rules apply everywhere. All agents must internalize them.
 
+**A package belongs to one library** — `core`, `platform` and each library under `natives/` are Java modules in a
+Forge or NeoForge 1.17+ dev run, where a package two of them hold loses one side's classes (`NoClassDefFoundError`,
+in dev only: the released jar is one module). A subpackage is its own: `media` beside `media.ffmpeg` is fine.
+`CgModulePackagesTest` checks it; name a new library's class there.
+
 **Precache every pipeline** — every shader variant and kernel a frame uses is named to `CgPipelinePrecache` before
 it draws. VFX looks behind a cue, the registry or a kit, skinned materials and the engine's passes are already. A new
 material, keyword set, renderer pass or kernel is not until you add it to a collector (the renderer's own, as

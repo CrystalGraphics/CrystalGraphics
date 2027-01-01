@@ -839,8 +839,8 @@ public final class CgSceneRenderer {
         CgGraphTexture target = firing.target();
         CgRasterPass pass = firing.recording().raster("scene.text").color(target, CgLoad.load())
                 .constants(firing.constants()).order(CgOrder.LOOKBACK);
-        // The host's own target carries its depth: the text tests and writes it there
-        if (target.kind() == CgGraphTexture.Kind.EXTERNAL) pass.depth(target, CgLoad.load(), CgDepthAccess.WRITE);
+        // The firing's depth, not the target's: the HDR scene is a colour of its own beside it
+        pass.depth(firing.depth(), CgLoad.load(), CgDepthAccess.WRITE);
         if (depth) texts.drawDepth(pass);
         else texts.draw(pass, target);
         pass.end();

@@ -198,7 +198,6 @@ public final class CgWatchParty {
 
     /** Engine side, the world's precache: the screens' materials. */
     public static void precache(CgPipelineList list) {
-        list.add(CgMaterial.load(CgPartyScreens.GLOWING), false);
         list.add(CgMaterial.load(CgPartyScreens.LIT), false);
     }
 

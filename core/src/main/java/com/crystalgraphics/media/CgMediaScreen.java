@@ -1,5 +1,7 @@
 package com.crystalgraphics.media;
 
+import com.crystalgraphics.api.canvas.CgCanvas;
+import com.crystalgraphics.api.canvas.CgCanvasBox;
 import com.crystalgraphics.api.material.CgMaterialInstance;
 import com.crystalgraphics.api.texture.CgTexture;
 import com.crystalgraphics.frame.CgWorld;
@@ -7,6 +9,7 @@ import com.crystalgraphics.media.audio.CgAudioEngine;
 import com.crystalgraphics.media.audio.active.CgAudioListener;
 import com.crystalgraphics.media.audio.sound.CgSoundAttenuation;
 import com.crystalgraphics.render.graph.CgRecording;
+import com.crystalgraphics.render.scene.component.CgQuadComponent;
 import com.crystalgraphics.render.stage.CgRenderStage;
 
 import java.util.ArrayList;
@@ -16,11 +19,12 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import javax.annotation.Nullable;
 
 /**
- * A film in the world: one player's picture on any number of materials, and its sound from where its speakers stand.
+ * A film in the world: one player's picture on quads and materials, and its sound from where its speakers stand.
  *
  * <pre>{@code
+ * CgQuadComponent wall = scene.quad(8f, 4.5f, null).radii(0.15f).at(124, 68, 40).spawn();
  * CgMediaScreen screen = CgMediaScreen.of(player)
- *         .show(wallMaterial, "_MainTex")        // lit, unlit or a billboard: any material with a sampler
+ *         .show(wall)                            // painted by the canvas: anti-aliased edges
  *         .speaker(120, 66, 40)                  // in blocks
  *         .speaker(128, 66, 40);
  * player.play();
@@ -28,7 +32,15 @@ import javax.annotation.Nullable;
  * screen.close();                                // the player is still yours to release
  * }</pre>
  *
+ * <p>On a surface of your own (a model, a screen the world's light falls on), give the material the picture instead,
+ * with the hard edges of any mesh:</p>
+ *
+ * <pre>{@code
+ * screen.show(tvGlass, "_MainTex");
+ * }</pre>
+ *
  * <ul>
+ *   <li>A quad is black until the first picture, and is painted again only when the picture changes.</li>
  *   <li>The picture is decoded and converted once a frame however many meshes draw it, and holds a mip chain.</li>
  *   <li>A material shows nothing of the film before its first picture: give it a texture of its own until then.</li>
  *   <li>With no speaker the sound is heard everywhere, as any player's. With several, each side takes the loudest.</li>
@@ -49,10 +61,12 @@ public final class CgMediaScreen implements AutoCloseable {
 
     private final CgMediaPlayer player;
     private final List<Shown> materials = new ArrayList<>();
+    private final List<CgQuadComponent> quads = new ArrayList<>();
     private final List<double[]> speakers = new ArrayList<>();
     private CgSoundAttenuation attenuation = new CgSoundAttenuation().inner(4).falloff(32);
     @Nullable
     private CgTexture bound;
+    private long painted;
     private final float[] pan = new float[2];
 
     private CgMediaScreen(CgMediaPlayer player) {
@@ -69,6 +83,17 @@ public final class CgMediaScreen implements AutoCloseable {
             }
         }
         return screen;
+    }
+
+    /**
+     * Paints the picture on {@code quad} through the canvas, in place of whatever painted it, and makes it
+     * {@link CgQuadComponent#solid solid}; its corners are the quad's {@code radii}. A quad shows one film at
+     * a time, and keeps its last picture after {@link #close} until it is painted again or removed.
+     */
+    public CgMediaScreen show(CgQuadComponent quad) {
+        quads.add(quad);
+        quad.solid().paint(this::paint);
+        return this;
     }
 
     /** Shows the picture on {@code material}'s sampler {@code name}, unit 0. */
@@ -113,6 +138,7 @@ public final class CgMediaScreen implements AutoCloseable {
             }
         }
         materials.clear();
+        quads.clear();
         clearSpeakers();
     }
 
@@ -126,9 +152,22 @@ public final class CgMediaScreen implements AutoCloseable {
 
     private void picture(CgRecording into) {
         CgTexture now = player.frame(into);
-        if (now == null || now == bound) return;
-        bound = now;
-        for (Shown shown : materials) shown.material.sampler(shown.sampler, 0, now);
+        if (now == null) return;
+        long version = player.pictureVersion();
+        if (now != bound) {
+            bound = now;
+            for (Shown shown : materials) shown.material.sampler(shown.sampler, 0, now);
+        } else if (version == painted) {
+            return;
+        }
+        painted = version;
+        for (CgQuadComponent quad : quads) quad.repaint();
+    }
+
+    private void paint(CgCanvas canvas, int width, int height) {
+        CgCanvasBox box = canvas.box(0, 0, width, height);
+        if (bound == null || player.isReleased()) box.fill(0xFF000000).draw();
+        else box.fill(bound).draw();
     }
 
     /* What each side hears of the speakers, from where the listener is */

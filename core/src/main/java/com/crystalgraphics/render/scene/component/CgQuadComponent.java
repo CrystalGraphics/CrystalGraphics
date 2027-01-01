@@ -139,14 +139,15 @@ public final class CgQuadComponent extends CgPrimitiveComponent<CgQuadComponent>
     public static final String GLASS_SHADER = "crystalgraphics:shaders/materials/surface/glass.shader";
     /** A picture's material: what the canvas painted, premultiplied and unlit. */
     public static final String PICTURE_SHADER = "crystalgraphics:shaders/materials/surface/picture.shader";
+    private static final String SOLID_PICTURE_SHADER = "crystalgraphics:shaders/materials/surface/picture_solid.shader";
     /** The heights a picture is painted at, in device pixels: a power of two between these. */
     private static final int MIN_PICTURE = 16, MAX_PICTURE = 2048;
 
     @Nullable
     private CgMaterialInstance glass;
     private float radius;
-    /** The size {@code glass} was last given, so a move that keeps it writes nothing. */
-    private float glassWidth = Float.NaN, glassHeight = Float.NaN;
+    /** The size {@code glass} or a solid picture was last given, so a move that keeps it writes nothing. */
+    private float boxWidth = Float.NaN, boxHeight = Float.NaN;
     @Nullable
     private Painter painter;
     /** What a widget it shows had changed to when last painted: {@link CgUserWidget#changes}. */
@@ -161,6 +162,7 @@ public final class CgQuadComponent extends CgPrimitiveComponent<CgQuadComponent>
     private CgRenderTarget picture;
     @Nullable
     private CgMaterialInstance pictureMaterial;
+    private boolean solid;
     /** The tallest it stood on any view since it was last painted, device pixels; 0 before any view saw it. */
     private float seenPx;
 
@@ -195,10 +197,11 @@ public final class CgQuadComponent extends CgPrimitiveComponent<CgQuadComponent>
         return radii(radius);
     }
 
-    /** Its corners rounded by {@code radius}, in its units: a pane's outline and lens. */
+    /** Its corners rounded by {@code radius}, in its units: a solid picture's outline, a pane's outline and lens. */
     public CgQuadComponent radii(float radius) {
         this.radius = Math.max(0f, radius);
         if (glass != null) glass.vec4("_CornerRadius", this.radius, this.radius, this.radius, this.radius);
+        if (solid && pictureMaterial != null) pictureMaterial.set1f("_CornerRadius", this.radius);
         return this;
     }
 
@@ -206,6 +209,29 @@ public final class CgQuadComponent extends CgPrimitiveComponent<CgQuadComponent>
     public CgQuadComponent fill(CgPaint paint) {
         Objects.requireNonNull(paint, "paint");
         return paint((canvas, w, h) -> canvas.fill(0f, 0f, w, h, paint));
+    }
+
+    /**
+     * Its picture hides what is behind it: depth written where the picture is there, cut where it is clear, and its
+     * outline anti-aliased on the screen at any distance, rounded by {@link #radii}. For a screen or a board; without it a painted quad writes no depth, and two of them are only sorted by distance.
+     *
+     * <pre>{@code
+     * scene.quad(8f, 4.5f, null).solid().radii(0.15f).paint(this::paintBoard).at(x, y, z).spawn();
+     * }</pre>
+     */
+    public CgQuadComponent solid() {
+        requireLive();
+        if (solid) return this;
+        solid = true;
+        boxWidth = boxHeight = Float.NaN;
+        // Made again as a solid one, with its picture, at the next paint
+        if (pictureMaterial != null) {
+            pictureMaterial.delete();
+            pictureMaterial = null;
+            picture.release();
+            picture = null;
+        }
+        return repaint();
     }
 
     /** Its picture painted by {@code painter} through the 2D canvas, at the size it stands on the screen. */
@@ -291,14 +317,15 @@ public final class CgQuadComponent extends CgPrimitiveComponent<CgQuadComponent>
     /** What draws it this frame: its glass, else its picture once painted, else its own material. */
     @Nullable
     private CgMaterialInterface drawn(Matrix4d w) {
-        if (glass != null) {
+        CgMaterialInstance boxed = glass != null ? glass : solid && painter != null ? pictureMaterial : null;
+        if (boxed != null) {
             float width = (float) columnLength(w, 0), height = (float) columnLength(w, 1);
-            if (width != glassWidth || height != glassHeight) {
-                glass.vec2("_BoxSize", width, height);
-                glassWidth = width;
-                glassHeight = height;
+            if (width != boxWidth || height != boxHeight) {
+                boxed.vec2("_BoxSize", width, height);
+                boxWidth = width;
+                boxHeight = height;
             }
-            return glass;
+            return boxed;
         }
         return painter != null ? pictureMaterial : material;
     }
@@ -323,7 +350,13 @@ public final class CgQuadComponent extends CgPrimitiveComponent<CgQuadComponent>
             if (picture != null) picture.release();
             picture = CgRenderTarget.create("quad_picture", width, height, CgRenderTarget.Format.RGBA16F)
                     .clearColor(0f, 0f, 0f, 0f);
-            if (pictureMaterial == null) pictureMaterial = CgMaterial.load(PICTURE_SHADER).instance();
+            if (pictureMaterial == null) {
+                pictureMaterial = CgMaterial.load(solid ? SOLID_PICTURE_SHADER : PICTURE_SHADER).instance();
+                if (solid) {
+                    pictureMaterial.set1f("_CornerRadius", radius);
+                    boxWidth = boxHeight = Float.NaN;
+                }
+            }
             pictureMaterial.sampler("_Picture", 0, picture.texture(), CgSampler.BILINEAR_CLAMP);
         }
         boolean again;
@@ -346,6 +379,7 @@ public final class CgQuadComponent extends CgPrimitiveComponent<CgQuadComponent>
     /** Engine side, the world's precache: a picture's and a pane's materials, in every pass the world draws them. */
     public static void precache(CgPipelineList list) {
         list.add(CgMaterial.load(PICTURE_SHADER), false);
+        list.add(CgMaterial.load(SOLID_PICTURE_SHADER), false);
         list.add(CgMaterial.load(GLASS_SHADER), false);
     }
 

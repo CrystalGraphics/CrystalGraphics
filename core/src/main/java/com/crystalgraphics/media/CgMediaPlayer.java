@@ -1377,6 +1377,16 @@ public final class CgMediaPlayer implements AutoCloseable {
         return subtitleLift;
     }
 
+    /* Its textures are gone */
+    boolean isReleased() {
+        return released;
+    }
+
+    /* Moves with each new picture frame() draws */
+    long pictureVersion() {
+        return screen == null ? 0 : screen.version();
+    }
+
     int shownWidth() {
         return shownWidth;
     }

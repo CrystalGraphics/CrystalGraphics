@@ -2,6 +2,7 @@ package com.crystalgraphics.media.party;
 
 import com.crystalgraphics.api.material.CgMaterialInstance;
 import com.crystalgraphics.media.CgMediaPlayer;
+import com.crystalgraphics.media.CgMediaQuality;
 import com.crystalgraphics.media.CgMediaRef;
 import com.crystalgraphics.media.CgMediaResolvers;
 import com.crystalgraphics.media.CgMediaScreen;
@@ -115,6 +116,14 @@ public final class CgPartyView implements CgNetBehaviour {
         return this;
     }
 
+    /* How far behind the server this player is, in seconds; NaN with nothing playing */
+    double drift() {
+        CgMediaPlayer media = media();
+        CgPartyTimeline timeline = timeline();
+        if (media == null || answers == 0 || !timeline.playing()) return Double.NaN;
+        return timeline.positionAt(CgWatchParties.clientMillis.getAsLong() + offset()) - media.currentTime();
+    }
+
     /** The screens the server gave this party. */
     public List<CgScreenSpec> screens() {
         List<CgScreenSpec> screens = object.get(CgWatchParty.SCREENS);
@@ -137,6 +146,20 @@ public final class CgPartyView implements CgNetBehaviour {
         volume = Math.max(0, Math.min(1, loudness));
         if (media() != null) media().volume(volume);
         return this;
+    }
+
+    /* The tallest quality no taller than lines, kept; 0 leaves it to the connection. Of the video playing now */
+    void quality(int lines) {
+        CgMediaPlayer media = media();
+        if (media == null) return;
+        List<CgMediaQuality> offered = media.qualities();
+        int best = -1, lowest = -1;
+        for (int i = 0; i < offered.size(); i++) {
+            int height = offered.get(i).height();
+            if (lowest < 0 || height < offered.get(lowest).height()) lowest = i;
+            if (height <= lines && (best < 0 || height > offered.get(best).height())) best = i;
+        }
+        media.quality(lines == 0 ? -1 : best >= 0 ? best : lowest);
     }
 
     public float volume() {

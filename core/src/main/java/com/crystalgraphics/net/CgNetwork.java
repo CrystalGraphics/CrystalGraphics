@@ -28,6 +28,7 @@ import com.crystalgraphics.net.protocol.CgConnections;
 import com.crystalgraphics.net.protocol.CgProtocolConnection;
 import com.crystalgraphics.net.protocol.CgProtocols;
 import com.crystalgraphics.media.CgMediaTrust;
+import com.crystalgraphics.media.party.CgMediaPartyProbe;
 import com.crystalgraphics.media.party.CgWatchParty;
 import com.crystalgraphics.storage.web.CgWebRoute;
 import com.crystalgraphics.storage.web.CgWebRouteProbe;
@@ -148,6 +149,7 @@ public final class CgNetwork {
         idOf = playerIds;
         CgWebRoute.install();
         CgWatchParty.install();
+        CgMediaPartyProbe.install();
         // The server is not the initiator: odd/even stream ids, as HTTP/2 splits them.
         server = new CgConnections("server", channel.maxFrameBytes(), false).onPeerClosed(CgNetwork::closed)
                 .servedOn(CgGameThreads::server);

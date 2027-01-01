@@ -2,6 +2,7 @@ package com.crystalgraphics.media.party;
 
 import com.crystalgraphics.media.CgMedia;
 import com.crystalgraphics.media.CgMediaRef;
+import com.crystalgraphics.settings.CgGraphicsSettings;
 import com.crystalgraphics.net.object.CgNetObject;
 
 import java.util.ArrayList;
@@ -87,12 +88,13 @@ public final class CgWatchParties {
     }
 
     private static CgWatchedPlayer open(CgMediaRef ref, String url) {
+        int lines = (int) CgGraphicsSettings.MEDIA_QUALITY.get();
         return CgWatchedPlayer.of(switch (ref.kind()) {
             case ASSET -> CgMedia.open(url);
-            case RELAYED -> CgMedia.openFromServer(url);
+            case RELAYED -> CgMedia.openFromServer(url, lines);
             case HOSTED -> url.startsWith("hosted:")
-                    ? CgMedia.openThrough(url, CgHostedSource.Link.GAME::open) : CgMedia.openPublic(url);
-            default -> CgMedia.openPublic(url);
+                    ? CgMedia.openThrough(url, CgHostedSource.Link.GAME::open, lines) : CgMedia.openPublic(url, lines);
+            default -> CgMedia.openPublic(url, lines);
         });
     }
 }

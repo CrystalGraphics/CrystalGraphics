@@ -1,5 +1,6 @@
 package com.crystalgraphics.media.party;
 
+import com.crystalgraphics.api.canvas.CgCanvas;
 import com.crystalgraphics.api.font.CgFont;
 import com.crystalgraphics.api.font.CgFontStyle;
 import com.crystalgraphics.api.font.CgGenericFamily;
@@ -33,12 +34,13 @@ import javax.annotation.Nullable;
  */
 final class CgPartyScreens {
 
-    static final String GLOWING = "assets/crystalgraphics/shaders/media/screen.shader";
     static final String LIT = "assets/crystalgraphics/shaders/media/screen_lit.shader";
 
     private static final class Shown {
         final List<CgScreenSpec> specs;
         final List<CgQuadComponent> quads = new ArrayList<>();
+        /* Those the film paints itself; the rest are lit, and take it as a texture */
+        final List<CgQuadComponent> glowing = new ArrayList<>();
         final List<CgTextComponent> labels = new ArrayList<>();
         final List<CgMaterialInstance> materials = new ArrayList<>();
         @Nullable
@@ -52,12 +54,20 @@ final class CgPartyScreens {
             CgNetObject at = view.object();
             CgScene scene = CgScene.client();
             for (CgScreenSpec spec : specs) {
-                CgMaterialInstance material = CgMaterial.load(spec.worldLit() ? LIT : GLOWING).instance();
-                materials.add(material);
                 double x = at.x() + spec.x(), y = at.y() + spec.y(), z = at.z() + spec.z();
                 float turn = (float) Math.toRadians(spec.yaw());
                 Quaternionf facing = new Quaternionf().rotationY(turn);
-                quads.add(scene.quad(spec.width(), spec.height(), material).at(x, y, z).rotation(facing).spawn());
+                CgQuadComponent quad;
+                if (spec.worldLit()) {
+                    CgMaterialInstance material = CgMaterial.load(LIT).instance();
+                    materials.add(material);
+                    quad = scene.quad(spec.width(), spec.height(), material);
+                } else {
+                    quad = scene.quad(spec.width(), spec.height(), null).radii(spec.height() * 0.03f).solid()
+                            .paint(CgPartyScreens::blank);
+                    glowing.add(quad);
+                }
+                quads.add(quad.at(x, y, z).rotation(facing).spawn());
                 CgFont face = font();
                 if (face == null) continue;
                 // Just in front, or the two fight for the same depth
@@ -73,8 +83,12 @@ final class CgPartyScreens {
             if (film != null) film.close();
             film = null;
             player = now;
-            if (now == null) return;
+            if (now == null) {
+                for (CgQuadComponent quad : glowing) quad.paint(CgPartyScreens::blank);
+                return;
+            }
             film = CgMediaScreen.of(now);
+            for (CgQuadComponent quad : glowing) film.show(quad);
             for (CgMaterialInstance material : materials) film.show(material, "_MainTex");
             CgNetObject at = view.object();
             for (CgScreenSpec spec : specs) {
@@ -98,6 +112,11 @@ final class CgPartyScreens {
             for (CgTextComponent label : labels) label.remove();
             for (CgMaterialInstance material : materials) material.delete();
         }
+    }
+
+    /* A screen with no film: black */
+    private static void blank(CgCanvas canvas, int width, int height) {
+        canvas.box(0, 0, width, height).fill(0xFF000000).draw();
     }
 
     private static final Map<CgPartyView, Shown> SHOWN = new HashMap<>();

@@ -83,6 +83,7 @@ public final class CgVideoTexture {
     @Nullable
     private CgGraphTexture colour;
     private long shown = -1, drawnOverlay, uploadedOverlay;
+    private long version;
     @Nullable
     private CgTexture2D subtitles;
     /** One a rectangle: each draw keeps its own. */
@@ -153,6 +154,7 @@ public final class CgVideoTexture {
         }
         drawnOverlay = overlay.content();
         shown = frame.serial();
+        version++;
     }
 
     /** Whether the device can copy pictures a decoder keeps on the card: what a decoder is asked before it keeps one. */
@@ -227,6 +229,11 @@ public final class CgVideoTexture {
         if (old != null) DOOMED.add(old);
         CgTextureDesc desc = CgTextureDesc.of(width, height, format);
         return CgGraphTexture.requested(name, mips ? desc.withMips() : desc);
+    }
+
+    /** How many times the picture has been drawn again: what a copy of it compares to know it is stale. */
+    public synchronized long version() {
+        return version;
     }
 
     /** The picture last shown, or null before the first. */

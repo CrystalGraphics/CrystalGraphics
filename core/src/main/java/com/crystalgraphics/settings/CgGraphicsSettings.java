@@ -27,6 +27,10 @@ public final class CgGraphicsSettings {
             "The most watch party screens that load and play at once; the nearest win. 0 shows none.",
             4f, 0f, 16f, 1f);
 
+    public static final CgSetting.Number MEDIA_QUALITY = FILE.number("media", "video_quality", "Video quality",
+            "The most lines a watch party's video is fetched at, such as 1080; 0 picks by the connection.",
+            0f, 0f, 4320f, 1f);
+
     public static final CgSetting.Toggle FOLLOW_MINECRAFT_PARTICLES = FILE.toggle("effects", "follow_minecraft_particles",
             "Follow Minecraft's Particles", "Also spawn Minecraft's Particles share: 50% on Decreased, 15% on Minimal.",
             false);
