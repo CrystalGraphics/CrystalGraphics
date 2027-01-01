@@ -72,6 +72,15 @@ public class CgHlsTest {
     }
 
     @Test
+    public void aDiscontinuityNumbersWhatFollows() throws Exception {
+        CgHlsPlaylist list = CgHlsPlaylist.parse("#EXTM3U\n#EXT-X-DISCONTINUITY-SEQUENCE:5\n"
+                + "#EXTINF:1,\na.ts\n#EXT-X-DISCONTINUITY\n#EXTINF:1,\nb.ts\n#EXTINF:1,\nc.ts\n");
+        assertEquals(5, list.segments().get(0).period());
+        assertEquals(6, list.segments().get(1).period());
+        assertEquals(6, list.segments().get(2).period());
+    }
+
+    @Test
     public void anAesSegmentIsDecrypted() throws Exception {
         byte[] key = "0123456789abcdef".getBytes(StandardCharsets.UTF_8);
         Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
