@@ -1,8 +1,8 @@
 package com.crystalgraphics.media.party;
 
 /**
- * Keeps one player by a shared clock, Syncplay's way: a little faster or slower while it is a little out, a seek when it
- * is far out.
+ * Keeps one player by a shared clock, as Jellyfin and Syncplay do: a little faster or slower while it is a little out, a
+ * seek when it is far out. Tighter than either: viewers stand beside each other and hear one film twice.
  *
  * <pre>{@code
  * CgWatchSync sync = new CgWatchSync();
@@ -14,7 +14,7 @@ package com.crystalgraphics.media.party;
 final class CgWatchSync {
 
     /* Seconds out: past SEEK it jumps; past START it changes speed, until within SETTLE */
-    static final double SEEK = 0.5, START = 0.06, SETTLE = 0.02;
+    static final double SEEK = 1.0, START = 0.04, SETTLE = 0.02;
     /* Unnoticed by ear with the pitch kept */
     static final double NUDGE = 0.05;
 

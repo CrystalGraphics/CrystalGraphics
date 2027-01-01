@@ -8,7 +8,7 @@ import javax.annotation.Nullable;
  * What a watch party drives: a {@link CgMediaPlayer}, or whatever stands in for one.
  *
  * <pre>{@code
- * CgWatchParty.playersFrom(url -> CgWatchedPlayer.of(CgMedia.openFromServer(url)));   // the default
+ * CgWatchParties.playersFrom((ref, url) -> CgWatchedPlayer.of(CgMedia.openPublic(url)));
  * }</pre>
  */
 public interface CgWatchedPlayer {
@@ -24,6 +24,12 @@ public interface CgWatchedPlayer {
 
     /** Loaded, and neither seeking nor waiting for more: only then is its time worth correcting. */
     boolean steady();
+
+    /** Why it cannot play, or null while it can. */
+    @Nullable
+    default String failure() {
+        return null;
+    }
 
     void play();
 
@@ -66,6 +72,11 @@ public interface CgWatchedPlayer {
             @Override
             public boolean steady() {
                 return !player.seeking() && player.readyState().ordinal() >= CgMediaPlayer.ReadyState.HAVE_FUTURE_DATA.ordinal();
+            }
+
+            @Override
+            public String failure() {
+                return player.error() == null ? null : player.error().message();
             }
 
             @Override

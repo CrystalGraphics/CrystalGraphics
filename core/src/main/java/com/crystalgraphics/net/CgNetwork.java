@@ -27,6 +27,8 @@ import com.crystalgraphics.net.object.CgNetStress;
 import com.crystalgraphics.net.protocol.CgConnections;
 import com.crystalgraphics.net.protocol.CgProtocolConnection;
 import com.crystalgraphics.net.protocol.CgProtocols;
+import com.crystalgraphics.media.CgMediaTrust;
+import com.crystalgraphics.media.party.CgWatchParty;
 import com.crystalgraphics.storage.web.CgWebRoute;
 import com.crystalgraphics.storage.web.CgWebRouteProbe;
 import com.crystalgraphics.platform.CgPlatform;
@@ -145,6 +147,7 @@ public final class CgNetwork {
         CgNetwork.channel = channel;
         idOf = playerIds;
         CgWebRoute.install();
+        CgWatchParty.install();
         // The server is not the initiator: odd/even stream ids, as HTTP/2 splits them.
         server = new CgConnections("server", channel.maxFrameBytes(), false).onPeerClosed(CgNetwork::closed)
                 .servedOn(CgGameThreads::server);
@@ -326,6 +329,7 @@ public final class CgNetwork {
         if (table != null && table.close(CLIENT, "disconnected")) {
             LOGGER.info("[cg-net] client connection closed");
         }
+        CgMediaTrust.disconnected();
         sessionEnded();
     }
 
@@ -369,6 +373,7 @@ public final class CgNetwork {
         CgNetObjects.serverTick();
         CgPermission.serverTick();
         CgServerMounts.serverTick(CgEngineLifecycle.serverTicks());
+        CgWatchParty.serverTick();
         long objectsDone = System.nanoTime();
         long objectsAllocated = measureAllocation ? CgThreadAllocation.current() : 0;
         table.tick();
@@ -386,6 +391,7 @@ public final class CgNetwork {
         if (table == null) return;
         long started = System.nanoTime();
         CgWebRoute.clientTick();
+        CgWatchParty.clientTick();
         table.tick();
         clientTickNanos = System.nanoTime() - started;
     }

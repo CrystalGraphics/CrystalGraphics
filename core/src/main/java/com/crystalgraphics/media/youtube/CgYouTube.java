@@ -175,8 +175,9 @@ public final class CgYouTube {
         return CgJob.run(context -> ask(id, true, context));
     }
 
+    /** The video's eleven characters, or null where {@code link} is not a YouTube video's page. */
     @Nullable
-    static String id(String link) {
+    public static String id(String link) {
         Matcher match = LINK.matcher(link);
         return match.find() ? match.group(1) : null;
     }

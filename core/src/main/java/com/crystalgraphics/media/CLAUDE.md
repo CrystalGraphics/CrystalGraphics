@@ -133,7 +133,7 @@ player.release();
 
 - `CgYouTube` runs yt-dlp; nothing of it is shipped or downloaded. Only the 11-character video id reaches the command
   line, and the program is found by absolute path, never in the working folder.
-- Never for a link a server names.
+- For a link somebody else chose, only after the player agreed to YouTube (`CgMediaTrust`).
 - **The answer is taken as it is printed**, before yt-dlp exits, and the playlist it downloaded is taken from its
   `--dump-pages` output and offered to `CgHlsSource`, so opening the video fetches no master playlist.
 - `standBy` keeps one started and waiting on its input, for the whole engine; unused for ten minutes it is ended. One

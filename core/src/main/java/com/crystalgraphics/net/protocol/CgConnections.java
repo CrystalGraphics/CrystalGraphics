@@ -134,6 +134,7 @@ public final class CgConnections {
         CgProtocolConnection<Object> connection =
                 CgProtocols.open(transport, CgPlainOps.INSTANCE, transport::pump, peer);
         connection.flushWith(frames::flush);
+        connection.widenWith(frames::widen);
         connection.serveOn(thread);
         transport.onHeld(connection::arrived);
         peers.put(key, new Held(frames, connection, peer));

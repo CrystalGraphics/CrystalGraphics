@@ -15,6 +15,7 @@ import java.util.Collections;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.IntConsumer;
 import java.util.function.Supplier;
 import java.util.concurrent.Executor;
 import java.util.Deque;
@@ -291,6 +292,26 @@ public final class CgProtocolConnection<T> {
 
     void flushWith(Runnable flush) {
         this.flush = flush;
+    }
+
+    /**
+     * Lets the other side have {@code bytes} more in flight to this one than usual, for as long as the connection
+     * lasts: what a large stream needs on a slow link, where the usual 256 KB a round trip is some 10 Mbit/s at
+     * 200 ms. On the receiving side's game thread.
+     *
+     * <pre>{@code
+     * connection.widen(1 << 20);   // once, before streaming from the other side
+     * }</pre>
+     */
+    public void widen(int bytes) {
+        if (!closed) widen.accept(bytes);
+    }
+
+    private IntConsumer widen = bytes -> {
+    };
+
+    void widenWith(IntConsumer widen) {
+        this.widen = widen;
     }
 
     // ── Prompt methods ──────────────────────────────────────────────────────

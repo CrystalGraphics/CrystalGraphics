@@ -1,13 +1,22 @@
 package com.crystalgraphics.media.party;
 
+import com.crystalgraphics.media.CgMediaRef;
+import com.crystalgraphics.media.CgMediaResolvers;
+import com.crystalgraphics.media.CgMediaTrust;
 import com.crystalgraphics.net.object.CgNetObject;
 import com.crystalgraphics.net.object.CgNetTestRig;
+import com.crystalgraphics.storage.config.CgInMemoryConfigStorage;
 import org.junit.After;
 import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
+import java.io.IOException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -17,6 +26,9 @@ import static org.junit.Assert.assertTrue;
 public class CgWatchPartyTest {
 
     private static final int TICK = 50;
+    @Rule
+    public final TemporaryFolder temp = new TemporaryFolder();
+
     private long millis;
     private final List<Stand> players = new ArrayList<>();
     private CgNetTestRig rig;
@@ -94,19 +106,23 @@ public class CgWatchPartyTest {
     @Before
     public void start() {
         CgWatchParty.install();
-        CgWatchParty.clocks(() -> millis, () -> millis + 987_654);
-        CgWatchParty.playersFrom(url -> {
+        CgMediaTrust.storage(new CgInMemoryConfigStorage());
+        CgMediaConfig.use(CgMediaConfig.DEFAULTS);
+        CgWatchParties.clocks(() -> millis, () -> millis + 987_654);
+        CgWatchParties.playersFrom((ref, url) -> {
             Stand made = new Stand(url);
             players.add(made);
             return made;
         });
         rig = CgNetTestRig.of(2).latencyTicks(4);
-        party = CgWatchParty.spawn(rig.at(0, 0, 0), rig.client(0).id());
+        party = CgWatchParty.create(rig.at(0, 0, 0)).owner(rig.client(0).id()).spawn();
     }
 
     @After
     public void end() {
         rig.close();
+        CgWatchParties.reset();
+        CgMediaConfig.use(null);
     }
 
     private void run(double seconds) {
@@ -121,7 +137,7 @@ public class CgWatchPartyTest {
         return players.stream().filter(p -> !p.released).toList();
     }
 
-    /* Each player within 100 ms of the film the server keeps */
+    /* Each player within 100 ms of the video the server keeps */
     private void inStep(String when) {
         assertEquals(when, 2, live().size());
         for (Stand player : live()) {
@@ -132,7 +148,7 @@ public class CgWatchPartyTest {
 
     @Test
     public void clientsKeepTheServersTimeThroughEverything() {
-        party.load("a");
+        party.play(film("a"));
         run(5);
         inStep("playing");
         party.pause();
@@ -153,9 +169,9 @@ public class CgWatchPartyTest {
     }
 
     @Test
-    public void aLateArrivalJoinsWhereTheFilmIs() {
+    public void aLateArrivalJoinsWhereTheVideoIs() {
         rig.client(1).moveTo(1000, 0, 0);
-        party.load("a");
+        party.play(film("a"));
         run(20);
         assertEquals(1, live().size());
         rig.client(1).moveTo(0, 0, 0);
@@ -166,7 +182,7 @@ public class CgWatchPartyTest {
 
     @Test
     public void aSmallDriftIsTakenUpWithoutASeek() {
-        party.load("a");
+        party.play(film("a"));
         run(5);
         Stand player = live().get(0);
         int seeks = player.seeks;
@@ -178,33 +194,149 @@ public class CgWatchPartyTest {
 
     @Test
     public void onlyThoseAllowedDriveIt() {
-        party.load("a");
+        party.play(film("a"));
         run(1);
-        CgNetObject owners = rig.client(0).visible(CgWatchParty.TYPE).get(0);
-        CgNetObject others = rig.client(1).visible(CgWatchParty.TYPE).get(0);
-
-        CgWatchParty.askPlaying(others, false);
+        view(1).pause();
         run(1);
         assertTrue("a stranger", party.playing());
-        CgWatchParty.askPlaying(owners, false);
+        view(0).pause();
         run(1);
         assertFalse("the owner", party.playing());
 
-        party.anyone(true);
-        run(1);
-        CgWatchParty.askSeek(others, 42);
+        party.control(CgPartyControl.EVERYONE);
+        view(1).seek(42);
         run(1);
         assertEquals(42, party.position(), 0.01);
     }
 
     @Test
+    public void whatWasSaidAboutAnotherVideoIsDropped() {
+        party.play(film("a"));
+        run(2);
+        view(0).pause();             // in flight while the video changes
+        party.play(film("b"));
+        run(2);
+        assertTrue(party.playing());
+        assertEquals(film("b"), party.current());
+    }
+
+    @Test
+    public void aRefusedLinkIsHeardAbout() {
+        List<String> refused = new ArrayList<>();
+        party.accepts((player, ref) -> ref.kind() == CgMediaRef.Kind.YOUTUBE).onRefused((player, why) -> refused.add(why));
+        party.play(film("a"));
+        run(1);
+        view(0).play("https://example.com/film.mp4");
+        view(0).play("relayed:https://example.com/film.mp4");
+        run(1);
+        assertEquals(film("a"), party.current());
+        assertEquals(2, refused.size());
+        assertTrue(refused.get(1), refused.get(1).contains("relay"));
+    }
+
+    @Test
     public void theNextInTheQueueFollowsOnce() {
-        party.load("short");
-        party.queue("b");
-        party.queue("c");
+        List<CgMediaRef> finished = new ArrayList<>();
+        party.onFinished(finished::add);
+        party.play(film("short"));
+        party.queue(film("b"));
+        party.queue(film("c"));
         run(6);
-        assertEquals("b", party.url());
-        assertEquals(List.of("c"), party.queued());
-        assertEquals(2, live().stream().filter(p -> p.url.equals("b")).count());
+        assertEquals(film("b"), party.current());
+        assertEquals(List.of(film("c")), party.queued());
+        assertEquals(List.of(film("short")), finished);
+        assertEquals(2, live().stream().filter(p -> p.url.endsWith(":b")).count());
+    }
+
+    @Test
+    public void withNoDriverWatchingTheMajoritySaysItEnded() {
+        rig.client(0).moveTo(1000, 0, 0);
+        party.play(film("short"));
+        party.queue(film("b"));
+        run(8);
+        assertEquals(film("b"), party.current());
+    }
+
+    @Test
+    public void nothingIsLoadedFromASiteUntilThePlayerAgrees() {
+        party.play(CgMediaRef.web("https://videos.example.com/a.mp4"));
+        run(1);
+        assertEquals(CgPartyView.Status.ASKING, view(0).status());
+        assertEquals("videos.example.com", view(0).host());
+        assertEquals(0, players.size());
+
+        view(0).answer(true, CgMediaTrust.Scope.ONCE);
+        view(1).answer(false, CgMediaTrust.Scope.ONCE);
+        run(1);
+        assertEquals(1, players.size());
+        assertEquals(CgPartyView.Status.REFUSED, view(1).status());
+
+        view(1).answer(true, CgMediaTrust.Scope.ALWAYS);
+        run(3);
+        assertEquals(2, players.size());
+        // Agreed for good: the next from there is not asked about
+        party.play(CgMediaRef.web("https://videos.example.com/b.mp4"));
+        run(1);
+        assertEquals(CgPartyView.Status.OPEN, view(0).status());
+    }
+
+    @Test
+    public void aLookUpWaitsForAgreement() {
+        List<String> looked = new ArrayList<>();
+        CgMediaResolvers.registerAsync("rigtube", "rigtube.example", ref -> {
+            looked.add(ref.value());
+            return CompletableFuture.completedFuture(CgMediaResolvers.Found.at("https://cdn.example/" + ref.value()));
+        });
+        party.play(CgMediaRef.custom("rigtube", "cats"));
+        run(1);
+        assertTrue(looked.isEmpty());
+        view(0).answer(true, CgMediaTrust.Scope.SERVER);
+        run(1);
+        assertEquals(2, looked.size());
+        assertEquals("https://cdn.example/cats", live().get(0).url);
+    }
+
+    @Test
+    public void aStartTogetherWaitsForEveryoneOrTheTimeAllowed() {
+        party.despawn();
+        run(1);
+        party = CgWatchParty.create(rig.at(0, 0, 0)).startTogether(Duration.ofSeconds(20)).spawn();
+        run(1);
+        party.play(film("a"));
+        run(0.3);
+        assertEquals("not started", 0, party.position(), 0);
+        run(3);
+        assertTrue("everyone was ready", party.position() > 1);
+        inStep("together");
+    }
+
+    @Test
+    public void aSavedPartyComesBackPausedWhereItWas() throws IOException {
+        rig.close();
+        rig = CgNetTestRig.of(2).saveTo(temp.newFolder().toPath());
+        party = CgWatchParty.create(rig.at(0, 0, 0)).owner(rig.client(0).id()).control(CgPartyControl.EVERYONE)
+                .persisted().spawn();
+        party.play(film("a"));
+        party.queue(film("b"));
+        run(30);
+        rig.restart();
+        run(2);
+        party = CgWatchParty.all().get(0);
+        assertEquals(film("a"), party.current());
+        assertEquals(List.of(film("b")), party.queued());
+        assertFalse(party.playing());
+        assertEquals(30, party.position(), 2);
+        view(1).play();
+        run(1);
+        assertTrue("its control came back with it", party.playing());
+    }
+
+    private static CgMediaRef film(String name) {
+        return CgMediaRef.asset("rig:" + name);
+    }
+
+    private CgPartyView view(int client) {
+        CgNetObject object = rig.client(client).visible(party.object().type()).get(0);
+        return CgWatchParties.view(object);
     }
 }

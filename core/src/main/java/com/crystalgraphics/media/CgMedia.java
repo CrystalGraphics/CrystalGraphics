@@ -177,6 +177,26 @@ public final class CgMedia {
     }
 
     /**
+     * A web address somebody else chose, fetched by this machine: public addresses only, and held to the caps of a file
+     * nobody vouches for. Ask the player before it: the site learns who they are. A playlist's files are read the same way.
+     */
+    public static CgMediaPlayer openPublic(String url) {
+        return openThrough(url.trim(), CgByteSource::openPublic);
+    }
+
+    /**
+     * Reads {@code url}, and what a playlist names beside it, through {@code source}: for bytes that come from somewhere
+     * of your own. Held to the caps of a file nobody vouches for.
+     *
+     * <pre>{@code
+     * CgMedia.openThrough("mine:films/index.m3u8", at -> myArchive.source(at));
+     * }</pre>
+     */
+    public static CgMediaPlayer openThrough(String url, CgHlsSource.Fetch source) {
+        return player(() -> source.open(url), CgMediaCaps.strict(), new CgHlsSource(url, source), true);
+    }
+
+    /**
      * A file already in memory, as a server project's is. The bytes are not copied.
      *
      * <pre>{@code

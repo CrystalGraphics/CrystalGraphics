@@ -99,6 +99,8 @@ public final class CgWebRoute {
 
     private static final boolean LOCAL = CgVar.bool("crystalgraphics.web.route.local", false, CgVar.RESTART,
             "Lets a server's web route fetch private and local addresses, for tests").get();
+    /* What the policy reads; a test sets it */
+    static volatile boolean local = LOCAL;
 
     /**
      * What a client asks: a URL, what it is, and the hash of the copy it holds, or empty. Past 0, {@code offset} asks
@@ -506,7 +508,7 @@ public final class CgWebRoute {
 
         /** Public addresses only, or a client could aim the server inward. */
         static CgWebPolicy serverPolicy() {
-            return (LOCAL ? CgWebPolicy.client() : CgWebPolicy.server()).allowHttp(CgGraphicsSettings.WEB_HTTP.get());
+            return (local ? CgWebPolicy.client() : CgWebPolicy.server()).allowHttp(CgGraphicsSettings.WEB_HTTP.get());
         }
 
         /** Where a range's reads wait, made at the first. */

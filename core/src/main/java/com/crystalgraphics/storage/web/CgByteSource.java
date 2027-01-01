@@ -60,6 +60,20 @@ public interface CgByteSource extends Closeable {
     }
 
     /**
+     * A web address somebody else chose, read by this machine itself: public addresses only, at every redirect, so it
+     * cannot be aimed at the player's own network. Ask the player first: it tells that site who they are.
+     *
+     * <pre>{@code
+     * CgByteSource.openPublic("https://example.com/film.mp4");
+     * }</pre>
+     */
+    static CgByteSource openPublic(String url) throws IOException {
+        CgWebUrl web = CgWebUrl.parse(url.trim());
+        CgWeb.clientPolicy();   // throws where the player turned the web off
+        return new CgStreamByteSource(from -> CgWebTransport.request(web).policy(CgWebRoute.Serving.serverPolicy()).open(from));
+    }
+
+    /**
      * As {@link #open(String)}, sending {@code headers} with each request to that address's own origin: a signed-in
      * file's {@code Authorization}, {@code Cookie} or {@code Referer}. Only a web address takes them.
      *
