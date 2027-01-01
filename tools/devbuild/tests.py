@@ -390,12 +390,23 @@ class Sources:
         return dropped
 
     def stale(self):
+        # Each folder listed once: asking Windows about every source and class in turn took a second of every run
+        listed = {}
+
+        def written(folder, path):
+            if folder not in listed:
+                listed[folder] = listing(folder)
+            found = listed[folder].get(path)
+            return found and found[0]
+
         for path, (name, index) in list(self.files.items()):
-            if not os.path.exists(path):  # deleted since it was listed, as another session's scratch file is
+            root = self.roots[index][0]
+            edited = written(root, path[len(root):].lstrip(os.sep))
+            if edited is None:  # deleted since it was listed, as another session's scratch file is
                 del self.files[path]
                 continue
-            built = os.path.join(self.classes(index), name.replace(".", os.sep) + ".class")
-            if not os.path.exists(built) or os.path.getmtime(path) > os.path.getmtime(built):
+            built = written(self.classes(index), name.replace(".", os.sep) + ".class")
+            if built is None or edited > built:
                 yield path
 
     def class_files(self):
