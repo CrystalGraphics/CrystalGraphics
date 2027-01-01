@@ -118,6 +118,12 @@ public final class DesktopLibraryHost implements CgDesktopLibrary {
         }
 
         @Override
+        public void keepAwake(CgMediaControls.Wake wake) {
+            // The two libraries' levels are in the same order
+            DesktopMediaControls.keepAwake(wake.ordinal());
+        }
+
+        @Override
         public CgMediaControls.Press poll() {
             DesktopMediaControls.Press press = DesktopMediaControls.poll();
             // The two libraries' button constants are the same numbers

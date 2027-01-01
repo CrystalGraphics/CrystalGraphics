@@ -13,13 +13,14 @@ package com.crystalgraphics.platform;
  *     if (press.button() == CgMediaControls.SEEK) player.seek(press.position());
  * }
  * CgMediaControls.clear();                              // nothing left to control
+ * CgMediaControls.keepAwake(CgMediaControls.Wake.DISPLAY);   // while a film is watched; NOT after
  * }</pre>
  *
  * <ul>
  *   <li>Call from any thread, one at a time.</li>
  *   <li>{@link #show} talks to another process: never every frame.</li>
- *   <li>Nothing happens on a dedicated server, in a test, and on systems a desktop library has no controls for
- *       (Windows only so far).</li>
+ *   <li>Nothing happens on a dedicated server, in a test, and where there is no desktop library. macOS and Linux are
+ *       written and untested, and show no picture.</li>
  *   <li>CrystalGUI's players use this themselves.</li>
  * </ul>
  */
@@ -41,6 +42,11 @@ public final class CgMediaControls {
     public record Press(int button, double position) {
     }
 
+    /** How awake to keep the machine: as it pleases, from sleeping, or its screen on too. */
+    public enum Wake {
+        NOT, SYSTEM, DISPLAY
+    }
+
     /** What a desktop library answers. */
     public interface Host {
         void show(Showing showing);
@@ -50,6 +56,9 @@ public final class CgMediaControls {
         void clear();
 
         Press poll();
+
+        default void keepAwake(Wake wake) {
+        }
 
         Host NONE = new Host() {
             @Override public void show(Showing showing) { }
@@ -74,6 +83,11 @@ public final class CgMediaControls {
      */
     public static void artwork(byte[] image) {
         CgPlatform.get(HOST).artwork(image);
+    }
+
+    /** Holds until asked otherwise. */
+    public static void keepAwake(Wake wake) {
+        CgPlatform.get(HOST).keepAwake(wake);
     }
 
     public static void clear() {
