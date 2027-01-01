@@ -76,7 +76,17 @@ public class CgMediaSyncTest {
         try (InputStream in = getClass().getResourceAsStream("/media/flash-beep.mp4")) {
             bytes = in.readAllBytes();
         }
-        for (double rate : new double[] {1, 1.5, 2}) measure(bytes, rate);
+        for (double rate : new double[] {1, 1.5, 2}) measure(bytes, rate, 0);
+    }
+
+    @Test
+    public void aDelayedSoundsBeepsComeThatMuchAfterTheirFlashes() throws IOException {
+        byte[] bytes;
+        try (InputStream in = getClass().getResourceAsStream("/media/flash-beep.mp4")) {
+            bytes = in.readAllBytes();
+        }
+        measure(bytes, 1, 0.2);
+        measure(bytes, 1, -0.2);
     }
 
     /* A device's delay is not taken off a paused time, so playing again must not take the clock back over it */
@@ -112,7 +122,7 @@ public class CgMediaSyncTest {
         player.release();
     }
 
-    private void measure(byte[] bytes, double rate) {
+    private void measure(byte[] bytes, double rate, double delay) {
         nanos = 1_000_000_000L;
         beeps.clear();
         Ear ear = new Ear();
@@ -121,7 +131,7 @@ public class CgMediaSyncTest {
             return new CgMediaPlayer.Opened(CgFfmpegDemuxer.open(source), source);
         }, ear, () -> nanos, Runnable::run, () -> {
         }, Runnable::run);
-        player.playbackRate(rate).play();
+        player.audioDelay(delay).playbackRate(rate).play();
         List<Long> flashes = new ArrayList<>();
         boolean[] white = new boolean[1];
         for (long at = nanos; !player.ended() && at < 9_000_000_000L; at += STEP) {
@@ -142,8 +152,9 @@ public class CgMediaSyncTest {
         assertEquals("beeps at " + rate, 5, beeps.size());
         assertEquals("flashes at " + rate, 5, flashes.size());
         for (int i = 0; i < 5; i++) {
-            double offset = (flashes.get(i) - beeps.get(i)) / 1e6;
-            assertTrue("flash " + i + " at rate " + rate + " is " + offset + " ms from its beep", Math.abs(offset) <= 20);
+            double offset = (flashes.get(i) - beeps.get(i)) / 1e6 + delay * 1000;
+            assertTrue("flash " + i + " at rate " + rate + " delayed " + delay + " is " + offset + " ms out",
+                    Math.abs(offset) <= 20);
         }
         player.release();
     }

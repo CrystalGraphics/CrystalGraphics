@@ -56,6 +56,11 @@ final class CgMediaAudio {
     private boolean placed;
     private float left = 1, right = 1, lowPass = CgSoundAttenuation.MAX_FILTER_HZ, send;
 
+    final CgMediaLevel level = new CgMediaLevel();
+    /* Seconds the sound is heard after the picture, and the silence that puts it there after a restart */
+    volatile double delay;
+    private long lead;
+
     CgMediaAudio(CgMediaPlayer player, CgMediaSink sink) {
         this.player = player;
         this.sink = sink;
@@ -86,7 +91,10 @@ final class CgMediaAudio {
         started = false;
         timeline.reset(from, 1);
         if (stretch != null) stretch.reset();
-        skipBefore = (long) (from * 1e6);
+        // Later: silence first, the clock running over it. Sooner: that much of the sound is passed over
+        double late = delay;
+        lead = decoder == null ? 0 : (long) (Math.max(0, late) * RATE);
+        skipBefore = (long) ((from + Math.max(0, -late)) * 1e6);
         written = 0;
         pcmAt = pcmFrames = 0;
         sentEnd = soundDone = false;
@@ -168,6 +176,25 @@ final class CgMediaAudio {
         return timeline.media(Math.max(0, voice.played() - (holding ? 0 : sink.latency())));
     }
 
+    /**
+     * The last {@code out.length} frames heard, both channels as one; zeros where there were none. Any thread, under
+     * the player's lock; the ring is read as it is, which the audio thread never waits for.
+     */
+    void heard(float[] out) {
+        Arrays.fill(out, 0);
+        if (voice == null || !started) return;
+        CgPcmRing ring = voice.ring();
+        long end = (long) (Math.max(0, voice.played() - sink.latency()) * RATE);
+        float[] data = ring.data();
+        int capacity = ring.capacity();
+        // What is older than the ring holds has been written over
+        long first = Math.max(0, Math.max(end - out.length, written - capacity));
+        for (long at = first; at < end; at++) {
+            int i = (int) (at % capacity) * CHANNELS;
+            out[(int) (at - end + out.length)] = 0.5f * (data[i] + data[i + 1]);
+        }
+    }
+
     // ── The media thread ─────────────────────────────────────────────────────
 
     /**
@@ -183,6 +210,7 @@ final class CgMediaAudio {
         CgPcmRing ring = voice.ring();
         if (ring.ended()) return false;
         if (pcmAt < pcmFrames) return write(ring);
+        if (lead > 0) return leadIn(ring);
         if (stretch != null && stretched(ring)) return true;
         long end = duration < 0 ? Long.MAX_VALUE : duration * RATE / 1_000_000;
         if (decoder == null || soundDone) return silence(end);
@@ -191,6 +219,7 @@ final class CgMediaAudio {
         int count = decoder.decode(into);
         if (count > 0) {
             int from = skipped(decoder.time(), count);
+            level.process(into, from, count - from, RATE);
             if (stretch == null) {
                 pcmFrames = count;
                 pcmAt = from;
@@ -261,6 +290,17 @@ final class CgMediaAudio {
     }
 
     /** A file with no sound plays silence, which is its clock; never far ahead of pictures that are being watched. */
+    /* The silence ahead of sound asked to be heard later */
+    private boolean leadIn(CgPcmRing ring) {
+        if (pcmAt >= pcmFrames) {
+            pcmFrames = (int) Math.min(lead, pcm.length / CHANNELS);
+            pcmAt = 0;
+            lead -= pcmFrames;
+            Arrays.fill(pcm, 0, pcmFrames * CHANNELS, 0);
+        }
+        return write(ring);
+    }
+
     private boolean silence(long end) {
         long at = writtenTo();
         if (at >= end) {

@@ -945,6 +945,58 @@ public final class CgMediaPlayer implements AutoCloseable {
         return !released && demuxer != null && asked != generation;
     }
 
+    /**
+     * Brings every file to one loudness, by its ReplayGain or R 128 tags where it has them and by measuring as it plays
+     * where not. Off unless asked.
+     */
+    public CgMediaPlayer normaliseLoudness(boolean on) {
+        output.level.normalise = on;
+        return this;
+    }
+
+    public boolean normalisesLoudness() {
+        return output.level.normalise;
+    }
+
+    /** Louder than {@link #volume} goes, 1 to 4, peaks held under full scale. 1 leaves the sound as it is. */
+    public CgMediaPlayer boost(double times) {
+        output.level.boost = (float) Math.max(1, Math.min(4, times));
+        return this;
+    }
+
+    public double boost() {
+        return output.level.boost;
+    }
+
+    /**
+     * Moves the sound against the picture: positive is heard later, for a speaker or a file out of step. Up to 5
+     * seconds either way.
+     */
+    public CgMediaPlayer audioDelay(double seconds) {
+        synchronized (this) {
+            double by = Math.max(-5, Math.min(5, seconds));
+            if (released || by == output.delay) return this;
+            output.delay = by;
+            // Heard from where it is now; before it has loaded, the first start takes it
+            if (demuxer != null && error == null && !suspended) {
+                boolean told = seeking && !quietSeek;
+                seekLocked(seeking ? seekTo : currentTime());
+                quietSeek = !told;
+            }
+        }
+        wake.run();
+        return this;
+    }
+
+    public double audioDelay() {
+        return output.delay;
+    }
+
+    /* A visualiser's: what is being heard */
+    synchronized void heard(float[] out) {
+        output.heard(out);
+    }
+
     /* A screen's: where its sound is heard from */
     synchronized void place(float left, float right, float lowPass, float send) {
         output.place(left, right, lowPass, send);
@@ -1043,6 +1095,7 @@ public final class CgMediaPlayer implements AutoCloseable {
             }
             lastSeen = nanos.getAsLong();
             info = demuxer.info();
+            output.level.file(demuxer.tags());
             audioStream = decoderStream = playing;
             List<CgMediaTrack> heard = new ArrayList<>(), seen = new ArrayList<>(1);
             for (CgMediaTrack track : demuxer.tracks()) {

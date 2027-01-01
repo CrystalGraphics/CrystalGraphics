@@ -70,7 +70,7 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
     private static final long MOST_FONT_BYTES = 64L << 20;
 
     private static final String[] TAGS = {"title", "artist", "album", "album_artist", "composer", "genre", "date",
-            "track", "disc", "comment"};
+            "track", "disc", "comment", "replaygain_track_gain", "r128_track_gain"};
 
     private final FfDemuxer file;
     private final Info info;

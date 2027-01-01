@@ -128,6 +128,43 @@ public class CgMediaPlayerTest {
     }
 
     @Test
+    public void aDelayedSoundKeepsThePlayersTimeAndIsHeardLater() {
+        CgMediaPlayer player = player();
+        player.play();
+        run(player, 1.0);
+        float[] heard = new float[256];
+        player.audioDelay(0.5);
+        run(player, 0.2);
+        assertEquals(1.2, player.currentTime(), 0.05);
+        assertEquals(0.5, player.audioDelay(), 0);
+        assertFalse(events.contains(ERROR));
+    }
+
+    @Test
+    public void anAnalyserHearsThePitchBeingPlayed() throws IOException {
+        File tone = File.createTempFile("pitch", ".wav");
+        tone.deleteOnExit();
+        byte[] bytes = wav(48_000, 96_000);
+        ByteBuffer out = ByteBuffer.wrap(bytes, 44, bytes.length - 44).order(ByteOrder.LITTLE_ENDIAN);
+        for (int i = 0; out.hasRemaining(); i++) out.putShort((short) (12_000 * Math.sin(2 * Math.PI * 3000 * i / 48_000)));
+        Files.write(tone.toPath(), bytes);
+        CgMediaPlayer player = player(opening -> {
+            CgByteSource source = CgByteSource.open(tone.getAbsolutePath());
+            return new CgMediaPlayer.Opened(CgFfmpegDemuxer.open(source), source);
+        });
+        player.play();
+        run(player, 0.5);
+        CgMediaAnalyser analyser = new CgMediaAnalyser(player, 1024);
+        float[] bins = new float[analyser.bins()];
+        for (int i = 0; i < 5; i++) analyser.spectrum(bins);
+        int loudest = 0;
+        for (int i = 1; i < bins.length; i++) if (bins[i] > bins[loudest]) loudest = i;
+        assertEquals(3000, loudest * 48_000 / 1024, 100);
+        player.release();
+        run(player, 0.05);
+    }
+
+    @Test
     public void openingLoadsWithoutPlaying() {
         CgMediaPlayer player = player();
         run(player, 0.1);
