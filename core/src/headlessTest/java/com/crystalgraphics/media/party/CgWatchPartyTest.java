@@ -235,6 +235,41 @@ public class CgWatchPartyTest {
     }
 
     @Test
+    public void theQueueIsRearrangedAndJumpedTo() {
+        party.play(film("a"));
+        party.queue(film("b"));
+        party.queue(film("c"));
+        party.queue(film("d"));
+        run(1);
+        view(0).move(2, 0);
+        run(1);
+        assertEquals(List.of(film("d"), film("b"), film("c")), party.queued());
+        view(0).queue(1, film("e"));
+        run(1);
+        assertEquals(List.of(film("d"), film("e"), film("b"), film("c")), party.queued());
+        view(1).jump(2);             // a stranger
+        run(1);
+        assertEquals(film("a"), party.current());
+        view(0).jump(2);
+        run(1);
+        assertEquals(film("b"), party.current());
+        assertEquals(List.of(film("c")), party.queued());
+    }
+
+    @Test
+    public void aMoveFollowsItsEntryWhenTheQueueMovedOn() {
+        party.play(film("a"));
+        party.queue(film("b"));
+        party.queue(film("c"));
+        party.queue(film("d"));
+        run(1);
+        view(0).move(2, 0);          // d, in flight while the queue moves on
+        party.skip();
+        run(1);
+        assertEquals(List.of(film("d"), film("c")), party.queued());
+    }
+
+    @Test
     public void theNextInTheQueueFollowsOnce() {
         List<CgMediaRef> finished = new ArrayList<>();
         party.onFinished(finished::add);

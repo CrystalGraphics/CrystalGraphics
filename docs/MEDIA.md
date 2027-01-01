@@ -1003,6 +1003,9 @@ party.pause();
 party.play();
 party.seek(90);
 party.skip();
+party.queue(0, CgMediaRef.web("https://example.com/first.mp4"));  // plays next
+party.move(1, 0);                                                // the second in the queue goes first
+party.jump(2);                                                   // plays the third now, dropping the two ahead
 ```
 
 Without a mod, an operator types the same:

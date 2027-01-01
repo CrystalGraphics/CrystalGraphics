@@ -110,6 +110,15 @@ public final class CgWatchParty {
                 Drive::new);
     }
 
+    /* One change to the queue: from -1 puts ref at `to`, to -1 plays it; otherwise it is moved */
+    record QueueEdit(int from, int to, CgMediaRef ref) {
+        static final CgCodec<QueueEdit> CODEC = CgCodecs.record(
+                CgCodecs.field("f", CgCodecs.INT, QueueEdit::from),
+                CgCodecs.field("t", CgCodecs.INT, QueueEdit::to),
+                CgCodecs.field("r", CgMediaRef.CODEC, QueueEdit::ref),
+                QueueEdit::new);
+    }
+
     /* What a client found: it has it ready, or it ended; and how long it is */
     record Report(int revision, boolean ended, double seconds) {
         static final CgCodec<Report> CODEC = CgCodecs.record(
@@ -124,6 +133,7 @@ public final class CgWatchParty {
     static final CgNetCommand<String> PLAY = CgNetCommand.of("play", CgCodecs.STRING).fromAnyViewer();
     static final CgNetCommand<String> ADD = CgNetCommand.of("add", CgCodecs.STRING).fromAnyViewer();
     static final CgNetCommand<String> CUE = CgNetCommand.of("cue", CgCodecs.STRING).fromAnyViewer();
+    static final CgNetCommand<QueueEdit> EDIT = CgNetCommand.of("edit", QueueEdit.CODEC).fromAnyViewer();
     static final CgNetCommand<Report> REPORT = CgNetCommand.of("report", Report.CODEC).fromAnyViewer();
     static final CgNetCall<Long, Long> TIME = CgNetCall.of("time", CgCodecs.LONG, CgCodecs.LONG).fromAnyViewer();
     /* Asks to be let at what plays: the mirror's address, or empty for the reference itself */
@@ -157,7 +167,7 @@ public final class CgWatchParty {
     private static CgNetType.Builder<CgNetObject> type(String name) {
         return CgNetType.define(name)
                 .fields(SCREENS, TIMELINE, QUEUE, MODE, TOGETHER, RESUME)
-                .commands(DRIVE, PLAY, ADD, CUE, REPORT).calls(TIME, OPEN).range(96);
+                .commands(DRIVE, PLAY, ADD, CUE, EDIT, REPORT).calls(TIME, OPEN).range(96);
     }
 
     // ── Install ──────────────────────────────────────────────────────────────
@@ -176,6 +186,7 @@ public final class CgWatchParty {
         type.onCommand(PLAY, (party, sender, text) -> of(party).asked(sender, text, PLAY));
         type.onCommand(ADD, (party, sender, text) -> of(party).asked(sender, text, ADD));
         type.onCommand(CUE, (party, sender, text) -> of(party).asked(sender, text, CUE));
+        type.onCommand(EDIT, (party, sender, edit) -> of(party).edit(sender, edit));
         type.onCommand(REPORT, (party, sender, report) -> of(party).reported(sender, report));
         type.onCall(TIME, (party, sender, sent, reply) -> {
             of(party).state().watching.put(sender.id(), serverMillis.getAsLong());
@@ -344,6 +355,67 @@ public final class CgWatchParty {
         return this;
     }
 
+    /** {@code ref} at {@code index} of the queue, 0 being next; with nothing playing, up now. */
+    public CgWatchParty queue(int index, CgMediaRef ref) {
+        check(ref);
+        if (current().isNone()) add(ref);
+        else insert(index, ref);
+        return this;
+    }
+
+    /**
+     * The queue's entry at {@code from} to {@code to}, counted without it.
+     *
+     * <pre>{@code
+     * party.move(party.queued().size() - 1, 0);   // the last one plays next
+     * }</pre>
+     */
+    public CgWatchParty move(int from, int to) {
+        List<CgMediaRef> waiting = new ArrayList<>(object.get(QUEUE));
+        if (from < 0 || from >= waiting.size()) return this;
+        CgMediaRef moved = waiting.remove(from);
+        waiting.add(Math.max(0, Math.min(to, waiting.size())), moved);
+        object.set(QUEUE, waiting);
+        return this;
+    }
+
+    /** Plays the queue's entry at {@code index} now; those ahead of it are dropped, as skipping to it would. */
+    public CgWatchParty jump(int index) {
+        List<CgMediaRef> waiting = new ArrayList<>(object.get(QUEUE));
+        if (index < 0 || index >= waiting.size()) return this;
+        CgMediaRef next = waiting.get(index);
+        object.set(QUEUE, new ArrayList<>(waiting.subList(index + 1, waiting.size())));
+        set(next);
+        return this;
+    }
+
+    private void insert(int index, CgMediaRef ref) {
+        List<CgMediaRef> waiting = new ArrayList<>(object.get(QUEUE));
+        if (waiting.size() >= MOST_QUEUED) return;
+        waiting.add(Math.max(0, Math.min(index, waiting.size())), ref);
+        object.set(QUEUE, waiting);
+    }
+
+    private void edit(CgPeer sender, @Nullable QueueEdit edit) {
+        if (edit == null || !mayDrive(sender)) return;
+        if (edit.from() < 0) {
+            CgMediaRef ref = edit.ref();
+            if (ref.isNone()) return;
+            String why = refusal(sender, ref);
+            if (why != null) refuse(sender, why);
+            else if (current().isNone()) set(ref, false);
+            else insert(edit.to(), ref);
+            return;
+        }
+        // The queue may have moved on under the viewer's hand: the link says which entry was meant
+        List<CgMediaRef> waiting = object.get(QUEUE);
+        int from = edit.from() < waiting.size() && waiting.get(edit.from()).equals(edit.ref())
+                ? edit.from() : waiting.indexOf(edit.ref());
+        if (from < 0) return;
+        if (edit.to() < 0) jump(from);
+        else move(from, edit.to());
+    }
+
     /** The next in the queue, or nothing. */
     public CgWatchParty skip() {
         List<CgMediaRef> waiting = new ArrayList<>(object.get(QUEUE));
@@ -462,12 +534,7 @@ public final class CgWatchParty {
             return;
         }
         if (ref.isNone()) return;
-        String why = CgMediaConfig.current().refuses(ref);
-        if (why == null && ref.kind() == CgMediaRef.Kind.HOSTED && CgMediaHosting.file(ref.value()) == null
-                && CgMediaConfig.current().mirror().isBlank()) {
-            why = "no such file on the server: " + ref.value();
-        }
-        if (why == null && !state().accepts.test(sender, ref)) why = "not something this screen plays";
+        String why = refusal(sender, ref);
         if (why != null) {
             refuse(sender, why);
             return;
@@ -477,6 +544,17 @@ public final class CgWatchParty {
         if (asked == PLAY) set(ref);
         else if (asked == CUE || current().isNone()) set(ref, false);
         else add(ref);
+    }
+
+    @Nullable
+    private String refusal(CgPeer sender, CgMediaRef ref) {
+        String why = CgMediaConfig.current().refuses(ref);
+        if (why == null && ref.kind() == CgMediaRef.Kind.HOSTED && CgMediaHosting.file(ref.value()) == null
+                && CgMediaConfig.current().mirror().isBlank()) {
+            why = "no such file on the server: " + ref.value();
+        }
+        if (why == null && !state().accepts.test(sender, ref)) why = "not something this screen plays";
+        return why;
     }
 
     private void refuse(CgPeer sender, String why) {

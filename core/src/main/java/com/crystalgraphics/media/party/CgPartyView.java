@@ -243,6 +243,27 @@ public final class CgPartyView implements CgNetBehaviour {
         object.send(CgWatchParty.ADD, text);
     }
 
+    /** Asks for {@code ref} at {@code index} of the queue, 0 being next. */
+    public void queue(int index, CgMediaRef ref) {
+        object.send(CgWatchParty.EDIT, new CgWatchParty.QueueEdit(-1, index, ref));
+    }
+
+    /** Asks for the entry {@link #queued} has at {@code from} to be moved to {@code to}, counted without it. */
+    public void move(int from, int to) {
+        List<CgMediaRef> waiting = queued();
+        if (from >= 0 && from < waiting.size()) {
+            object.send(CgWatchParty.EDIT, new CgWatchParty.QueueEdit(from, to, waiting.get(from)));
+        }
+    }
+
+    /** Asks to play the entry {@link #queued} has at {@code index} now, dropping those ahead of it. */
+    public void jump(int index) {
+        List<CgMediaRef> waiting = queued();
+        if (index >= 0 && index < waiting.size()) {
+            object.send(CgWatchParty.EDIT, new CgWatchParty.QueueEdit(index, -1, waiting.get(index)));
+        }
+    }
+
     /** Asks for what {@code text} names to be put up, waiting for a {@link #play()}. */
     public void cue(String text) {
         object.send(CgWatchParty.CUE, text);
