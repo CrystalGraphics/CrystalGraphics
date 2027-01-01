@@ -27,8 +27,8 @@ import com.crystalgraphics.render.shader.CgBindingModel;
  *   <li>Nothing in it changes after {@link CgChunkBuilder#end()}; the arrays the accessors return are its own and
  *       must not be written.</li>
  *   <li>One ended by a recording's own builder ({@code recording.chunks()}) is that recording's, refilled once the
- *       recording is reset: keep one past that through {@link #with}, which copies it. Its {@link #data} arrays may run
- *       past the records its draws name.</li>
+ *       recording is reset: keep one past that through {@link #kept} or {@link #with}, which copy it. Its
+ *       {@link #data} arrays may run past the records its draws name.</li>
  * </ul>
  */
 public final class CgDrawChunk {
@@ -84,6 +84,9 @@ public final class CgDrawChunk {
     private long[] ownCountOffsets, ownRecordCounts;
     private CgBindingModel.Slot[] ownBufferAt;
     private boolean[] ownEach;
+    /* A shell's record arrays per kind, kept while a refill has none of that kind, and how much of each it holds */
+    private float[][] ownInstances;
+    private int[] lengths, sourceRecords;
 
     private static final float[] NO_RECORDS = new float[0];
 
@@ -98,6 +101,8 @@ public final class CgDrawChunk {
         bounds = new float[0];
         sortKeys = new long[0];
         instances = new float[CgInstanceKind.values().length][];
+        ownInstances = new float[instances.length][];
+        lengths = new int[instances.length];
     }
 
     CgDrawChunk(int spatial, int clip, int effect, int count, int[] pipelines, CgMaterialBindings[] bindings,
@@ -293,10 +298,17 @@ public final class CgDrawChunk {
                 instances != null ? instances : this.instances, each, recordCounts, primitives);
     }
 
+    /** This chunk, or a copy of one a builder will refill: what to hold past its recording's reset. */
+    public CgDrawChunk kept() {
+        return pooled ? copy() : this;
+    }
+
     /** This chunk with arrays of its own, trimmed to what it holds: what outlives a pooled chunk's recording. */
     private CgDrawChunk copy() {
         float[][] kept = new float[instances.length][];
-        for (int k = 0; k < instances.length; k++) kept[k] = instances[k] == null ? NO_RECORDS : instances[k].clone();
+        for (int k = 0; k < instances.length; k++) {
+            kept[k] = lengths[k] == 0 ? NO_RECORDS : Arrays.copyOf(instances[k], lengths[k]);
+        }
         return new CgDrawChunk(spatial, clip, effect, count, Arrays.copyOf(pipelines, count),
                 Arrays.copyOf(bindings, count), Arrays.copyOf(kinds, count), Arrays.copyOf(firsts, count),
                 Arrays.copyOf(instanceCounts, count), meshes == null ? null : Arrays.copyOf(meshes, count),
@@ -308,7 +320,20 @@ public final class CgDrawChunk {
                 bufferAt == null ? null : Arrays.copyOf(bufferAt, count * BUFFERS), Arrays.copyOf(bounds, count * 4),
                 Arrays.copyOf(sortKeys, count), groups == null ? null : Arrays.copyOf(groups, count), kept,
                 each == null ? null : Arrays.copyOf(each, count), recordCounts == null ? null : recordCounts.clone(),
-                primitives.copy());
+                lengths[CgInstanceKind.OBJECT.ordinal()] == 0 ? CgChunkBuilder.NO_PRIMITIVES : primitives.copy());
+    }
+
+    /** Refills a shell from another chunk, positioned in {@code spatial}. */
+    void fill(CgDrawChunk source, int spatial) {
+        if (sourceRecords == null) sourceRecords = new int[instances.length];
+        for (int k = 0; k < instances.length; k++) {
+            int floats = source.pooled ? source.lengths[k] : source.instances[k] == null ? 0 : source.instances[k].length;
+            sourceRecords[k] = floats / CgInstanceKind.of(k).floats();
+        }
+        fill(spatial, source.clip, source.effect, source.count, source.pipelines, source.bindings, source.kinds,
+                source.firsts, source.instanceCounts, source.meshes, source.ranges, source.counts, source.countOffsets,
+                source.countModes, source.objects, source.buffers, source.bufferAt, source.bounds, source.sortKeys,
+                source.groups, source.instances, sourceRecords, source.each, source.recordCounts, source.primitives);
     }
 
     /**
@@ -372,12 +397,13 @@ public final class CgDrawChunk {
         this.groups = groups == null ? null : (ownGroups = ints(ownGroups, groups, count));
         for (int k = 0; k < instances.length; k++) {
             int n = records[k] * CgInstanceKind.of(k).floats();
+            lengths[k] = n;
             if (n == 0) {
                 this.instances[k] = NO_RECORDS;
                 continue;
             }
-            float[] own = this.instances[k];
-            if (own == null || own.length < n) own = new float[Math.max(n, own == null ? 0 : own.length * 2)];
+            float[] own = ownInstances[k];
+            if (own == null || own.length < n) ownInstances[k] = own = new float[Math.max(n, own == null ? 0 : own.length * 2)];
             System.arraycopy(instances[k], 0, own, 0, n);
             this.instances[k] = own;
         }

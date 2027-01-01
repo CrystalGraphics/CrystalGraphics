@@ -72,6 +72,9 @@ public final class CgRecording {
     private CgDrawData drawData;
     private final CgPrimitiveTable primitives = new CgPrimitiveTable();
     private final CgChunkBuilder chunks = CgChunkBuilder.pooling(primitives);
+    /* Every builder lendChunks() has made, and those not out on loan */
+    private final List<CgChunkBuilder> lendable = new ArrayList<>();
+    private final List<CgChunkBuilder> free = new ArrayList<>();
     private final List<CgPass> passes = new ArrayList<>();
 
     private final List<CgGraphResource> resources = new ArrayList<>();
@@ -176,6 +179,28 @@ public final class CgRecording {
     /** The builder this recording's chunks are written with. */
     public CgChunkBuilder chunks() {
         return chunks;
+    }
+
+    /**
+     * A pooling builder of the caller's own for a stretch of drawing, so its chunk can stay open while something else
+     * writes {@link #chunks()}. Its chunks live until {@link #reset()}, as the recording's own do.
+     *
+     * <pre>{@code
+     * CgChunkBuilder mine = recording.lendChunks();
+     * pass.add(mine.begin().draw(pipeline, bindings).end());
+     * recording.returnChunks(mine);                 // when done drawing; its chunks stay
+     * }</pre>
+     */
+    public CgChunkBuilder lendChunks() {
+        if (!free.isEmpty()) return free.remove(free.size() - 1);
+        CgChunkBuilder made = CgChunkBuilder.pooling(primitives);
+        lendable.add(made);
+        return made;
+    }
+
+    /** Takes back what {@link #lendChunks()} answered, for the next loan. */
+    public void returnChunks(CgChunkBuilder lent) {
+        free.add(lent);
     }
 
     /**
@@ -816,6 +841,13 @@ public final class CgRecording {
         includesUsed = 0;
         chunks.reset();
         chunks.recycle();
+        free.clear();
+        for (int i = 0; i < lendable.size(); i++) {
+            CgChunkBuilder lent = lendable.get(i);
+            lent.reset();
+            lent.recycle();
+            free.add(lent);
+        }
         primitives.reset();
         if (drawData != null) drawData.reset();
         scratchUsed = 0;

@@ -61,7 +61,8 @@ public final class CgUiRecorder {
     public static final String ELEMENTS = "ui-elements", DRAWS = "ui-draws", PASSES = "ui-passes",
             LIVE = "ui-live-draws";
 
-    private final CgChunkBuilder chunk = new CgChunkBuilder();
+    /* Lent by the recording while one is open: its chunks are refilled after the recording's reset */
+    @Nullable private CgChunkBuilder chunk;
     @Nullable private CgRecording recording;
     @Nullable private CgRasterPass pass;
     private CgGraphTexture target;
@@ -111,6 +112,7 @@ public final class CgUiRecorder {
         this.target = Objects.requireNonNull(target, "target");
         this.load = Objects.requireNonNull(load, "load");
         this.camera = Objects.requireNonNull(camera, "camera");
+        chunk = recording.lendChunks();
         viewOwner = 0;
         viewX = viewY = 0f;
         layered = false;
@@ -235,6 +237,13 @@ public final class CgUiRecorder {
         keep(sealed);
     }
 
+    /** A copy of {@code source} in {@code spatial}, to rewrite and {@link #add}: {@link CgChunkBuilder#copy}. */
+    public CgDrawChunk copy(CgDrawChunk source, int spatial) {
+        if (chunk == null) throw new IllegalStateException("a chunk with nowhere to record it: begin() first");
+        sealChunk();
+        return chunk.copy(source, spatial);
+    }
+
     /** Ends the open draw, so what is drawn next is a draw of its own. */
     public void separate() {
         drawOpen = false;
@@ -257,6 +266,7 @@ public final class CgUiRecorder {
             pass.end();
             pass = null;
         }
+        giveBack();
         recording = null;
         spatial = -1;
         material = null;
@@ -264,13 +274,19 @@ public final class CgUiRecorder {
 
     /** Forgets what is drawn and not landed: its recording is being discarded. */
     public void abandon() {
-        chunk.reset();
         chunkOpen = false;
         drawOpen = false;
         pass = null;
+        if (chunk != null) chunk.reset();
+        giveBack();
         recording = null;
         spatial = -1;
         material = null;
+    }
+
+    private void giveBack() {
+        if (chunk != null) recording.returnChunks(chunk);
+        chunk = null;
     }
 
     private void capture(CgInstanceKind kind, CgMaterialInterface material, @Nullable CgRenderState state,

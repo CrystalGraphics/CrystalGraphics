@@ -1153,6 +1153,11 @@ public final class CgCanvas {
         return recorder.taped(i);
     }
 
+    /** A copy of a kept chunk to renumber and {@link #addChunk}. */
+    CgDrawChunk copyChunk(CgDrawChunk source, int spatial) {
+        return recorder.copy(source, spatial);
+    }
+
     void addChunk(CgDrawChunk sealed) {
         recorder.add(sealed);
         if (backdrop.captured) {

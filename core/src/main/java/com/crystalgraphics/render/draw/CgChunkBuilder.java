@@ -41,7 +41,7 @@ public final class CgChunkBuilder {
 
     private static final int OBJECT_KIND = CgInstanceKind.OBJECT.ordinal();
     /** What a chunk with no OBJECT draw names: never written. */
-    private static final CgPrimitiveTable NO_PRIMITIVES = new CgPrimitiveTable();
+    static final CgPrimitiveTable NO_PRIMITIVES = new CgPrimitiveTable();
 
     /** Where OBJECT records go: a recording's table, or {@link #own} where none is lent. */
     @Nullable
@@ -560,11 +560,34 @@ public final class CgChunkBuilder {
         return chunk;
     }
 
-    private CgDrawChunk endPooled() {
+    /**
+     * A pooled chunk holding what {@code source} holds, positioned in {@code spatial}: a kept chunk added to a later
+     * recording once the ids its records name have been rewritten. Its {@link CgDrawChunk#data} arrays are the copy's
+     * own until it is added to a pass, and may be written until then.
+     *
+     * <pre>{@code
+     * CgDrawChunk moved = builder.copy(kept, node);
+     * float[] records = moved.data(CgInstanceKind.ELEMENT);   // ...renumber them...
+     * pass.add(moved);
+     * }</pre>
+     */
+    public CgDrawChunk copy(CgDrawChunk source, int spatial) {
+        if (shells == null) throw new IllegalStateException("copy() on a builder that pools nothing");
+        CgDrawChunk chunk = shell();
+        chunk.fill(source, spatial);
+        return chunk;
+    }
+
+    private CgDrawChunk shell() {
         if (shellsUsed == shells.length) shells = Arrays.copyOf(shells, shellsUsed * 2);
         CgDrawChunk chunk = shells[shellsUsed];
         if (chunk == null) shells[shellsUsed] = chunk = new CgDrawChunk();
         shellsUsed++;
+        return chunk;
+    }
+
+    private CgDrawChunk endPooled() {
+        CgDrawChunk chunk = shell();
         chunk.fill(spatial, clip, effect, count, pipelines, bindings, kinds, firsts, instanceCounts, meshes,
                 ranges, counts, countOffsets, countModes, objects, buffers, bufferAt, bounds, sortKeys, groups, instances,
                 records, each, recordCounts, primitives());

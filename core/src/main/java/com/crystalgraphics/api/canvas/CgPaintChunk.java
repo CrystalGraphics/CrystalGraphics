@@ -264,7 +264,7 @@ public final class CgPaintChunk {
                 }
             }
             if (chunkCount == chunks.length) chunks = Arrays.copyOf(chunks, chunkCount * 2);
-            chunks[chunkCount++] = chunk;
+            chunks[chunkCount++] = chunk.kept();
         }
         return Refusal.NONE;
     }
@@ -329,7 +329,7 @@ public final class CgPaintChunk {
             same &= newGradients[k] == gradientIndices[k];
         }
         for (int i = 0; i < chunkCount; i++) {
-            canvas.addChunk(same ? chunks[i] : renumbered(chunks[i], clip, node, effect));
+            canvas.addChunk(same ? chunks[i] : renumbered(canvas, chunks[i], clip, node, effect));
         }
         return true;
     }
@@ -396,12 +396,11 @@ public final class CgPaintChunk {
     }
 
     /** A chunk's copy with its records' clips, nodes and gradients renumbered into the replay's. */
-    private CgDrawChunk renumbered(CgDrawChunk chunk, int clip, int node, int effect) {
-        float[][] instances = new float[CgInstanceKind.values().length][];
+    private CgDrawChunk renumbered(CgCanvas canvas, CgDrawChunk chunk, int clip, int node, int effect) {
+        CgDrawChunk moved = canvas.copyChunk(chunk, renumberNode(chunk.spatial(), node));
         for (int d = 0; d < chunk.draws(); d++) {
             CgInstanceKind kind = chunk.kind(d);
-            float[] data = instances[kind.ordinal()];
-            if (data == null) data = instances[kind.ordinal()] = chunk.data(kind).clone();
+            float[] data = moved.data(kind);
             int stride = floats(kind), clipAt = clipField(kind), nodeAt = nodeField(kind);
             for (int r = chunk.first(d), end = r + chunk.instances(d); r < end; r++) {
                 int o = r * stride;
@@ -415,7 +414,7 @@ public final class CgPaintChunk {
                 }
             }
         }
-        return chunk.with(renumberNode(chunk.spatial(), node), instances);
+        return moved;
     }
 
     // A record's layout by kind: an element's clip is an int's bits, a glyph quad's the int as a float
