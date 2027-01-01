@@ -22,96 +22,104 @@ words and the picture that everything else uses. After that, jump to what you ne
 
 ## Formats and platforms
 
-### Containers
-
-| Container | Usual extensions |
-|---|---|
-| MP4 and QuickTime | `.mp4` `.m4v` `.m4a` `.mov` `.3gp` |
-| Matroska and WebM | `.mkv` `.mka` `.webm` |
-| MPEG transport stream | `.ts` `.m2ts` |
-| Ogg | `.ogg` `.oga` `.opus` |
-| MP3 | `.mp3` |
-| WAV | `.wav` |
-| FLAC | `.flac` |
-| AAC (ADTS) | `.aac` |
-| HLS playlist | `.m3u8`, with MPEG-TS, fMP4 or packed AAC/MP3 segments |
-
-A file is recognised by what is in it, not by its extension.
-
-### Video codecs
-
-| Codec | Software decoding | On the GPU |
-|---|---|---|
-| H.264 (AVC) | every platform | Windows |
-| VP8 | every platform | no |
-| VP9 | every platform | Windows |
-| AV1 (dav1d) | every platform | Windows |
-| H.265 (HEVC) | **none** | Windows (D3D11VA), Linux (VA-API), macOS (VideoToolbox) |
-
-8 and 10 bit, limited and full range, SDR and HDR (PQ and HLG).
-
-### Audio codecs
-
-| Codec | |
-|---|---|
-| AAC | including LATM |
-| MP3 | |
-| Opus | |
-| Vorbis | |
-| FLAC | |
-| AC-3, E-AC-3 | mixed down to stereo, as all surround is |
-| PCM | 8, 16, 24 and 32 bit integer; 32 and 64 bit float |
-| A-law, µ-law | |
-
-### Subtitles
-
-| Format | As a file you add | Inside a video |
-|---|---|---|
-| WebVTT | `.vtt` | yes |
-| SubRip | `.srt` | yes |
-| ASS and SSA (drawn by libass) | `.ass` `.ssa` | yes, with the fonts the file carries |
-| MP4 timed text (`mov_text`) | no | yes |
-
-### Pictures
-
-Still and animated pictures are not played by a media player; the engine's images load them
-(`com.crystalgraphics.media.image`): PNG and APNG, JPEG, GIF, WebP, AVIF, JPEG XL, BMP, ICO and CUR.
-
-### What is not supported
-
-| | |
-|---|---|
-| Containers | AVI, FLV, WMV/ASF, AIFF |
-| Video | MPEG-1 and MPEG-2, MPEG-4 Part 2 (DivX, Xvid), VC-1, Theora, ProRes |
-| Audio | MP2, ALAC, DTS, TrueHD, WMA, ADPCM |
-| Subtitles | picture-based ones: PGS (Blu-ray), VobSub (DVD) |
-
-What happens depends on which part it is:
-
-| Unsupported | Result |
-|---|---|
-| the container | `SRC_NOT_SUPPORTED` |
-| the picture, with sound that is supported | the sound plays and there is no picture, as a browser does |
-| the picture, with no sound | `SRC_NOT_SUPPORTED` |
-| the file's default sound, even with a supported picture | `SRC_NOT_SUPPORTED` |
+| At a glance | |
+|:---|:---|
+| 🖥️ **Systems** | Windows · Linux · macOS |
+| 🎬 **Video** | H.264 · H.265 · VP8 · VP9 · AV1, 8 and 10 bit, SDR and HDR |
+| 🔊 **Sound** | AAC · MP3 · Opus · Vorbis · FLAC · AC-3 · E-AC-3 · PCM |
+| 📦 **Files** | MP4 · MKV · WebM · MPEG-TS · Ogg · MP3 · WAV · FLAC · AAC |
+| 📡 **Streams** | HLS, with quality following the connection |
+| 💬 **Subtitles** | WebVTT · SubRip · ASS/SSA · MP4 timed text |
 
 ### Platforms
 
-The Java is the same everywhere; the decoders are native libraries, built for these five:
+| System | x64 | ARM64 | Needs |
+|:---|:---:|:---:|:---|
+| **Windows** | ✅ | ❌ | |
+| **Linux** | ✅ | ✅ | glibc 2.17 or newer |
+| **macOS** | ✅ Intel | ✅ Apple silicon | macOS 11 or newer |
 
-| System | Processor | Needs |
-|---|---|---|
-| Windows | x64 | |
-| Linux | x64 | glibc 2.17 or newer; libva, only for H.265 |
-| Linux | aarch64 | glibc 2.17 or newer; libva, only for H.265 |
-| macOS | x64 (Intel) | macOS 11 or newer |
-| macOS | aarch64 (Apple silicon) | macOS 11 or newer |
+On Minecraft that is **Forge 1.7.10 to 26.3**, **NeoForge 1.20.2 to 26.3** and **Fabric 1.14.4 to 26.3**.
 
-**Not built for**: 32-bit systems, Windows on ARM, Linux without glibc (such as Alpine) and Android. There the player
-raises `SRC_NOT_SUPPORTED`; nothing else in the game is affected.
+> ❌ **Not built for** 32-bit systems, Windows on ARM, Linux without glibc (such as Alpine) or Android. There a player
+> raises `SRC_NOT_SUPPORTED`, and nothing else in the game is affected.
 
-On Minecraft this is every version and loader the engine runs on: Forge 1.7.10 to 26.3, NeoForge 1.20.2 to 26.3 and
-Fabric 1.14.4 to 26.3.
+### Video codecs
+
+**CPU** is software decoding; **GPU** is the graphics card.
+
+| Codec | Windows | Linux | macOS |
+|:---|:---:|:---:|:---:|
+| **H.264** (AVC) | CPU · GPU | CPU | CPU |
+| **H.265** (HEVC) | GPU only | GPU only | GPU only |
+| **VP8** | CPU | CPU | CPU |
+| **VP9** | CPU · GPU | CPU | CPU |
+| **AV1** | CPU · GPU | CPU | CPU |
+
+**H.265 has no software decoder here.** It uses D3D11VA on Windows, VA-API (libva) on Linux and VideoToolbox on macOS,
+and fails where that cannot decode it. Everything else plays on any machine.
+
+Limited and full range, 8 and 10 bit, SDR and HDR (PQ and HLG).
+
+### Audio codecs
+
+| Kind | Codecs |
+|:---|:---|
+| **Lossy** | AAC (LATM too) · MP3 · Opus · Vorbis · AC-3 · E-AC-3 |
+| **Lossless** | FLAC · PCM: 8, 16, 24, 32 bit integer and 32, 64 bit float |
+| **Telephony** | A-law · µ-law |
+
+Surround sound is mixed down to stereo.
+
+### Containers
+
+| For | Container | Extensions |
+|:---|:---|:---|
+| **Video** | MP4 and QuickTime | `.mp4` `.m4v` `.mov` `.3gp` |
+| | Matroska and WebM | `.mkv` `.webm` |
+| | MPEG transport stream | `.ts` `.m2ts` |
+| **Sound** | MP4 and Matroska | `.m4a` `.mka` |
+| | Ogg | `.ogg` `.oga` `.opus` |
+| | MP3 · WAV · FLAC | `.mp3` `.wav` `.flac` |
+| | AAC (ADTS) | `.aac` |
+| **Streaming** | HLS, with MPEG-TS, fMP4 or AAC/MP3 segments | `.m3u8` |
+
+A file is recognised by what is in it, not by its extension.
+
+### Subtitles
+
+| Format | Added as a file | Built into a video |
+|:---|:---:|:---:|
+| **WebVTT** | ✅ `.vtt` | ✅ |
+| **SubRip** | ✅ `.srt` | ✅ |
+| **ASS / SSA** | ✅ `.ass` `.ssa` | ✅ with its fonts |
+| **MP4 timed text** | ❌ | ✅ |
+| **PGS, VobSub** (Blu-ray, DVD pictures) | ❌ | ❌ |
+
+### Pictures
+
+A media player does not open pictures. The engine's images do (`com.crystalgraphics.media.image`), still and animated:
+
+PNG · APNG · JPEG · GIF · WebP · AVIF · JPEG XL · BMP · ICO · CUR
+
+### Not supported
+
+| Kind | ❌ |
+|:---|:---|
+| **Containers** | AVI · FLV · WMV/ASF · AIFF |
+| **Video** | MPEG-1 · MPEG-2 · MPEG-4 Part 2 (DivX, Xvid) · VC-1 · Theora · ProRes |
+| **Sound** | MP2 · ALAC · DTS · TrueHD · WMA · ADPCM |
+
+What you get depends on which part of the file it is:
+
+| Unsupported part | What happens |
+|:---|:---|
+| The container | `SRC_NOT_SUPPORTED` |
+| The picture, and the sound is fine | The sound plays with no picture, as in a browser |
+| The picture, and there is no sound | `SRC_NOT_SUPPORTED` |
+| The file's default sound, even if the picture is fine | `SRC_NOT_SUPPORTED` |
+
+---
 
 ## Built like a browser's player
 
