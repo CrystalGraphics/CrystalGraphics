@@ -39,8 +39,10 @@ import java.util.function.Supplier;
  *
  * <ul>
  *   <li>Release a resource when done with it; the cache keeps the file.</li>
- *   <li>A cached file past its freshness is handed over at once and checked behind, so listen with
- *       {@code onChange} where a newer one matters.</li>
+ *   <li>The cache follows the site's headers, as a browser does: a copy past its freshness is checked before it is
+ *       handed over. A picture, and an answer within its {@code stale-while-revalidate}, is handed over at once and
+ *       checked behind, so listen with {@code onChange} where a newer one matters.</li>
+ *   <li>{@link Request#revalidate} and {@link Request#reload} are a browser's reloads.</li>
  *   <li>A URL that failed answers failed, without asking, until its backoff passes.</li>
  *   <li>The player can turn web files off, or plain {@code http} on: {@code CgGraphicsSettings.WEB_FILE}.</li>
  * </ul>
@@ -91,6 +93,7 @@ public final class CgWeb {
         private Kind kind = Kind.IMAGE;
         private Priority priority = Priority.VISIBLE;
         private boolean fromServer;
+        private CgWebScheduler.Check check = CgWebScheduler.Check.AS_NEEDED;
 
         private Request(String url) {
             this.url = url;
@@ -117,9 +120,27 @@ public final class CgWeb {
             return this;
         }
 
+        /**
+         * Asks the site whether the cached copy is still current, however fresh it is; a browser's reload.
+         *
+         * <pre>{@code
+         * CgWeb.fetch(url).revalidate().start().whenReady(this::show);   // a 304 costs no body
+         * }</pre>
+         */
+        public Request revalidate() {
+            this.check = CgWebScheduler.Check.REVALIDATE;
+            return this;
+        }
+
+        /** Fetches it again, ignoring the cached copy; a browser's reload without cache. */
+        public Request reload() {
+            this.check = CgWebScheduler.Check.RELOAD;
+            return this;
+        }
+
         /** Begins, or joins, the fetch. Any thread. */
         public CgWebResource start() {
-            return Shared.SCHEDULER.fetch(url, kind, priority, fromServer);
+            return Shared.SCHEDULER.fetch(url, kind, priority, fromServer, check);
         }
     }
 

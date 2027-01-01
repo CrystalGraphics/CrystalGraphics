@@ -81,7 +81,7 @@ public class CgWebCacheTest {
     public void aLifetimeIsMaxAgeThenExpiresThenAGuess() throws CgWebException {
         CgWebEntry maxAge = entry("cache-control", "public, max-age=60", "expires", AT_NOON, "date", AT_NOON);
         assertEquals(CgWebEntry.Use.FRESH, maxAge.use(NOON + 59 * SECOND));
-        assertEquals(CgWebEntry.Use.STALE_SERVE_AND_CHECK, maxAge.use(NOON + 60 * SECOND));
+        assertEquals(CgWebEntry.Use.STALE_CHECK_FIRST, maxAge.use(NOON + 60 * SECOND));
 
         CgWebEntry expires = entry("date", AT_NOON, "expires", "Thu, 03 Dec 2026 13:00:00 GMT");
         assertEquals(HOUR, expires.lifetime());
@@ -92,10 +92,10 @@ public class CgWebCacheTest {
         CgWebEntry guessed = entry("date", AT_NOON, "last-modified", "Thu, 03 Dec 2026 02:00:00 GMT");
         assertEquals(HOUR, guessed.lifetime());
         assertEquals(DAY, entry("date", AT_NOON, "last-modified", "Mon, 05 Jan 2026 00:00:00 GMT").lifetime());
-        assertEquals(CgWebEntry.Use.STALE_SERVE_AND_CHECK, entry().use(NOON));
+        assertEquals(CgWebEntry.Use.STALE_CHECK_FIRST, entry().use(NOON));
 
         // Immutable speaks of the lifetime only (RFC 8246 section 2): past it, checked like any other
-        assertEquals(CgWebEntry.Use.STALE_SERVE_AND_CHECK,
+        assertEquals(CgWebEntry.Use.STALE_CHECK_FIRST,
                 entry("cache-control", "max-age=1, immutable").use(NOON + DAY));
         assertEquals(0, entry("cache-control", "max-age=soon").lifetime());
         assertEquals((1L << 31) * SECOND, entry("cache-control", "max-age=99999999999999999999").lifetime());
@@ -103,11 +103,18 @@ public class CgWebCacheTest {
     }
 
     @Test
+    public void staleIsShownUncheckedOnlyWithinItsWindow() throws CgWebException {
+        CgWebEntry entry = entry("cache-control", "max-age=60, stale-while-revalidate=30", "date", AT_NOON);
+        assertEquals(CgWebEntry.Use.STALE_SERVE_AND_CHECK, entry.use(NOON + 89 * SECOND));
+        assertEquals(CgWebEntry.Use.STALE_CHECK_FIRST, entry.use(NOON + 90 * SECOND));
+    }
+
+    @Test
     public void anAgeAlreadySpentCounts() throws CgWebException {
         // Fifty seconds old when it arrived, from a proxy's cache
         CgWebEntry aged = entry("cache-control", "max-age=60", "age", "50", "date", AT_NOON);
         assertEquals(CgWebEntry.Use.FRESH, aged.use(NOON + 9 * SECOND));
-        assertEquals(CgWebEntry.Use.STALE_SERVE_AND_CHECK, aged.use(NOON + 10 * SECOND));
+        assertEquals(CgWebEntry.Use.STALE_CHECK_FIRST, aged.use(NOON + 10 * SECOND));
         // A Date before it arrived is age too
         assertEquals(30 * SECOND,
                 entry("date", "Thu, 03 Dec 2026 11:59:30 GMT").age(NOON));
@@ -172,7 +179,7 @@ public class CgWebCacheTest {
         CgWebEntry first = cache.store(url("a"), ok("a", bytes("v1"), "etag", "\"1\"", "cache-control", "max-age=10",
                 "age", "9", "content-type", "image/png", "content-length", "2"));
         clock.set(NOON + 60 * SECOND);
-        assertEquals(CgWebEntry.Use.STALE_SERVE_AND_CHECK, first.use(clock.get()));
+        assertEquals(CgWebEntry.Use.STALE_CHECK_FIRST, first.use(clock.get()));
         CgWebEntry renewed = cache.renew(first, new CgWebResponse(304, url("a"),
                 headers("cache-control", "max-age=100", "content-length", "0"), new byte[0], clock.get(), clock.get()));
         assertEquals(CgWebEntry.Use.FRESH, renewed.use(clock.get() + 99 * SECOND));
@@ -192,7 +199,7 @@ public class CgWebCacheTest {
     public void noStoreAndAForeignVaryStayInMemory() throws IOException {
         CgWebCache cache = open();
         CgWebEntry secret = cache.store(url("a"), ok("a", bytes("secret"), "cache-control", "no-store"));
-        cache.store(url("b"), ok("b", bytes("varies"), "vary", "Accept-Encoding, Cookie"));
+        cache.store(url("b"), ok("b", bytes("varies"), "vary", "*"));
         cache.store(url("c"), ok("c", bytes("fine"), "vary", "accept-encoding"));
         cache.flush();
         assertEquals(1, bodies().size());

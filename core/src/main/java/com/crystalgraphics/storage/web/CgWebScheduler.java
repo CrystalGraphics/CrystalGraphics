@@ -97,7 +97,9 @@ final class CgWebScheduler {
         private boolean trusted;
         private volatile boolean wanted = true;
         /** A stale copy has been handed out: the check behind it is for the next ask, so it outlives its holders. */
-        private boolean refreshing;
+        private /** What the ask that started this fetch wanted of the cache. */
+ volatile Check check = Check.AS_NEEDED;
+ boolean refreshing;
 
         private Slot(String url, CgWeb.Kind kind, boolean routed, @Nullable CgWebUrl web) {
             this.url = url;
@@ -193,6 +195,13 @@ final class CgWebScheduler {
 
     /** {@code fromServer} for a URL a server's UI names: the web through that server, and never a file of this machine. */
     CgWebResource fetch(String url, CgWeb.Kind kind, CgWeb.Priority priority, boolean fromServer) {
+        return fetch(url, kind, priority, fromServer, Check.AS_NEEDED);
+    }
+
+    /** How far a fetch trusts the cached copy. */
+    enum Check { AS_NEEDED, REVALIDATE, RELOAD }
+
+    CgWebResource fetch(String url, CgWeb.Kind kind, CgWeb.Priority priority, boolean fromServer, Check check) {
         url = url.trim();
         if (CgWeb.isOfServer(url)) {
             url = CgWeb.address(url);
@@ -238,7 +247,8 @@ final class CgWebScheduler {
                 if (news.state == CgWebResource.State.FAILED || unvouched) {
                     slot.news = new News(CgWebResource.State.LOADING, null, news.version, null, null, null, null);
                 }
-                if (news.state != CgWebResource.State.READY || stale || unvouched) {
+                slot.check = check;
+                if (news.state != CgWebResource.State.READY || stale || unvouched || check != Check.AS_NEEDED) {
                     slot.busy = true;
                     start = slot;
                 }
@@ -272,7 +282,7 @@ final class CgWebScheduler {
                 return;
             }
             CgWebCache store = cache(slot);
-            CgWebEntry entry = store.get(slot.web);
+            CgWebEntry entry = slot.check == Check.RELOAD ? null : store.get(slot.web);
             byte[] bytes = entry == null ? null : store.body(entry);
             slot.trusted = !slot.routed || route.confirmed(slot.url);
             if (bytes == null) {
@@ -280,6 +290,7 @@ final class CgWebScheduler {
                 misses.incrementAndGet();
             } else {
                 CgWebEntry.Use use = entry.use(clock.getAsLong());
+                if (slot.check == Check.REVALIDATE) use = CgWebEntry.Use.STALE_CHECK_FIRST;
                 if (use == CgWebEntry.Use.FRESH && slot.trusted) {
                     hits.incrementAndGet();
                     ready(slot, entry, bytes);

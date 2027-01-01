@@ -364,12 +364,14 @@ public class CgWebSchedulerTest {
     /** Take the bytes and release at once, as a font does: the next ask still gets the newer file. */
     @Test
     public void theCheckBehindAStaleFileOutlivesItsHolders() {
+        String window = "max-age=60, stale-while-revalidate=600";
+        answers.put(url("a"), (url, held, cancelled) -> ok(url, "a", "cache-control", window));
         CgWebResource first = fetch("a", CgWeb.Kind.FONT, CgWeb.Priority.VISIBLE);
         settle();
         first.release();
         clock.addAndGet(61_000);
 
-        answers.put(url("a"), (url, held, cancelled) -> ok(url, "newer"));
+        answers.put(url("a"), (url, held, cancelled) -> ok(url, "newer", "cache-control", window));
         CgWebResource queued = fetch("a", CgWeb.Kind.FONT, CgWeb.Priority.VISIBLE);
         assertEquals("a", text(queued));
         queued.release();
@@ -385,11 +387,38 @@ public class CgWebSchedulerTest {
         answers.put(url("a"), (url, held, cancelled) -> {
             holder[0].release();
             assertTrue("released while the check ran", !cancelled.getAsBoolean());
-            return ok(url, "newest");
+            return ok(url, "newest", "cache-control", window);
         });
         holder[0] = fetch("a", CgWeb.Kind.FONT, CgWeb.Priority.VISIBLE);
         settle();
         assertEquals("newest", text(fetch("a", CgWeb.Kind.FONT, CgWeb.Priority.VISIBLE)));
+    }
+
+    @Test
+    public void aFreshFileIsAskedAboutAgainOnlyWhenTold() {
+        CgWebResource first = fetch("a", CgWeb.Kind.DATA, CgWeb.Priority.VISIBLE);
+        settle();
+        first.release();
+
+        answers.put(url("a"), (url, held, cancelled) -> {
+            assertTrue("a re-check offers the held copy", held != null);
+            return ok(url, "v2");
+        });
+        CgWebResource checked = scheduler.fetch(url("a"), CgWeb.Kind.DATA, CgWeb.Priority.VISIBLE, false,
+                CgWebScheduler.Check.REVALIDATE);
+        settle();
+        assertEquals("v2", text(checked));
+        checked.release();
+
+        answers.put(url("a"), (url, held, cancelled) -> {
+            assertTrue("a reload offers nothing", held == null);
+            return ok(url, "v3");
+        });
+        CgWebResource reloaded = scheduler.fetch(url("a"), CgWeb.Kind.DATA, CgWeb.Priority.VISIBLE, false,
+                CgWebScheduler.Check.RELOAD);
+        settle();
+        assertEquals("v3", text(reloaded));
+        assertEquals(3, sent.size());
     }
 
     @Test

@@ -10,8 +10,8 @@ import java.util.Map;
 import java.util.TimeZone;
 
 /**
- * What {@link CgWebCache} holds about one URL, and whether it is still good by RFC 9111, as a browser's private cache
- * reads it.
+ * What {@link CgWebCache} holds about one URL, and whether it is still good by RFC 9111 and 5861, as Chromium's private
+ * cache decides it ({@code HttpResponseHeaders::RequiresValidation}).
  *
  * <pre>{@code
  * CgWebEntry entry = cache.get(url);
@@ -62,8 +62,13 @@ public record CgWebEntry(String url, String answeredBy, String hash, long size, 
     public Use use(long now) {
         Map<String, String> control = cacheControl();
         if (control.containsKey("no-cache")) return Use.STALE_CHECK_FIRST;
-        if (age(now) < lifetime()) return Use.FRESH;
-        return control.containsKey("must-revalidate") ? Use.STALE_CHECK_FIRST : Use.STALE_SERVE_AND_CHECK;
+        long age = age(now), lifetime = lifetime();
+        if (age < lifetime) return Use.FRESH;
+        if (control.containsKey("must-revalidate")) return Use.STALE_CHECK_FIRST;
+        // Stale is shown unchecked only for as long as the answer says it may be
+        String window = control.get("stale-while-revalidate");
+        return window != null && age < lifetime + seconds(window) * 1000
+                ? Use.STALE_SERVE_AND_CHECK : Use.STALE_CHECK_FIRST;
     }
 
     /** Whether the stale body may stand in when the network fails ({@code stale-if-error}). */
@@ -72,19 +77,14 @@ public record CgWebEntry(String url, String answeredBy, String hash, long size, 
         return !control.containsKey("must-revalidate") && !control.containsKey("no-cache");
     }
 
-    /** Whether the answer says to keep nothing: {@code no-store}, or a {@code Vary} our requests do not satisfy. */
+    /**
+     * Whether the answer may be kept on disk: not {@code no-store}, nor {@code Vary: *}. A URL's requests all send the
+     * same headers, so an answer varying on named ones matches the next request too.
+     */
     static boolean storable(Map<String, String> headers) {
         if (directives(headers.get("cache-control")).containsKey("no-store")) return false;
         String vary = headers.get("vary");
-        if (vary == null) return true;
-        for (String each : vary.split(",")) {
-            String name = each.trim();
-            // Origin is never sent, so every request of ours matches an answer that varies on it
-            if (!name.isEmpty() && !name.equalsIgnoreCase("Accept-Encoding") && !name.equalsIgnoreCase("Origin")) {
-                return false;
-            }
-        }
-        return true;
+        return vary == null || !vary.contains("*");
     }
 
     /** {@code ETag}, for the next conditional request. */

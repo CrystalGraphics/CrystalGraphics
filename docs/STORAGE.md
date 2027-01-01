@@ -415,8 +415,10 @@ CgWeb.preload(plan, "mymod:web", List.of("https://example.com/a.png", "https://e
 ### The cache
 
 - Files are kept under the engine's cache folder, `web`, and follow the site's own HTTP caching headers.
-- A copy that has gone stale is handed over at once and checked behind it. Listen with `onChange` where the newer one
-  matters.
+- A copy past the time the site gave it is checked before you get it, as a browser does; "not changed" costs no
+  download. A picture, and an answer within its `stale-while-revalidate`, is handed over at once and checked behind it,
+  so listen with `onChange` where the newer one matters.
+- `.revalidate()` asks the site whether the copy is still current however fresh it is; `.reload()` fetches it again.
 - A failure is remembered: the same address answers failed, without asking the site, for a second, then twice as long
   each time, up to ten minutes.
 - With no network, cached files still answer.
