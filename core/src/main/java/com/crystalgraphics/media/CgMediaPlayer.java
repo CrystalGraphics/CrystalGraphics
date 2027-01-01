@@ -183,7 +183,8 @@ public final class CgMediaPlayer implements AutoCloseable {
     /** Device pixels the picture is shown at, as last told; 0 for the video's own. */
     private volatile int shownWidth, shownHeight;
     private volatile float subtitleLift;
-    // The drawing thread's
+    // Held while a frame is drawn: one drawing thread at a time
+    private final Object drawing = new Object();
     @Nullable
     private volatile CgVideoTexture screen;
     private volatile boolean mipmapped;
@@ -1390,8 +1391,8 @@ public final class CgMediaPlayer implements AutoCloseable {
 
     /**
      * The picture for this redraw, or null before there is one and for sound, with its upload recorded into
-     * {@code into}: draw it after that. Any recording thread, one at a time; asking is what keeps pictures decoding,
-     * and the last one stays while paused or seeking.
+     * {@code into}: draw it after that. Any recording thread, several views included; asking is what keeps pictures
+     * decoding, and the last one stays while paused or seeking.
      *
      * <pre>{@code
      * ctx.passes(recording -> picture = player.frame(recording));   // CrystalGUI, in a paint
@@ -1411,18 +1412,21 @@ public final class CgMediaPlayer implements AutoCloseable {
     @Nullable
     public CgTexture frame(CgRecording into, int width, int height) {
         if (video == null || released) return null;
-        shownWidth = width;
-        shownHeight = height;
-        if (screen == null) {
-            screen = new CgVideoTexture();
-            show = frame -> screen.show(frame, this.into);
+        // A window and a screen in the world draw one player from their own threads, and `into` is a field
+        synchronized (drawing) {
+            shownWidth = width;
+            shownHeight = height;
+            if (screen == null) {
+                screen = new CgVideoTexture();
+                show = frame -> screen.show(frame, this.into);
+            }
+            this.into = into;
+            screen.mipmapped(mipmapped);
+            video.staging = true;
+            picture(show);
+            this.into = null;
+            return screen.texture();
         }
-        this.into = into;
-        screen.mipmapped(mipmapped);
-        video.staging = true;
-        picture(show);
-        this.into = null;
-        return screen.texture();
     }
 
     /**
