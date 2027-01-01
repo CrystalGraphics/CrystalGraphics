@@ -12,13 +12,14 @@ import java.util.Arrays;
 final class CgTimeStretch {
 
     static final int HOP = CgMediaSink.RATE / 100;
-    private static final int CHANNELS = CgMediaSink.CHANNELS, SEARCH = CgMediaSink.RATE * 15 / 1000;
+    private static final int SEARCH = CgMediaSink.RATE * 15 / 1000;
     private static final int CAPACITY = HOP * 64, COARSE = 4;
 
-    private final float[] in = new float[CAPACITY * CHANNELS];
+    private final int channels;
+    private final float[] in;
     /** The input mixed to mono, which is what is compared. */
     private final float[] mono = new float[CAPACITY];
-    private final float[] fade = new float[HOP], tail = new float[HOP * CHANNELS];
+    private final float[] fade = new float[HOP], tail;
     private int held;
     /** Where the rate has got to, and where the last block would go on, both as indexes of {@link #in}. */
     private double at;
@@ -26,7 +27,10 @@ final class CgTimeStretch {
     private boolean started, finishing;
     private int end;
 
-    CgTimeStretch() {
+    CgTimeStretch(int channels) {
+        this.channels = channels;
+        in = new float[CAPACITY * channels];
+        tail = new float[HOP * channels];
         for (int i = 0; i < HOP; i++) fade[i] = (float) (0.5 - 0.5 * Math.cos(Math.PI * (i + 0.5) / HOP));
     }
 
@@ -43,8 +47,8 @@ final class CgTimeStretch {
     }
 
     void write(float[] source, int from, int frames) {
-        System.arraycopy(source, from * CHANNELS, in, held * CHANNELS, frames * CHANNELS);
-        for (int i = held; i < held + frames; i++) mono[i] = (in[i * CHANNELS] + in[i * CHANNELS + 1]) * 0.5f;
+        System.arraycopy(source, from * channels, in, held * channels, frames * channels);
+        for (int i = held; i < held + frames; i++) mono[i] = (in[i * channels] + in[i * channels + 1]) * 0.5f;
         held += frames;
     }
 
@@ -54,7 +58,7 @@ final class CgTimeStretch {
         finishing = true;
         end = held;
         int silence = Math.min(CAPACITY - held, HOP * 8);
-        Arrays.fill(in, held * CHANNELS, (held + silence) * CHANNELS, 0);
+        Arrays.fill(in, held * channels, (held + silence) * channels, 0);
         Arrays.fill(mono, held, held + silence, 0);
         held += silence;
     }
@@ -68,11 +72,11 @@ final class CgTimeStretch {
         if (reach + HOP * 2 > held) return false;
         int block = !started ? 0 : same ? next : best(nominal);
         for (int i = 0; i < HOP; i++) {
-            for (int c = 0; c < CHANNELS; c++) {
-                int n = i * CHANNELS + c;
-                float head = in[(block + i) * CHANNELS + c];
+            for (int c = 0; c < channels; c++) {
+                int n = i * channels + c;
+                float head = in[(block + i) * channels + c];
                 out[n] = started ? tail[n] + fade[i] * head : head;
-                tail[n] = (1 - fade[i]) * in[(block + HOP + i) * CHANNELS + c];
+                tail[n] = (1 - fade[i]) * in[(block + HOP + i) * channels + c];
             }
         }
         started = true;
@@ -118,7 +122,7 @@ final class CgTimeStretch {
     private void compact() {
         int from = Math.min(next, (int) at - SEARCH);
         if (from < HOP * 4) return;
-        System.arraycopy(in, from * CHANNELS, in, 0, (held - from) * CHANNELS);
+        System.arraycopy(in, from * channels, in, 0, (held - from) * channels);
         System.arraycopy(mono, from, mono, 0, held - from);
         held -= from;
         next -= from;

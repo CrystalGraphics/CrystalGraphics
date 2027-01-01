@@ -70,11 +70,12 @@ public final class CgReverb implements CgSubmixEffect {
 
     @Override
     public void process(float[] buffer, int frames, int channels, int rate) {
-        if (channels != 2 || rate != sampleRate) return;
+        // The front pair of a surround buffer; the rest stay dry
+        if (channels < 2 || rate != sampleRate) return;
         float feedback = room * SCALE_ROOM + OFFSET_ROOM, damp1 = damp * SCALE_DAMP, damp2 = 1 - damp1;
         float w = wet * SCALE_WET, wet1 = w * (width / 2 + 0.5f), wet2 = w * ((1 - width) / 2);
         for (int f = 0; f < frames; f++) {
-            float in = (buffer[f * 2] + buffer[f * 2 + 1]) * FIXED_GAIN;
+            float in = (buffer[f * channels] + buffer[f * channels + 1]) * FIXED_GAIN;
             float left = 0, right = 0;
             for (int c = 0; c < 8; c++) {
                 left += comb(c, in, feedback, damp1, damp2);
@@ -84,8 +85,8 @@ public final class CgReverb implements CgSubmixEffect {
                 left = allpass(a, left);
                 right = allpass(a + 4, right);
             }
-            buffer[f * 2] = left * wet1 + right * wet2;
-            buffer[f * 2 + 1] = right * wet1 + left * wet2;
+            buffer[f * channels] = left * wet1 + right * wet2;
+            buffer[f * channels + 1] = right * wet1 + left * wet2;
         }
     }
 

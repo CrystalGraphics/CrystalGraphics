@@ -46,7 +46,10 @@ public final class Lwjgl2AudioOutput implements CgAudioOutput {
 
         Stream(Format format) {
             this.format = format;
-            format16 = format.channels() == 1 ? AL10.AL_FORMAT_MONO16 : AL10.AL_FORMAT_STEREO16;
+            // Surround is AL_EXT_MCFORMATS', asked for by name
+            format16 = format.channels() == 1 ? AL10.AL_FORMAT_MONO16
+                    : format.channels() == 2 ? AL10.AL_FORMAT_STEREO16
+                    : AL10.alGetEnumValue(format.channels() == 6 ? "AL_FORMAT_51CHN16" : "AL_FORMAT_71CHN16");
             source = AL10.alGenSources();
             buffers = new int[format.buffers()];
             idle = new int[format.buffers()];

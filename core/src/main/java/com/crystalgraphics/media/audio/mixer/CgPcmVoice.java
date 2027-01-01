@@ -62,7 +62,9 @@ public class CgPcmVoice implements CgAudioSource {
             float t = (float) (pos - i);
             // The last frame has none after it to lean towards
             int a = (int) (i % capacity) * channels, b = (int) (Math.min(i + 1, have - 1) % capacity) * channels;
-            for (int c = 0; c < outChannels; c++) {
+            // Into a surround buffer, mono and stereo stay at the front
+            int filled = channels >= outChannels ? outChannels : Math.min(2, outChannels);
+            for (int c = 0; c < filled; c++) {
                 int sc = c % channels;
                 out[f * outChannels + c] += (data[a + sc] + (data[b + sc] - data[a + sc]) * t) * gain;
             }

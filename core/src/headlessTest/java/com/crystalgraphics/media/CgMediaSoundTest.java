@@ -2,6 +2,9 @@ package com.crystalgraphics.media;
 
 import com.crystalgraphics.media.audio.effect.CgEqualiser;
 import com.crystalgraphics.media.audio.effect.CgLimiter;
+import com.crystalgraphics.media.audio.mixer.CgAudioMixer;
+import com.crystalgraphics.media.audio.mixer.CgPcmRing;
+import com.crystalgraphics.media.audio.mixer.CgPcmVoice;
 import org.junit.Test;
 
 import java.util.Map;
@@ -50,7 +53,7 @@ public class CgMediaSoundTest {
             level.file(Map.of());
             float[] sound = tone(1000, Math.pow(10, (i == 0 ? -14 : -24) / 20.0), 12);
             for (int f = 0; f < sound.length / 2; f += 1024) {
-                level.process(sound, f, Math.min(1024, sound.length / 2 - f), RATE);
+                level.process(sound, f, Math.min(1024, sound.length / 2 - f), 2, RATE);
             }
             float[] after = new float[RATE * 4];
             System.arraycopy(sound, sound.length - after.length, after, 0, after.length);
@@ -66,7 +69,7 @@ public class CgMediaSoundTest {
         level.normalise = true;
         level.file(Map.of("replaygain_track_gain", "-6.00 dB"));
         float[] sound = tone(1000, 0.5, 0.5);
-        level.process(sound, 0, sound.length / 2, RATE);
+        level.process(sound, 0, sound.length / 2, 2, RATE);
         assertEquals(0.5 * Math.pow(10, -6 / 20.0), peak(sound, 0), 0.002);
     }
 
@@ -75,12 +78,12 @@ public class CgMediaSoundTest {
         CgMediaLevel level = new CgMediaLevel();
         level.boost = 3;
         float[] quiet = tone(1000, 0.2, 0.2), loud = tone(1000, 0.8, 0.2);
-        level.process(quiet, 0, quiet.length / 2, RATE);
-        level.process(loud, 0, loud.length / 2, RATE);
+        level.process(quiet, 0, quiet.length / 2, 2, RATE);
+        level.process(loud, 0, loud.length / 2, 2, RATE);
         assertEquals(0.6, peak(quiet, 0), 0.01);
         assertTrue(peak(loud, 0) <= 0.981);
         float[] untouched = tone(1000, 0.8, 0.1), same = untouched.clone();
-        new CgMediaLevel().process(untouched, 0, untouched.length / 2, RATE);
+        new CgMediaLevel().process(untouched, 0, untouched.length / 2, 2, RATE);
         assertEquals(peak(same, 0), peak(untouched, 0), 0);
     }
 
@@ -92,6 +95,31 @@ public class CgMediaSoundTest {
         new CgEqualiser().gain(5, 12).process(far, far.length / 2, 2, RATE);
         assertEquals(0.1 * Math.pow(10, 12 / 20.0), peak(at, at.length / 2), 0.02);
         assertEquals(0.1, peak(far, far.length / 2), 0.015);
+    }
+
+    /* A stereo film in a 5.1 mixer plays from the front pair, and a 5.1 one keeps its centre */
+    @Test
+    public void surroundKeepsEachChannelWhereItBelongs() {
+        CgAudioMixer mixer = new CgAudioMixer(RATE, 6, 64, 4);
+        mixer.start(voice(2, 0, 1), 1, false);
+        float[] out = new float[64 * 6];
+        mixer.render(out);
+        for (int c = 0; c < 6; c++) assertEquals("stereo, channel " + c, c < 2 ? 0.25f : 0f, out[c], 1e-6);
+        CgAudioMixer centre = new CgAudioMixer(RATE, 6, 64, 4);
+        centre.start(voice(6, 2, 3), 1, false);
+        centre.render(out);
+        for (int c = 0; c < 6; c++) assertEquals("5.1, channel " + c, c == 2 ? 0.25f : 0f, out[c], 1e-6);
+    }
+
+    /* A quarter in channels from up to to */
+    private static CgPcmVoice voice(int channels, int from, int to) {
+        CgPcmRing ring = new CgPcmRing(channels, 256);
+        float[] samples = new float[128 * channels];
+        for (int f = 0; f < 128; f++) {
+            for (int c = 0; c < channels; c++) samples[f * channels + c] = channels == 2 || c >= from && c < to ? 0.25f : 0;
+        }
+        ring.write(samples, 128);
+        return new CgPcmVoice(ring, RATE, RATE, 1);
     }
 
     @Test

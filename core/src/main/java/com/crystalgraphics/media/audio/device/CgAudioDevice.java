@@ -47,6 +47,11 @@ public final class CgAudioDevice implements AutoCloseable {
      * stop-the-world pause stops this thread too.
      */
     public static final CgAudioOutput.Format FORMAT = new CgAudioOutput.Format(48000, 2, 512, 8);
+    /*
+     * -Dcrystalgraphics.audio.channels=6 or 8: 5.1 or 7.1, for a film with that many; everything else stays in the front
+     * pair. OpenAL downmixes for a device with fewer speakers
+     */
+    private static final int SURROUND = Integer.getInteger("crystalgraphics.audio.channels", 2);
     /** Voices mixed at once, over every producer. */
     public static final int MAX_VOICES = 256;
 
@@ -72,10 +77,21 @@ public final class CgAudioDevice implements AutoCloseable {
     private volatile long longestStall;
     private volatile double latency;
 
+    private final CgAudioOutput.Format format;
+
     /** On {@code output}: the harness's, or a test's. The host's is {@link #shared()}. */
     public CgAudioDevice(CgAudioOutput output) {
+        this(output, SURROUND);
+    }
+
+    /** As {@link #CgAudioDevice(CgAudioOutput)} with 2, 6 or 8 channels. */
+    public CgAudioDevice(CgAudioOutput output, int channels) {
+        if (channels != 2 && channels != 6 && channels != 8) {
+            throw new IllegalArgumentException("2, 6 or 8 channels: " + channels);
+        }
+        format = new CgAudioOutput.Format(FORMAT.sampleRate(), channels, FORMAT.frames(), FORMAT.buffers());
         this.output = output;
-        mixer = new CgAudioMixer(FORMAT.sampleRate(), FORMAT.channels(), FORMAT.frames(), MAX_VOICES);
+        mixer = new CgAudioMixer(format.sampleRate(), format.channels(), format.frames(), MAX_VOICES);
         submixes[0] = new CgSubmix("main", null, 0);
         submixes[1] = new CgSubmix("world", submixes[0], 1);
         submixes[REVERB] = new CgSubmix("reverb", submixes[1], REVERB);
@@ -112,6 +128,11 @@ public final class CgAudioDevice implements AutoCloseable {
     private static synchronized void closeShared() {
         if (shared != null) shared.close();
         shared = null;
+    }
+
+    /** The speakers it mixes for. */
+    public int channels() {
+        return format.channels();
     }
 
     /** Whether it plays: false once closed, or after its thread failed. */
@@ -225,7 +246,7 @@ public final class CgAudioDevice implements AutoCloseable {
 
     /** {@code RunInternal}: render until the output's queue is full, then wait half a buffer. */
     private void run() {
-        float[] buffer = new float[FORMAT.frames() * FORMAT.channels()];
+        float[] buffer = new float[format.frames() * format.channels()];
         long half = (long) (FORMAT.bufferSeconds() * 0.5e9);
         CgAudioStream stream = null;
         int before = 0;
@@ -240,7 +261,7 @@ public final class CgAudioDevice implements AutoCloseable {
                 volume();
                 if (stream == null) {
                     if (System.nanoTime() >= retryAt) {
-                        stream = output.open(FORMAT);
+                        stream = output.open(format);
                         retryAt = System.nanoTime() + RETRY_NANOS;
                         if (stream != null) {
                             opens++;

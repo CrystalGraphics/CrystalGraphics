@@ -34,7 +34,7 @@ final class CgMediaLevel {
         measured = 0;
     }
 
-    void process(float[] stereo, int from, int frames, int sampleRate) {
+    void process(float[] samples, int from, int frames, int channels, int sampleRate) {
         boolean even = normalise;
         float up = boost;
         if (!even && up == 1) return;
@@ -43,8 +43,8 @@ final class CgMediaLevel {
             if (!Double.isNaN(tagged)) {
                 gain = to = decibels(tagged);
             } else {
-                if (meter == null) meter = new CgLoudness();
-                meter.add(stereo, from, frames);
+                if (meter == null) meter = new CgLoudness(channels);
+                meter.add(samples, from, frames);
                 double lufs = meter.integrated();
                 to = Double.isNaN(lufs) ? gain : decibels(Math.max(-MOST_DB, Math.min(MOST_DB, TARGET_LUFS - lufs)));
             }
@@ -57,11 +57,10 @@ final class CgMediaLevel {
         for (int f = from; f < from + frames; f++) {
             if (even) level = to + (level - to) * keep;
             float by = (float) level * up;
-            stereo[f * 2] *= by;
-            stereo[f * 2 + 1] *= by;
+            for (int c = 0; c < channels; c++) samples[f * channels + c] *= by;
         }
         if (even) gain = level;
-        limiter.process(stereo, from, frames, 2, sampleRate);
+        limiter.process(samples, from, frames, channels, sampleRate);
     }
 
     private static double decibels(double db) {

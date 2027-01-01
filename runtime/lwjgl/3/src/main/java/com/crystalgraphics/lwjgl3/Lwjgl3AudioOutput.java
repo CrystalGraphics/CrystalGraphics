@@ -8,6 +8,7 @@ import org.lwjgl.openal.AL10;
 import org.lwjgl.openal.ALC;
 import org.lwjgl.openal.ALC10;
 import org.lwjgl.openal.ALCCapabilities;
+import org.lwjgl.openal.EnumerateAllExt;
 import org.lwjgl.openal.EXTDisconnect;
 import org.lwjgl.openal.EXTThreadLocalContext;
 import org.lwjgl.system.MemoryUtil;
@@ -43,7 +44,9 @@ public final class Lwjgl3AudioOutput implements CgAudioOutput {
     @Override
     public CgAudioStream open(Format format) {
         String name = device.get();
-        long dev = name == null || name.isEmpty() ? 0 : ALC10.alcOpenDevice(name);
+        // Asked for by name or not: only one that takes the default follows it
+        boolean follows = name == null || name.isEmpty();
+        long dev = follows ? 0 : ALC10.alcOpenDevice(name);
         if (dev == 0) dev = ALC10.alcOpenDevice((CharSequence) null);
         if (dev == 0) return null;
         ALCCapabilities alc = ALC.createCapabilities(dev);
@@ -60,7 +63,22 @@ public final class Lwjgl3AudioOutput implements CgAudioOutput {
         EXTThreadLocalContext.alcSetThreadContext(context);
         // Current on this thread, so the capabilities are this thread's alone: AL.createCapabilities sets them so.
         AL.createCapabilities(alc);
-        return new Stream(format, dev, context, alc.ALC_EXT_disconnect);
+        return new Stream(format, dev, context, alc.ALC_EXT_disconnect, follows ? defaultDevice() : null);
+    }
+
+    /* The system's default output by name, or null where OpenAL cannot say */
+    private static String defaultDevice() {
+        return ALC10.alcIsExtensionPresent(0, "ALC_ENUMERATE_ALL_EXT")
+                ? ALC10.alcGetString(0, EnumerateAllExt.ALC_DEFAULT_ALL_DEVICES_SPECIFIER) : null;
+    }
+
+    /* Surround formats are AL_EXT_MCFORMATS', asked for by name: OpenAL Soft mixes them down to the speakers it has */
+    private static int alFormat(int channels) {
+        if (channels == 1) return AL10.AL_FORMAT_MONO16;
+        if (channels == 2) return AL10.AL_FORMAT_STEREO16;
+        int format = AL10.alGetEnumValue(channels == 6 ? "AL_FORMAT_51CHN16" : "AL_FORMAT_71CHN16");
+        if (format == 0) throw new IllegalStateException("This OpenAL has no surround formats: run with 2 channels");
+        return format;
     }
 
     /** One streaming source and its buffers, in our own context. */
@@ -76,13 +94,17 @@ public final class Lwjgl3AudioOutput implements CgAudioOutput {
         private boolean started;
         private int underruns;
         private String lost = "playing";
+        /* The default when this opened, if it is to follow it; asked again about once a second, as Minecraft does */
+        private final String opened;
+        private long writes;
 
-        Stream(Format format, long device, long context, boolean disconnect) {
+        Stream(Format format, long device, long context, boolean disconnect, String opened) {
+            this.opened = opened;
             this.format = format;
             this.device = device;
             this.context = context;
             this.disconnect = disconnect;
-            format16 = format.channels() == 1 ? AL10.AL_FORMAT_MONO16 : AL10.AL_FORMAT_STEREO16;
+            format16 = alFormat(format.channels());
             source = AL10.alGenSources();
             buffers = new int[format.buffers()];
             idle = new int[format.buffers()];
@@ -99,6 +121,11 @@ public final class Lwjgl3AudioOutput implements CgAudioOutput {
         public boolean write(float[] interleaved) {
             if (disconnect && ALC10.alcGetInteger(device, EXTDisconnect.ALC_CONNECTED) == 0) {
                 lost = "the device disconnected";
+                return false;
+            }
+            if (opened != null && ++writes % (format.sampleRate() / format.frames()) == 0
+                    && !opened.equals(defaultDevice())) {
+                lost = "the system's default output changed";
                 return false;
             }
             int buffer = idleCount > 0 ? idle[--idleCount] : AL10.alSourceUnqueueBuffers(source);

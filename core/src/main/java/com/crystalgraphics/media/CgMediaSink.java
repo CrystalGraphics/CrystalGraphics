@@ -17,6 +17,11 @@ interface CgMediaSink {
     int RATE = 48_000;
     int CHANNELS = 2;
 
+    /** How many channels it would have: {@link #CHANNELS}, or 6 or 8 where the output is surround. */
+    default int channels() {
+        return CHANNELS;
+    }
+
     void play(CgPcmVoice voice, float gain);
 
     void gain(CgPcmVoice voice, float gain);
@@ -53,6 +58,11 @@ interface CgMediaSink {
         @Override
         public synchronized void play(CgPcmVoice voice, float gain) {
             queue.play(voice, gain, false, CgAudioQueue.NOW, submix);
+        }
+
+        @Override
+        public int channels() {
+            return device.channels();
         }
 
         @Override

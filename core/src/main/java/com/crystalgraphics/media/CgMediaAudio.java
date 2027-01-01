@@ -21,7 +21,9 @@ import javax.annotation.Nullable;
  */
 final class CgMediaAudio {
 
-    static final int RATE = CgMediaSink.RATE, CHANNELS = CgMediaSink.CHANNELS;
+    static final int RATE = CgMediaSink.RATE;
+    /* The output's: 2, or 6 or 8 for surround */
+    private final int channels;
     private static final int RING = RATE * 2;
     /** Sound ready before it starts, grown after each time it runs dry. */
     private static final int FIRST_TARGET = RATE / 10, MOST_TARGET = RATE * 3 / 2;
@@ -36,7 +38,7 @@ final class CgMediaAudio {
     @Nullable
     private CgPcmVoice voice;
     private boolean started;
-    private final float[] pcm = new float[8192 * CHANNELS];
+    private final float[] pcm;
     private int pcmFrames, pcmAt;
     private long skipBefore;
     private boolean sentEnd, soundDone;
@@ -64,6 +66,8 @@ final class CgMediaAudio {
     CgMediaAudio(CgMediaPlayer player, CgMediaSink sink) {
         this.player = player;
         this.sink = sink;
+        channels = sink.channels();
+        pcm = new float[8192 * channels];
     }
 
     /** The file's decoder, as it opens; null where it has no sound, and silence keeps its time. */
@@ -87,7 +91,7 @@ final class CgMediaAudio {
         if (decoder != null) decoder.flush();
         if (held != null) player.recycle(held);
         held = null;
-        voice = new CgPcmVoice(new CgPcmRing(CHANNELS, RING), RATE, RATE, 1);
+        voice = new CgPcmVoice(new CgPcmRing(channels, RING), RATE, RATE, 1);
         started = false;
         timeline.reset(from, 1);
         if (stretch != null) stretch.reset();
@@ -204,7 +208,7 @@ final class CgMediaAudio {
         // What is older than the ring holds has been written over
         long first = Math.max(0, Math.max(end - out.length, written - capacity));
         for (long at = first; at < end; at++) {
-            int i = (int) (at % capacity) * CHANNELS;
+            int i = (int) (at % capacity) * channels;
             out[(int) (at - end + out.length)] = 0.5f * (data[i] + data[i + 1]);
         }
     }
@@ -218,7 +222,7 @@ final class CgMediaAudio {
      */
     boolean pump(long duration, boolean pictures) throws IOException {
         if (stretch == null && player.playbackRate() != 1) {
-            stretch = new CgTimeStretch();
+            stretch = new CgTimeStretch(channels);
             raw = new float[pcm.length];
         }
         CgPcmRing ring = voice.ring();
@@ -228,12 +232,12 @@ final class CgMediaAudio {
         if (stretch != null && stretched(ring)) return true;
         long end = duration < 0 ? Long.MAX_VALUE : duration * RATE / 1_000_000;
         if (decoder == null || soundDone) return silence(end);
-        if (stretch != null && stretch.writable() < raw.length / CHANNELS) return false;
+        if (stretch != null && stretch.writable() < raw.length / channels) return false;
         float[] into = stretch == null ? pcm : raw;
         int count = decoder.decode(into);
         if (count > 0) {
             int from = skipped(decoder.time(), count);
-            level.process(into, from, count - from, RATE);
+            level.process(into, from, count - from, channels, RATE);
             if (stretch == null) {
                 pcmFrames = count;
                 pcmAt = from;
@@ -294,7 +298,7 @@ final class CgMediaAudio {
         while (pcmAt < pcmFrames) {
             int n = Math.min(Math.min(pcmFrames - pcmAt, ring.writable()), Math.max(AHEAD, target + AHEAD / 2) - ring.queued());
             if (n <= 0) break;
-            System.arraycopy(pcm, pcmAt * CHANNELS, ring.data(), ring.writeAt() * CHANNELS, n * CHANNELS);
+            System.arraycopy(pcm, pcmAt * channels, ring.data(), ring.writeAt() * channels, n * channels);
             ring.wrote(n);
             pcmAt += n;
             wrote += n;
@@ -307,10 +311,10 @@ final class CgMediaAudio {
     /* The silence ahead of sound asked to be heard later */
     private boolean leadIn(CgPcmRing ring) {
         if (pcmAt >= pcmFrames) {
-            pcmFrames = (int) Math.min(lead, pcm.length / CHANNELS);
+            pcmFrames = (int) Math.min(lead, pcm.length / channels);
             pcmAt = 0;
             lead -= pcmFrames;
-            Arrays.fill(pcm, 0, pcmFrames * CHANNELS, 0);
+            Arrays.fill(pcm, 0, pcmFrames * channels, 0);
         }
         return write(ring);
     }
@@ -323,10 +327,10 @@ final class CgMediaAudio {
         }
         long limit = Math.min(end, player.silenceLimit());
         float[] into = stretch == null ? pcm : raw;
-        int room = stretch == null ? pcm.length / CHANNELS : Math.min(raw.length / CHANNELS, stretch.writable());
+        int room = stretch == null ? pcm.length / channels : Math.min(raw.length / channels, stretch.writable());
         int quiet = (int) Math.max(0, Math.min(room, limit - at));
         if (quiet == 0) return false;
-        Arrays.fill(into, 0, quiet * CHANNELS, 0);
+        Arrays.fill(into, 0, quiet * channels, 0);
         if (stretch != null) {
             stretch.write(raw, 0, quiet);
             return true;

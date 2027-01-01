@@ -12,23 +12,36 @@ package com.crystalgraphics.media;
  */
 final class CgLoudness {
 
-    private static final int CHANNELS = 2;
+
     /* 400 ms blocks every 100 ms, at 48 kHz */
     private static final int STEP = 4_800, STEPS = 4;
     /* The histogram libebur128 keeps for a programme of any length: a tenth of a LU a bin, from -70 up */
     private static final double ABSOLUTE_GATE = -70, RELATIVE_GATE = -10;
     private static final int BINS = 1000;
 
-    private final double[] state = new double[CHANNELS * 4];
+    private final int channels;
+    private final double[] state;
     private final double[] steps = new double[STEPS];
     private double sum;
     private int filled, step, done;
     private final long[] histogram = new long[BINS];
 
+    CgLoudness() {
+        this(2);
+    }
+
+    /* In FFmpeg's order: 6 and 8 are front left and right, centre, LFE, then the surrounds */
+    CgLoudness(int channels) {
+        this.channels = channels;
+        state = new double[channels * 4];
+    }
+
     void add(float[] interleaved, int from, int frames) {
         for (int f = from; f < from + frames; f++) {
-            for (int c = 0; c < CHANNELS; c++) {
-                double x = interleaved[f * CHANNELS + c];
+            for (int c = 0; c < channels; c++) {
+                // BS.1770: the LFE does not count, and what is behind counts for more
+                if (channels > 2 && c == 3) continue;
+                double x = interleaved[f * channels + c];
                 int at = c * 4;
                 // A high shelf for the head, then a high pass (RLB), both as direct form II transposed
                 double head = 1.53512485958697 * x + state[at];
@@ -37,7 +50,7 @@ final class CgLoudness {
                 double y = head + state[at + 2];
                 state[at + 2] = -2 * head + 1.99004745483398 * y + state[at + 3];
                 state[at + 3] = head - 0.99007225036621 * y;
-                sum += y * y;
+                sum += c > 3 ? 1.41 * y * y : y * y;
             }
             if (++filled < STEP) continue;
             steps[step] = sum / STEP;

@@ -81,7 +81,7 @@ public final class CgMediaPlayer implements AutoCloseable {
     @Nullable
     private volatile CgMediaHost host;
 
-    private static final int RATE = CgMediaSink.RATE, CHANNELS = CgMediaSink.CHANNELS;
+    private static final int RATE = CgMediaSink.RATE;
     private static final int ENOUGH = RATE * 2 / 5;
     /** What each packet queue reads ahead to; both may run over while the other still wants more, to the cap. */
     private static final int AUDIO_PACKETS = 256, VIDEO_PACKETS = 60, AUDIO_BYTES = 2 << 20, QUEUE_CAP = 48 << 20, QUEUE_FLOOR = 8 << 20;
@@ -1111,7 +1111,7 @@ public final class CgMediaPlayer implements AutoCloseable {
             if (wanted == decoderStream) return;
         }
         try {
-            CgDemuxer.AudioDecoder next = file.audio(wanted, RATE, CHANNELS);
+            CgDemuxer.AudioDecoder next = file.audio(wanted, RATE, sink.channels());
             synchronized (this) {
                 if (nextDecoder != null) nextDecoder.close();
                 nextDecoder = next;
@@ -1137,7 +1137,7 @@ public final class CgMediaPlayer implements AutoCloseable {
         int playing = -1;
         IOException refused = null;
         try {
-            sounds = opened.demuxer().audio(RATE, CHANNELS);
+            sounds = opened.demuxer().audio(RATE, sink.channels());
             playing = opened.demuxer().info().audioTrack();
         } catch (IOException e) {
             refused = e;
@@ -1146,7 +1146,7 @@ public final class CgMediaPlayer implements AutoCloseable {
                 if (sounds != null || track.kind() != CgMediaTrack.Kind.AUDIO) continue;
                 if (track.stream() == opened.demuxer().info().audioTrack()) continue;
                 try {
-                    sounds = opened.demuxer().audio(track.stream(), RATE, CHANNELS);
+                    sounds = opened.demuxer().audio(track.stream(), RATE, sink.channels());
                     playing = track.stream();
                 } catch (IOException other) {
                     LOG.warn("Audio track {} will not play: {}", track.stream(), other.getMessage());

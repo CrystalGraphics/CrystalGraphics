@@ -290,9 +290,8 @@ public final class CgAudioMixer {
         float[] wet = reverb >= 0 && s > 0 ? submixes[reverb].buffer : null;
         int span = frames - offset;
         for (int f = offset; f < frames; f++) {
-            float m = 0;
-            for (int c = 0; c < channels; c++) m += scratch[f * channels + c];
-            m /= channels;
+            // A placed voice is the front pair of whatever it rendered
+            float m = channels == 1 ? scratch[f] : (scratch[f * channels] + scratch[f * channels + 1]) * 0.5f;
             y = (1 - a) * m + a * y;
             float t = (f - offset + 1f) / span;
             float l = y * (l0 + dl * t), r = y * (r0 + dr * t);

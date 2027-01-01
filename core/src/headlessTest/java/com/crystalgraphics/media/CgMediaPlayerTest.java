@@ -620,7 +620,7 @@ public class CgMediaPlayerTest {
     @Test
     public void aStretchedToneKeepsItsPitch() {
         for (double rate : new double[] {0.5, 1, 2}) {
-            CgTimeStretch stretch = new CgTimeStretch();
+            CgTimeStretch stretch = new CgTimeStretch(2);
             float[] in = new float[960 * 2], out = new float[CgTimeStretch.HOP * 2];
             int fed = 0, made = 0, crossings = 0;
             float last = 0;
