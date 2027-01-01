@@ -10,6 +10,7 @@ import com.crystalgraphics.api.material.CgMaterial;
 import com.crystalgraphics.api.material.CgMaterialInstance;
 import com.crystalgraphics.camera.CgCamera;
 import com.crystalgraphics.media.CgMediaPlayer;
+import com.crystalgraphics.media.CgMediaResolvers;
 import com.crystalgraphics.media.CgMediaScreen;
 import com.crystalgraphics.media.CgMediaTrust;
 import com.crystalgraphics.media.image.CgImage;
@@ -53,6 +54,9 @@ final class CgPartyScreens {
         /* What an unstarted video shows in the film's place, and how much of it had arrived when last painted */
         @Nullable
         CgImage poster;
+        /* What the poster was asked for as, and whether the smaller picture stands in for it */
+        String art = "";
+        boolean smaller;
         int posterVersion;
         boolean rolling;
 
@@ -87,15 +91,15 @@ final class CgPartyScreens {
         void follow(CgPartyView view) {
             CgMediaPlayer now = view.media();
             if (now == player) {
-                if (now != null && !rolling) face(view, now);
+                if (!rolling) face(view);
                 return;
             }
-            still();
             rolling = false;
             if (film != null) film.close();
             film = null;
             player = now;
             if (now == null) {
+                still();
                 for (CgQuadComponent quad : glowing) quad.paint(CgPartyScreens::blank);
                 return;
             }
@@ -109,24 +113,32 @@ final class CgPartyScreens {
                     film.speaker(x + speaker.x(), y + speaker.y(), z + speaker.z());
                 }
             }
-            face(view, now);
+            face(view);
         }
 
         /* The poster until it is started, then the film for good. Lit screens show the film's first picture */
-        private void face(CgPartyView view, CgMediaPlayer now) {
-            if (!view.waiting() || now.poster().isEmpty()) {
+        private void face(CgPartyView view) {
+            String wanted = !view.waiting() ? ""
+                    : player != null ? player.poster()
+                    // Nothing to wait for: a video's picture is known from its link while it is looked up
+                    : view.status() == CgPartyView.Status.LOOKING ? CgMediaResolvers.poster(view.ref()) : "";
+            if (wanted.isEmpty()) {
+                if (player == null) return;
                 rolling = true;
                 still();
                 for (CgQuadComponent quad : glowing) film.show(quad);
                 return;
             }
-            if (poster == null) {
-                poster = CgImages.of(now.poster());
-                posterVersion = -1;
-            } else if (poster.error() != null && now.poster().endsWith("/maxresdefault.jpg")) {
-                now.poster(now.poster().replace("/maxresdefault.jpg", "/hqdefault.jpg"));
+            if (!wanted.equals(art)) {
                 still();
-                return;
+                art = wanted;
+                poster = CgImages.of(wanted);
+                posterVersion = -1;
+            } else if (poster.error() != null && !smaller && wanted.endsWith("/maxresdefault.jpg")) {
+                poster.release();
+                poster = CgImages.of(wanted.replace("/maxresdefault.jpg", "/hqdefault.jpg"));
+                smaller = true;
+                posterVersion = -1;
             }
             if (posterVersion == poster.version()) return;
             posterVersion = poster.version();
@@ -137,6 +149,8 @@ final class CgPartyScreens {
         private void still() {
             if (poster != null) poster.release();
             poster = null;
+            art = "";
+            smaller = false;
         }
 
         void say(String words) {
@@ -261,7 +275,7 @@ final class CgPartyScreens {
             case IDLE -> "";
             case ASKING -> "Load video from " + view.host() + "?\nPress the Allow Video key, or type /cgmediac allow";
             case REFUSED -> "Not loading from " + view.host() + "\nType /cgmediac allow to change your mind";
-            case LOOKING -> "Finding the video...";
+            case LOOKING -> view.waiting() && !CgMediaResolvers.poster(view.ref()).isEmpty() ? "" : "Finding the video...";
             case FAILED -> view.message();
             case OPEN -> {
                 CgMediaPlayer media = view.media();

@@ -94,6 +94,19 @@ public final class CgMediaResolvers {
         };
     }
 
+    /**
+     * The picture that stands for {@code ref} before anything has looked it up, or empty where only the lookup knows.
+     * Fetch it under the same consent as the lookup.
+     *
+     * <pre>{@code
+     * String art = CgMediaResolvers.poster(ref);   // "https://i.ytimg.com/vi/<id>/maxresdefault.jpg"
+     * }</pre>
+     */
+    public static String poster(CgMediaRef ref) {
+        return ref.kind() == CgMediaRef.Kind.YOUTUBE
+                ? "https://i.ytimg.com/vi/" + ref.value() + "/maxresdefault.jpg" : "";
+    }
+
     private static CompletableFuture<Found> youtube(CgMediaRef ref) {
         CompletableFuture<Found> found = new CompletableFuture<>();
         if (!CgYouTube.installed()) {
@@ -104,7 +117,7 @@ public final class CgMediaResolvers {
         CgYouTube.look("https://youtu.be/" + ref.value())
                 .then(video -> found.complete(new Found(video.best(), player -> {
                     captions(player, video);
-                    player.poster("https://i.ytimg.com/vi/" + ref.value() + "/maxresdefault.jpg");
+                    player.poster(poster(ref));
                 })))
                 .onError(error -> found.completeExceptionally(new IllegalStateException(error.detail())));
         return found;
