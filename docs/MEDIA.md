@@ -648,30 +648,128 @@ CgTexture picture = player.frame(recording, devicePixelsWide, devicePixelsHigh);
 
 ## 10. Network video
 
-The same `open` call. What happens underneath:
-
-- **A single file** is read by range requests, so a seek does not download what is before it. A site that takes no
-  ranges is read from the start, and seeking forward waits.
-- **An HLS playlist** is followed segment by segment, and the quality follows the connection. What was fetched of a
-  recorded stream is held, so seeking back costs nothing.
-- **Nothing is written to disk.**
-- The player's web settings and the engine's web policy apply, as they do to every request the engine makes.
-
-Draw these three, and a network video feels right:
+The same `open` call, and it behaves the way a video in a browser tab does: it starts at a quality your connection can
+hold, changes quality without a hiccup, and seeking to somewhere you have been costs nothing.
 
 ```java
-bar.buffered(player.buffered() / player.duration());            // the grey part
-spinner.visible(!player.paused()
-        && player.readyState().compareTo(CgMediaPlayer.ReadyState.HAVE_FUTURE_DATA) < 0);
-if (!player.seeking() && player.seeksAtOnce(at)) player.seek(at);
+CgMediaPlayer film = CgMedia.openOnPlay("https://example.com/film.mp4");    // a file
+CgMediaPlayer show = CgMedia.openOnPlay("https://example.com/index.m3u8");  // a stream
 ```
+
+### What is supported
+
+| Source | |
+|:---|:---:|
+| **A single file over HTTP or HTTPS**, in any [container above](#containers) | ✅ |
+| **HLS, on demand** | ✅ |
+| **HLS, live** | ✅ from the live edge, no rewind |
+| **Several qualities** (a master playlist), switched automatically or by hand | ✅ |
+| **Sound in several languages** (alternate audio) | ✅ |
+| **Segments** as MPEG-TS, fMP4 or packed AAC/MP3, and byte ranges | ✅ |
+| **AES-128 encrypted** segments | ✅ |
+| **SAMPLE-AES and DRM** | ❌ |
+| **Subtitles listed in the playlist** | ❌ add them with `addTextTrack` ([§9](#9-subtitles)) |
+| **Streams whose timestamps restart at a discontinuity**, as some ad insertion does | ❌ |
+| **DASH**, and feeding your own segments (Media Source Extensions) | ❌ |
+| **RTMP, RTSP, WebRTC** | ❌ |
+
+### How it behaves
+
+| You do | What happens |
+|:---|:---|
+| Show a page with ten videos | with `openOnPlay`, nothing is fetched until one is played |
+| Press play | a stream opens **once**, at the quality you kept or the speed last measured, picture and sound loading side by side |
+| Watch | it reads some 15 seconds ahead, no more, so leaving early wastes little |
+| Your connection drops in speed | it moves down a quality between segments, **without losing a frame**; a segment that will not arrive in time is given up |
+| Your connection recovers | it moves back up, once there is room to spare |
+| Pick a quality | it fetches again from where you are |
+| Seek to somewhere already fetched | **instant, nothing is downloaded** |
+| Seek somewhere new | it fetches that segment at a quality that arrives quickly, then climbs again |
+| Drag the seek bar | the picture follows wherever that costs nothing (`seeksAtOnce`) |
+| Hover the seek bar | pictures from the stream itself ([§7](#hover-pictures-for-a-seek-bar)) |
+| Scroll the video out of view | pictures stop decoding after a second; sound plays on |
+| The connection stalls | `WAITING`, then `PLAYING` when there is data again; a failing read is tried three times before `ERROR` |
+
+The rules for switching quality are **hls.js's**, the library most websites play HLS with: two running averages of
+the speed, a step up only with room to spare, a step down before it stalls.
+
+### Beside a browser
+
+| | A browser | Here |
+|:---|:---:|:---:|
+| Adaptive quality, manual quality | ✅ | ✅ |
+| Seek within what is fetched, instantly | ✅ | ✅ |
+| Buffered bar, seek preview, speed control | ✅ | ✅ |
+| Keeps playing while out of view | ✅ | ✅ |
+| DRM services (Netflix and the like) | ✅ | ❌ |
+| DASH sites | ✅ with a library | ❌ |
+| Keeps video on disk between visits | ✅ | ❌ nothing is written to disk |
+
+### Drawing it so it feels right
+
+A network video needs three things on screen that a local one does not:
+
+```java
+bar.buffered(player.buffered() / player.duration());            // the grey part of the seek bar
+spinner.visible(!player.paused()                                // a spinner while it catches up
+        && player.readyState().compareTo(CgMediaPlayer.ReadyState.HAVE_FUTURE_DATA) < 0);
+if (!player.seeking() && player.seeksAtOnce(at)) player.seek(at);   // scrub only where it is free
+```
+
+For a live stream `duration()` is NaN: hide the seek bar.
+
+### Memory and settings
+
+| `-Dcrystalgraphics.media.…` | Default | |
+|:---|:---:|:---|
+| `hls.height` | `1080` | the tallest quality that is ever picked |
+| `segments` | 96 MB | fetched segments kept to seek back over, a player |
+| `cacheMb` | 32 | the same for a single file |
+
+Web requests obey the player's web settings and the engine's web policy. **Nothing is written to disk.**
 
 ---
 
 ## 11. YouTube
 
-The engine ships nothing of YouTube's and downloads nothing for it. It asks the **`yt-dlp` the player installed** where
-a video plays from, and plays that.
+A YouTube link plays **inside the game**, in HD, with quality switching, languages and captions: no browser, no embedded
+web page. It is an ordinary player, so everything on this page applies to it.
+
+### What you need
+
+The player's own **[yt-dlp](https://github.com/yt-dlp/yt-dlp)**. The engine ships nothing of YouTube's and downloads
+nothing for it: it asks yt-dlp where a video plays from, and plays that. `CgYouTube.INSTALL` is the command that
+installs it on the player's system.
+
+### Which links work
+
+| Link | |
+|:---|:---:|
+| `youtube.com/watch?v=…`, including `m.` and `music.` | ✅ |
+| `youtu.be/…` | ✅ |
+| `youtube.com/shorts/…`, `/live/…`, `/embed/…` | ✅ |
+| `youtube-nocookie.com/embed/…` | ✅ |
+| A playlist or channel page | ❌ a watch link inside a playlist plays that one video |
+
+`CgYouTube.plays(link)` answers this for you.
+
+### What you get
+
+| Feature | On youtube.com | Here |
+|:---|:---:|:---:|
+| HD video | ✅ | ✅ up to 1080p unless `hls.height` is raised |
+| Auto quality and picking one | ✅ | ✅ |
+| Other audio languages | ✅ | ✅ the original plays first |
+| The uploader's captions, **with their styling** (colours, places, ruby, vertical text) | ✅ | ✅ |
+| Auto-generated captions | ✅ | ✅ in the spoken language |
+| Auto-translated captions | ✅ | ❌ |
+| Live streams | ✅ | ✅ from the live edge, no rewind |
+| Private, members-only, age-restricted, region-locked | ✅ signed in | ❌ nothing signs in |
+| Chapters, comments, recommendations | ✅ | ❌ it is a player, not the site |
+
+The captions' styling reaches you on each cue (`classes()`, `spans()`); drawing it is your view's part.
+
+### Using it
 
 ```java
 if (CgYouTube.plays(link) && CgYouTube.installed()) {
@@ -688,11 +786,36 @@ if (CgYouTube.plays(link) && CgYouTube.installed()) {
 }
 ```
 
-- Where it is not installed, `CgYouTube.INSTALL` is the command for the player's system: show it, or open the page in
-  a browser.
-- The addresses expire after some hours and work only from the machine that asked. Keep the link, not the answer.
-- If an answer will not play, `CgYouTube.lookAgain(link)` asks afresh and in full.
-- Never pass it a link a server named.
+`found` also carries the `title()` and whether it is `live()`.
+
+### How starting feels
+
+| | |
+|:---|:---|
+| **First press on a video** | a few seconds: yt-dlp asks YouTube, then the stream opens. Show a spinner |
+| **The same video again** | much quicker: the answer is kept for some hours, across restarts |
+| **Once it plays** | as any stream: instant seeks in what is fetched, quality that follows the connection |
+
+The website starts sooner, because it is already talking to YouTube. Two things shorten the wait here: call
+`standBy()` as soon as a play button shows, so yt-dlp is already running at the press, and use `openOnPlay` for cards
+the user may never press.
+
+### When it does not play
+
+| You see | Do |
+|:---|:---|
+| `installed()` is false | show `CgYouTube.INSTALL`, or open the link in a browser |
+| `look` fails | `e.detail()` is what yt-dlp said. Try updating yt-dlp: YouTube changes often, and old versions stop working |
+| It looked fine and will not play | `CgYouTube.lookAgain(link)` asks afresh and in full |
+
+- The addresses in an answer expire after some hours and work only from the machine that asked. **Keep the link, not
+  the answer.**
+- Never pass it a link a server named: it runs a program on the player's computer.
+
+| `-Dcrystalgraphics.media.youtube.…` | |
+|:---|:---|
+| `ytdlp` | the path to yt-dlp where it is not found, or `off` |
+| `standbySeconds` | how long a waiting yt-dlp is kept, 600 by default |
 
 ---
 
