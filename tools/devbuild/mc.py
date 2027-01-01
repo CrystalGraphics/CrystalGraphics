@@ -40,6 +40,11 @@ def project(loader, version):
 def gradle(loader, version, side, record):
     wrapper = str(ROOT / ("gradlew.bat" if os.name == "nt" else "gradlew"))
     task = "runServer" if side == "server" else "runClient"
+    if loader == "fabric":
+        # Loom remaps CrystalGraphics' dev mod while Gradle configures, so the jar must be built by a build before
+        if subprocess.run([wrapper, "-q", "--console=plain", f":CrystalGraphics{project(loader, version)}:jar"],
+                          cwd=ROOT).returncode:
+            sys.exit("mc: the build failed")
     done = subprocess.run([wrapper, "-q", "--console=plain", "--no-configuration-cache", "-PcgNoRunCopies",
                            f"-PcgRecord={record}", f"-PcgNode={project(loader, version)}",
                            "-I", str(Path(__file__).resolve().with_name("mc.gradle")),

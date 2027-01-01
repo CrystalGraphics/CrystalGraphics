@@ -30,6 +30,9 @@ def norm(path):
 def modules(records, loaded):
     """The recorded modules the run loads, each with the entries that are its."""
     loaded = {norm(e): e for e in loaded}
+    # Loom's dev mod: one remapped jar holding other modules' classes, which have no entry of their own
+    bundles = {e: set(zipfile.ZipFile(e).namelist()) for e in loaded.values()
+               if e.endswith(".jar") and "remapped_mods" in e and norm(e).startswith(norm(ROOT)) and os.path.exists(e)}
     found = []
     for path in sorted(glob.glob(os.path.join(glob.escape(records), "*.json"))):
         with open(path, encoding="utf-8") as f:
@@ -37,17 +40,28 @@ def modules(records, loaded):
         lowered = module["lowered"] or {}
         built = (module["jar"], module["classes"], lowered.get("jar"), lowered.get("classes"))
         entries = [loaded[norm(b)] for b in built if b and norm(b) in loaded]
+        bundled = [] if entries else holding(bundles, module)
+        entries = entries or bundled
         if not entries:
             continue
         name, _, kind = os.path.basename(path)[:-5].rpartition("-")
         # javac.py's key, so the harness and a game share the engine's folders
         key = os.path.relpath(module["dir"], ROOT).replace(os.sep, "-") + ("" if kind == "main" else "-" + kind)
-        module.update(key=key, entries=entries)
+        module.update(key=key, entries=entries, bundled=bool(bundled))
         # The mixin processor writes beside Gradle's output, and a dev run needs nothing it makes
         module["apt"] = [e for e in module["apt"] if "mixin" not in os.path.basename(e)]
         module["args"] = [a for a in module["args"] if not a.startswith("-A")]
         found.append(module)
     return found
+
+
+def holding(bundles, module):
+    """The bundles with this module's classes in them."""
+    for path in tests.listing(module["classes"]):
+        if path.endswith(".class") and not path.endswith("-info.class"):
+            name = path.replace(os.sep, "/")
+            return [jar for jar, names in bundles.items() if name in names]
+    return []
 
 
 def lwjgl_first(found):
@@ -75,7 +89,8 @@ def built_at(module):
     """When Gradle last wrote what the run loads of the module, by class path inside it; 0 for a class that build lacks.
 
     A downgraded copy answers with its jar's time: its class folder keeps the old time of a file that did not change."""
-    lowered = module["lowered"]
+    # A bundle is what the run loads, so its time is the one that counts
+    lowered = None if module["bundled"] else module["lowered"]
     folders = [] if lowered else [e for e in module["entries"] if os.path.isdir(e)]
     jars = [(os.stat(e).st_mtime_ns, set(zipfile.ZipFile(e).namelist()))
             for e in ([lowered["jar"]] if lowered else module["entries"]) if e.endswith(".jar") and os.path.exists(e)]

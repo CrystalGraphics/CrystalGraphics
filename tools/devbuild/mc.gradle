@@ -19,14 +19,15 @@ gradle.projectsEvaluated {
     def (loader, version) = node.tokenize(':')[-2..-1]
     def out = new File(wantedRecord + '.modules')
     // The engine in either build and the node's own branches
-    def mine = ~"(:core|:language|:taffy|:platform|:natives:.+|:runtime:lwjgl:.+|:runtime:mc:shared|:runtime:mc:forge-bootstrap|:runtime:mc:forge-stubs|:runtime:mc:modern:(common|${loader}):${version.replace('.', '\\.')})"
+    def mine = ~"(:core|:language|:taffy|:platform|:runtime:lwjgl:.+|:runtime:mc:shared|:runtime:mc:forge-bootstrap|:runtime:mc:forge-stubs|:runtime:mc:modern:(common|${loader}):${version.replace('.', '\\.')})"
     // The run's example mods, which the loader's build script chose
     def run = gradle.rootProject.findProject(node)
     def examples = run?.extensions?.extraProperties?.has('cgExamples')
             ? run.extensions.extraProperties.get('cgExamples').collect { ':examples:' + it.replace('/', ':') } : []
     def recorded = []
     gradle.rootProject.allprojects.each { p ->
-        if (!(p.path ==~ mine) && !(p.path in examples)) return
+        // The native libraries' Java, whose projects sit at the root by other names
+        if (!(p.path ==~ mine) && !(p.path in examples) && p.projectDir.parentFile.name != 'natives') return
         p.extensions.findByName('sourceSets')?.each { set ->
             if (!(set.name in ['main', 'lang', loader])) return
             def compile = p.tasks.findByName(set.compileJavaTaskName)
