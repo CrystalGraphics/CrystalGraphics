@@ -6,6 +6,7 @@ import org.junit.Test;
 
 import java.lang.reflect.Field;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
@@ -155,6 +156,28 @@ public class CgClipTreeTest {
         assertEquals(100f, rect[2], 0f);
         assertEquals(60f, rect[3], 0f);
         assertEquals("another node's rect is chained", inner, table.parent(elsewhere));
+    }
+
+    /** What a replayed segment relies on, when it is drawn in the other space than it was recorded in. */
+    @Test
+    public void aCopyIntoAnotherSpaceMapsAsOneAddedThere() {
+        Matrix4f pose = new Matrix4f().translation(12f, 10f, 0f);
+        int inNode = table.add(0, 5, pose, TARGET_HEIGHT, 0f, 0f, 36f, 36f, ZEROS, ZEROS, null);
+        int atRoot = table.add(0, 0, pose, TARGET_HEIGHT, 0f, 0f, 36f, 36f, ZEROS, ZEROS, null);
+
+        assertSameEntry(atRoot, table.addCopy(read(inNode), 0, 0, 0));
+        assertSameEntry(inNode, table.addCopy(read(atRoot), 0, 0, 5));
+        assertSameEntry(inNode, table.addCopy(read(inNode), 0, 0, 5));
+    }
+
+    private float[] read(int entry) {
+        float[] out = new float[CgClipTree.ENTRY_FLOATS];
+        table.read(entry, out, 0);
+        return out;
+    }
+
+    private void assertSameEntry(int expected, int actual) {
+        assertArrayEquals(read(expected), read(actual), 1e-4f);
     }
 
     /** The shader's mapping, over the table's own rows. */

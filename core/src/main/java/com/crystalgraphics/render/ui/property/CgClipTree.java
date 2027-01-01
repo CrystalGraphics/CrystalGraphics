@@ -83,6 +83,8 @@ public final class CgClipTree {
     public static final int ENTRY_FLOATS = FLOATS, PARENT_FLOAT = 3, NODE_FLOAT = 32;
 
     /** A UI shape's reconstruction width for an edge off the pixel grid (the canvas box's); 1 on it. */
+    /** The target height an entry was made for: in `space`, beside its node. */
+    private static final int HEIGHT_FLOAT = 33;
     private static final float ROTATED_RAMP = 1.5f;
 
     /** Lazy, like the quad renderer's: its storage is made only once a context has initialised. */
@@ -166,6 +168,7 @@ public final class CgClipTree {
         entries[o + 3] = parent;
         entries[o + 7] = b == 0f && c == 0f ? 1f : ROTATED_RAMP;
         entries[o + 32] = node;
+        entries[o + HEIGHT_FLOAT] = targetHeight;
         put(o + 8, x0, y0, x1, y1, rx, ry);
         if (border != null && (border[0] > 0f || border[1] > 0f || border[2] > 0f || border[3] > 0f)) {
             // A bordered shape's own inner edge: the rect inset by each side, its radii shrunk by the sides they meet.
@@ -272,6 +275,7 @@ public final class CgClipTree {
         put(o + 8, x0, y0, Math.max(x0, x1), Math.max(y0, y1), innerRx, innerRx);
         put(o + 20, 0f, 0f, -1f, -1f, innerRx, innerRx);
         entries[o + 32] = node;
+        entries[o + HEIGHT_FLOAT] = targetHeight;
         parents[count] = parent;
         depths[count] = depth;
         version++;
@@ -312,6 +316,15 @@ public final class CgClipTree {
         }
         int o = count * FLOATS;
         System.arraycopy(src, at, entries, o, FLOATS);
+        // The target's own space counts fragments up from its bottom, a node's down from the top: a copy that
+        // crosses from one to the other flips the map, or its clip cuts everything away
+        if (((int) entries[o + NODE_FLOAT] == 0) != (node == 0)) {
+            float height = entries[o + HEIGHT_FLOAT];
+            for (int row = o; row <= o + 4; row += 4) {
+                entries[row + 2] += entries[row + 1] * height;
+                entries[row + 1] = -entries[row + 1];
+            }
+        }
         entries[o + PARENT_FLOAT] = parent;
         entries[o + NODE_FLOAT] = node;
         parents[count] = parent;
