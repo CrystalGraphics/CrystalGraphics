@@ -171,6 +171,8 @@ public final class CgMedia {
         CgMediaPlayer player = new CgMediaPlayer(demuxers, CgMediaThread.sink(), System::nanoTime, caller::post,
                 CgMediaThread::wake, CgMediaThread.pictures());
         CgMediaThread.add(player);
+        CgMediaHost host = CgMediaHost.current();
+        if (host != null) host.adopt(player);
         if (onPlay) player.deferOpening();
         player.startDemuxing();
         return player;

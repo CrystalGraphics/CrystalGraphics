@@ -1,5 +1,6 @@
 package com.crystalgraphics.media.audio;
 
+import com.crystalgraphics.media.CgMediaHost;
 import com.crystalgraphics.media.audio.library.CgSoundRef;
 import com.crystalgraphics.media.audio.sound.CgSound;
 import com.crystalgraphics.media.audio.sound.CgSoundAttenuation;
@@ -52,7 +53,7 @@ import java.util.Set;
  *   <li>Callable from any thread. A play, stop or mix runs at once on the frame thread; from any other it is queued
  *       for the client thread ({@link CgHostThread#CLIENT}) and a play answers 0, its id not known yet. {@link #load} is the
  *       frame thread's; {@link #preload} is a worker's.</li>
- *   <li>What is played or pushed belongs to {@link CgSoundOwner#current()}, such as the application whose code is
+ *   <li>What is played or pushed belongs to {@link CgMediaHost#current()}, such as the application whose code is
  *       running, and stops when that closes. A one-shot in {@link CgSoundClass#UI} is not held.</li>
  * </ul>
  */
@@ -281,15 +282,15 @@ public final class CgSounds {
         CgAudioEngine audio = engine();
         if (audio == null) return;
         audio.push(mix);
-        CgSoundOwner owner = CgSoundOwner.current();
-        if (owner != null) owner.adopt(mix);
+        CgMediaHost host = CgMediaHost.current();
+        if (host != null) host.adopt(mix);
     }
 
     /** Pops {@code mix}: its adjustments fade out. */
     public static void pop(CgSoundMix mix) {
         if (later(() -> pop(mix))) return;
-        CgSoundOwner owner = CgSoundOwner.current();
-        if (owner != null) owner.popped(mix);
+        CgMediaHost host = CgMediaHost.current();
+        if (host != null) host.popped(mix);
         CgAudioEngine audio = engine();
         if (audio != null) audio.pop(mix);
     }
@@ -308,19 +309,19 @@ public final class CgSounds {
         }
     }
 
-    /* The running owner takes it, unless it is an interface's one-shot */
+    /* The running host takes it, unless it is an interface's one-shot */
     private static long held(long id, CgSoundClass soundClass, boolean loop) {
-        CgSoundOwner owner = loop || soundClass != CgSoundClass.UI ? CgSoundOwner.current() : null;
-        if (owner != null) owner.adopt(id);
+        CgMediaHost host = loop || soundClass != CgSoundClass.UI ? CgMediaHost.current() : null;
+        if (host != null) host.adopt(id);
         return id;
     }
 
-    /** Off the client thread: sends {@code call} there, still its owner's, and answers true; on it, false. */
+    /** Off the client thread: sends {@code call} there, still its host's, and answers true; on it, false. */
     private static boolean later(Runnable call) {
         if (CgHostThread.CLIENT.isCurrent()) return false;
-        CgSoundOwner owner = CgSoundOwner.current();
-        CgHostThread.CLIENT.run(owner == null ? call : () -> {
-            try (CgSoundOwner.Running ignored = owner.makeCurrent()) {
+        CgMediaHost host = CgMediaHost.current();
+        CgHostThread.CLIENT.run(host == null ? call : () -> {
+            try (CgMediaHost.Running ignored = host.makeCurrent()) {
                 call.run();
             }
         });

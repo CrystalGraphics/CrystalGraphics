@@ -76,6 +76,8 @@ public final class CgActiveSounds {
     private final CgSound[] sound = new CgSound[MAX_SOUNDS];
     private final CgSoundClass[] soundClass = new CgSoundClass[MAX_SOUNDS];
     private final float[] gain = new float[MAX_SOUNDS], pitch = new float[MAX_SOUNDS], priority = new float[MAX_SOUNDS];
+    /** What the sound's application sets over it, apart from the sound's own gain. */
+    private final float[] scale = new float[MAX_SOUNDS];
     private final boolean[] loop = new boolean[MAX_SOUNDS], placed = new boolean[MAX_SOUNDS];
     private final double[] x = new double[MAX_SOUNDS], y = new double[MAX_SOUNDS], z = new double[MAX_SOUNDS];
     private final double[] time = new double[MAX_SOUNDS], startAt = new double[MAX_SOUNDS];
@@ -138,6 +140,7 @@ public final class CgActiveSounds {
             sound[i] = s;
             soundClass[i] = cls;
             this.gain[i] = gain;
+            scale[i] = 1;
             this.pitch[i] = pitch;
             this.loop[i] = loop;
             placed[i] = false;
@@ -266,6 +269,13 @@ public final class CgActiveSounds {
     public CgActiveSounds gain(long id, float g) {
         int i = slot(id);
         if (i >= 0) gain[i] = g;
+        return this;
+    }
+
+    /** A factor over {@code id}'s gain, 1 until set: an application's mute and volume, which leave its gain alone. */
+    public CgActiveSounds scale(long id, float by) {
+        int i = slot(id);
+        if (i >= 0) scale[i] = by;
         return this;
     }
 
@@ -478,7 +488,7 @@ public final class CgActiveSounds {
                 }
             }
             float distanceGain = a == null ? 1f : a.gain(distance[i]) * occVol[i];
-            volume[i] = gain[i] * classVolume(c, host) * distanceGain * fade[i];
+            volume[i] = gain[i] * scale[i] * classVolume(c, host) * distanceGain * fade[i];
             boolean audible = a == null || distance[i] <= a.maxDistance();
             weighted[i] = audible ? priority[i] * volume[i] : -1;
         }

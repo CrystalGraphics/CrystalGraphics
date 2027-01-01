@@ -79,6 +79,10 @@ public final class CgMediaPlayer implements AutoCloseable {
     /** How much is ready to play, as the HTML {@code readyState}. */
     public enum ReadyState { HAVE_NOTHING, HAVE_METADATA, HAVE_CURRENT_DATA, HAVE_FUTURE_DATA, HAVE_ENOUGH_DATA }
 
+    /* Whose it is, set by the host that takes it */
+    @Nullable
+    private volatile CgMediaHost host;
+
     private static final int RATE = CgMediaSink.RATE, CHANNELS = CgMediaSink.CHANNELS;
     private static final int RING = RATE * 2;
     /** Sound ready before it starts, grown after each time it runs dry. */
@@ -467,6 +471,9 @@ public final class CgMediaPlayer implements AutoCloseable {
         }
         closeQuietly(close);
         wake.run();
+        // Outside the lock: a host takes its own before a player's
+        CgMediaHost mine = host;
+        if (mine != null) mine.forget(this);
     }
 
     @Override
@@ -1574,8 +1581,24 @@ public final class CgMediaPlayer implements AutoCloseable {
         return Double.isNaN(length) ? at : Math.min(at, length);
     }
 
+    @Nullable
+    CgMediaHost host() {
+        return host;
+    }
+
+    void host(CgMediaHost to) {
+        host = to;
+        wake.run();
+    }
+
+    /** Playing with sound its own settings let be heard, whatever its host does. */
+    synchronized boolean audible() {
+        return !released && !paused && !muted && volume > 0 && audioStream >= 0;
+    }
+
     private float gain() {
-        return muted ? 0 : volume * CgSoundClass.MEDIA.volume();
+        CgMediaHost mine = host;
+        return muted ? 0 : volume * CgSoundClass.MEDIA.volume() * (mine == null ? 1 : mine.level());
     }
 
     private void regain() {

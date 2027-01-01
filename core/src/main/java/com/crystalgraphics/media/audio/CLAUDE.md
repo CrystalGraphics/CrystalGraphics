@@ -15,7 +15,7 @@ audio.play(new CgAudioTone(440, 0.25f, 1.0), 1f);
 | Class | Owns |
 |---|---|
 | `CgSounds` | the user's shorthand, one call a job, on the client world's engine (`engine()`, made at first use): `play2D`/`playAt`/`playAttached` by name (`UGameplayStatics::PlaySound2D`, `PlaySoundAtLocation`, `SpawnSoundAttached`), `loopAttached`, `load`, `play`/`loop` a loaded sound, `stop`, `preload`, `ref`, `push`/`pop` a mix; each name compiled once; nothing without an audio output |
-| `CgSoundOwner` | the sounds and mixes one application started, stopped with it: `CgSounds` gives it what it plays; CrystalGUI names the running document's |
+| `CgMediaHost` (in `media/`) | what one application plays, sounds and players, under one mute and volume and ended with it: `CgSounds` gives it what it plays |
 | `CgAudioEngine` | a world's sound: active sounds, the listener, subtitles and the game's pause, posted each `SUBMIT` to its queue |
 
 ### `device/` — the one output every world shares

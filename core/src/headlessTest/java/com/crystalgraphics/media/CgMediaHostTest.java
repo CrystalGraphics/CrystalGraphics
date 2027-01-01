@@ -1,6 +1,8 @@
-package com.crystalgraphics.media.audio;
+package com.crystalgraphics.media;
 
 import com.crystalgraphics.frame.CgWorld;
+import com.crystalgraphics.media.audio.CgAudioEngine;
+import com.crystalgraphics.media.audio.CgSounds;
 import com.crystalgraphics.media.audio.sound.CgSound;
 import com.crystalgraphics.media.audio.sound.CgSoundClass;
 import com.crystalgraphics.platform.audio.CgAudioStream;
@@ -13,8 +15,8 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-/** An owner's sounds end with it; an interface's one-shot is nobody's. */
-public class CgSoundOwnerTest {
+/** A host's sounds end with it; an interface's one-shot is nobody's. */
+public class CgMediaHostTest {
 
     private static final CgSound SECOND = new CgSound("test:second", 1, 48000, 48000, new short[48000], null);
 
@@ -43,9 +45,9 @@ public class CgSoundOwnerTest {
 
     @Test
     public void closingStopsWhatWasPlayedUnderIt() {
-        CgSoundOwner owner = new CgSoundOwner();
+        CgMediaHost host = new CgMediaHost();
         long loop, effect, click;
-        try (CgSoundOwner.Running ignored = owner.makeCurrent()) {
+        try (CgMediaHost.Running ignored = host.makeCurrent()) {
             loop = CgSounds.loop(SECOND, CgSoundClass.AMBIENT, 1f);
             effect = CgSounds.play(SECOND, CgSoundClass.SFX, 1f);
             click = CgSounds.play(SECOND, CgSoundClass.UI, 1f);
@@ -53,29 +55,45 @@ public class CgSoundOwnerTest {
         long nobodys = CgSounds.loop(SECOND, CgSoundClass.AMBIENT, 1f);
         assertTrue(playing(loop) && playing(effect) && playing(click) && playing(nobodys));
 
-        owner.close();
+        host.close();
         assertFalse(playing(loop));
         assertFalse(playing(effect));
         assertTrue("the click is heard out", playing(click));
         assertTrue("not its own", playing(nobodys));
 
-        try (CgSoundOwner.Running ignored = owner.makeCurrent()) {
-            assertFalse("a closed owner keeps nothing playing", playing(CgSounds.loop(SECOND, CgSoundClass.SFX, 1f)));
+        try (CgMediaHost.Running ignored = host.makeCurrent()) {
+            assertFalse("a closed host keeps nothing playing", playing(CgSounds.loop(SECOND, CgSoundClass.SFX, 1f)));
         }
     }
 
     @Test
+    public void itIsAudibleWhileASoundItHoldsPlaysAndMutedItStillIs() {
+        CgMediaHost host = new CgMediaHost();
+        assertFalse(host.audible());
+        long loop;
+        try (CgMediaHost.Running ignored = host.makeCurrent()) {
+            loop = CgSounds.loop(SECOND, CgSoundClass.MUSIC, 1f);
+        }
+        assertTrue(playing(loop) && host.audible());
+        host.muted(true);
+        assertTrue("muted, the mark stays", playing(loop) && host.audible());
+        CgSounds.stop(loop);
+        CgWorld.client().frame(null);
+        assertFalse(host.audible());
+    }
+
+    @Test
     public void manyShortSoundsAreForgottenAsTheyEnd() {
-        CgSoundOwner owner = new CgSoundOwner();
-        try (CgSoundOwner.Running ignored = owner.makeCurrent()) {
+        CgMediaHost host = new CgMediaHost();
+        try (CgMediaHost.Running ignored = host.makeCurrent()) {
             for (int i = 0; i < 200; i++) CgSounds.stop(CgSounds.play(SECOND, CgSoundClass.SFX, 1f));
         }
         long last;
-        try (CgSoundOwner.Running ignored = owner.makeCurrent()) {
+        try (CgMediaHost.Running ignored = host.makeCurrent()) {
             last = CgSounds.loop(SECOND, CgSoundClass.MUSIC, 1f);
         }
         assertTrue(playing(last));
-        owner.stopAll();
+        host.stopAll();
         assertEquals(false, playing(last));
     }
 }
