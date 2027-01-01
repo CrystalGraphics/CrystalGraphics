@@ -342,6 +342,26 @@ public class CgMediaPlayerTest {
         assertTrue(player.paused());
     }
 
+    @Test
+    public void steppingARealFileMovesOnePicture() throws Exception {
+        String path = new File(getClass().getResource("/media-corpus/count.mp4").toURI()).getAbsolutePath();
+        CgMediaPlayer player = player(opening -> {
+            CgByteSource bytes = CgByteSource.open(path);
+            return new CgMediaPlayer.Opened(CgFfmpegDemuxer.open(bytes), bytes);
+        });
+        watch(player, 0.2);
+        player.seek(2.05);
+        watch(player, 0.3);
+        for (int i = 1; i <= 3; i++) {
+            player.step(1);
+            assertEquals(2.0 + i * 0.1, watch(player, 0.3), 1e-6);
+        }
+        player.step(-1);
+        assertEquals(2.2, watch(player, 0.3), 1e-6);
+        player.release();
+        run(player, 0.05);
+    }
+
     /* As a held key: a step a redraw, each showing the next picture, and only one seek for a run of them going back */
     @Test
     public void aHeldStepShowsEveryPictureBothWays() {

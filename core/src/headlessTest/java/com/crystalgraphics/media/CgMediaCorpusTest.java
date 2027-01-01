@@ -63,8 +63,10 @@ public class CgMediaCorpusTest {
             if (got > 0) {
                 ByteBuffer pixels = frame.pixels();
                 int middle = frame.planeWidth(0) * (frame.planeHeight(0) / 2) + frame.planeWidth(0) / 2;
-                out.add(new Shown(frame.time(), frame.displayWidth(), frame.displayHeight(), frame.interlaced(),
-                        pixels.get(middle) & 0xFF));
+                // Of 8 bits whatever the depth; more than 8 is two bytes, low first
+                int grey = frame.bitDepth() == 8 ? pixels.get(middle) & 0xFF
+                        : (pixels.get(middle * 2) & 0xFF | (pixels.get(middle * 2 + 1) & 0xFF) << 8) >> frame.bitDepth() - 8;
+                out.add(new Shown(frame.time(), frame.displayWidth(), frame.displayHeight(), frame.interlaced(), grey));
             } else if (got < 0) {
                 break;
             } else if (more) {
@@ -108,11 +110,13 @@ public class CgMediaCorpusTest {
     /* A seek goes to a keyframe at or before; decoding on reaches the very picture asked for */
     @Test
     public void everyPictureCanBeReachedBySeeking() throws Exception {
-        for (String name : new String[] {"count.mp4", "count.webm", "count.ts"}) {
+        for (String name : new String[] {"count.mp4", "count.webm", "count.ts", "ten.mp4", "vfr.mp4"}) {
             try (CgDemuxer file = open(name)) {
                 CgDemuxer.VideoDecoder decoder = file.video(1, Long.MAX_VALUE);
                 for (int wanted : new int[] {37, 3, 0, 49, 22}) {
-                    long at = wanted * 100_000L + 50_000;
+                    // The variable file's pictures are three tenths apart from the 25th on
+                    long time = name.startsWith("vfr") && wanted > 25 ? 2_500_000 + (wanted - 25) * 300_000L : wanted * 100_000L;
+                    long at = time + 50_000;
                     file.seek(at);
                     decoder.flush();
                     Shown found = null;
@@ -122,11 +126,22 @@ public class CgMediaCorpusTest {
                         if (next.get(0).time() + 100_000 > at) found = next.get(0);
                     }
                     assertTrue(name + ": no picture at " + wanted, found != null);
-                    assertEquals(name + ": time of " + wanted, wanted * 100_000L, found.time(), 2_000);
+                    assertEquals(name + ": time of " + wanted, time, found.time(), 2_000);
                     assertEquals(name + ": picture " + wanted, 16 + 4 * wanted, found.grey(), 2);
                 }
                 decoder.close();
             }
+        }
+    }
+
+    /* Cut without re-encoding: the pictures before the cut are decoded for those after it, and never shown */
+    @Test
+    public void aTrimmedFileStartsWhereItWasCut() throws Exception {
+        try (CgDemuxer file = open("trimmed.mp4")) {
+            List<Shown> shown = all(file);
+            assertEquals(30, shown.size());
+            assertEquals(0, shown.get(0).time(), 2_000);
+            assertEquals(16 + 4 * 20, shown.get(0).grey(), 2);
         }
     }
 

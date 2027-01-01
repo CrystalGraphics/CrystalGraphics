@@ -12,6 +12,11 @@ NUMBERED="-f lavfi -i color=c=black:s=64x48:r=10:d=5 -vf geq=lum=16+4*N:cb=128:c
 $F $NUMBERED $X264 -g 50 -bf 2 count.mp4
 $F $NUMBERED -c:v libvpx-vp9 -pix_fmt yuv420p -g 50 count.webm
 $F $NUMBERED $X264 -g 50 -bf 2 -f mpegts count.ts
+# Pictures a tenth apart, then three tenths from the 25th on
+$F -f lavfi -i color=c=black:s=64x48:r=10:d=5 -vf "geq=lum=16+4*N:cb=128:cr=128,setpts='if(lt(N,25),N,25+(N-25)*3)/(10*TB)'" -fps_mode passthrough $X264 -g 50 -bf 2 vfr.mp4
+# Cut at the 20th picture without re-encoding: an edit list hides what the keyframe before it needs
+$F -ss 2 -i count.mp4 -c copy trimmed.mp4
+$F $NUMBERED -c:v libx264 -pix_fmt yuv420p10le -preset veryfast -g 50 -bf 2 ten.mp4
 printf ';FFMETADATA1\ntitle=A title\nartist=An artist\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=1000\ntitle=One\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=1000\nEND=2000\ntitle=Two\n' > meta.txt
 $F -f lavfi -i sine=d=2:r=44100 -i meta.txt -map_metadata 1 -map_chapters 1 -c:a libopus chapters.mka
 $F -f lavfi -i color=c=red:s=16x16 -frames:v 1 cover.png
