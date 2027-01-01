@@ -217,7 +217,9 @@ public final class CgYouTube {
     private static final int MOST_PAGE = 8 << 20;
 
     private static List<Listed> list(String id, String list, CgJobContext context) {
-        try (CgByteSource from = CgByteSource.open(watch(id) + "&list=" + list)) {
+        // YouTube writes its own words ("and 2 more") in the language of where the request comes from unless told
+        String language = Locale.getDefault(Locale.Category.DISPLAY).toLanguageTag();
+        try (CgByteSource from = CgByteSource.open(watch(id) + "&list=" + list + "&hl=" + language)) {
             ByteArrayOutputStream page = new ByteArrayOutputStream();
             ByteBuffer chunk = ByteBuffer.allocate(32 * 1024);
             while (from.read(page.size(), chunk) >= 0 && page.size() <= MOST_PAGE) {
