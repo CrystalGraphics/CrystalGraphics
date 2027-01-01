@@ -660,25 +660,105 @@ player.play();          // takes it up where it was; no seek events are told
 
 ## 14. Formats and platforms
 
+### Containers
+
+| Container | Usual extensions |
+|---|---|
+| MP4 and QuickTime | `.mp4` `.m4v` `.m4a` `.mov` `.3gp` |
+| Matroska and WebM | `.mkv` `.mka` `.webm` |
+| MPEG transport stream | `.ts` `.m2ts` |
+| Ogg | `.ogg` `.oga` `.opus` |
+| MP3 | `.mp3` |
+| WAV | `.wav` |
+| FLAC | `.flac` |
+| AAC (ADTS) | `.aac` |
+| HLS playlist | `.m3u8`, with MPEG-TS, fMP4 or packed AAC/MP3 segments |
+
+A file is recognised by what is in it, not by its extension.
+
+### Video codecs
+
+| Codec | Software decoding | On the GPU |
+|---|---|---|
+| H.264 (AVC) | every platform | Windows |
+| VP8 | every platform | no |
+| VP9 | every platform | Windows |
+| AV1 (dav1d) | every platform | Windows |
+| H.265 (HEVC) | **none** | Windows (D3D11VA), Linux (VA-API), macOS (VideoToolbox) |
+
+8 and 10 bit, limited and full range, SDR and HDR (PQ and HLG).
+
+### Audio codecs
+
+| Codec | |
+|---|---|
+| AAC | including LATM |
+| MP3 | |
+| Opus | |
+| Vorbis | |
+| FLAC | |
+| AC-3, E-AC-3 | mixed down to stereo, as all surround is |
+| PCM | 8, 16, 24 and 32 bit integer; 32 and 64 bit float |
+| A-law, µ-law | |
+
+### Subtitles
+
+| Format | As a file you add | Inside a video |
+|---|---|---|
+| WebVTT | `.vtt` | yes |
+| SubRip | `.srt` | yes |
+| ASS and SSA (drawn by libass) | `.ass` `.ssa` | yes, with the fonts the file carries |
+| MP4 timed text (`mov_text`) | no | yes |
+
+### Pictures
+
+Still and animated pictures are not played by a media player; the engine's images load them
+(`com.crystalgraphics.media.image`): PNG and APNG, JPEG, GIF, WebP, AVIF, JPEG XL, BMP, ICO and CUR.
+
+### What is not supported
+
 | | |
 |---|---|
-| Containers | MP4 and MOV, Matroska and WebM, MPEG-TS, Ogg, MP3, WAV, FLAC |
-| Video | H.264, VP8, VP9, AV1; H.265 only by the operating system or the GPU |
-| Sound | AAC, MP3, Opus, Vorbis, FLAC, AC-3, E-AC-3, PCM, A-law, µ-law |
-| Subtitles | WebVTT, SubRip, ASS and SSA |
-| Streams | HLS |
+| Containers | AVI, FLV, WMV/ASF, AIFF |
+| Video | MPEG-1 and MPEG-2, MPEG-4 Part 2 (DivX, Xvid), VC-1, Theora, ProRes |
+| Audio | MP2, ALAC, DTS, TrueHD, WMA, ADPCM |
+| Subtitles | picture-based ones: PGS (Blu-ray), VobSub (DVD) |
 
-Decoders are built for five platforms. Where there is none, or a codec is outside this list, the player raises
-`SRC_NOT_SUPPORTED`.
+What happens depends on which part it is:
+
+| Unsupported | Result |
+|---|---|
+| the container | `SRC_NOT_SUPPORTED` |
+| the picture, with sound that is supported | the sound plays and there is no picture, as a browser does |
+| the picture, with no sound | `SRC_NOT_SUPPORTED` |
+| the file's default sound, even with a supported picture | `SRC_NOT_SUPPORTED` |
+
+### Platforms
+
+The Java is the same everywhere; the decoders are native libraries, built for these five:
+
+| System | Processor | Needs |
+|---|---|---|
+| Windows | x64 | |
+| Linux | x64 | glibc 2.17 or newer; libva, only for H.265 |
+| Linux | aarch64 | glibc 2.17 or newer; libva, only for H.265 |
+| macOS | x64 (Intel) | macOS 11 or newer |
+| macOS | aarch64 (Apple silicon) | macOS 11 or newer |
+
+**Not built for**: 32-bit systems, Windows on ARM, Linux without glibc (such as Alpine) and Android. There the player
+raises `SRC_NOT_SUPPORTED`; nothing else in the game is affected.
+
+On Minecraft this is every version and loader the engine runs on: Forge 1.7.10 to 26.3, NeoForge 1.20.2 to 26.3 and
+Fabric 1.14.4 to 26.3.
 
 ### Decoding on the graphics card
 
-On Windows, H.264, VP9, AV1 and H.265 can decode on the GPU. It is automatic: used from 720p where the picture can
+General GPU decoding is on Windows: H.264, VP9, AV1 and H.265. It is automatic: used from 720p where the picture can
 stay on the card, and from 1080p where it has to be copied back, because below that it costs more than it saves. Where
 the card refuses a file, the CPU decodes it. `hardwareDecoding()` says which happened.
 
-H.265 needs the operating system or the card everywhere (Windows, Linux through VA-API, macOS through VideoToolbox),
-and fails where neither can.
+H.265 is the exception: it has no software decoder here, so it needs the operating system or the card, and fails where
+neither can.
 
 ---
 
