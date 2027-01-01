@@ -1,6 +1,5 @@
 package com.crystalgraphics.vulkan.command;
 
-import java.nio.IntBuffer;
 import com.crystalgraphics.platform.rhi.command.CgComputePass;
 import com.crystalgraphics.platform.rhi.binding.CgBindingLayout;
 import com.crystalgraphics.platform.rhi.binding.CgBindingSet;
@@ -13,14 +12,12 @@ import com.crystalgraphics.vulkan.binding.VulkanBindingSet;
 import com.crystalgraphics.vulkan.resource.VulkanBuffer;
 import com.crystalgraphics.vulkan.resource.VulkanComputePipeline;
 import com.crystalgraphics.vulkan.resource.VulkanTexture;
-import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VkCommandBuffer;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 
-import static org.lwjgl.system.MemoryStack.stackPush;
 import static org.lwjgl.vulkan.VK10.*;
 
 /**
@@ -41,15 +38,13 @@ final class VulkanComputePass implements CgComputePass {
      * Sets bound by index. A pipeline keeps those its layout shares with the last one's from set 0 up (Vulkan's pipeline
      * layout compatibility, push range included); a set from the first that differs is dropped, for the caller to bind again.
      */
-    private final VulkanBindingSet[] sets = new VulkanBindingSet[8];
-    /** Each set's dynamic offsets as bound, and how many: given again at each bind. */
-    private final int[][] offsets = new int[8][MAX_DYNAMIC];
-    private final int[] offsetCounts = new int[8];
-    private static final int MAX_DYNAMIC = 16;
+    private final VulkanBoundSets bound;
 
     VulkanComputePass(CgVulkanDevice device, VulkanEncoder encoder) {
         this.device = device;
         this.encoder = encoder;
+        bound = encoder.computeBound;
+        bound.clear();
     }
 
     private VkCommandBuffer cmd() {
@@ -63,14 +58,14 @@ final class VulkanComputePass implements CgComputePass {
         pipeline = (VulkanComputePipeline) p;
         vkCmdBindPipeline(cmd(), VK_PIPELINE_BIND_POINT_COMPUTE, pipeline.pipeline);
         if (was == null) {
-            for (int i = 0; i < sets.length; i++) if (sets[i] != null) bind(i);
+            for (int i = 0; i < bound.sets.length; i++) if (bound.sets[i] != null) bind(i);
             return;
         }
         List<CgBindingLayout> before = was.layout().sets(), now = pipeline.layout().sets();
         boolean shared = was.layout().pushConstantBytes() == pipeline.layout().pushConstantBytes();
-        for (int i = 0; i < sets.length; i++) {
+        for (int i = 0; i < bound.sets.length; i++) {
             shared &= i < before.size() && i < now.size() && before.get(i) == now.get(i);
-            if (!shared) sets[i] = null;
+            if (!shared) bound.sets[i] = null;
         }
     }
 
@@ -91,41 +86,23 @@ final class VulkanComputePass implements CgComputePass {
                 encoder.computePushed);
     }
 
-    /** Set {@code index}'s dynamic offsets on {@code stack}; null where it has none. */
-    private IntBuffer dynamicOffsets(MemoryStack stack, int index) {
-        int n = offsetCounts[index];
-        if (n == 0) return null;
-        IntBuffer b = stack.mallocInt(n);
-        for (int i = 0; i < n; i++) b.put(i, offsets[index][i]);
-        return b;
-    }
-
     @Override
     public void setBindingSet(int set, CgBindingSet bindings, int[] dynamicOffsets, int count) {
-        int dynamic = bindings.layout().dynamicCount();
-        if (count != dynamic || count > MAX_DYNAMIC) {
-            throw new IllegalArgumentException(bindings.label() + " takes " + dynamic + " dynamic offsets; " + count + " given");
-        }
-        sets[set] = (VulkanBindingSet) bindings;
-        System.arraycopy(dynamicOffsets, 0, offsets[set], 0, count);
-        offsetCounts[set] = count;
+        bound.put(set, bindings, dynamicOffsets, count);
         if (pipeline != null) bind(set);
     }
 
     private void bind(int index) {
         if (index >= pipeline.layout().sets().size()) return;
-        try (MemoryStack stack = stackPush()) {
-            vkCmdBindDescriptorSets(cmd(), VK_PIPELINE_BIND_POINT_COMPUTE, pipeline.pipelineLayout, index,
-                    stack.longs(sets[index].set), dynamicOffsets(stack, index));
-        }
+        bound.bind(cmd(), VK_PIPELINE_BIND_POINT_COMPUTE, pipeline.pipelineLayout, index);
     }
 
     @Override
     public void pushConstants(int offset, int value) {
         if (pipeline == null) throw new IllegalStateException("Push constants before a pipeline");
-        try (MemoryStack stack = stackPush()) {
-            vkCmdPushConstants(cmd(), pipeline.pipelineLayout, CgVulkanDevice.PUSH_CONSTANT_STAGES, offset, stack.ints(value));
-        }
+        VulkanScratch s = VulkanScratch.get(4);
+        s.bytes.putInt(0, value);
+        nvkCmdPushConstants(cmd(), pipeline.pipelineLayout, CgVulkanDevice.PUSH_CONSTANT_STAGES, offset, 4, s.address);
     }
 
     @Override

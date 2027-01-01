@@ -102,6 +102,8 @@ public final class VulkanEncoder implements CgCommandList {
     /** What each bind point last pushed, forgotten as a pass of its kind begins. */
     final VulkanDescriptors.Pushed graphicsPushed = new VulkanDescriptors.Pushed(),
             computePushed = new VulkanDescriptors.Pushed();
+    /* One pass is open at a time, so its bound sets are kept here and reused */
+    final VulkanBoundSets graphicsBound = new VulkanBoundSets(), computeBound = new VulkanBoundSets();
     private boolean inAsync;
     /** Inside {@link #beginTransfer}; and whether the bracket's copies there are ordered after earlier ones yet. */
     private boolean inTransfer, transferOrdered;

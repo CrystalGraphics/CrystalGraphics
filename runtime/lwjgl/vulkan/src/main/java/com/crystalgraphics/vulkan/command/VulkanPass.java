@@ -1,6 +1,5 @@
 package com.crystalgraphics.vulkan.command;
 
-import java.nio.IntBuffer;
 import com.crystalgraphics.platform.rhi.binding.CgBindingLayout;
 import com.crystalgraphics.platform.rhi.command.CgPassDesc;
 import com.crystalgraphics.platform.rhi.command.CgRenderPass;
@@ -46,16 +45,14 @@ final class VulkanPass implements CgRenderPass {
     static final int DEPTH_LAID = 1 << 31;
     private VulkanPipeline pipeline;
     /** Sets bound by index, bound again with each pipeline: a new layout may disturb them. */
-    private final VulkanBindingSet[] sets = new VulkanBindingSet[8];
-    /** Each set's dynamic offsets as bound, and how many: given again at each bind. */
-    private final int[][] offsets = new int[8][MAX_DYNAMIC];
-    private final int[] offsetCounts = new int[8];
-    private static final int MAX_DYNAMIC = 16;
+    private final VulkanBoundSets bound;
 
     VulkanPass(CgVulkanDevice device, VulkanEncoder encoder, CgPassDesc desc, int laid) {
         this.laid = laid;
         this.device = device;
         this.encoder = encoder;
+        bound = encoder.graphicsBound;
+        bound.clear();
         this.desc = desc;
     }
 
@@ -69,19 +66,16 @@ final class VulkanPass implements CgRenderPass {
         vkCmdBindPipeline(cmd(), VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.pipeline);
         // A set made for another layout is the caller's to set again: binding it here would be invalid
         List<CgBindingLayout> layouts = pipeline.desc.layout().sets();
-        for (int i = 0; i < sets.length; i++) {
-            if (sets[i] == null) continue;
-            if (i < layouts.size() && sets[i].layout() == layouts.get(i)) bind(i);
-            else sets[i] = null;
+        for (int i = 0; i < bound.sets.length; i++) {
+            if (bound.sets[i] == null) continue;
+            if (i < layouts.size() && bound.sets[i].layout() == layouts.get(i)) bind(i);
+            else bound.sets[i] = null;
         }
     }
 
     private void bind(int index) {
         if (index >= pipeline.desc.layout().sets().size()) return;
-        try (MemoryStack stack = stackPush()) {
-            vkCmdBindDescriptorSets(cmd(), VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.pipelineLayout, index,
-                    stack.longs(sets[index].set), dynamicOffsets(stack, index));
-        }
+        bound.bind(cmd(), VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.pipelineLayout, index);
     }
 
     @Override
@@ -92,33 +86,18 @@ final class VulkanPass implements CgRenderPass {
                 encoder.graphicsPushed);
     }
 
-    /** Set {@code index}'s dynamic offsets on {@code stack}; null where it has none. */
-    private IntBuffer dynamicOffsets(MemoryStack stack, int index) {
-        int n = offsetCounts[index];
-        if (n == 0) return null;
-        IntBuffer b = stack.mallocInt(n);
-        for (int i = 0; i < n; i++) b.put(i, offsets[index][i]);
-        return b;
-    }
-
     @Override
     public void setBindingSet(int set, CgBindingSet bindings, int[] dynamicOffsets, int count) {
-        int dynamic = bindings.layout().dynamicCount();
-        if (count != dynamic || count > MAX_DYNAMIC) {
-            throw new IllegalArgumentException(bindings.label() + " takes " + dynamic + " dynamic offsets; " + count + " given");
-        }
-        sets[set] = (VulkanBindingSet) bindings;
-        System.arraycopy(dynamicOffsets, 0, offsets[set], 0, count);
-        offsetCounts[set] = count;
+        bound.put(set, bindings, dynamicOffsets, count);
         if (pipeline != null) bind(set);
     }
 
     @Override
     public void pushConstants(int offset, int value) {
         if (pipeline == null) throw new IllegalStateException("Push constants before a pipeline");
-        try (MemoryStack stack = stackPush()) {
-            vkCmdPushConstants(cmd(), pipeline.pipelineLayout, CgVulkanDevice.PUSH_CONSTANT_STAGES, offset, stack.ints(value));
-        }
+        VulkanScratch s = VulkanScratch.get(4);
+        s.bytes.putInt(0, value);
+        nvkCmdPushConstants(cmd(), pipeline.pipelineLayout, CgVulkanDevice.PUSH_CONSTANT_STAGES, offset, 4, s.address);
     }
 
     @Override
