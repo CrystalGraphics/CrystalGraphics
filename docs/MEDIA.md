@@ -24,12 +24,12 @@ words and the picture that everything else uses. After that, jump to what you ne
 
 | At a glance | |
 |:---|:---|
-| 🖥️ **Systems** | Windows · Linux · macOS |
-| 🎬 **Video** | H.264 · H.265 · VP8 · VP9 · AV1, 8 and 10 bit, SDR and HDR |
-| 🔊 **Sound** | AAC · MP3 · Opus · Vorbis · FLAC · AC-3 · E-AC-3 · PCM |
-| 📦 **Files** | MP4 · MKV · WebM · MPEG-TS · Ogg · MP3 · WAV · FLAC · AAC |
-| 📡 **Streams** | HLS, with quality following the connection |
-| 💬 **Subtitles** | WebVTT · SubRip · ASS/SSA · MP4 timed text |
+| **Systems** | Windows · Linux · macOS |
+| **Video** | H.264 · H.265 · VP8 · VP9 · AV1, 8 and 10 bit, SDR and HDR |
+| **Sound** | AAC · MP3 · Opus · Vorbis · FLAC · AC-3 · E-AC-3 · PCM |
+| **Files** | MP4 · MKV · WebM · MPEG-TS · Ogg · MP3 · WAV · FLAC · AAC |
+| **Streams** | HLS, with quality following the connection |
+| **Subtitles** | WebVTT · SubRip · ASS/SSA · MP4 timed text |
 
 ### Platforms
 
@@ -41,7 +41,7 @@ words and the picture that everything else uses. After that, jump to what you ne
 
 On Minecraft that is **Forge 1.7.10 to 26.3**, **NeoForge 1.20.2 to 26.3** and **Fabric 1.14.4 to 26.3**.
 
-> ❌ **Not built for** 32-bit systems, Windows on ARM, Linux without glibc (such as Alpine) or Android. There a player
+> **Not built for** 32-bit systems, Windows on ARM, Linux without glibc (such as Alpine) or Android. There a player
 > raises `SRC_NOT_SUPPORTED`, and nothing else in the game is affected.
 
 ### Video codecs
