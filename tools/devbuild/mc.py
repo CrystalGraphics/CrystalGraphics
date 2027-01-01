@@ -67,6 +67,13 @@ def build_files():
             yield from (Path(base, f) for f in files if f.endswith((".kts", ".kt", ".properties")))
 
 
+def run_folder(path):
+    """Whether a game may run in `path`. It writes caches, logs and worlds where it runs, so inside the checkout that
+    has to be under a run folder, never a module's own."""
+    path = Path(path).resolve()
+    return ROOT not in path.parents and path != ROOT or any(p in ("runs", "run", "build") for p in path.relative_to(ROOT).parts)
+
+
 def stale_record(record):
     """Why the record cannot be launched as it is, or None."""
     if not record.exists():
@@ -75,6 +82,8 @@ def stale_record(record):
     for path in build_files():
         if path.stat().st_mtime > built:
             return f"{path.relative_to(ROOT)} changed"
+    if not run_folder(json.loads(record.read_text(encoding="utf-8"))["dir"]):
+        return "its run folder is a module's own"
     # A jar gone since, as a clean leaves it. A class folder that is not there may never have been
     for entry in entries_of(json.loads(record.read_text(encoding="utf-8"))):
         if entry.endswith(".jar") and not os.path.exists(entry):
@@ -267,6 +276,8 @@ def main():
     rest = [a for a in args if a not in ("--gradle", "--build") and a not in jvm and not a.startswith("-P")]
     more, game, run_dir = applied(given, loader, version, side, launch["dir"])
     jvm, rest = more + jvm, game + rest
+    if not run_folder(run_dir):
+        sys.exit(f"mc: will not run a game in {run_dir}: a run folder sits under runs/")
     # A gauntlet's last report must not pass for this run's
     for arg in launch["jvmArgs"]:
         if arg.startswith("-Dcrystalgraphics.gauntlet.out="):

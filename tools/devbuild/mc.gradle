@@ -119,6 +119,11 @@ gradle.taskGraph.whenReady { graph ->
         def added = read('getClasspathProvider')
         if (added != null) classpath.addAll(added.files)
         def dir = read('getGameDirectory') ?: read('getInternalRunDir')
+        def folder = (dir == null ? run.workingDir : dir.get().asFile).canonicalFile
+        // A game writes its caches, logs and worlds where it runs: never over a module's own folder
+        if (folder == run.project.projectDir.canonicalFile) {
+            throw new GradleException("${run.path} gave no run folder of its own; mc.gradle will not record ${folder}")
+        }
         def out = new File(wanted)
         out.parentFile.mkdirs()
         out.setText(JsonOutput.toJson([
@@ -129,7 +134,7 @@ gradle.taskGraph.whenReady { graph ->
                 args     : (run.args ?: []).collect { it.toString() }
                         + run.argumentProviders.collectMany { it.asArguments().collect { a -> a.toString() } },
                 env      : env.findAll { k, v -> System.getenv(k) != v.toString() }.collectEntries { k, v -> [k, v.toString()] },
-                dir      : (dir == null ? run.workingDir : dir.get().asFile).path,
+                dir      : folder.path,
         ]), 'UTF-8')
         throw new StopExecutionException()
     } as Action
