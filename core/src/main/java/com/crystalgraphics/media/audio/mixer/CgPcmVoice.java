@@ -50,13 +50,18 @@ public class CgPcmVoice implements CgAudioSource {
         boolean dry = false;
         for (int f = offset; f < offset + count; f++) {
             long i = (long) pos;
-            if (i + 1 >= have) {
-                if (ended) return false;
+            if (i + 1 >= have && !(ended && i < have)) {
+                if (ended) {
+                    ring.read((long) pos);
+                    endedAt = f;
+                    return false;
+                }
                 dry = true;
                 break;
             }
             float t = (float) (pos - i);
-            int a = (int) (i % capacity) * channels, b = (int) ((i + 1) % capacity) * channels;
+            // The last frame has none after it to lean towards
+            int a = (int) (i % capacity) * channels, b = (int) (Math.min(i + 1, have - 1) % capacity) * channels;
             for (int c = 0; c < outChannels; c++) {
                 int sc = c % channels;
                 out[f * outChannels + c] += (data[a + sc] + (data[b + sc] - data[a + sc]) * t) * gain;
@@ -66,6 +71,13 @@ public class CgPcmVoice implements CgAudioSource {
         ring.read((long) pos);
         if (dry) starved++;
         return true;
+    }
+
+    private int endedAt = -1;
+
+    @Override
+    public int endedAt() {
+        return endedAt;
     }
 
     /** Holds where it is, silent, until let go: a player's pause. From any thread. */

@@ -57,6 +57,9 @@ public final class CgAudioMixer {
     private final float[] scratch;
     private int reverb = -1;
     private static final long NOW = Long.MIN_VALUE;
+    /* What each voice waits for the end of, and the buffer it last played in */
+    private final CgAudioSource[] after;
+    private final long[] turn;
     private float main = 1f;
     private int refused, late;
     private long rendered;
@@ -80,6 +83,8 @@ public final class CgAudioMixer {
         send = new float[maxVoices];
         filtered = new float[maxVoices];
         scratch = new float[frames * channels];
+        after = new CgAudioSource[maxVoices];
+        turn = new long[maxVoices];
         submixes(new CgSubmix[] {new CgSubmix("main", null, 0)});
     }
 
@@ -125,6 +130,8 @@ public final class CgAudioMixer {
             route[i] = submix;
             this.group[i] = group;
             spatial[i] = false;
+            after[i] = null;
+            turn[i] = -1;
             lowPass[i] = CgSoundAttenuation.MAX_FILTER_HZ;
             send[i] = 0;
             filtered[i] = 0;
@@ -134,6 +141,21 @@ public final class CgAudioMixer {
         return false;
     }
 
+    /**
+     * Starts {@code source} on the very frame {@code previous} ends, as one album runs into the next; at once where
+     * {@code previous} is not playing.
+     */
+    public boolean startAfter(CgAudioSource source, CgAudioSource previous, float gain, boolean pausesWithGame, int submix,
+                              int group) {
+        boolean playing = false;
+        for (CgAudioSource v : voices) playing |= v == previous;
+        if (!start(source, gain, pausesWithGame, NOW, submix, group)) return false;
+        if (playing) {
+            for (int i = 0; i < voices.length; i++) if (voices[i] == source) after[i] = previous;
+        }
+        return true;
+    }
+
     public void stop(CgAudioSource source) {
         for (int i = 0; i < voices.length; i++) if (voices[i] == source) free(i);
     }
@@ -141,6 +163,9 @@ public final class CgAudioMixer {
     private void free(int i) {
         CgAudioSource v = voices[i];
         voices[i] = null;
+        after[i] = null;
+        // Whatever waited for it waits no longer
+        for (int j = 0; j < voices.length; j++) if (after[j] == v) after[j] = null;
         v.ended();
     }
 
@@ -201,31 +226,7 @@ public final class CgAudioMixer {
     public void render(float[] out) {
         int n = frames * channels;
         for (CgSubmix s : submixes) Arrays.fill(s.buffer, 0, n, 0f);
-        for (int i = 0; i < voices.length; i++) {
-            CgAudioSource v = voices[i];
-            if (v == null) continue;
-            if (pausing[i] && (pausedGroups >>> group[i] & 1) != 0) {
-                if (due[i] != NOW) due[i] += frames;
-                continue;
-            }
-            int offset = 0;
-            if (due[i] != NOW) {
-                // TickInternal: due within this buffer, it starts at its frame there; later, it waits.
-                if (due[i] >= rendered + frames) continue;
-                offset = (int) Math.max(0, due[i] - rendered);
-                due[i] = NOW;
-            }
-            float[] into = submixes[route[i]].buffer;
-            boolean alive;
-            if (!spatial[i]) {
-                alive = v.render(into, offset, frames - offset, channels, sampleRate, gains[i]);
-            } else {
-                Arrays.fill(scratch, 0, n, 0f);
-                alive = v.render(scratch, offset, frames - offset, channels, sampleRate, gains[i]);
-                place(i, into, offset);
-            }
-            if (!alive) free(i);
-        }
+        for (int i = 0; i < voices.length; i++) voice(i, 0, n);
         // Leaf to root: each submix's chain on its buffer, then into its parent; the root into the output.
         Arrays.fill(out, 0, n, 0f);
         for (int k = submixes.length - 1; k >= 0; k--) {
@@ -246,6 +247,39 @@ public final class CgAudioMixer {
      * Voice {@code i}'s scratch into {@code into} from {@code offset}: folded to mono, low-passed (a one-pole, as
      * {@link CgLowPass}), panned with its gains ramped across the buffer, and sent to the reverb.
      */
+    /* One voice's share of this buffer, from frame {@code from} at the earliest */
+    private void voice(int i, int from, int n) {
+        CgAudioSource v = voices[i];
+        if (v == null || after[i] != null || turn[i] == rendered) return;
+        if (pausing[i] && (pausedGroups >>> group[i] & 1) != 0) {
+            if (due[i] != NOW) due[i] += frames;
+            return;
+        }
+        int offset = from;
+        if (due[i] != NOW) {
+            // TickInternal: due within this buffer, it starts at its frame there; later, it waits.
+            if (due[i] >= rendered + frames) return;
+            offset = (int) Math.max(offset, due[i] - rendered);
+            due[i] = NOW;
+        }
+        turn[i] = rendered;
+        float[] into = submixes[route[i]].buffer;
+        boolean alive;
+        if (!spatial[i]) {
+            alive = v.render(into, offset, frames - offset, channels, sampleRate, gains[i]);
+        } else {
+            Arrays.fill(scratch, 0, n, 0f);
+            alive = v.render(scratch, offset, frames - offset, channels, sampleRate, gains[i]);
+            place(i, into, offset);
+        }
+        if (alive) return;
+        int stopped = v.endedAt();
+        int follower = -1;
+        for (int j = 0; j < voices.length; j++) if (after[j] == v) follower = j;
+        free(i);
+        if (follower >= 0 && stopped >= 0) voice(follower, stopped, n);
+    }
+
     private void place(int i, float[] into, int offset) {
         float hz = lowPass[i];
         // 20 kHz is Unreal's open filter: bypassed, not a one-pole that still dulls the highs.

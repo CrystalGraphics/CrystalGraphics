@@ -186,6 +186,14 @@ public final class CgMediaPlayer implements AutoCloseable {
     @Nullable
     private volatile CgVideoTexture screen;
     private volatile boolean mipmapped;
+    private double repeatFrom = Double.NaN, repeatTo = Double.NaN;
+    private volatile double subtitleDelay;
+    @Nullable
+    private volatile Runnable eachUpdate;
+    private float fade = 1;
+    /* Gapless: what this started after, and what waits for this one's end */
+    @Nullable
+    private volatile CgMediaPlayer follows, follower;
     private Consumer<CgVideoFrame> show;
     @Nullable
     private CgRecording into, own;
@@ -796,7 +804,7 @@ public final class CgMediaPlayer implements AutoCloseable {
     /** The shown track's cues at {@link #currentTime}, earliest first. */
     public synchronized List<CgTextCue> activeCues() {
         List<CgTextCue> cues = new ArrayList<>();
-        text.active(currentTime(), cues);
+        text.active(currentTime() - subtitleDelay, cues);
         return cues;
     }
 
@@ -995,6 +1003,81 @@ public final class CgMediaPlayer implements AutoCloseable {
     /* A visualiser's: what is being heard */
     synchronized void heard(float[] out) {
         output.heard(out);
+    }
+
+    /**
+     * Plays from {@code from} to {@code to} over and over, for practising a passage or looking at a moment again;
+     * NaN for either ends it. Seconds.
+     */
+    public synchronized CgMediaPlayer repeatBetween(double from, double to) {
+        boolean on = from >= 0 && to > from;
+        repeatFrom = on ? from : Double.NaN;
+        repeatTo = on ? to : Double.NaN;
+        return this;
+    }
+
+    /** Shows subtitles this many seconds later than the file times them; negative is sooner. */
+    public CgMediaPlayer subtitleDelay(double seconds) {
+        synchronized (this) {
+            subtitleDelay = Math.max(-60, Math.min(60, seconds));
+        }
+        wake.run();
+        return this;
+    }
+
+    public double subtitleDelay() {
+        return subtitleDelay;
+    }
+
+    /* A queue's: told after each of the media thread's passes over this player, with no lock held */
+    void eachUpdate(@Nullable Runnable listener) {
+        eachUpdate = listener;
+    }
+
+    /* A queue's: how much of its volume is heard, as one file fades into the next */
+    synchronized void fade(float share) {
+        fade = share;
+    }
+
+    /* Seconds of sound and picture left, or NaN where the length is unknown */
+    synchronized double remaining() {
+        double length = duration();
+        return length > 0 ? length - position() : Double.NaN;
+    }
+
+    /* Whether the last of its sound is in the ring, so what follows can be told where to start */
+    synchronized boolean soundComplete() {
+        return output.ready() && output.started() && !paused && !seeking && output.complete();
+    }
+
+    /*
+     * Gapless: starts on the sample {@code previous}'s sound ends on. False until this is prepared: paused, loaded and
+     * with sound in hand. Called from the media thread with neither player's lock held.
+     */
+    boolean startAfter(CgMediaPlayer previous) {
+        synchronized (this) {
+            if (released || error != null || !paused || seeking || !output.ready() || decodeGeneration != generation
+                    || state.compareTo(ReadyState.HAVE_FUTURE_DATA) < 0) return false;
+            paused = false;
+            output.hold(false);
+            output.startAfter(previous.output, sentGain = gain());
+            follows = previous;
+            previous.follower = this;
+            emit(CgMediaEvent.PLAY);
+            emit(CgMediaEvent.PLAYING);
+        }
+        wake.run();
+        return true;
+    }
+
+    /* What this was to follow has moved: back to waiting at its start */
+    private synchronized void unfollow() {
+        if (follows == null || released) return;
+        follows = null;
+        output.unstart();
+        paused = true;
+        emit(CgMediaEvent.PAUSE);
+        seekLocked(0);
     }
 
     /* A screen's: where its sound is heard from */
@@ -1360,6 +1443,15 @@ public final class CgMediaPlayer implements AutoCloseable {
 
     /** Decodes some sound into the ring; false when there is no room or nothing to decode. */
     boolean decodeStep() {
+        // Before this makes its new voice, so that the old one's going does not start what waited for it
+        CgMediaPlayer moved = null;
+        synchronized (this) {
+            if (follower != null && (released || suspended || decodeGeneration != generation)) {
+                moved = follower;
+                follower = null;
+            }
+        }
+        if (moved != null) moved.unfollow();
         boolean idle;
         synchronized (this) {
             if (released || error != null || info == null) return false;
@@ -1417,16 +1509,28 @@ public final class CgMediaPlayer implements AutoCloseable {
     /** Moves the state on: ready, waiting, ended, the clock's events. */
     void update() {
         boolean dispose;
+        // Released with something waiting on it: decoding has stopped, so it is told from here
+        CgMediaPlayer moved = null;
         synchronized (this) {
             dispose = released && !demuxing && !disposed && (video == null || video.idle());
             if (dispose) disposed = true;
-            if (released || error != null || !output.ready() || decodeGeneration != generation) {
-                if (!dispose) return;
-            } else {
-                advance();
-                return;
+            if (released && follower != null) {
+                moved = follower;
+                follower = null;
             }
         }
+        if (moved != null) moved.unfollow();
+        synchronized (this) {
+            if (released || error != null || !output.ready() || decodeGeneration != generation) {
+                // A queue still hears of one that failed, to move past it
+                if (!dispose && error == null) return;
+            } else {
+                advance();
+            }
+        }
+        Runnable listener = eachUpdate;
+        if (listener != null && !released) listener.run();
+        if (!dispose) return;
         dispose();
     }
 
@@ -1476,6 +1580,11 @@ public final class CgMediaPlayer implements AutoCloseable {
             emit(CgMediaEvent.CANPLAYTHROUGH);
         }
         if (paused || gameHeld) return;
+        if (!Double.isNaN(repeatTo) && position() >= repeatTo) {
+            seekLocked(repeatFrom);
+            quietSeek = true;
+            return;
+        }
         if (all && (output.done() || queued <= 1)) {
             finish();
             return;
@@ -1504,6 +1613,7 @@ public final class CgMediaPlayer implements AutoCloseable {
     }
 
     private void finish() {
+        follower = null;
         if (loop) {
             seekLocked(0);
             return;
@@ -1575,7 +1685,7 @@ public final class CgMediaPlayer implements AutoCloseable {
 
     private float gain() {
         CgMediaHost mine = host;
-        return muted ? 0 : volume * CgSoundClass.MEDIA.volume() * (mine == null ? 1 : mine.level());
+        return muted ? 0 : volume * fade * CgSoundClass.MEDIA.volume() * (mine == null ? 1 : mine.level());
     }
 
     private void regain() {

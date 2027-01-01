@@ -17,6 +17,10 @@ import java.util.function.Consumer;
 import java.io.Closeable;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.util.Locale;
+import java.util.Arrays;
+import java.nio.file.Files;
+import java.io.File;
 import java.util.Map;
 import java.util.LinkedHashMap;
 import java.util.Collections;
@@ -123,7 +127,39 @@ public final class CgMedia {
                 ? new CgHlsSource(CgWeb.address(url.trim()), CgByteSource::openFromServer)
                 : new CgHlsSource(url.trim(), CgByteSource::open);
         boolean far = CgWeb.isOfServer(url.trim()) || url.trim().regionMatches(true, 0, "http", 0, 4) && url.contains("://");
-        return player(() -> CgByteSource.open(url), CgMediaCaps.forPath(url), at, far, onPlay);
+        CgMediaPlayer player = player(() -> CgByteSource.open(url), CgMediaCaps.forPath(url), at, far, onPlay);
+        if (!far) sidecars(player, url.trim());
+        return player;
+    }
+
+    private static final String[] SIDECARS = {".ass", ".ssa", ".srt", ".vtt"};
+    private static final int MOST_SIDECARS = 16;
+
+    /*
+     * The subtitle files beside a file of the player's own, as mpv and VLC find them: film.srt, film.en.srt. Listed as
+     * text tracks, and read only when shown.
+     */
+    private static void sidecars(CgMediaPlayer player, String path) {
+        File film = new File(path);
+        if (!film.isAbsolute() || !film.isFile()) return;
+        int dot = film.getName().lastIndexOf('.');
+        String name = dot > 0 ? film.getName().substring(0, dot) : film.getName();
+        File[] beside = film.getParentFile().listFiles((folder, other) -> other.startsWith(name + "."));
+        if (beside == null) return;
+        Arrays.sort(beside);
+        int found = 0;
+        for (File file : beside) {
+            String other = file.getName();
+            String kind = null;
+            for (String ending : SIDECARS) {
+                if (other.toLowerCase(Locale.ROOT).endsWith(ending)) kind = ending;
+            }
+            if (kind == null || found++ == MOST_SIDECARS) continue;
+            // What is between the film's name and the ending is the language, where there is one
+            String language = other.length() > name.length() + kind.length()
+                    ? other.substring(name.length() + 1, other.length() - kind.length()) : "";
+            player.addTextTrackOnDemand(() -> Files.readAllBytes(file.toPath()), language, language.isEmpty() ? other : language);
+        }
     }
 
     /* For CgVideoStills: a playlist at a variant sharp enough to be looked at, not the smallest */

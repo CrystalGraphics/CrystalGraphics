@@ -35,6 +35,7 @@ public final class CgAudioQueue implements AutoCloseable {
 
     private static final int PLAY = 0, STOP = 1, GAIN = 2, PAUSE = 3, SPATIAL = 4, PITCH = 5;
     private static final int SIZE = 1024;
+    private static final int PLAY_AFTER = 6;
 
     private final CgAudioDevice device;
     /** The mixer's group its voices are in. */
@@ -45,6 +46,7 @@ public final class CgAudioQueue implements AutoCloseable {
     /** A spatial command's right gain, low-pass and reverb send. */
     private final float[] right = new float[SIZE], lowPass = new float[SIZE], sends = new float[SIZE];
     private final boolean[] flags = new boolean[SIZE];
+    private final CgAudioSource[] previousOf = new CgAudioSource[SIZE];
     private final long[] frames = new long[SIZE];
     private final int[] routes = new int[SIZE];
     /** The producer writes at head, the audio thread reads at tail. */
@@ -65,6 +67,15 @@ public final class CgAudioQueue implements AutoCloseable {
         int i = write(PLAY, source, gain, pausesWithGame);
         if (i < 0) return;
         frames[i] = frame;
+        routes[i] = submix;
+        publish();
+    }
+
+    /** As {@link CgAudioMixer#startAfter}. */
+    public void playAfter(CgAudioSource source, CgAudioSource previous, float gain, boolean pausesWithGame, int submix) {
+        int i = write(PLAY_AFTER, source, gain, pausesWithGame);
+        if (i < 0) return;
+        previousOf[i] = previous;
         routes[i] = submix;
         publish();
     }
@@ -141,6 +152,10 @@ public final class CgAudioQueue implements AutoCloseable {
             switch (kinds[i]) {
                 case PLAY -> {
                     if (!mixer.start(s, values[i], flags[i], frames[i], routes[i], group)) s.ended();
+                }
+                case PLAY_AFTER -> {
+                    if (!mixer.startAfter(s, previousOf[i], values[i], flags[i], routes[i], group)) s.ended();
+                    previousOf[i] = null;
                 }
                 case STOP -> mixer.stop(s);
                 case GAIN -> mixer.gain(s, values[i]);

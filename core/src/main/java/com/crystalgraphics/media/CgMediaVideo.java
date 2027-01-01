@@ -353,7 +353,7 @@ final class CgMediaVideo {
     private void subtitle(CgVideoFrame frame) {
         CgMediaAss ass = player.ass();
         if (ass == null || !ass.ready()) frame.overlay().clear();
-        else ass.draw(frame.time(), canvasWidth(frame), canvasHeight(frame), frame.displayWidth(), frame.displayHeight(),
+        else ass.draw(frame.time() - (long) (player.subtitleDelay() * 1e6), canvasWidth(frame), canvasHeight(frame), frame.displayWidth(), frame.displayHeight(),
                 player.subtitleLift(), frame.overlay());
     }
 

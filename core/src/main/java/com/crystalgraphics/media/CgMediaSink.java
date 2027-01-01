@@ -5,6 +5,9 @@ import com.crystalgraphics.media.audio.device.CgAudioQueue;
 import com.crystalgraphics.media.audio.mixer.CgPcmVoice;
 
 import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.function.LongSupplier;
 
@@ -17,6 +20,11 @@ interface CgMediaSink {
     void play(CgPcmVoice voice, float gain);
 
     void gain(CgPcmVoice voice, float gain);
+
+    /** Plays {@code voice} from the frame {@code previous} ends on. */
+    default void playAfter(CgPcmVoice voice, CgPcmVoice previous, float gain) {
+        play(voice, gain);
+    }
 
     void stop(CgPcmVoice voice);
 
@@ -45,6 +53,11 @@ interface CgMediaSink {
         @Override
         public synchronized void play(CgPcmVoice voice, float gain) {
             queue.play(voice, gain, false, CgAudioQueue.NOW, submix);
+        }
+
+        @Override
+        public synchronized void playAfter(CgPcmVoice voice, CgPcmVoice previous, float gain) {
+            queue.playAfter(voice, previous, gain, false, submix);
         }
 
         @Override
@@ -79,6 +92,8 @@ interface CgMediaSink {
         private final float[] scratch = new float[1024 * CHANNELS];
         private long rendered;
         private final long from;
+        /* What each waiting voice follows */
+        private final Map<CgPcmVoice, CgPcmVoice> waiting = new LinkedHashMap<>();
 
         Silent(LongSupplier nanos) {
             this.nanos = nanos;
@@ -92,17 +107,37 @@ interface CgMediaSink {
         }
 
         @Override
+        public synchronized void playAfter(CgPcmVoice voice, CgPcmVoice previous, float gain) {
+            tick();
+            if (voices.contains(previous)) waiting.put(voice, previous);
+            else voices.add(voice);
+        }
+
+        @Override
         public void gain(CgPcmVoice voice, float gain) {
         }
 
         @Override
         public synchronized void stop(CgPcmVoice voice) {
-            if (voices.remove(voice)) voice.ended();
+            waiting.remove(voice);
+            if (voices.remove(voice)) {
+                voice.ended();
+                follow(voice);
+            }
         }
 
         @Override
         public double latency() {
             return 0;
+        }
+
+        private void follow(CgPcmVoice ended) {
+            for (Iterator<Map.Entry<CgPcmVoice, CgPcmVoice>> it = waiting.entrySet().iterator(); it.hasNext(); ) {
+                Map.Entry<CgPcmVoice, CgPcmVoice> next = it.next();
+                if (next.getValue() != ended) continue;
+                voices.add(0, next.getKey());
+                it.remove();
+            }
         }
 
         @Override
@@ -116,6 +151,7 @@ interface CgMediaSink {
                     if (voice.render(scratch, 0, frames, CHANNELS, RATE, 0)) continue;
                     voices.remove(i);
                     voice.ended();
+                    follow(voice);
                 }
                 rendered += frames;
             }

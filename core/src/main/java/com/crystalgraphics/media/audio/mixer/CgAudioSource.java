@@ -41,4 +41,12 @@ public interface CgAudioSource {
     /** On the audio thread, once its voice is freed: finished, or stopped. */
     default void ended() {
     }
+
+    /**
+     * Once {@link #render} has answered false: the frame of that buffer it stopped at, where whatever follows it starts.
+     * -1 for a source that does not say, whose follower starts at the next buffer.
+     */
+    default int endedAt() {
+        return -1;
+    }
 }

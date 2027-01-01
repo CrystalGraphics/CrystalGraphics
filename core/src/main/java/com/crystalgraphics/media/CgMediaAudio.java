@@ -114,6 +114,20 @@ final class CgMediaAudio {
         }
     }
 
+    /** Gives the voice to the output to start where {@code previous}'s ends; both must be {@link #ready}. */
+    void startAfter(CgMediaAudio previous, float gain) {
+        if (started) return;
+        started = true;
+        sink.playAfter(voice, previous.voice, gain);
+        if (placed) sink.spatial(voice, left, right, lowPass, send);
+    }
+
+    /** Takes the voice back, unplayed: what it was to follow has moved. */
+    void unstart() {
+        stop();
+        started = false;
+    }
+
     /** Whether the output has the voice. */
     boolean started() {
         return started;
