@@ -50,7 +50,7 @@ gap has skipped either the map or the coverage.
 a JFR recording names the hot methods in one run, and those are what step 2 maps.
 
 ```bash
-./gradlew :gl-debug-harness:runHarness --args="--mode=<scene>" \
+python -I CrystalGraphics/tools/devbuild/harness.py --build --mode=<scene> \
     -Pharness.jvmArgs="-XX:StartFlightRecording=duration=60s,filename=build/scene.jfr"
 jfr view hot-methods build/scene.jfr          # JDK 21+; `jfr print --events jdk.ExecutionSample` for stacks
 ```
@@ -198,7 +198,7 @@ Rules that follow:
 Any interactive scene, profiled over a frame count, one folder, no code:
 
 ```bash
-./gradlew :gl-debug-harness:runHarness --args="--mode=<scene>" \
+python -I CrystalGraphics/tools/devbuild/harness.py --build --mode=<scene> \
     -Dcrystalgraphics.harness.profile=300 \
     -Dcrystalgraphics.trace.channels=crystalgraphics,gpu
 ```

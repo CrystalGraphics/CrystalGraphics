@@ -1151,7 +1151,7 @@ of it from `CgReloadListener.onChanged("@orrery:data/planets.json")`.
 
 ```bash
 ./gradlew runClient                                         # any consumer's dev run, unchanged
-./gradlew :gl-debug-harness:runHarness --args="--mode=vfx-lab"
+python -I CrystalGraphics/tools/devbuild/harness.py --build --mode=vfx-lab
 # edit src/main/resources/assets/<ns>/shaders/..., save: the next frame draws with it
 ```
 

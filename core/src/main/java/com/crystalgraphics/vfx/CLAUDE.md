@@ -72,7 +72,7 @@ An effect announces the moments of its life (`CgEnergyWave.MOMENT_*`), each fram
 photographed on the frame it happens:
 
 ```bash
-./gradlew :gl-debug-harness:runHarness --args="--mode=vfx-spheres" -Dcrystalgraphics.harness.vfx.moments=kamehameha -Dcrystalgraphics.harness.fixedDelta=0.0166667
+python -I CrystalGraphics/tools/devbuild/harness.py --build --mode=vfx-spheres -Dcrystalgraphics.harness.vfx.moments=kamehameha -Dcrystalgraphics.harness.fixedDelta=0.0166667
 # -> gl-debug-harness/harness-output/vfx-spheres/vfx-spheres-NN-kamehameha-<moment>.png, then it exits
 # moments=finalFlash or galickGun for that lane, moments=true for all three
 ```

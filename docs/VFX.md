@@ -2215,7 +2215,7 @@ their *Add* and *Remove*. "Authority" is Unreal's word too.
 
 ## 24. Checking and measuring
 
-Harness gates (`./gradlew :gl-debug-harness:runHarness --args="--mode=<gate>"`, from CrystalGUI's root):
+Harness gates (`python -I CrystalGraphics/tools/devbuild/harness.py --build --mode=<gate>`, from CrystalGUI's root):
 
 | Gate | Holds |
 |---|---|

@@ -1685,7 +1685,7 @@ String glsl = kernel.glsl();                // the source it compiles from on th
   shipped kernel to SPIR-V.
 
 ```bash
-./gradlew :gl-debug-harness:runHarness --args="--mode=compute-tiers --seconds=5 --rhi=vulkan"
-./gradlew :gl-debug-harness:runHarness --args="--mode=gpu-ops --seconds=30"
+python -I CrystalGraphics/tools/devbuild/harness.py --build --mode=compute-tiers --seconds=5 --rhi=vulkan
+python -I CrystalGraphics/tools/devbuild/harness.py --build --mode=gpu-ops --seconds=30
 ./gradlew prodSmoke -PcgTargets=<labels> -PcgSmokeProps=crystalgraphics.compute.selfTest=true
 ```

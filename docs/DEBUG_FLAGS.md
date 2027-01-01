@@ -12,7 +12,7 @@ Every engine switch is a variable (`com.crystalgraphics.variable.CgVar`): typed,
 | remote | a remote tool |
 
 ```bash
-./gradlew :gl-debug-harness:runHarness --args="--mode=vfx-spheres" -Dcrystalgraphics.vfx.mergeParticlesFrom=0
+python -I CrystalGraphics/tools/devbuild/harness.py --build --mode=vfx-spheres -Dcrystalgraphics.vfx.mergeParticlesFrom=0
 ./gradlew :runtime:mc:modern:forge:1.20.1:runClient -Dcrystalgraphics.state.roundTrip=true
 ```
 
