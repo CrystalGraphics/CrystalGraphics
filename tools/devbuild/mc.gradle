@@ -110,12 +110,15 @@ gradle.taskGraph.whenReady { graph ->
     def read = { String getter -> run.metaClass.respondsTo(run, getter) ? run."$getter"() : null }
     def record = {
         def env = new LinkedHashMap(run.environment)
-        def extra = read('getEnvironmentProperty')
-        if (extra != null) env.putAll(extra.get())
+        // ModDevGradle's, then Loom's: both are added inside the launch step
+        ['getEnvironmentProperty', 'getInternalEnvironmentVars'].each {
+            def extra = read(it)
+            if (extra != null) env.putAll(extra.get())
+        }
         def classpath = new LinkedHashSet(run.classpath.files)
         def added = read('getClasspathProvider')
         if (added != null) classpath.addAll(added.files)
-        def dir = read('getGameDirectory')
+        def dir = read('getGameDirectory') ?: read('getInternalRunDir')
         def out = new File(wanted)
         out.parentFile.mkdirs()
         out.setText(JsonOutput.toJson([

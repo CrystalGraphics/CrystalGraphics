@@ -42,11 +42,12 @@ python -I CrystalGraphics/tools/devbuild/mc.py forge 1.20.1 -Dcrystalgui.autotes
 
 | | |
 |---|---|
-| Proven | the **Forge 1.20.1** and **Fabric 1.20.1** clients. `server`, other versions and NeoForge take the same path and are untried: say what happened. 1.7.10 and legacy Forge are not taken at all |
+| Proven | the **Forge 1.20.1** and **Fabric 1.20.1** clients, the Fabric 1.20.1 **server**, and the NeoForge 1.21.1 client without `--build`. Anything else takes the same path and is untried: say what happened. 1.7.10 and legacy Forge are not taken at all |
 | Fabric | its dev mod is one remapped jar holding CrystalGraphics, so recording takes two Gradle passes and `--build` overlays that jar |
 | `--build` | compiles what changed in the engine and the Minecraft modules, downgrades it to what the run loads, and puts it and newer resources into the run's own copy. A version other than the active one compiles from copies Gradle generates, so it goes through Gradle |
 | Gradle | the first time for a node and side, after a build file changes, and with `--gradle`: it prepares the run and records it in `build/devbuild/mc/` without starting the game (`mc.gradle`) |
 | Time, cached | about 5 s to the window, 30-40 s to the title screen, most of it the game's own loading. An edit adds about 10 s |
+| A server | the EULA and offline mode are Gradle's to write: record with `-PcgLiveServer -PcgAcceptEula`, and `-PcgSmokePort=N` for a port of its own |
 | Stopping | the game is `mc.py`'s child process: stop that, never another session's |
 
 ## `harness.py` — the way to launch the harness
@@ -66,6 +67,7 @@ python -I CrystalGraphics/tools/devbuild/harness.py -Dcrystalgraphics.harness.ba
 | Shaders, stylesheets, other assets | **no build**: read from the source `resources` folders and hot reloaded, so save while the window is open |
 | Arguments | `-D`, `-X` and agents go to the JVM; `-P` (`cgExample`, `harness.assetRoots`) to Gradle, and builds; the rest to the scene |
 | Builds beside it | safe: it runs from its own copy and takes Gradle's output locks while copying |
+| Launches and builds at once | a launch never waits for a compile, only for its write. Two builds take turns, and the second compiles only what the first did not |
 | VFX kits | the engine's `gokukit` (with its actor prefabs) and the kit folders: mounted only for a scene whose descriptor says `.playsKits()`; `gokukit` alone with `.usesEngineKit()` |
 | UI scenes | a descriptor's `.uiOnly()` keeps the loading screen up for the UI alone; the engine's 3D work follows it (`-Dcrystalgraphics.harness.uiOnly=false` to compare) |
 | Still `runHarness` | `-Pharness.downlevel=...` with `--no-configuration-cache` only. Any other `runHarness` from an agent is refused; `-Pharness.gradle` lets it through when `harness.py` fails |

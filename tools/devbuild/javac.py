@@ -70,11 +70,21 @@ def needs_gradle(launch_file):
     return None
 
 
-@contextlib.contextmanager
 def locked():
-    """One build, or one copy of what builds made, at a time."""
+    """One build at a time: the next one finds most of its work done."""
+    return held("lock", "another build")
+
+
+def publishing():
+    """Held to write the modules' folders, or to copy them. A build takes it only to write, so a launch beside one does
+    not wait for its compile: it gets the classes of before it, all of them. Not reentrant."""
+    return held("publish", "the classes to be written")
+
+
+@contextlib.contextmanager
+def held(name, what):
     os.makedirs(FAST, exist_ok=True)
-    with open(os.path.join(FAST, "lock"), "a+b") as file:
+    with open(os.path.join(FAST, name), "a+b") as file:
         if os.name == "nt":
             import msvcrt
             began = said = time.time()
@@ -86,7 +96,7 @@ def locked():
                 except OSError:
                     if time.time() - said > 5:
                         said = time.time()
-                        print("harness: waiting for another build (%d s)" % (said - began), flush=True)
+                        print("harness: waiting for %s (%d s)" % (what, said - began), flush=True)
                     time.sleep(0.1)
             try:
                 yield
@@ -182,6 +192,7 @@ class Sources(tests.Sources):
     def __init__(self, loaded, gone, work):
         self.roots, self.files, self.read, self.views = [], {}, {}, {}
         self.gone, self.work = set(gone), work
+        self.writing = None  # publishing(), held from the first class taken out until the new ones are in
         self.modules = []  # the module of each root
         for module in loaded:
             for root in module["sources"]:
@@ -201,7 +212,19 @@ class Sources(tests.Sources):
             if os.path.exists(built) or declares(path):
                 yield path
 
+    def write(self):
+        if not self.writing:
+            self.writing = publishing()
+            self.writing.__enter__()
+
+    def written(self):
+        if self.writing:
+            self.writing.__exit__(None, None, None)
+            self.writing = None
+
     def drop(self, index, paths):
+        # A copy taken now would have the class gone and its users not yet recompiled
+        self.write()
         self.gone.update(p[:-6].replace(os.sep, "/") for p in paths)
         for path in paths:
             with contextlib.suppress(OSError):
@@ -243,11 +266,13 @@ def compile_changed(java, loaded, runs=()):
     gone = set()
     with contextlib.suppress(OSError, ValueError), open(pending, encoding="utf-8") as f:
         gone = set(json.load(f))
-    for module in loaded:
-        gone |= sync(module)
+    with publishing():
+        for module in loaded:
+            gone |= sync(module)
     with open(pending, "w", encoding="utf-8") as f:
         json.dump(sorted(gone), f)
     work = tempfile.mkdtemp(prefix="run-", dir=FAST)
+    sources = None
     try:
         written = time.time_ns()
         sources = Sources(loaded, gone, work)
@@ -270,10 +295,13 @@ def compile_changed(java, loaded, runs=()):
             raise Failed("it does not compile")
         if count:
             guard(sources, out)
+            sources.write()
             place(sources, out, written)
         os.remove(pending)
         return count
     finally:
+        if sources:
+            sources.written()
         shutil.rmtree(work, ignore_errors=True)
 
 
@@ -305,7 +333,7 @@ def ahead(launch_file, launch, stored):
     """What to put ahead of the run's classpath: a folder per module of what is newer than Gradle's build (a WHOLE
     module's classes all of them, once any is newer). stored makes a folder of (source, path inside it) files."""
     entries = []
-    with locked():
+    with publishing():
         for module in modules(launch["classpath"]):
             loaded = module["entry"]
             since = os.stat(loaded if loaded.endswith(".jar") and os.path.exists(loaded) else launch_file).st_mtime_ns

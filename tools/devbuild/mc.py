@@ -8,7 +8,8 @@
     python -I CrystalGraphics/tools/devbuild/mc.py forge 1.20.1 --gradle            # Gradle builds and records again
     python -I CrystalGraphics/tools/devbuild/mc.py forge 1.20.1 -Dcrystalgui.autotest=true --quickPlaySingleplayer World
 
--D, -X and agents go to the JVM, everything else to Minecraft. --build compiles with javac (mcbuild.py) and the run takes
+-D, -X and agents go to the JVM, -P to Gradle (which then records again: cgExample, cgAcceptEula), everything else to
+Minecraft. --build compiles with javac (mcbuild.py) and the run takes
 what is newer than Gradle's build, classes and resources. Gradle runs the first time for a node and side, after a
 build file changes, and with --gradle: it prepares the run and records how it would start (mc.gradle). The game reads a
 copy of the build, as a Gradle run does.
@@ -37,7 +38,7 @@ def project(loader, version):
     return f":runtime:mc:modern:{loader}:{version}"
 
 
-def gradle(loader, version, side, record):
+def gradle(loader, version, side, record, properties):
     wrapper = str(ROOT / ("gradlew.bat" if os.name == "nt" else "gradlew"))
     task = "runServer" if side == "server" else "runClient"
     if loader == "fabric":
@@ -49,7 +50,7 @@ def gradle(loader, version, side, record):
                            f"-PcgRecord={record}", f"-PcgNode={project(loader, version)}",
                            "-I", str(Path(__file__).resolve().with_name("mc.gradle")),
                            f"{project(loader, version)}:{task}", ":recordModules",
-                           ":CrystalGraphics:recordModules"], cwd=ROOT)
+                           ":CrystalGraphics:recordModules", *properties], cwd=ROOT)
     if done.returncode or not record.exists():
         sys.exit("mc: the build failed")
 
@@ -155,14 +156,15 @@ def main():
     began = time.time()
     seen = {"mode": f"{loader}-{version}-{side}"}
 
-    reason = "asked" if "--gradle" in args else stale_record(record)
+    properties = [a for a in args if a.startswith("-P")]
+    reason = "asked" if "--gradle" in args or properties else stale_record(record)
     if not reason and ("--build" in args or "--check" in args) and generated(record):
         reason = "this version compiles from copies Gradle generates"
     if reason:
         print(f"mc: building with Gradle ({reason})", flush=True)
         RECORDS.mkdir(parents=True, exist_ok=True)
         record.unlink(missing_ok=True)
-        gradle(loader, version, side, record)
+        gradle(loader, version, side, record, properties)
         seen.update(route="gradle", reason=reason, build=time.time() - began)
     launch = json.loads(record.read_text(encoding="utf-8"))
     found = mcbuild.modules(str(record) + ".modules", entries_of(launch))
@@ -178,13 +180,12 @@ def main():
         return
 
     jvm = [a for a in args if a.startswith(("-D", "-X", "-javaagent", "-agentlib"))]
-    rest = [a for a in args if a not in ("--gradle", "--build") and a not in jvm]
+    rest = [a for a in args if a not in ("--gradle", "--build") and a not in jvm and a not in properties]
     harness.COPIES.mkdir(parents=True, exist_ok=True)
     listed = []
     try:
-        with harness.reading(entries_of(launch)):
-            with javac.locked():
-                CHANGED.update(mcbuild.overrides(found, entries_of(launch), record.stat().st_mtime_ns))
+        with harness.reading(entries_of(launch)), javac.publishing():
+            CHANGED.update(mcbuild.overrides(found, entries_of(launch), record.stat().st_mtime_ns))
             classpath = [copied(e) for e in launch["classpath"]]
             options = [option(a, listed) for a in launch["jvmArgs"]]
             env = dict(os.environ, **launch["env"])

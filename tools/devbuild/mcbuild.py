@@ -158,18 +158,18 @@ def lower(module, java, found):
             raise javac.Failed("the downgrade failed:\n" + done.stdout + done.stderr)
         written = newer_classes(module)
         results = set(tests.listing(made))
-        for path in results:
-            # A stub only some Javas need comes out under META-INF/versions, which nothing here reads: Gradle's jar has
-            # it at its plain path
-            plain = re.sub(r"^META-INF.versions.\d+.", "", path)
-            if plain != path and plain in results:
-                continue
-            target_file = os.path.join(out, plain)
-            os.makedirs(os.path.dirname(target_file), exist_ok=True)
-            shutil.copy2(os.path.join(made, path), target_file)
-            path = plain
-            if path in written:  # dated as its source, so an unchanged class is not downgraded again
-                os.utime(target_file, ns=(written[path], written[path]))
+        with javac.publishing():
+            for path in results:
+                # A stub only some Javas need comes out under META-INF/versions, which nothing here reads: Gradle's jar
+                # has it at its plain path
+                plain = re.sub(r"^META-INF.versions.\d+.", "", path)
+                if plain != path and plain in results:
+                    continue
+                target_file = os.path.join(out, plain)
+                os.makedirs(os.path.dirname(target_file), exist_ok=True)
+                shutil.copy2(os.path.join(made, path), target_file)
+                if plain in written:  # dated as its source, so an unchanged class is not downgraded again
+                    os.utime(target_file, ns=(written[plain], written[plain]))
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
