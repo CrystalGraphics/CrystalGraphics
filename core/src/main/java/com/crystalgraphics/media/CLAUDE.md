@@ -1,6 +1,6 @@
 # media
 
-Video and sound playback. `CgMediaPlayer` behaves as an HTML media element: its states, events and commands.
+Video and sound playback. `CgMediaPlayer` behaves as an HTML media element: its states, events and commands. **Using it: `docs/MEDIA.md`.**
 
 ```java
 CgMediaPlayer player = CgMedia.open("mymod:videos/intro.mp4");   // an asset, a file, a URL or a data: URL
@@ -17,7 +17,9 @@ player.release();
 | Reading and decoding (FFmpeg) | `demux/CgDemuxer` (the interface), `demux/CgFfmpegDemuxer` |
 | HLS streams | `demux/hls` |
 | YouTube, through the player's own yt-dlp | `youtube/CgYouTube` |
+| The sound half: decoder, stretch, voice, its clock | `CgMediaAudio` |
 | Choosing and pooling video frames | `CgMediaVideo`, `video/` |
+| What one application plays | `CgMediaHost` |
 | Turning a frame into a texture | `gpu/CgVideoTexture`, `shaders/media/yuv.shader` |
 | The clock, speed changes | `clock/`, `CgRateMap`, `CgTimeStretch` |
 | Subtitles | `CgMediaText`, `subtitle/` (WebVTT, SRT), `CgMediaAss` (ASS) |
@@ -52,6 +54,9 @@ player.release();
 - A game pause (`CgMedia.gamePaused`) holds only players that ask for it (`pausesWithGame`).
 - With no audio output, `CgMediaSink.Silent` keeps time, so a server and a headless test behave as a client does.
 - Release closes the byte source first, which unblocks a read. Decoders are freed once the demux thread is gone.
+- A suspend is asked from anywhere and done on the media thread, whose decoders they are (`giveBack`). The demux thread
+  reopens the sound's decoder by the change-of-track path. A resume is a seek that tells no events.
+- `CgMediaHost` takes its lock before a player's, never after: a player tells its host of its release unlocked.
 
 ### Video frames
 
