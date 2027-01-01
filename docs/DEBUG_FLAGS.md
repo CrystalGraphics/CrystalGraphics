@@ -244,6 +244,7 @@ The 1.7.10 hotswap plugin and integration test run before CrystalGraphics' class
 
 | Variable | Takes | Default | |
 |---|---|---|---|
+| `crystalgraphics.audio.channels` | 2, 6, 8 | `2` | Mix 5.1 or 7.1: a film keeps its channels, all else stays in the front pair |
 | `crystalgraphics.media.cacheMb` | 1 to 1024 | `32` | The most memory media read from the web, a server or a jar keeps to seek back over, in megabytes |
 | `crystalgraphics.media.hls.height` | 1 to 8192 | `1080` | The tallest variant of an HLS stream that is picked or moved to. |
 | `crystalgraphics.media.hardware` | auto, on, off | `auto` | Decode video on the GPU. AUTO from 720p, or from 1080p where frames have to be copied back |

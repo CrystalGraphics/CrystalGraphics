@@ -20,6 +20,10 @@ player.release();
 | The sound half: decoder, stretch, voice, its clock | `CgMediaAudio` |
 | Choosing and pooling video frames | `CgMediaVideo`, `video/` |
 | What one application plays | `CgMediaHost` |
+| One after another: gapless, crossfade, shuffle | `CgMediaQueue` |
+| A film on materials, sounding from its speakers | `CgMediaScreen` |
+| Watching together | `party/` (has its own guide) |
+| Loudness, boost, delay, a visualiser's reading | `CgMediaLevel`, `CgLoudness`, `CgMediaAnalyser` |
 | Turning a frame into a texture | `gpu/CgVideoTexture`, `shaders/media/yuv.shader` |
 | The clock, speed changes | `clock/`, `CgRateMap`, `CgTimeStretch` |
 | Subtitles | `CgMediaText`, `subtitle/` (WebVTT, SRT), `CgMediaAss` (ASS) |
@@ -56,6 +60,9 @@ player.release();
 - A decoder that breaks is opened again once, video in software, by a new generation; the next failure is `DECODE`.
   A damaged packet is skipped below that and never gets there.
 - Release closes the byte source first, which unblocks a read. Decoders are freed once the demux thread is gone.
+- Gapless is the mixer's: a voice told to follow another starts on the frame it ends. A seek, rate change or release of
+  the first takes the promise back (`unfollow`) before its new voice is made.
+- A queue decides on the media thread but opens files on its owner's, so their events go there.
 - A suspend is asked from anywhere and done on the media thread, whose decoders they are (`giveBack`). The demux thread
   reopens the sound's decoder by the change-of-track path. A resume is a seek that tells no events.
 - `CgMediaHost` takes its lock before a player's, never after: a player tells its host of its release unlocked.

@@ -163,7 +163,7 @@ A file that does not say which colours it uses is read as other players read it:
 - **Colours as authored**: 8 and 10 bit, limited and full range, and HDR files that do not look washed out.
 - **The game never stalls**: nothing on your thread reads, decodes or waits, and the audio thread never allocates.
 
-What it does not do is listed in [§16](#16-what-it-does-not-do).
+What it does not do is listed in [§19](#19-what-it-does-not-do).
 
 ## If you have used `<video>` in a browser
 
@@ -198,7 +198,7 @@ clip.seek(12.5);
 | removing the element | `release()`, which you must call |
 
 The two differences that matter: **you draw the picture yourself** ([§7](#7-drawing-video)), and **nothing frees a
-player for you** unless it belongs to a host ([§12](#12-owning-what-an-application-plays)).
+player for you** unless it belongs to a host ([§15](#15-owning-what-an-application-plays)).
 
 ### What goes away
 
@@ -227,12 +227,15 @@ player for you** unless it belongs to a host ([§12](#12-owning-what-an-applicat
 9. [Subtitles](#9-subtitles)
 10. [Network video](#10-network-video)
 11. [YouTube](#11-youtube)
-12. [Owning what an application plays](#12-owning-what-an-application-plays)
-13. [Giving resources back: suspend](#13-giving-resources-back-suspend)
-14. [Testing without Minecraft](#14-testing-without-minecraft)
-15. [Performance and debugging](#15-performance-and-debugging)
-16. [What it does not do](#16-what-it-does-not-do)
-17. [Questions people ask](#17-questions-people-ask)
+12. [One after another](#12-one-after-another)
+13. [Shaping the sound](#13-shaping-the-sound)
+14. [In the world](#14-in-the-world)
+15. [Owning what an application plays](#15-owning-what-an-application-plays)
+16. [Giving resources back: suspend](#16-giving-resources-back-suspend)
+17. [Testing without Minecraft](#17-testing-without-minecraft)
+18. [Performance and debugging](#18-performance-and-debugging)
+19. [What it does not do](#19-what-it-does-not-do)
+20. [Questions people ask](#20-questions-people-ask)
 
 ---
 
@@ -432,7 +435,7 @@ if (!dragging || !player.seeking() && player.seeksAtOnce(at)) player.seek(at);
 ### Volume
 
 A player's own `volume` sits under the game's **media** volume (`CgSoundClass.MEDIA.volume(level)`) and under its host's
-([§12](#12-owning-what-an-application-plays)). Yours is one factor of three.
+([§15](#15-owning-what-an-application-plays)). Yours is one factor of three.
 
 ---
 
@@ -644,6 +647,11 @@ the cue names none.
 | `addTextTrackFromServer(url, language, label)` | an address a server named |
 | `addTextTrackOnDemand(callable, language, label)` | listed at once, read when first shown: for a site with forty languages |
 
+### Timing and files beside a film
+
+- `player.subtitleDelay(1.5)` shows them that much later; negative is sooner.
+- Opening a file on this computer lists the subtitle files beside it: `film.srt`, `film.fr.ass` and the like.
+
 ### Keeping ASS clear of your controls
 
 ASS is part of the picture, so you cannot move it yourself. Say how much your controls cover:
@@ -844,7 +852,129 @@ the user may never press.
 
 ---
 
-## 12. Owning what an application plays
+## 12. One after another
+
+A **queue** plays a list. The next file is opened before it is needed, so it starts on the very sample the last one ends
+on.
+
+```java
+CgMediaQueue queue = new CgMediaQueue(CgMedia::open)
+        .add("mymod:music/one.ogg")
+        .add("mymod:music/two.ogg")
+        .repeat(CgMediaQueue.Repeat.ALL);
+queue.onChange(player -> title.text(player.title()));   // each new player, the first included
+queue.play();
+...
+queue.release();
+```
+
+| Call | Does |
+|---|---|
+| `next()`, `previous()`, `jump(index)` | moves. `previous()` past the first seconds starts the same one again |
+| `shuffle(true)` | what is playing stays; the rest follow in a new order |
+| `repeat(NONE, ONE or ALL)` | what happens at the end |
+| `crossfade(4)` | four seconds of both, fading, instead of gapless; 0 to 12 |
+| `unload()` | gives back the players and keeps the place |
+
+- The players are the queue's: ask it with `player()`, and never release one yourself.
+- A queue opens files and calls `onChange` on the thread that made it, which must drain its job loop, as the game's
+  threads do.
+- A file that will not play is skipped.
+
+To practise a passage of one file, repeat it:
+
+```java
+player.repeatBetween(62.5, 71);        // seconds; NaN ends it
+```
+
+---
+
+## 13. Shaping the sound
+
+```java
+player.normaliseLoudness(true);        // every file as loud as the next
+player.boost(2);                       // louder than volume 1 goes, up to 4, peaks held under full scale
+player.audioDelay(0.15);               // heard later, for speakers out of step; negative is sooner
+```
+
+- **Loudness** is taken from a file's ReplayGain or Opus R 128 tags, and measured as it plays where there are none.
+- All three cost nothing while off.
+
+### A visualiser
+
+```java
+CgMediaAnalyser analyser = new CgMediaAnalyser(player, 2048);
+float[] bars = new float[analyser.bins()];
+analyser.spectrum(bars);               // each redraw: 0 to 1, low pitches first
+```
+
+`waveform(samples)` gives the sound itself. It is what the player is sounding now, before its volume.
+
+### An equaliser
+
+Ten bands, on the submix every player sounds through:
+
+```java
+CgEqualiser eq = new CgEqualiser().gain(0, 6).gain(9, -3);     // more bass, less top; dB
+CgAudioDevice.shared().submix("media").effect(eq);
+```
+
+Put a `CgLimiter` after it where you boost.
+
+### Devices and speakers
+
+- Sound follows the system's default output when it changes, about a second later.
+- `-Dcrystalgraphics.audio.channels=6` (or `8`) mixes 5.1 (or 7.1). A film with those channels keeps them; everything
+  else plays from the front pair.
+
+---
+
+## 14. In the world
+
+### A screen
+
+`CgMediaScreen` puts one player on any number of materials, decoded once, and sounds it from where its speakers stand:
+
+```java
+CgMediaScreen screen = CgMediaScreen.of(player)
+        .show(wall, "_MainTex")              // any material with a sampler: lit, unlit or a billboard
+        .speaker(120, 66, 40)                // blocks
+        .speaker(128, 66, 40);
+player.play();
+...
+screen.close();                              // the player is still yours to release
+```
+
+- The picture holds a mip chain, so a far screen does not shimmer.
+- A mesh's texture coordinates run up and a picture's rows run down: flip `v` in your shader.
+- With no speaker the sound is heard everywhere. With several, each ear takes the loudest.
+- `attenuation(...)` changes how distance takes it down; unset, it is full within 4 blocks and gone by 36.
+
+### Watching together
+
+A **watch party** is a networked object ([`NETWORKING.md`](NETWORKING.md)): the server keeps the film's time, and each
+client keeps its own player to it, within a tenth of a second, through pauses, seeks, stalls and late arrivals.
+
+```java
+// On the server
+CgWatchParty party = CgWatchParty.spawn(CgAnchor.at(level, x, y, z), player);   // player may drive it
+party.load("https://example.com/film.mp4");
+party.queue("https://example.com/next.mp4");
+
+// On each client, once: put each party's picture somewhere
+CgWatchParty.onPlayer(
+        (object, watched) -> screens.put(object, CgMediaScreen.of(watched.media()).show(wall, "_MainTex")),
+        object -> screens.remove(object).close());
+```
+
+- **Who may drive it:** the owner, operators (the permission `crystalgraphics:media.party`), or everyone after
+  `anyone(true)`. A client asks with `CgWatchParty.askPlaying`, `askSeek`, `askSpeed`, `askQueue` and `askNext`; the
+  server ignores an ask from anybody else.
+- The address is opened as one a server named (`openFromServer`), with its limits.
+
+---
+
+## 15. Owning what an application plays
 
 A player holds decoders, threads and sound. Forget one `release()` on one way out of your screen, a crash included, and
 it plays on with nothing to stop it. A **host** is the safety net: everything an application plays belongs to one.
@@ -888,7 +1018,7 @@ Three things to know:
 
 ---
 
-## 13. Giving resources back: suspend
+## 16. Giving resources back: suspend
 
 A paused video still holds a decoder, its GPU surfaces, a voice and queued data. `suspend` gives them back and keeps
 the place, the tracks and the picture on screen.
@@ -906,7 +1036,7 @@ player.play();          // takes it up where it was; no seek events are told
 
 ---
 
-## 14. Testing without Minecraft
+## 17. Testing without Minecraft
 
 With no audio output a player runs silently and keeps time, so ordinary JUnit tests work. Two things to do yourself:
 hand it bytes, and drain the job loop, which is what delivers events.
@@ -933,7 +1063,7 @@ The decoding libraries are needed here too, as they are in the game. WAV is the 
 
 ---
 
-## 15. Performance and debugging
+## 18. Performance and debugging
 
 ### What it costs
 
@@ -997,7 +1127,7 @@ Every flag is in [`DEBUG_FLAGS.md`](DEBUG_FLAGS.md).
 
 ---
 
-## 16. What it does not do
+## 19. What it does not do
 
 Check this before you promise a feature.
 
@@ -1006,12 +1136,11 @@ Check this before you promise a feature.
 | DRM (encrypted media such as Netflix's) and SAMPLE-AES | it raises `ERROR` |
 | DASH, and pushing your own segments (Media Source Extensions) | HLS is the streaming format |
 | HDR output | HDR is tone mapped to SDR |
-| Surround output | sound is mixed to stereo |
 | Recording and encoding | it only plays |
 
 ---
 
-## 17. Questions people ask
+## 20. Questions people ask
 
 ### A media player or `CgSounds`?
 
