@@ -1,30 +1,649 @@
-# Media: video and sound
+# Media — the guide
 
-`com.crystalgraphics.media` plays video and sound files, web addresses, HLS streams and bytes in memory, as a browser's
-media element does. Sounds by name, in the world or in a mix are [`AUDIO.md`](AUDIO.md).
+CrystalGraphics plays video and sound for you, on every version and loader it runs on. You give it a file, an address
+or bytes and get back a **player**: play, pause, seek, and a picture to draw each frame. You never start a process,
+write a decode thread, upload a texture or keep sound and pictures in step.
 
-## Play something
+**It is a full playback engine, built the way a browser's and mpv's are.** The picture you draw is the last step of a
+pipeline with an audio master clock, cadence-matched frame scheduling, hardware decoding, HDR tone mapping, adaptive
+streaming and subtitle rendering behind it ([what is inside](#built-like-a-browsers-player)).
 
-```java
-CgMediaPlayer player = CgMedia.open("mymod:videos/intro.mp4");   // an asset, a file, a URL or a data: URL
-player.on(CgMediaEvent.ENDED, () -> close());
-player.play();
+It plays:
 
-// each redraw
-CgTexture picture = player.frame(recording);                     // null until there is one
-if (picture != null) canvas.image(picture, x, y, w, h);
+- **Files and addresses**: an asset in your mod, a file on disk, `http(s)`, `data:` URLs, bytes in memory.
+- **Streams**: HLS playlists, with the quality following the connection.
+- **YouTube**, through the `yt-dlp` the player has installed.
 
-player.release();                                                // when you are done with it
+Game sounds (by name, in the world, riding an entity, music, mixes) are a different system with its own guide,
+[`AUDIO.md`](AUDIO.md). This page is for *media*: something with a length that a person watches or listens to.
+
+This page is written for someone who has never played a video from code. Read sections 1 to 3 first: they give you the
+words and the picture that everything else uses. After that, jump to what you need.
+
+## Built like a browser's player
+
+Chromium, mpv and VLC are not one decoder call. They are a pipeline, and each stage is a solved problem. This engine
+uses the same libraries where there are libraries, and ports the same algorithms where there is only source.
+
+### From file to screen
+
+| Stage | What happens here | Shared with |
+|---|---|---|
+| **Read** | range requests, read-ahead, HLS segments held for seeking back; a server's address is proxied | HTTP and HLS (RFC 8216) |
+| **Demux and decode** | FFmpeg 9.1 and dav1d, on their own threads, as many as the picture's size needs | FFmpeg: Chromium, mpv, VLC. dav1d: Chromium, Firefox, VLC. The thread count is Chromium's |
+| **Hardware decode** | D3D11VA, VA-API, VideoToolbox; on Windows the picture stays on the card to the screen | the operating system APIs browsers and mpv use |
+| **Clock** | the sound is the master clock, less the output's latency | the default of mpv and ffplay |
+| **Frame scheduling** | each redraw picks the frame by cadence, else by coverage; late ones are dropped | a port of Chromium's `VideoRendererAlgorithm` and `VideoCadenceEstimator` |
+| **Speed changes** | WSOLA time stretching, pitch unchanged | Chromium's window and search; mpv's `scaletempo2` descends from the same code |
+| **Colour** | matrix, range, depth and chroma siting per file; PQ and HLG tone mapped | the standards below |
+| **Subtitles** | libass for ASS; WebVTT and SubRip with their placement and styling | libass: mpv, VLC |
+| **Adaptive streaming** | bandwidth estimated from what arrives; switches between segments without losing a frame | a port of hls.js's estimator and rules |
+| **Background** | pictures stop decoding when not drawn; idle players give their decoders back | how Chromium treats hidden and idle players |
+
+### Standards it follows
+
+| Area | Standard |
+|---|---|
+| Behaviour, names, states and events | HTML media element (WHATWG) |
+| Streaming | HLS, RFC 8216: byte ranges, fMP4, alternate audio, AES-128 |
+| Colour matrices and range | ITU-R BT.601, BT.709, BT.2020, signalled as ISO/IEC 23091 |
+| HDR | SMPTE ST 2084 (PQ), ARIB STD-B67 (HLG, BT.2100), BT.2390's tone curve, SDR white at 203 nits |
+| Subtitles | WebVTT (W3C), SubRip, ASS/SSA |
+
+A file that does not say which colours it uses is read as other players read it: HD and up is BT.709, smaller is BT.601.
+
+### What that buys you
+
+- **Lip sync is tested, not assumed**: a clip that flashes and beeps keeps each flash within 20 ms of its beep at
+  normal speed, 1.5x and 2x. ITU-R BT.1359 puts the point where viewers notice at about 45 ms early or 125 ms late.
+- **Smooth motion**: 24 fps film on a 60 or 144 Hz screen is shown in a steady cadence, not whichever frame is newest.
+- **Colours as authored**: 8 and 10 bit, limited and full range, and HDR files that do not look washed out.
+- **The game never stalls**: nothing on your thread reads, decodes or waits, and the audio thread never allocates.
+
+What it does not do is listed in [§17](#17-what-it-does-not-do).
+
+## If you have used `<video>` in a browser
+
+The player is the HTML media element without the page. The names, states and events are the same on purpose.
+
+```javascript
+const clip = new Audio("song.opus");
+clip.addEventListener("ended", () => button.textContent = "Play again");
+clip.loop = true;
+clip.volume = 0.5;
+clip.play();
+clip.currentTime = 12.5;
 ```
 
-- Commands and getters are safe from any thread; times are seconds; events arrive on the thread that opened it.
-- `openOnPlay(url)` fetches nothing until `play()` or a seek. `openFromServer` is for an address a server names.
-- A video nobody has drawn for a second keeps its sound and stops decoding pictures.
+```java
+CgMediaPlayer clip = CgMedia.open("mymod:music/song.opus");
+clip.on(CgMediaEvent.ENDED, () -> button.text("Play again"));
+clip.loop(true);
+clip.volume(0.5f);
+clip.play();
+clip.seek(12.5);
+```
 
-## Suspend
+| HTML | Here |
+|---|---|
+| `new Audio(url)`, `<video src>` | `CgMedia.open(url)` |
+| `preload="none"` | `CgMedia.openOnPlay(url)` |
+| `currentTime = t` | `seek(t)`; `currentTime()` reads it |
+| `playbackRate = 1.5` | `playbackRate(1.5)`, at the same pitch |
+| `readyState`, `error` | `readyState()`, `error()` |
+| `textTracks`, `track.mode = "showing"` | `textTracks()`, `textTrack(index)` |
+| removing the element | `release()`, which you must call |
 
-A paused player can give back its decoders, their surfaces, its voice and its queued packets, and keep its place, its
-tracks and the picture on screen.
+The two differences that matter: **you draw the picture yourself** ([§7](#7-drawing-video)), and **nothing frees a
+player for you** unless it belongs to a host ([§12](#12-owning-what-an-application-plays)).
+
+### What goes away
+
+| The struggle | Doing it by hand | Here |
+|---|---|---|
+| **Shipping a decoder** | a native library per platform, or asking players to install one | decoders come with the engine, for five platforms |
+| **Keeping sound and pictures together** | a clock, a queue, dropping and repeating frames | the sound is the clock; pictures are chosen to match it |
+| **Never stalling the game** | threads for reading, decoding and audio, and their locks | every command returns at once |
+| **Getting frames onto the GPU** | colour conversion, upload buffers, formats per driver | `frame()` hands you a texture |
+| **Decoding on the graphics card** | a different API per operating system | automatic where it helps, and the picture stays on the card |
+| **Network video** | range requests, buffering, playlists, switching quality | the same `open` call |
+| **Subtitles** | parsing three formats and styling them | parsed for you, ASS drawn into the picture |
+| **Untrusted files** | a server names a file that exhausts the client's memory | size limits by where a file came from |
+| **Cleaning up** | a release on every path out of your screen | one host ends everything an application played |
+
+## Contents
+
+1. [The words you need](#1-the-words-you-need)
+2. [Quick start](#2-quick-start)
+3. [The picture](#3-the-picture)
+4. [Opening](#4-opening)
+5. [Controlling playback](#5-controlling-playback)
+6. [States, events and errors](#6-states-events-and-errors)
+7. [Drawing video](#7-drawing-video)
+8. [Tracks and qualities](#8-tracks-and-qualities)
+9. [Subtitles](#9-subtitles)
+10. [Network video](#10-network-video)
+11. [YouTube](#11-youtube)
+12. [Owning what an application plays](#12-owning-what-an-application-plays)
+13. [Giving resources back: suspend](#13-giving-resources-back-suspend)
+14. [Formats and platforms](#14-formats-and-platforms)
+15. [Testing without Minecraft](#15-testing-without-minecraft)
+16. [Performance and debugging](#16-performance-and-debugging)
+17. [What it does not do](#17-what-it-does-not-do)
+18. [Questions people ask](#18-questions-people-ask)
+
+---
+
+## 1. The words you need
+
+| Word | What it is | Class |
+|---|---|---|
+| **Player** | One thing playing: its file, its place, its volume, its tracks. | `CgMediaPlayer` |
+| **Source** | Where the bytes come from: an asset, a file, an address, memory. | `CgMedia` opens it |
+| **Event** | Something the player tells you: it loaded, it ended, it stalled. | `CgMediaEvent` |
+| **Ready state** | How much is ready to play, from nothing to enough to play through. | `CgMediaPlayer.ReadyState` |
+| **Track** | One stream inside a file: a picture, a language of sound, a subtitle. | `CgMediaTrack` |
+| **Quality** | One size and bit rate a stream is offered in. | `CgMediaQuality` |
+| **Cue** | One subtitle, with its times and placement. | `CgTextCue` |
+| **Frame** | The picture for this redraw, as a texture. | `CgMediaPlayer.frame` |
+| **Host** | Everything one application plays, muted and ended together. | `CgMediaHost` |
+| **Suspend** | A paused player giving back its decoders and keeping its place. | `CgMediaPlayer.suspend` |
+| **Caps** | How large a file may be before it is refused. | `CgMediaCaps` |
+
+---
+
+## 2. Quick start
+
+### Play a sound file
+
+```java
+CgMediaPlayer music = CgMedia.open("mymod:music/theme.ogg");   // assets/mymod/music/theme.ogg
+music.loop(true);
+music.play();
+...
+music.release();                                               // when your screen closes
+```
+
+### Play a video
+
+```java
+CgMediaPlayer video = CgMedia.open("https://example.com/trailer.mp4");
+video.play();
+
+// each redraw, on the render thread, inside a frame
+CgTexture picture = video.frame();
+if (picture != null) canvas.image(picture, x, y, width, height);   // null until the first picture
+
+video.release();
+```
+
+### React to what happens
+
+```java
+video.on(CgMediaEvent.LOADEDMETADATA, () -> title.text(video.title()));
+video.on(CgMediaEvent.ENDED, () -> button.text("Play again"));
+video.on(CgMediaEvent.ERROR, () -> status.text(video.error().message()));
+```
+
+`title`, `button`, `status` and `canvas` are yours: a player has no interface of its own. Everything else on this page
+builds on these three.
+
+---
+
+## 3. The picture
+
+**You give orders; the player does the work somewhere else and tells you what happened.**
+
+```
+your code ── play / pause / seek ──▶ CgMediaPlayer
+                                       │
+        demux thread ── reads the file or the network ──▶ packets
+        media thread ── decodes sound ──▶ the mixer ──▶ speakers      (the clock)
+        video workers ── decode pictures ──▶ frames
+                                       │
+your redraw ◀── frame(): the picture that matches what is being heard
+your thread ◀── events: loaded, playing, waiting, ended, error
+```
+
+So a command never blocks, and a getter right after one shows what you asked, not what has finished: after
+`seek(30)`, `currentTime()` answers 30 while `seeking()` is still true.
+
+### Threads
+
+| Call | Thread |
+|---|---|
+| Commands (`play`, `seek`, `volume`, ...) and getters | any |
+| `frame(recording)` | whichever records your draw, one at a time |
+| `frame()` | the render thread, inside a frame and outside any recording |
+| Events and listeners | the thread that **opened** the player, as its job loop drains (a client's frame thread does) |
+
+Register listeners straight after opening, and open on the thread that should hear them.
+
+---
+
+## 4. Opening
+
+### Where it can come from
+
+```java
+CgMedia.open("mymod:videos/intro.mp4");                  // a resource id: an asset of a mod or pack
+CgMedia.open("/home/sam/clips/run.mkv");                 // an absolute path to a file
+CgMedia.open("https://example.com/clip.webm");           // the web
+CgMedia.open("https://example.com/live/index.m3u8");     // an HLS playlist
+CgMedia.open("data:audio/wav;base64,UklGR...");          // a data: URL, up to 32 MB
+CgMedia.open(file.name(), file.bytes());                 // bytes already in memory; the name is for error messages
+```
+
+Opening returns at once. A file that is missing or unreadable raises `ERROR` later; nothing is thrown at you.
+
+Bytes passed to `open(name, bytes)` are not copied, so leave the array as it is while the player lives.
+
+### An address a server gave you
+
+A server can show your players a screen that names a video. Never open such an address directly:
+
+```java
+CgMediaPlayer clip = CgMedia.openFromServer(urlFromTheServer);
+```
+
+- A web address is fetched **by the server** and sent over the game's connection, so the client never connects to it.
+- A file path is refused: a server cannot read a player's disk.
+- The strict size limits apply.
+
+An address already marked with `CgWeb.ofServer` behaves the same through plain `open`.
+
+### Only when played
+
+A page of twenty videos should not fetch twenty videos:
+
+```java
+CgMediaPlayer trailer = CgMedia.openOnPlay(url);   // nothing is fetched
+trailer.play();                                    // now it opens
+```
+
+Its duration and size are unknown until then. `deferred()` says whether it is still waiting.
+
+### Warming up
+
+The first file opened waits about a second for the decoding libraries to load. Where something is likely to play, load
+them early, on a worker:
+
+```java
+CgMedia.warm();   // returns at once; a second call does nothing
+```
+
+### Size limits
+
+How large a file may be depends on who it is from, and is decided for you:
+
+| From | Limits | |
+|---|---|---|
+| your mod, the player's computer | `CgMediaCaps.local()` | up to 8K |
+| a server, the web, bytes you passed | `CgMediaCaps.strict()` | 9,437,184 pixels a frame, 48 tracks |
+
+A file over them raises `ERROR`. Length is not limited: a file is read as it plays.
+
+---
+
+## 5. Controlling playback
+
+```java
+player.play();              // on one that ended, starts again from the beginning
+player.pause();
+player.seek(12.5);          // seconds, kept within the file; playing or paused as it was
+player.step(1);             // pause and show the next picture; step(-1) the one before
+player.playbackRate(1.5);   // 0.25 to 4, at the same pitch; heard within half a second
+player.loop(true);
+player.volume(0.5f);        // 0 to 1
+player.muted(true);
+player.pausesWithGame(true);   // held while the game is paused, without paused() becoming true
+player.release();           // stops and frees everything; nothing is heard from it afterwards
+```
+
+| Reading | Answers |
+|---|---|
+| `currentTime()` | seconds: what has been heard, or where a seek is going |
+| `duration()` | seconds, **NaN** until the metadata is read and where the file does not say |
+| `paused()`, `ended()`, `seeking()` | what it says |
+| `buffered()` | how far from the start is ready, in seconds, for a seek bar's grey part |
+| `videoWidth()`, `videoHeight()`, `frameRate()` | 0 before the metadata, and for sound |
+| `hasAudio()`, `hasVideo()`, `title()` | what is in the file |
+
+Check `duration()` before dividing by it:
+
+```java
+double length = player.duration();
+bar.value(Double.isNaN(length) ? 0 : player.currentTime() / length);
+```
+
+### A seek bar that follows the pointer
+
+Dragging should show the picture under the pointer where that costs nothing, and wait for the release where it would
+fetch from the network:
+
+```java
+if (!dragging || !player.seeking() && player.seeksAtOnce(at)) player.seek(at);
+```
+
+`seeksAtOnce` is true for anything not streamed, and for parts of a stream already held.
+
+### Volume
+
+A player's own `volume` sits under the game's **media** volume (`CgSoundClass.MEDIA.volume(level)`) and under its host's
+([§12](#12-owning-what-an-application-plays)). Yours is one factor of three.
+
+---
+
+## 6. States, events and errors
+
+### Events
+
+| Event | When |
+|---|---|
+| `LOADEDMETADATA`, `DURATIONCHANGE` | duration, size and title are known |
+| `LOADEDDATA` | the first sound or picture is decoded |
+| `CANPLAY` | enough to play for a moment |
+| `CANPLAYTHROUGH` | enough to play without stopping, unless the network falls behind |
+| `PLAY` / `PAUSE` | somebody asked it to play, or it stopped being asked |
+| `PLAYING` | sound and pictures are actually moving |
+| `WAITING` | stopped for want of data; `PLAYING` follows |
+| `SEEKING` / `SEEKED` | a seek started, and arrived |
+| `TIMEUPDATE` | about four times a second while playing, and after a pause or a seek |
+| `ENDED` | reached the end without looping |
+| `VOLUMECHANGE`, `RATECHANGE` | what it says |
+| `CUECHANGE` | `activeCues()` changed |
+| `ERROR` | it cannot go on |
+
+`PLAY` is not `PLAYING`. Show a pause button from `PLAY`, and a spinner from `WAITING` until `PLAYING`:
+
+```java
+player.onEvent(event -> {                       // every event through one listener
+    if (event == CgMediaEvent.WAITING) spinner.show();
+    if (event == CgMediaEvent.PLAYING) spinner.hide();
+});
+```
+
+### Ready state
+
+`readyState()` goes `HAVE_NOTHING` → `HAVE_METADATA` → `HAVE_CURRENT_DATA` → `HAVE_FUTURE_DATA` → `HAVE_ENOUGH_DATA`,
+as HTML's does. Use it where you missed the event: a screen reopened over a player that loaded long ago.
+
+### Errors
+
+An error is final. `error()` has a code and a message for a log:
+
+| Code | Means | What to offer |
+|---|---|---|
+| `NETWORK` | the bytes could not be fetched | try again, with a new player |
+| `DECODE` | a decoder failed part way | another quality or source |
+| `SRC_NOT_SUPPORTED` | not a media file the engine reads, over its size limits, or no decoder for this platform | open it elsewhere |
+
+```java
+player.on(CgMediaEvent.ERROR, () -> {
+    CgMediaError why = player.error();
+    LOGGER.warn("{}: {}", why.code(), why.message());       // the message is for you, not for the player
+    status.text(why.code() == CgMediaError.Code.NETWORK ? "Could not load. Try again" : "This file cannot be played");
+});
+```
+
+---
+
+## 7. Drawing video
+
+Ask for the picture every time you redraw, and draw what you get. `frame()` is not "the last thing decoded": it is the
+frame that belongs on screen for this redraw, matched to the sound being heard, converted from the file's colours.
+
+```java
+CgTexture picture = player.frame();                       // render thread, outside any recording
+if (picture != null) canvas.image(picture, x, y, w, h);
+```
+
+Inside a recorded paint, use the recording form, so the upload is part of the same frame:
+
+```java
+CgTexture picture = player.frame(recording);
+```
+
+- **`null` is normal**: before the first picture, and always for sound.
+- **Asking is what keeps pictures decoding.** A video nothing has drawn for a second stops decoding pictures and keeps
+  its sound, so an off-screen video costs little without you doing anything.
+- **Keep its shape.** Use `videoWidth()` and `videoHeight()` to letterbox.
+- The texture is the player's. Do not keep it past the redraw, and do not delete it.
+
+### The picture as pixels
+
+To copy or save the frame on screen:
+
+```java
+player.snapshot()
+        .then(picture -> CgClipboard.write(Collections.singletonMap(CgClipboard.BITMAP, picture.bitmap())))
+        .onError(e -> toast("Nothing to copy"));          // none has been drawn yet
+
+player.snapshot().then(picture -> save(picture.png()));
+```
+
+`picture.fitted(320)` makes a smaller one first. The conversion runs off your thread; `png()` compresses on the thread
+that calls it.
+
+### Hover pictures for a seek bar
+
+```java
+CgMediaThumbnails previews = player.thumbnails();
+CgTexture preview = previews.at(hoveredSeconds);          // every redraw while hovered
+if (preview != null) canvas.image(preview, x, y, previews.width(), previews.height());
+```
+
+A file gets up to a hundred pictures along it; a stream gets one every two seconds. They are made as they are asked
+for and released with the player. Ask once `duration()` is known.
+
+### A waveform for sound
+
+```java
+CgWaveform wave = CgWaveform.read("mymod:music/theme.ogg", 512);   // 512 bars
+wave.onChange(this::repaint);                                      // as it fills, and once when done
+
+for (int i = 0; i < wave.filled(); i++) bar(i, wave.min(i), wave.max(i));   // -1 to 1
+...
+wave.cancel();                                                     // no longer shown
+```
+
+It reads the file once, off your thread, and an hour of sound costs the same memory as a second. It needs no player.
+
+---
+
+## 8. Tracks and qualities
+
+### Languages of sound
+
+```java
+for (int i = 0; i < player.audioTracks().size(); i++) {
+    CgMediaTrack track = player.audioTracks().get(i);
+    int index = i;
+    menu.item(track.label() + " (" + track.language() + ")", () -> player.audioTrack(index));
+}
+```
+
+The player carries on from where it was.
+
+### Qualities of a stream
+
+`qualities()` is empty for a plain file, and lowest first for a stream that offers several:
+
+```java
+menu.item("Auto", () -> player.quality(-1));
+for (int i = 0; i < player.qualities().size(); i++) {
+    int index = i;
+    menu.item(player.qualities().get(i).height() + "p", () -> player.quality(index));
+}
+```
+
+| Call | Answers |
+|---|---|
+| `quality()` | the one you kept, or -1 for Auto |
+| `playingQuality()` | the one being fetched now; seen once what came before it has played |
+| `connectionSpeed()` | bits a second, as Auto goes by it |
+
+**Know the height you want before it opens?** Say so, or it opens one quality and then another:
+
+```java
+CgMediaPlayer player = CgMedia.openOnPlay(url);
+player.startingQuality(480);   // the tallest no taller than 480
+player.play();
+```
+
+---
+
+## 9. Subtitles
+
+Tracks inside the file and ones you add are the same list. **None shows until you ask.**
+
+```java
+player.on(CgMediaEvent.CUECHANGE, () -> caption.text(join(player.activeCues())));
+player.addTextTrack("https://example.com/en.vtt", "en", "English");
+player.textTrack(0);     // show it; textTrack(-1) hides
+```
+
+| Format | Who draws it |
+|---|---|
+| WebVTT, SubRip | **you**, from `activeCues()` |
+| ASS / SSA | the player, into the video's picture, styled as written. `activeCues()` stays empty |
+
+### Drawing cues
+
+A cue knows when it shows, where it was placed, and how its words look:
+
+```java
+for (CgTextCue cue : player.activeCues()) {
+    for (CgCueSpan run : cue.spans()) draw(run.text(), run.color(), run.italic(), run.bold());
+}
+```
+
+`cue.plain()` is the words alone. `spans()` also carries ruby text and colour classes; `color()` is ARGB, and 0 where
+the cue names none.
+
+### Adding tracks
+
+| Call | For |
+|---|---|
+| `addTextTrack(url, language, label)` | a file or address, read now; it appears with a `CUECHANGE` |
+| `addTextTrack(bytes, language, label)` | a file already in memory |
+| `addTextTrackFromServer(url, language, label)` | an address a server named |
+| `addTextTrackOnDemand(callable, language, label)` | listed at once, read when first shown: for a site with forty languages |
+
+### Keeping ASS clear of your controls
+
+ASS is part of the picture, so you cannot move it yourself. Say how much your controls cover:
+
+```java
+player.subtitleLift(barShown ? barOverPicture / pictureHeight : 0);   // before frame(), each redraw
+```
+
+And pass the size you draw at, so ASS stays sharp when your view is larger than the video:
+
+```java
+CgTexture picture = player.frame(recording, devicePixelsWide, devicePixelsHigh);
+```
+
+---
+
+## 10. Network video
+
+The same `open` call. What happens underneath:
+
+- **A single file** is read by range requests, so a seek does not download what is before it. A site that takes no
+  ranges is read from the start, and seeking forward waits.
+- **An HLS playlist** is followed segment by segment, and the quality follows the connection. What was fetched of a
+  recorded stream is held, so seeking back costs nothing.
+- **Nothing is written to disk.**
+- The player's web settings and the engine's web policy apply, as they do to every request the engine makes.
+
+Draw these three, and a network video feels right:
+
+```java
+bar.buffered(player.buffered() / player.duration());            // the grey part
+spinner.visible(!player.paused()
+        && player.readyState().compareTo(CgMediaPlayer.ReadyState.HAVE_FUTURE_DATA) < 0);
+if (!player.seeking() && player.seeksAtOnce(at)) player.seek(at);
+```
+
+---
+
+## 11. YouTube
+
+The engine ships nothing of YouTube's and downloads nothing for it. It asks the **`yt-dlp` the player installed** where
+a video plays from, and plays that.
+
+```java
+if (CgYouTube.plays(link) && CgYouTube.installed()) {
+    CgYouTube.standBy();                 // once a play button is in sight: the press skips yt-dlp's start-up
+    CgYouTube.look(link)                 // at the press
+            .then(found -> {
+                CgMediaPlayer player = CgMedia.open(found.best());
+                for (CgYouTubeVideo.Caption caption : found.captions()) {
+                    player.addTextTrackOnDemand(() -> CgYouTube.captions(caption), caption.language(), caption.label());
+                }
+                player.play();
+            })
+            .onError(e -> status.text(e.detail()));
+}
+```
+
+- Where it is not installed, `CgYouTube.INSTALL` is the command for the player's system: show it, or open the page in
+  a browser.
+- The addresses expire after some hours and work only from the machine that asked. Keep the link, not the answer.
+- If an answer will not play, `CgYouTube.lookAgain(link)` asks afresh and in full.
+- Never pass it a link a server named.
+
+---
+
+## 12. Owning what an application plays
+
+A player holds decoders, threads and sound. Forget one `release()` on one way out of your screen, a crash included, and
+it plays on with nothing to stop it. A **host** is the safety net: everything an application plays belongs to one.
+
+```java
+CgMediaHost host = new CgMediaHost();
+try (CgMediaHost.Running ignored = host.makeCurrent()) {
+    CgMedia.open("mymod:videos/intro.mp4").play();               // the host's
+    CgSounds.loop(HUM, CgSoundClass.AMBIENT, 0.6f);              // so is this
+}
+host.muted(true);                                                // both silent, playing on
+if (host.audible()) showSpeaker(host.muted());
+host.close();                                                    // both ended, the player released
+```
+
+A UI toolkit makes the right host current whenever your code runs (`CgMediaHost.resolveWith`), so applications do
+nothing at all.
+
+| Call | Does |
+|---|---|
+| `muted(true)`, `volume(0.5f)` | over everything held, and whatever is given later |
+| `audible()` | whether it is making sound, or would be but for being muted: for a speaker mark. Ask a few times a second |
+| `stopAll()` | releases every player, stops every sound, pops every mix |
+| `close()` | `stopAll`, and anything given afterwards ends at once |
+
+Three things to know:
+
+- **A one-off interface sound** (`CgSoundClass.UI`) is not held, so the click that closes your window is heard out.
+- **Work on another thread** must carry its host, or what it plays belongs to nobody:
+
+  ```java
+  CgMediaHost mine = CgMediaHost.current();          // while your application's code runs
+  CgJob.executor(CgJobLane.LATENCY).execute(() -> {
+      try (CgMediaHost.Running ignored = mine.makeCurrent()) {
+          CgSounds.play2D("mymod:sounds/done.ogg", CgSoundClass.SFX, 1f, 1f);
+      }
+  });
+  ```
+
+- **`release()` is still yours** for a player you are done with while the application runs on.
+
+---
+
+## 13. Giving resources back: suspend
+
+A paused video still holds a decoder, its GPU surfaces, a voice and queued data. `suspend` gives them back and keeps
+the place, the tracks and the picture on screen.
 
 ```java
 if (hidden && player.paused()) player.suspend();
@@ -32,38 +651,169 @@ if (hidden && player.paused()) player.suspend();
 player.play();          // takes it up where it was; no seek events are told
 ```
 
-`suspend()` answers false while it plays, seeks or has not loaded. A seek or `resume` through `play` undoes it.
+- It answers `false`, and does nothing, while the player plays, seeks or has not loaded.
+- `play()` or a seek undoes it. `suspended()` says which state it is in.
+- Do it after a while, not on every pause: coming back costs about what a seek does. Fifteen seconds of being paused
+  is a reasonable wait.
 
-## One application's media: `CgMediaHost`
+---
 
-Everything an application plays belongs to a host: its players and its `CgSounds`. It has one mute and volume over them,
-says whether the application is audible, and ends them together.
+## 14. Formats and platforms
+
+| | |
+|---|---|
+| Containers | MP4 and MOV, Matroska and WebM, MPEG-TS, Ogg, MP3, WAV, FLAC |
+| Video | H.264, VP8, VP9, AV1; H.265 only by the operating system or the GPU |
+| Sound | AAC, MP3, Opus, Vorbis, FLAC, AC-3, E-AC-3, PCM, A-law, µ-law |
+| Subtitles | WebVTT, SubRip, ASS and SSA |
+| Streams | HLS |
+
+Decoders are built for five platforms. Where there is none, or a codec is outside this list, the player raises
+`SRC_NOT_SUPPORTED`.
+
+### Decoding on the graphics card
+
+On Windows, H.264, VP9, AV1 and H.265 can decode on the GPU. It is automatic: used from 720p where the picture can
+stay on the card, and from 1080p where it has to be copied back, because below that it costs more than it saves. Where
+the card refuses a file, the CPU decodes it. `hardwareDecoding()` says which happened.
+
+H.265 needs the operating system or the card everywhere (Windows, Linux through VA-API, macOS through VideoToolbox),
+and fails where neither can.
+
+---
+
+## 15. Testing without Minecraft
+
+With no audio output a player runs silently and keeps time, so ordinary JUnit tests work. Two things to do yourself:
+hand it bytes, and drain the job loop, which is what delivers events.
 
 ```java
-CgMediaHost host = new CgMediaHost();
-try (CgMediaHost.Running ignored = host.makeCurrent()) {
-    CgMedia.open("mymod:videos/intro.mp4").play();               // the host's
-    CgSounds.loop(HUM, CgSoundClass.AMBIENT, 0.6f);              // the host's
+@Test
+public void aShortSoundEnds() throws Exception {
+    CgMediaPlayer player = CgMedia.open("beep.wav", halfASecondOfSilence());   // WAV bytes your test builds
+    AtomicBoolean ended = new AtomicBoolean();
+    player.on(CgMediaEvent.ENDED, () -> ended.set(true));
+    player.play();
+
+    for (int i = 0; i < 500 && !ended.get(); i++) {
+        CgJobLoop.current().drain();      // events arrive here
+        Thread.sleep(10);
+    }
+
+    assertTrue(ended.get());
+    player.release();
 }
-host.muted(true);                                                // both silent, playing on
-if (host.audible()) showSpeaker();
-host.close();                                                    // both ended
 ```
 
-A UI toolkit names the host of whatever code is running (`CgMediaHost.resolveWith`), so applications do nothing. In
-CrystalGUI that is `UIDocument.media()`, ended when the application closes or crashes.
+The decoding libraries are needed here too, as they are in the game. WAV is the easiest format to build by hand.
 
-- A one-shot sound in `CgSoundClass.UI` is not held, so the click that closes an application is heard out.
-- Work on another thread takes `CgMediaHost.current()` first and makes it current there, or its media is nobody's.
+---
 
-## How it is put together
+## 16. Performance and debugging
 
-| Part | Job |
+### What it costs
+
+- **Out of sight**: pictures stop decoding after a second without `frame()`. Sound carries on.
+- **Paused**: almost nothing decodes, but memory is held until you suspend it.
+- **Many at once**: frames are pooled per player (5, growing to 12 while decoding runs dry).
+- **Network**: up to `crystalgraphics.media.cacheMb` (32 MB) kept to seek back over.
+
+### Measured
+
+CPU milliseconds per second of playback, eight videos at once, RTX 4070 SUPER:
+
+| Eight of | CPU decode | GPU decode |
+|---|---|---|
+| 480p H.264, OpenGL / Vulkan | 1141 / 1187 | 708 / 545 |
+| 720p H.264, OpenGL / Vulkan | 1809 / 1427 | 628 / 648 |
+| 1080p60 AV1 | about 5000 | about 900 |
+
+For a single player the difference is within noise, and the first picture arrives 60 to 80 ms later on the GPU.
+
+### What is it doing?
+
+| Question | Ask |
 |---|---|
-| `CgMediaPlayer` | the media element's behaviour: commands, states, events, tracks; owns the demux thread |
-| `CgMediaAudio` | its sound half: decoder, time stretch, voice, clock |
-| `CgMediaVideo` | its picture half: decode jobs, frame pool, choosing a frame |
-| `CgMediaHost` | what one application plays |
-| `demux/` | reading and decoding (FFmpeg, HLS) |
+| Is the GPU decoding? | `hardwareDecoding()` |
+| Is it keeping up? | `droppedFrames()`: pictures that came too late to be shown |
+| Why is the colour off? | `colourSpace()`, such as `bt709 / bt709` or `pq / bt2020` |
+| Why is the quality low? | `connectionSpeed()`, `playingQuality()` |
+| Why does it not play? | `readyState()`, `error()` |
 
-Threads and locks: `media/CLAUDE.md`.
+### Flags
+
+| `-Dcrystalgraphics.media.…` | Default | |
+|---|---|---|
+| `hardware` = `auto`, `on`, `off` | `auto` | decode video on the GPU |
+| `zeroCopy` | `true` | Windows: a GPU-decoded picture stays on the card |
+| `hls.height` | `1080` | the tallest variant of a stream that is picked |
+| `cacheMb` | `32` | memory kept to seek back over |
+| `maxPixels`, `maxStreams` | `9437184`, `48` | the limits for files from a server or the web |
+
+Every flag is in [`DEBUG_FLAGS.md`](DEBUG_FLAGS.md).
+
+### When nothing plays
+
+| You see | Usually |
+|---|---|
+| no events at all | opened on a thread whose job loop never drains |
+| `frame()` is always `null` | it is sound, or `play()` was never called on a deferred player |
+| picture but silence | muted, volume 0, the host muted, or the media volume at 0 |
+| `SRC_NOT_SUPPORTED` | the codec is outside the list, or the file is over its limits |
+| it keeps playing after your screen closed | no `release()` and no host |
+
+---
+
+## 17. What it does not do
+
+Check this before you promise a feature.
+
+| Not supported | What happens |
+|---|---|
+| DRM (encrypted media such as Netflix's) and SAMPLE-AES | it raises `ERROR` |
+| DASH, and pushing your own segments (Media Source Extensions) | HLS is the streaming format |
+| HLS streams whose timestamps restart at a discontinuity, as some ad insertion does | they do not play correctly |
+| A file's rotation tag, as phones write | the picture is shown as stored, so it may be sideways |
+| Non-square pixels, as some DVD and broadcast files have | the picture is shown at its stored size |
+| Interlaced video | not deinterlaced |
+| HDR output | HDR is tone mapped to SDR |
+| Surround output | sound is mixed to stereo |
+| Recording and encoding | it only plays |
+
+---
+
+## 18. Questions people ask
+
+### A media player or `CgSounds`?
+
+| You want | Use |
+|---|---|
+| A click, a hit, footsteps, a hum at a point in the world | `CgSounds` ([`AUDIO.md`](AUDIO.md)) |
+| The game's music, ducking, reverb, subtitles for sounds | `CgSounds` |
+| A video | a player |
+| A long recording with a seek bar, or a file a person picked | a player |
+| A GIF or an animated picture | neither: the engine's images (`com.crystalgraphics.media.image`) |
+
+### Does it work on a dedicated server?
+
+A server has nothing to show or hear, so do not open players there. A server that wants its players to watch something
+names an address, and each client opens it with `openFromServer`.
+
+### Can I play two things at once?
+
+Yes. Each has its own decoders, so suspend or release what nobody is watching.
+
+### Does pausing the game stop my video?
+
+Only if you asked: `pausesWithGame(true)`. An interface opened from the pause menu usually should keep playing.
+
+### How do I keep the last position?
+
+Read `currentTime()` before `release()`, and `seek` to it after opening the next one. You may seek straight away,
+before the file has loaded.
+
+### Where is the code?
+
+`com.crystalgraphics.media`: `CgMedia`, `CgMediaPlayer` and what is around them, each with examples in its javadoc.
+`demux` reads and decodes, `gpu` turns frames into textures, `subtitle` parses, `youtube` asks yt-dlp. Threads, locks
+and the rules for working on it are in that package's `CLAUDE.md`.

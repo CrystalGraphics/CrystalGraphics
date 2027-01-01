@@ -10,7 +10,7 @@ import java.nio.ByteOrder;
  * {@link CgMediaPlayer#snapshot()}.
  *
  * <pre>{@code
- * player.snapshot().then(picture -> CgClipboard.write(CgClipboard.BITMAP, picture.bitmap()));   // copy frame
+ * player.snapshot().then(picture -> CgClipboard.write(Collections.singletonMap(CgClipboard.BITMAP, picture.bitmap())));
  * player.snapshot().then(picture -> save(picture.png()));                                       // save frame
  * }</pre>
  */

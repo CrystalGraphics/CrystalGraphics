@@ -557,7 +557,7 @@ public final class CgMediaPlayer implements AutoCloseable {
      * thread's job loop.
      *
      * <pre>{@code
-     * player.snapshot().then(picture -> CgClipboard.write(CgClipboard.BITMAP, picture.bitmap()))
+     * player.snapshot().then(picture -> CgClipboard.write(Collections.singletonMap(CgClipboard.BITMAP, picture.bitmap())))
      *         .onError(e -> toast("Nothing to copy"));
      * }</pre>
      */
