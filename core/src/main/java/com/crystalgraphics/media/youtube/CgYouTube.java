@@ -182,6 +182,147 @@ public final class CgYouTube {
         return match.find() ? match.group(1) : null;
     }
 
+    /** One video of a playlist, as its listing names it; {@code length} as {@code "3:22"}, or empty. */
+    public record Listed(String id, String title, String channel, String length) {
+    }
+
+    private static final Pattern IN_LIST = Pattern.compile("[?&]list=([A-Za-z0-9_-]{2,64})(?![A-Za-z0-9_-])");
+
+    /**
+     * The playlist a video's link opens it in, such as YouTube's mix for it ({@code RD…}), or null.
+     *
+     * <pre>{@code
+     * String list = CgYouTube.playlist("https://www.youtube.com/watch?v=2_opjVlYhi4&list=RD2_opjVlYhi4");
+     * if (list != null) CgYouTube.listing(link).then(videos -> show(videos)).onError(e -> say(e.detail()));
+     * }</pre>
+     */
+    @Nullable
+    public static String playlist(String link) {
+        Matcher match = IN_LIST.matcher(link);
+        return id(link) != null && match.find() ? match.group(1) : null;
+    }
+
+    /**
+     * The videos of the playlist {@code link} is in, from where it stands, up to {@value #MOST_LISTED}, without looking
+     * any of them up: read from the watch page, which takes about a second, and asked of yt-dlp where the page does not
+     * say. Under the same consent as {@link #look}.
+     */
+    public static CgJob<List<Listed>> listing(String link) {
+        String id = id(link), list = playlist(link);
+        if (list == null) throw new IllegalArgumentException("Not a YouTube video in a playlist: " + link);
+        return CgJob.run(context -> list(id, list, context));
+    }
+
+    private static final int MOST_LISTED = 25;
+    private static final int MOST_PAGE = 8 << 20;
+
+    private static List<Listed> list(String id, String list, CgJobContext context) {
+        try (CgByteSource from = CgByteSource.open(watch(id) + "&list=" + list)) {
+            ByteArrayOutputStream page = new ByteArrayOutputStream();
+            ByteBuffer chunk = ByteBuffer.allocate(32 * 1024);
+            while (from.read(page.size(), chunk) >= 0 && page.size() <= MOST_PAGE) {
+                page.write(chunk.array(), 0, chunk.position());
+                chunk.clear();
+                context.throwIfCancelled();
+            }
+            List<Listed> videos = panel(new String(page.toByteArray(), StandardCharsets.UTF_8));
+            if (!videos.isEmpty()) return videos;
+        } catch (IOException unread) {
+            // Asked of yt-dlp below, which says why if it fails too
+        }
+        List<Path> programs = programs();
+        if (programs.isEmpty()) throw new IllegalStateException("the page did not say, and yt-dlp is not installed");
+        Path out = null, err = null;
+        Process process = null;
+        try {
+            out = Files.createTempFile("cg-youtube", ".json");
+            err = Files.createTempFile("cg-youtube", ".log");
+            process = run(programs.get(0), out, err, Arrays.asList("--yes-playlist", "--flat-playlist",
+                    "--playlist-end", String.valueOf(MOST_LISTED), "-J", "--", watch(id) + "&list=" + list));
+            await(process, out, context);
+            if (Files.size(out) > MOST_ANSWER) throw new IllegalStateException("yt-dlp answered too much");
+            String json = answer(text(out));
+            if (json.isEmpty()) throw new IllegalStateException(why(text(err)));
+            return listed(json);
+        } catch (IOException e) {
+            throw new IllegalStateException("yt-dlp could not be run: " + e.getMessage(), e);
+        } finally {
+            discard(process, out, err);
+        }
+    }
+
+    /** The videos in the playlist panel of a watch page, or none where it has no panel that reads. */
+    static List<Listed> panel(String page) {
+        List<Listed> videos = new ArrayList<>();
+        int at = page.indexOf("var ytInitialData = ");
+        int end = at < 0 ? -1 : page.indexOf(";</script>", at);
+        if (end < 0) return videos;
+        try {
+            panel(new JsonParser().parse(page.substring(page.indexOf('{', at), end)), videos);
+        } catch (RuntimeException unreadable) {
+            return new ArrayList<>();
+        }
+        return videos;
+    }
+
+    private static void panel(JsonElement element, List<Listed> into) {
+        if (element.isJsonArray()) {
+            for (JsonElement each : element.getAsJsonArray()) panel(each, into);
+        }
+        if (!element.isJsonObject()) return;
+        for (Map.Entry<String, JsonElement> each : element.getAsJsonObject().entrySet()) {
+            if (!each.getKey().equals("playlistPanelVideoRenderer")) {
+                panel(each.getValue(), into);
+                continue;
+            }
+            JsonObject video = each.getValue().getAsJsonObject();
+            String id = string(video, "videoId");
+            if (into.size() < MOST_LISTED && id.matches("[A-Za-z0-9_-]{11}")) {
+                into.add(new Listed(id, words(video, "title"), words(video, "shortBylineText"), words(video, "lengthText")));
+            }
+        }
+    }
+
+    /* A page's text: one string, or runs of them */
+    private static String words(JsonObject object, String name) {
+        JsonElement value = object.get(name);
+        if (value == null || !value.isJsonObject()) return "";
+        JsonElement runs = value.getAsJsonObject().get("runs");
+        if (runs == null || !runs.isJsonArray()) return string(value.getAsJsonObject(), "simpleText");
+        StringBuilder out = new StringBuilder();
+        for (JsonElement run : runs.getAsJsonArray()) out.append(string(run.getAsJsonObject(), "text"));
+        return out.toString();
+    }
+
+    private static String clock(JsonObject entry) {
+        JsonElement seconds = entry.get("duration");
+        if (seconds == null || !seconds.isJsonPrimitive()) return "";
+        int all = seconds.getAsInt(), hours = all / 3600;
+        String tail = String.format(Locale.ROOT, "%02d", all % 60);
+        return hours > 0 ? hours + ":" + String.format(Locale.ROOT, "%02d", all / 60 % 60) + ":" + tail : all / 60 + ":" + tail;
+    }
+
+    /** The videos in what {@code yt-dlp --flat-playlist -J} says of a playlist. */
+    static List<Listed> listed(String json) {
+        JsonElement entries;
+        try {
+            entries = new JsonParser().parse(json).getAsJsonObject().get("entries");
+        } catch (RuntimeException unreadable) {
+            throw new IllegalStateException("yt-dlp's answer could not be read", unreadable);
+        }
+        List<Listed> videos = new ArrayList<>();
+        if (entries == null || !entries.isJsonArray()) return videos;
+        for (JsonElement element : entries.getAsJsonArray()) {
+            if (!element.isJsonObject()) continue;
+            JsonObject entry = element.getAsJsonObject();
+            String id = string(entry, "id"), channel = string(entry, "channel");
+            if (!id.matches("[A-Za-z0-9_-]{11}")) continue;
+            videos.add(new Listed(id, string(entry, "title"), channel.isEmpty() ? string(entry, "uploader") : channel,
+                    clock(entry)));
+        }
+        return videos;
+    }
+
     private static CgYouTubeCache cache() {
         CgYouTubeCache kept = cache;
         if (kept == null) cache = kept = CgYouTubeCache.inCache();
@@ -316,13 +457,20 @@ public final class CgYouTube {
 
     /* To files, so nothing has to drain its pipes while it runs */
     private static Process start(Path program, boolean inFull, Path out, Path err, String... asked) throws IOException {
-        List<String> command = new ArrayList<>(Arrays.asList(program.toString(), "--ignore-config", "--no-playlist",
-                "--no-warnings", "--socket-timeout", "15", "--encoding", "utf-8"));
+        List<String> command = new ArrayList<>();
+        command.add("--no-playlist");
         // Half the time: the playlist needs no JavaScript run, and no other client asked. The single file does
         if (!inFull) command.add("--no-js-runtimes");
         // The answer on its own line, after every page it downloaded, in base64
         command.addAll(Arrays.asList("-J", "--dump-pages", "--no-quiet", "--no-progress"));
         command.addAll(Arrays.asList(asked));
+        return run(program, out, err, command);
+    }
+
+    private static Process run(Path program, Path out, Path err, List<String> asked) throws IOException {
+        List<String> command = new ArrayList<>(Arrays.asList(program.toString(), "--ignore-config", "--no-warnings",
+                "--socket-timeout", "15", "--encoding", "utf-8"));
+        command.addAll(asked);
         ProcessBuilder builder = new ProcessBuilder(command);
         builder.redirectOutput(out.toFile()).redirectError(err.toFile());
         // A game started before the install has a PATH without it, and yt-dlp finds its JavaScript runtime there
