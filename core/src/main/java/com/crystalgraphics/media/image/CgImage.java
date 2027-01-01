@@ -292,6 +292,33 @@ public final class CgImage {
     }
 
     /**
+     * When it next shows another frame on its own, in {@link CgFrameClock#seconds()}: {@code now} where that cannot be
+     * said yet, and positive infinity while it is not {@linkplain #animating() animating}. Ask once it has been drawn
+     * this frame.
+     *
+     * <pre>{@code
+     * double due = image.nextFrameAt(CgFrameClock.seconds());   // what is on screen stands until then
+     * }</pre>
+     */
+    public synchronized double nextFrameAt(double now) {
+        if (!animatingAt(now)) return Double.POSITIVE_INFINITY;
+        Content c = content;
+        long ms = source.playback.elapsedMs(now);
+        long next;
+        if (c.frames != null) {
+            CgImageTimeline times = framesTimeline();
+            long total = Math.max(1, times.totalMs());
+            int after = times.frameAt(ms) + 1;
+            next = ms - ms % total + (after < times.count() ? times.startMs(after) : total);
+        } else {
+            // A stream that has not stepped to the frame it owes is looked at again at once
+            if (timedFor != c || seeking || ms >= streamNextMs) return now;
+            next = streamNextMs;
+        }
+        return now + (next - ms) / 1000.0 / source.playback.speed();
+    }
+
+    /**
      * When each frame shows, whatever size it is drawn at, or null for a still and until its header is read.
      *
      * <pre>{@code

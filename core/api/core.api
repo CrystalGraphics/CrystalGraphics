@@ -2498,11 +2498,13 @@ com/crystalgraphics/api/canvas/CgCanvas
   method public layer ()Lcom/crystalgraphics/api/canvas/CgCanvasLayer;
   method public layer (FFFF)Lcom/crystalgraphics/api/canvas/CgCanvasLayer;
   method public live ()Lcom/crystalgraphics/api/canvas/CgCanvas;
+  method public live (D)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public liveDraws ()J
   method public loading ()Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public movable ()I
   method public movable (FFFFFF)I
   method public moved (IFFFFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;
+  method public nextChange ()D
   method public nodeOpacity (IF)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public nodeTransform (IFFFFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public opacity (F)Lcom/crystalgraphics/api/canvas/CgCanvas;
@@ -2546,6 +2548,7 @@ com/crystalgraphics/api/canvas/CgCanvas
   method public transform ([F)[F
   method public translate (FF)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public triangle (FFFFFF)Lcom/crystalgraphics/api/canvas/CgCanvasTriangle;
+  method public untimedLiveDraws ()J
   method public view (Lcom/crystalgraphics/render/view/CgView;FFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public,static precache (Lcom/crystalgraphics/render/precache/CgPipelineList;)V
   method public,static releaseAll ()V
@@ -12550,6 +12553,7 @@ com/crystalgraphics/media/image/CgImage
   method public loopCount ()I
   method public loops ()Z
   method public name ()Ljava/lang/String;
+  method public nextFrameAt (D)D
   method public playback ()Lcom/crystalgraphics/media/image/frames/CgImagePlayback;
   method public ready ()Z
   method public release ()V

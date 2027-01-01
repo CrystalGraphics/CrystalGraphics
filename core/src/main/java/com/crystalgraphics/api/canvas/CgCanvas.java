@@ -223,6 +223,7 @@ public final class CgCanvas {
         keptLayers.sweep();
         picturesPending = 0;
         return this;
+        nextChange = Double.POSITIVE_INFINITY;
     }
 
     /**
@@ -1391,6 +1392,34 @@ public final class CgCanvas {
      * <ul>
      *   <li>An effect reaches at most half the field's range past the edge ({@code CgPictureFields.range}); past it
      *       the shader clamps, as for a glyph.</li>
+    /**
+     * As {@link #live()}, for a draw known to stay as it is until {@code until}, in {@link CgFrameClock#seconds()}: an
+     * animated picture's next frame. Not kept by a chunk or a layer, but a whole frame holds until then.
+     *
+     * <pre>{@code
+     * canvas.live(image.nextFrameAt(CgFrameClock.seconds()));
+     * }</pre>
+     */
+    public CgCanvas live(double until) {
+        live();
+        timed++;
+        nextChange = Math.min(nextChange, until);
+        return this;
+    }
+
+    /**
+     * The soonest {@link #live(double)} named since {@link #begin}: while the clock is short of it, what this frame
+     * drew still stands, unless {@link #untimedLiveDraws()} rose too. Positive infinity where none did.
+     */
+    public double nextChange() {
+        return nextChange;
+    }
+
+    /** {@link #liveDraws()} that may differ on any frame: those no {@link #live(double)} counted. Rises only. */
+    public long untimedLiveDraws() {
+        return liveDraws() - timed;
+    }
+
      *   <li>A gradient step throws, naming it. A step whose material is still loading is skipped, and the canvas
      *       counts it as {@link #loading()}.</li>
      * </ul>
@@ -1441,7 +1470,8 @@ public final class CgCanvas {
     }
 
     /** Items that drew nothing yet, still loading: {@link #loading()}. Rises only. */
-    private long loading, live;
+    private long loading, live, timed;
+    private double nextChange = Double.POSITIVE_INFINITY;
     /** Pictures with more than one frame drawn: what was kept with one is drawn again when playback is changed. */
     long playbackDraws;
     /** The frame animated pictures draw held on, or null: {@link #hold}. */

@@ -4,6 +4,7 @@ import java.util.function.Consumer;
 
 import javax.annotation.Nullable;
 
+import com.crystalgraphics.render.CgFrameClock;
 import com.crystalgraphics.api.material.CgBlendMode;
 import com.crystalgraphics.api.material.CgMaterial;
 import com.crystalgraphics.api.material.CgMaterialInterface;
@@ -254,7 +255,7 @@ final class CgCanvasBoxes {
             pictureLayer = hold.layerFor(pictureLayer, kept.texture().getDepth() - 1);
             return array;
         }
-        if (image.animating()) cv.live();
+        if (image.animating()) cv.live(image.nextFrameAt(CgFrameClock.seconds()));
         // Held still or not, a pause, seek or setting can change what an animation shows, and the web a remote one
         if (image.count() > 1 || image.remote()) cv.playbackDraws++;
         return array;
