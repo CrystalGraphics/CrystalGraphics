@@ -53,6 +53,9 @@ def main():
     write("core", "Base", "public class Base { public static final int N = 1; public int one() { return 1; } }")
     write("app", "User", "public class User { int use(Base b) { return b.one() + Base.N; } }")
     write("app", "Other", "public class Other {}")
+    # Written well before Gradle's build
+    for module, name in (("core", "Base"), ("app", "User"), ("app", "Other")):
+        os.utime(path(module, name), (time.time() - 3600,) * 2)
     # What Gradle would have left
     exe = os.path.join(os.path.dirname(java), "javac")
     subprocess.run([exe, "-d", loaded[0]["classes"], path("core", "Base")], check=True)
@@ -78,6 +81,16 @@ def main():
         time.sleep(0.05)
 
     case("nothing changed", 0)
+    # A build that started before an edit writes the old text's class after it
+    write("app", "Other", "public class Other { int edited; }")
+    time.sleep(0.05)
+    old = os.path.join(top, "old")
+    os.makedirs(old)
+    with open(os.path.join(old, "Other.java"), "w", encoding="utf-8") as f:
+        f.write("package p;\npublic class Other {}\n")
+    subprocess.run([exe, "-d", loaded[1]["classes"], os.path.join(old, "Other.java")], check=True)
+    case("an edit a build compiled around", 1)
+    case("and nothing on the run after it", 0)
     write("core", "Base", "public class Base { public static final int N = 1; public int one() { return 2; } }")
     case("a method's body", 1)
     case("and nothing on the run after", 0)

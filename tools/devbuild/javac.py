@@ -170,8 +170,8 @@ def sync(module):
         if path.endswith(".class") and tests.is_orphan(roots, path, built, known):
             continue
         with contextlib.suppress(OSError):
-            if tests.whole(source):
-                tests.copy_whole(source, os.path.join(mine, path))
+            if tests.whole(source) and tests.copy_whole(source, os.path.join(mine, path)) and path.endswith(".class"):
+                tests.predate(os.path.join(mine, path), written, path, roots)
     gone = {p for p in had if p.endswith(".class") and tests.is_orphan(roots, p, mine, known)}
     for path in gone:
         with contextlib.suppress(OSError):

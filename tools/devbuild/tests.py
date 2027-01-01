@@ -222,6 +222,23 @@ def whole(path):
     return not path.endswith(".jar") or zipfile.is_zipfile(path)
 
 
+# The longest a build runs
+BUILDING = 15 * 60 * 10 ** 9
+
+
+def predate(copy, written, path, roots):
+    """Dates a class copied from a build just before its source, where the source was edited shortly before the build
+    wrote it: a build that started before the edit writes the old text's class after it, which no time tells apart.
+    So it counts as stale, and is compiled once more."""
+    name = os.path.basename(path)[:-6].split("$")[0] + ".java"
+    for root in roots:
+        with contextlib.suppress(OSError):
+            edited = os.stat(os.path.join(root, os.path.dirname(path), name)).st_mtime_ns
+            if written - BUILDING <= edited <= written:
+                os.utime(copy, ns=(edited - 10 ** 6, edited - 10 ** 6))
+            return
+
+
 def mirror(folder, copy):
     now, had = listing(folder), listing(copy)
     if os.path.exists(copy + ".keeping"):  # a run died while keeping what it compiled
@@ -229,13 +246,13 @@ def mirror(folder, copy):
         with contextlib.suppress(OSError):
             os.remove(copy + ".keeping")
         had = {}
+    roots = source_roots(folder)
     for path, stamp in now.items():
         if had.get(path) != stamp and not (path.endswith(".class") and path in had and had[path][0] >= stamp[0]):
             source = os.path.join(folder, path)
             with contextlib.suppress(OSError):
-                if whole(source):
-                    copy_whole(source, os.path.join(copy, path))
-    roots = source_roots(folder)
+                if whole(source) and copy_whole(source, os.path.join(copy, path)) and path.endswith(".class"):
+                    predate(os.path.join(copy, path), stamp[0], path, roots)
     for path in had.keys() - now.keys():
         # A build remaking a class takes it away first: the copy stays while its source does
         if roots and path.endswith(".class") and is_orphan(roots, path, copy):
