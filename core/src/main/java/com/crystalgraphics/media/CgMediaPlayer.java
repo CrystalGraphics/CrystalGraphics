@@ -237,7 +237,7 @@ public final class CgMediaPlayer implements AutoCloseable {
 
     /* Set for a player that opens nothing until it is asked to play or seek */
     private boolean deferred;
-    private String called = "";
+    private String called = "", by = "";
 
     /** Before {@link #startDemuxing}. */
     void deferOpening() {
@@ -849,6 +849,23 @@ public final class CgMediaPlayer implements AutoCloseable {
      */
     public synchronized CgMediaPlayer title(String name) {
         called = Objects.requireNonNull(name, "name");
+        return this;
+    }
+
+    /** Who made it, as {@link #author(String)} gave it; empty until then. */
+    public synchronized String author() {
+        return by;
+    }
+
+    /**
+     * Who made it, where a page knows: a video's channel.
+     *
+     * <pre>{@code
+     * player.author("Blender Foundation");
+     * }</pre>
+     */
+    public synchronized CgMediaPlayer author(String name) {
+        by = Objects.requireNonNull(name, "name");
         return this;
     }
 

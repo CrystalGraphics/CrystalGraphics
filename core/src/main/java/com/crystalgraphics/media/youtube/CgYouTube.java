@@ -438,7 +438,9 @@ public final class CgYouTube {
             }
         }
         if (stream.isEmpty() && file.isEmpty()) throw new IllegalStateException("YouTube offered nothing that plays");
+        String channel = string(video, "channel");
         return new CgYouTubeVideo(stream, file, string(video, "title"),
+                channel.isEmpty() ? string(video, "uploader") : channel,
                 video.has("is_live") && !video.get("is_live").isJsonNull() && video.get("is_live").getAsBoolean(),
                 captions(video, spoken));
     }

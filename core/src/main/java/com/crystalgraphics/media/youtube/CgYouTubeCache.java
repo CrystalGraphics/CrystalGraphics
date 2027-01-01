@@ -27,7 +27,7 @@ final class CgYouTubeCache {
     private static final String FILE = "youtube.json";
     private static final int MOST = 200;
     /* Raised when an answer is asked for differently, so ones kept from before are asked again */
-    private static final int FORMAT = 2;
+    private static final int FORMAT = 3;
     /* Left on an address when it is handed out, so a long video does not outlive it */
     private static final long SPARE_SECONDS = TimeUnit.HOURS.toSeconds(1);
     private static final Pattern EXPIRES = Pattern.compile("[/?&]expire[/=](\\d{1,12})(?!\\d)");
@@ -68,8 +68,8 @@ final class CgYouTubeCache {
                             caption.get("label").getAsString()));
                 }
             }
-            return new CgYouTubeVideo(stream, file, kept.get("title").getAsString(), kept.get("live").getAsBoolean(),
-                    captions);
+            return new CgYouTubeVideo(stream, file, kept.get("title").getAsString(),
+                    kept.get("channel").getAsString(), kept.get("live").getAsBoolean(), captions);
         } catch (RuntimeException damaged) {
             return null;
         }
@@ -83,6 +83,7 @@ final class CgYouTubeCache {
         kept.addProperty("stream", video.stream());
         kept.addProperty("file", video.file());
         kept.addProperty("title", video.title());
+        kept.addProperty("channel", video.channel());
         kept.addProperty("live", video.live());
         kept.addProperty("until", until);
         JsonArray captions = new JsonArray();

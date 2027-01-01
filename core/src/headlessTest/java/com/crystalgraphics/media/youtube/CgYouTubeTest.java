@@ -54,7 +54,7 @@ public class CgYouTubeTest {
     public void anAnswerIsKeptAcrossRunsWhileItsAddressLasts() {
         CgInMemoryConfigStorage storage = new CgInMemoryConfigStorage();
         String stream = "https://manifest.googlevideo.com/api/manifest/hls_variant/expire/20000/x.m3u8";
-        new CgYouTubeCache(storage).put("aXHecPdLqEs", new CgYouTubeVideo(stream, "", "A", false, List.of()), 1000);
+        new CgYouTubeCache(storage).put("aXHecPdLqEs", new CgYouTubeVideo(stream, "", "A", "", false, List.of()), 1000);
 
         CgYouTubeCache next = new CgYouTubeCache(storage);
         assertEquals(stream, next.get("aXHecPdLqEs", 1000).stream());
@@ -67,7 +67,7 @@ public class CgYouTubeTest {
     public void aKeptAddressThatIsNotYouTubesIsNotUsed() {
         CgInMemoryConfigStorage storage = new CgInMemoryConfigStorage();
         new CgYouTubeCache(storage).put("aXHecPdLqEs",
-                new CgYouTubeVideo("https://googlevideo.com.example.org/x", "C:/secret", "A", false, List.of()), 1000);
+                new CgYouTubeVideo("https://googlevideo.com.example.org/x", "C:/secret", "A", "", false, List.of()), 1000);
         assertNull(new CgYouTubeCache(storage).get("aXHecPdLqEs", 1000));
     }
 
