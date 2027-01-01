@@ -11,6 +11,15 @@ checks. Run these from CrystalGUI's root, with `python -I`: they build a Crystal
 | `javac.py` | compiles what changed for `harness.py --build`, without Gradle |
 | `tests.py` | runs JUnit tests (`tests.py ClassName ...`, never the whole suite) |
 
+## `timings.py` — what the builds cost
+
+Every `harness.py` and `tests.py` run adds a line to the checkout's `.gradle/devbuild-timings.jsonl`.
+
+```bash
+python -I CrystalGraphics/tools/devbuild/timings.py --hours 3     # the last three hours
+python -I CrystalGraphics/tools/devbuild/timings.py --compare     # beside Gradle before 2027-01-01 19:00
+```
+
 ## `tests.py` — the way to run tests
 
 ```bash

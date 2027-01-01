@@ -275,8 +275,10 @@ def build(launch):
     """Brings the run's classes up to date with the sources; raises Failed where they do not compile."""
     began = time.time()
     with locked(), ceiling():
+        waited = time.time() - began
         count = compile_changed(launch["java"], modules(launch["classpath"]))
     print("harness: compiled %d file%s in %.1fs" % (count, "" if count == 1 else "s", time.time() - began), flush=True)
+    return count, waited
 
 
 def ahead(launch_file, launch, into):

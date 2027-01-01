@@ -29,6 +29,10 @@ import tempfile
 import time
 import zipfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import timings  # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 CG = os.path.dirname(os.path.dirname(HERE))
 # The checkout built: CrystalGUI's when this is its CrystalGraphics
@@ -704,7 +708,16 @@ def main():
             print("%s matches %d test class%s" % (test, len(found), "" if len(found) == 1 else "es"), flush=True)
         for module, source_set, name in found:
             groups.setdefault((module, source_set), []).append(name)
-    results = [run(module, source_set, names) for (module, source_set), names in groups.items()]
+    began = time.time()
+    results = []
+    try:
+        for (module, source_set), names in groups.items():
+            results.append(run(module, source_set, names))
+    except SystemExit:  # it does not compile, or Gradle failed
+        timings.record("tests", began, classes=len(sys.argv) - 1, ok=False)
+        raise
+    timings.record("tests", began, classes=sum(len(n) for n in groups.values()),
+                   ok=not any(code or why for code, why in results))
     codes = [code for code, _ in results]
     stale = sorted({why for _, why in results if why})
     print("tests: %s" % ("FAILED" + "".join(", " + why for why in stale) if any(codes) or stale else "PASSED"))

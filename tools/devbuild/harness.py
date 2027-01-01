@@ -25,6 +25,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import javac  # noqa: E402
+import timings  # noqa: E402
 
 ROOT = Path(javac.ROOT)
 LAUNCH = ROOT / "build" / "devbuild" / "launch.json"
@@ -177,20 +178,35 @@ def main():
     properties = [a for a in args if a.startswith("-P")]
     built = "--build" in args or "--gradle" in args or "--check" in args or bool(properties)
     reason = None
+    began = time.time()
+    seen = {"mode": next((a[len("--mode="):] for a in args if a.startswith("--mode=")), None),
+            "check": "--check" in args or None}
+
+    def note(**more):
+        timings.record("harness", began, **{**seen, **more})
+
     if not LAUNCH.exists():
         reason = "nothing is built yet"
     elif built:
         reason = "asked" if properties or "--gradle" in args else javac.needs_gradle(str(LAUNCH))
     if reason:
         print(f"harness: building with Gradle ({reason})", flush=True)
-        build(properties)
+        try:
+            build(properties)
+        except SystemExit:
+            note(route="gradle", reason=reason, build=time.time() - began, ok=False)
+            raise
+        seen.update(route="gradle", reason=reason, build=time.time() - began)
     launch = json.loads(LAUNCH.read_text(encoding="utf-8"))
     if built and not reason:
         try:
-            javac.build(launch)
+            count, waited = javac.build(launch)
+            seen.update(route="javac", files=count, waited=waited, build=time.time() - began)
         except javac.Failed as failed:
+            note(route="javac", build=time.time() - began, ok=False)
             sys.exit(f"harness: the build failed: {failed}")
     if "--check" in args:
+        note()
         return
     if not built:
         newer = stale(launch["classpath"])
@@ -199,7 +215,9 @@ def main():
     jvm = [a for a in args if a.startswith(("-D", "-X", "-javaagent", "-agentlib"))]
     rest = [a for a in args if a not in ("--build", "--gradle") and a not in jvm and a not in properties]
     into = COPIES / f"instant-{int(time.time() * 1000):x}"
+    held = time.time()
     with reading(launch["classpath"]):
+        seen["waited"] = seen.get("waited", 0.0) + time.time() - held
         entries = copy(launch["classpath"], into)
         classpath = os.pathsep.join(javac.ahead(str(LAUNCH), launch, into) + entries).replace("\\", "/")
         options = own_copies(launch["jvmArgs"], jvm, into)
@@ -208,6 +226,7 @@ def main():
         listed.write(f'-cp "{classpath}"\n')
     try:
         command = [launch["java"], *options, *jvm, "@" + listed.name, launch["main"], *rest]
+        note(ready=time.time() - began)  # before the window, which may stay open for hours
         sys.exit(subprocess.run(command, cwd=launch["dir"]).returncode)
     finally:
         os.unlink(listed.name)
