@@ -31,7 +31,6 @@ import timings  # noqa: E402
 ROOT = Path(javac.ROOT)
 LAUNCH = ROOT / "build" / "devbuild" / "launch.json"
 COPIES = ROOT / "build" / "run-copies"
-STORE = COPIES / "store"
 TABLE = ROOT / ".gradle" / "output-locks.txt"
 
 
@@ -127,17 +126,20 @@ def reading(classpath):
 
 def stored(files):
     """A folder holding exactly these (source, path inside it) files, made once and shared by every run until one of
-    them changes: a launch with nothing new copies nothing. A run only reads it."""
+    them changes: a launch with nothing new copies nothing. A run only reads it.
+
+    Directly under run-copies: the engine reads build/run-copies/<folder>/<path> as a copy of <path>, which is how it
+    finds the source folders to hot reload."""
     sizes = []
     for source, inside in files:
         stat = os.stat(source)
         sizes.append(f"{inside}|{stat.st_mtime_ns}|{stat.st_size}")
-    target = STORE / hashlib.sha1("\n".join(sorted(sizes)).encode()).hexdigest()[:16]
+    target = COPIES / ("store-" + hashlib.sha1("\n".join(sorted(sizes)).encode()).hexdigest()[:16])
     if target.is_dir():
         with contextlib.suppress(OSError):
             os.utime(target)  # in use: not pruned
         return target
-    part = STORE / f"{target.name}.{os.getpid()}.part"
+    part = COPIES / f"{target.name}.{os.getpid()}.part"
     for source, inside in files:
         (part / inside).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, part / inside)
@@ -150,7 +152,7 @@ def stored(files):
 
 def prune():
     """Removes what no launch has used for a day; Windows refuses to move what a run still holds."""
-    for old in [*STORE.glob("*"), *COPIES.glob("instant-*")]:
+    for old in [*COPIES.glob("store*"), *COPIES.glob("instant-*")]:
         try:
             if time.time() - old.stat().st_mtime <= 86400:
                 continue
@@ -238,7 +240,7 @@ def main():
         return
     jvm = [a for a in args if a.startswith(("-D", "-X", "-javaagent", "-agentlib"))]
     rest = [a for a in args if a not in ("--build", "--gradle") and a not in jvm and a not in properties]
-    STORE.mkdir(parents=True, exist_ok=True)
+    COPIES.mkdir(parents=True, exist_ok=True)
     held = time.time()
     with reading(launch["classpath"]):
         seen["waited"] = seen.get("waited", 0.0) + time.time() - held
