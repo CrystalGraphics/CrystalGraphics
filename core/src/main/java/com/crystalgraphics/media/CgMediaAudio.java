@@ -1,6 +1,7 @@
 package com.crystalgraphics.media;
 
 import com.crystalgraphics.media.audio.mixer.CgPcmRing;
+import com.crystalgraphics.media.audio.sound.CgSoundAttenuation;
 import com.crystalgraphics.media.audio.mixer.CgPcmVoice;
 import com.crystalgraphics.media.demux.CgDemuxer;
 
@@ -51,6 +52,10 @@ final class CgMediaAudio {
     /** Frames written into the voice's ring. */
     private long written;
 
+    /* Where it is heard from, kept for each new voice; unplaced, it is everywhere */
+    private boolean placed;
+    private float left = 1, right = 1, lowPass = CgSoundAttenuation.MAX_FILTER_HZ, send;
+
     CgMediaAudio(CgMediaPlayer player, CgMediaSink sink) {
         this.player = player;
         this.sink = sink;
@@ -97,6 +102,7 @@ final class CgMediaAudio {
         if (!started) {
             started = true;
             sink.play(voice, gain);
+            if (placed) sink.spatial(voice, left, right, lowPass, send);
         }
     }
 
@@ -107,6 +113,16 @@ final class CgMediaAudio {
 
     void gain(float gain) {
         if (started) sink.gain(voice, gain);
+    }
+
+    void place(float left, float right, float lowPass, float send) {
+        if (placed && left == this.left && right == this.right && lowPass == this.lowPass && send == this.send) return;
+        placed = true;
+        this.left = left;
+        this.right = right;
+        this.lowPass = lowPass;
+        this.send = send;
+        if (started) sink.spatial(voice, left, right, lowPass, send);
     }
 
     void stop() {

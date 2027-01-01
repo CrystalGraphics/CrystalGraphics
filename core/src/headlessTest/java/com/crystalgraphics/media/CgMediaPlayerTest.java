@@ -1,5 +1,7 @@
 package com.crystalgraphics.media;
 
+import com.crystalgraphics.media.audio.active.CgAudioListener;
+import com.crystalgraphics.media.audio.mixer.CgPcmVoice;
 import com.crystalgraphics.job.CgJobLoop;
 import com.crystalgraphics.media.demux.CgDemuxer;
 import com.crystalgraphics.media.demux.CgFfmpegDemuxer;
@@ -27,7 +29,7 @@ import static org.junit.Assert.assertTrue;
 public class CgMediaPlayerTest {
 
     private long nanos;
-    private final CgMediaSink sink = new CgMediaSink.Silent(() -> nanos);
+    private final Heard sink = new Heard(new CgMediaSink.Silent(() -> nanos));
     private final List<CgMediaEvent> events = new ArrayList<>();
     private final Fake file = new Fake();
 
@@ -104,6 +106,25 @@ public class CgMediaPlayerTest {
         player.play();
         run(player, 1.5);
         assertTrue(events.contains(ERROR));
+    }
+
+    @Test
+    public void aScreensSoundComesFromItsSpeakers() {
+        CgMediaPlayer player = player();
+        player.play();
+        run(player, 0.5);
+        try (CgMediaScreen screen = CgMediaScreen.of(player)) {
+            CgAudioListener ears = new CgAudioListener().set(0, 0, 0, 0, 0, 1, 0, 1, 0, 0);
+            screen.speaker(-10, 0, 0).hear(ears);
+            // Facing +z, +x is to the left
+            assertTrue(sink.left + " " + sink.right, sink.right > sink.left);
+            float near = sink.right;
+            screen.clearSpeakers().speaker(-20, 0, 0).hear(ears);
+            assertTrue("further is quieter", sink.right < near);
+            screen.speaker(20, 0, 0).hear(ears);
+            assertTrue("one each side", sink.left > 0.1f && sink.right > 0.1f);
+        }
+        assertEquals("heard everywhere once the screen is gone", 1f, sink.left, 0);
     }
 
     @Test
@@ -641,6 +662,47 @@ public class CgMediaPlayerTest {
         out.putShort((short) 1).putShort((short) 1).putInt(rate).putInt(rate * 2).putShort((short) 2).putShort((short) 16);
         out.put("data".getBytes()).putInt(frames * 2);
         return out.array();
+    }
+
+    /* A silent output that remembers where the last voice was placed */
+    private static final class Heard implements CgMediaSink {
+        private final CgMediaSink under;
+        private float left = 1, right = 1;
+
+        private Heard(CgMediaSink under) {
+            this.under = under;
+        }
+
+        @Override
+        public void play(CgPcmVoice voice, float gain) {
+            under.play(voice, gain);
+        }
+
+        @Override
+        public void gain(CgPcmVoice voice, float gain) {
+            under.gain(voice, gain);
+        }
+
+        @Override
+        public void stop(CgPcmVoice voice) {
+            under.stop(voice);
+        }
+
+        @Override
+        public void spatial(CgPcmVoice voice, float left, float right, float lowPassHz, float reverbSend) {
+            this.left = left;
+            this.right = right;
+        }
+
+        @Override
+        public double latency() {
+            return under.latency();
+        }
+
+        @Override
+        public void tick() {
+            under.tick();
+        }
     }
 
     private static final class Fake implements CgDemuxer {

@@ -185,6 +185,7 @@ public final class CgMediaPlayer implements AutoCloseable {
     // The drawing thread's
     @Nullable
     private volatile CgVideoTexture screen;
+    private volatile boolean mipmapped;
     private Consumer<CgVideoFrame> show;
     @Nullable
     private CgRecording into, own;
@@ -944,6 +945,16 @@ public final class CgMediaPlayer implements AutoCloseable {
         return !released && demuxer != null && asked != generation;
     }
 
+    /* A screen's: where its sound is heard from */
+    synchronized void place(float left, float right, float lowPass, float send) {
+        output.place(left, right, lowPass, send);
+    }
+
+    /* A screen's: its texture is drawn small and aslant */
+    void mipmapped() {
+        mipmapped = true;
+    }
+
     /** Starts again where it is, after a decoder broke: a new generation, for the demux thread to act on. */
     void recover() {
         synchronized (this) {
@@ -1201,6 +1212,7 @@ public final class CgMediaPlayer implements AutoCloseable {
             show = frame -> screen.show(frame, this.into);
         }
         this.into = into;
+        screen.mipmapped(mipmapped);
         video.staging = true;
         picture(show);
         this.into = null;

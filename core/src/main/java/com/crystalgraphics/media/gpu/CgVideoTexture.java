@@ -1,5 +1,7 @@
 package com.crystalgraphics.media.gpu;
 
+import com.crystalgraphics.compute.ops.CgGpuOps;
+import com.crystalgraphics.render.graph.CgComputePass;
 import com.crystalgraphics.api.material.CgMaterial;
 import com.crystalgraphics.api.material.CgMaterialInstance;
 import com.crystalgraphics.api.mesh.CgMesh;
@@ -86,6 +88,14 @@ public final class CgVideoTexture {
     /** One a rectangle: each draw keeps its own. */
     private final CgMaterialInstance[] overlayMaterials = new CgMaterialInstance[CgVideoOverlay.MOST];
 
+    private boolean mipmapped;
+
+    /** With a mip chain, for a picture seen small or at an angle: a screen in the world. Before the next {@link #show}. */
+    public synchronized void mipmapped(boolean on) {
+        if (mipmapped != on) shown = -1;
+        mipmapped = on;
+    }
+
     /** Records {@code frame}'s upload and conversion into {@code into}, unless it already holds it and its overlay. */
     public synchronized void show(CgVideoFrame frame, CgRecording into) {
         for (CgGraphTexture dead; (dead = DOOMED.poll()) != null; ) into.release(dead);
@@ -95,7 +105,8 @@ public final class CgVideoTexture {
         int across = overlay.canvasWidth() > 0 ? overlay.canvasWidth() : frame.displayWidth();
         int down = overlay.canvasHeight() > 0 ? overlay.canvasHeight() : frame.displayHeight();
         if (frame.planes() == 0 || frame.serial() == shown && overlay.content() == drawnOverlay && colour != null
-                && colour.getWidth() == across && colour.getHeight() == down) return;
+                && colour.getWidth() == across && colour.getHeight() == down
+                && colour.getLevels() > 1 == mipmapped) return;
         if (material == null) material = CgMaterial.load(SHADER).instance();
         boolean wide = frame.bitDepth() > 8;
         ByteBuffer pixels = frame.pixels();
@@ -127,13 +138,19 @@ public final class CgVideoTexture {
             surface.hold();
             device.run(() -> fromSurface(frame, surface));
         }
-        colour = sized(colour, "media.picture", across, down, CgFormat.RGBA8_UNORM);
+        colour = sized(colour, "media.picture", across, down, CgFormat.RGBA8_UNORM,
+                mipmapped && (across > 1 || down > 1));
         uniforms(frame, wide);
 
         CgRasterPass pass = into.raster("media.yuv").color(colour, CgLoad.CLEAR);
         pass.draw(FULLSCREEN, material);
         if (overlay.content() != 0) subtitles(overlay, pass);
         pass.end();
+        if (colour.getLevels() > 1) {
+            CgComputePass mips = into.compute("media.mips");
+            CgGpuOps.downsample(mips, colour, CgGpuOps.Filter.AVERAGE);
+            mips.end();
+        }
         drawnOverlay = overlay.content();
         shown = frame.serial();
     }
@@ -203,10 +220,13 @@ public final class CgVideoTexture {
         uploadedOverlay = overlay.content();
     }
 
-    private static CgGraphTexture sized(@Nullable CgGraphTexture old, String name, int width, int height, CgFormat format) {
-        if (old != null && old.getWidth() == width && old.getHeight() == height && old.format() == format) return old;
+    private static CgGraphTexture sized(@Nullable CgGraphTexture old, String name, int width, int height, CgFormat format,
+                                        boolean mips) {
+        if (old != null && old.getWidth() == width && old.getHeight() == height && old.format() == format
+                && old.getLevels() > 1 == mips) return old;
         if (old != null) DOOMED.add(old);
-        return CgGraphTexture.requested(name, CgTextureDesc.of(width, height, format));
+        CgTextureDesc desc = CgTextureDesc.of(width, height, format);
+        return CgGraphTexture.requested(name, mips ? desc.withMips() : desc);
     }
 
     /** The picture last shown, or null before the first. */

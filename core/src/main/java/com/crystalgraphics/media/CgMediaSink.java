@@ -20,6 +20,10 @@ interface CgMediaSink {
 
     void stop(CgPcmVoice voice);
 
+    /** Places a playing voice: its gain a side, a low-pass and a reverb send, as {@code CgAudioQueue.spatial}. */
+    default void spatial(CgPcmVoice voice, float left, float right, float lowPassHz, float reverbSend) {
+    }
+
     /** Seconds between what a voice has handed over and what is heard. */
     double latency();
 
@@ -51,6 +55,11 @@ interface CgMediaSink {
         @Override
         public synchronized void stop(CgPcmVoice voice) {
             queue.stop(voice);
+        }
+
+        @Override
+        public synchronized void spatial(CgPcmVoice voice, float left, float right, float lowPassHz, float reverbSend) {
+            queue.spatial(voice, left, right, lowPassHz, reverbSend);
         }
 
         @Override
