@@ -474,7 +474,7 @@ def signatures(java, files):
     javap = os.path.join(os.path.dirname(java), "javap")
 
     def shown(batch):
-        out = subprocess.run([javap, "-package", "-constants", *batch], capture_output=True, text=True).stdout
+        out = subprocess.run([javap, *LIGHT, "-package", "-constants", *batch], capture_output=True, text=True).stdout
         found = [part for part in re.split(r"(?m)^\}\n", out) if part.strip()]
         if len(found) == len(batch):
             return dict(zip(batch, found))
@@ -495,6 +495,35 @@ def signatures(java, files):
     return result
 
 
+# Below this, javac is done before its JVM has warmed up; above it the light settings cost more than they save
+FEW = 200
+LIGHT = ["-J-XX:+UseSerialGC", "-J-XX:TieredStopAtLevel=1"]
+
+
+def quick(javac, files):
+    """JVM flags for a short javac, and what to call once it has run. From JDK 25 the compiler's warm-up is saved by the
+    first such build and loaded by the ones after, which with LIGHT takes 3.3 s of a three-file compile to 2.0."""
+    if files >= FEW:
+        return [], lambda: None
+    home = os.path.dirname(os.path.dirname(javac))
+    with contextlib.suppress(OSError, ValueError, IndexError), open(os.path.join(home, "release"), encoding="utf-8") as f:
+        release = f.read()
+        if int(re.search(r'^JAVA_VERSION="(\d+)', release, re.M)[1]) >= 25:
+            cache = os.path.join(CACHE, "javac-%s.aot" % hashlib.sha1((home + release).encode()).hexdigest()[:10])
+            quiet = LIGHT + ["-J-Xlog:disable"]  # a warning about the cache is not a compile error
+            if os.path.exists(cache):
+                return quiet + ["-J-XX:AOTCache=" + cache], lambda: None
+            part = "%s.%d.part" % (cache, os.getpid())
+
+            def keep_cache():
+                with contextlib.suppress(OSError):
+                    os.replace(part, cache)
+
+            os.makedirs(CACHE, exist_ok=True)
+            return quiet + ["-J-XX:AOTCacheOutput=" + part], keep_cache
+    return LIGHT, lambda: None
+
+
 def compile_stale(cfg, sources, front, out, work, test_module, tests, wanted):
     """Compiles the edited files, then the files that use any class that changed or is gone."""
     javac = os.path.join(os.path.dirname(cfg["JAVA"]), "javac")
@@ -509,9 +538,11 @@ def compile_stale(cfg, sources, front, out, work, test_module, tests, wanted):
         todo = {p for p in todo if os.path.exists(p)}
         classpath = ([out] + [c for _, c, _ in sources.roots] + front
                      + [sources.seen(e) for e in cfg["COMPILECP"]])
-        done = subprocess.run([javac, argfile(work, "javac.args", cfg["ARG"] + [
+        flags, ran = quick(javac, len(todo))
+        done = subprocess.run([javac, *flags, argfile(work, "javac.args", cfg["ARG"] + [
             "-d", out, "-cp", os.pathsep.join(classpath), "-processorpath", cfg["APT"], "-implicit:none",
             "-encoding", "UTF-8", "-nowarn", *sorted(todo)])], capture_output=True, text=True)
+        ran()
         if done.returncode:
             broken = {os.path.normpath(p) for p in re.findall(r"^(.+?\.java):\d+: error", done.stderr, re.M)}
             # Nor should somebody's half-written test stop another

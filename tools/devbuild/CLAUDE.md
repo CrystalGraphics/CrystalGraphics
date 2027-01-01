@@ -80,6 +80,9 @@ An unattended run passes `--seconds=N`. Scenes and their switches: `gl-debug-har
 (`build/devbuild/modules/`). A step `runHarness` takes only as it runs (a `doFirst`) is not recorded: put it in the
 harness itself, or in both.
 
+Under 200 files, `javac` runs with one GC thread, light compiling and a saved warm-up (`build/devbuild/tests/javac-*.aot`,
+JDK 25; `tests.py`'s `quick`). Larger builds are slower that way and get none of it.
+
 `javac.py` keeps each module's classes in `build/devbuild/classes/` and never writes Gradle's output. Delete that folder if a run
 behaves as its source does not, and say what happened. After changing it, or the compiler in `tests.py`, run
 `python -I CrystalGraphics/tools/devbuild/test_javac.py`.
