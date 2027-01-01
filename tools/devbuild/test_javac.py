@@ -109,6 +109,11 @@ def main():
     case("an inner class taken out", 1)
     if os.path.exists(built("app", "Other$Inner")):
         failures.append("the inner class is still there")
+    write("app", "User", "public class User { int n = 1; }")
+    write("app", "Other", "public class Other { Object o = new Object() {}; }")
+    case("an anonymous class added", 2)
+    write("app", "Other", "public class Other {}")
+    case("an anonymous class taken out reaches no file for holding a 1", 1)
 
     # What a run gets ahead of the jar: what is newer than it
     jar = os.path.join(top, "app.jar")
@@ -127,6 +132,14 @@ def main():
     print("%-4s only what is newer than the jar goes ahead of it: %s" % ("ok" if ok else "FAIL", got))
     if not ok:
         failures.append("ahead")
+
+    javac.WHOLE = ("app",)
+    entries = javac.ahead(launch_file, {"classpath": [jar]}, os.path.join(top, "whole"))
+    got = sorted(os.path.basename(p) for e in entries for p in tests.listing(e))
+    ok = got == ["Other.class", "User.class"]
+    print("%-4s a module with its own loader goes ahead whole: %s" % ("ok" if ok else "FAIL", got))
+    if not ok:
+        failures.append("whole")
 
     shutil.rmtree(top, ignore_errors=True)
     print("test_javac: %s" % ("FAILED: " + "; ".join(failures) if failures else "PASSED"))

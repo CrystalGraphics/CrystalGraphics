@@ -398,7 +398,10 @@ class Sources:
         `a.b().c()` where the type of `a.b()` is never written, and by the word, which finds a constant that left no
         reference behind. A subtype of one of them counts as it."""
         names = set(names)
-        word = re.compile(r"\b(%s)\b" % "|".join({re.escape(n.rsplit("/", 1)[-1].rsplit("$", 1)[-1]) for n in names}))
+        # An anonymous or local class (Foo$1, Foo$1Bar) is named by no source: its word would be "1", in every file
+        words = {n.rsplit("/", 1)[-1].rsplit("$", 1)[-1] for n in names}
+        words = {re.escape(w) for w in words if not w[0].isdigit()}
+        word = re.compile(r"\b(%s)\b" % "|".join(words) if words else r"(?!)")
         found = set()
         for path in self.files:
             with contextlib.suppress(FileNotFoundError), open(path, encoding="utf-8", errors="replace") as f:

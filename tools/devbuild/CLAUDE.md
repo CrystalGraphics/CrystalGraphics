@@ -48,7 +48,7 @@ python -I CrystalGraphics/tools/devbuild/harness.py -Dcrystalgraphics.harness.ba
 | Shaders, stylesheets, other assets | **no build**: read from the source `resources` folders and hot reloaded, so save while the window is open |
 | Arguments | `-D`, `-X` and agents go to the JVM; `-P` (`cgExample`, `harness.assetRoots`) to Gradle, and builds; the rest to the scene |
 | Builds beside it | safe: it runs from its own copy and takes Gradle's output locks while copying |
-| VFX kits | mounted only for a scene whose descriptor says `.playsKits()` |
+| VFX kits | the engine's `gokukit` (with its actor prefabs) and the kit folders: mounted only for a scene whose descriptor says `.playsKits()` |
 | Still `runHarness` | `-Pharness.downlevel=...` |
 
 An unattended run passes `--seconds=N`. Scenes and their switches: `gl-debug-harness/AGENTS.md`.

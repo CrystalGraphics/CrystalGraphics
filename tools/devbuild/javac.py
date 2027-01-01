@@ -32,6 +32,9 @@ FAST = os.path.join(ROOT, "build", "devbuild", "classes")
 RECORDS = os.path.join(ROOT, "build", "devbuild", "modules")
 # The modules whose main sources may name no Minecraft, loader or LWJGL type: their compileJava checks it
 GUARDED = ("core", "CrystalGraphics/core", "CrystalGraphics/platform")
+# Modules that open a class loader of their own over their one jar or folder (EngineHost): all their classes must sit in
+# one place, or package-private access fails across the two loaders
+WHOLE = ("language",)
 BANNED = re.compile(r"^\s*import\s.*(net\.minecraft|cpw\.mods\.fml|net\.minecraftforge|org\.lwjgl)", re.M)
 
 
@@ -219,8 +222,9 @@ def place(sources, out, written):
         os.remove(mine + ".moving")
 
 
-def compile_changed(java, loaded):
-    """Compiles what changed in the loaded modules into their folders; returns the number of files compiled."""
+def compile_changed(java, loaded, runs=()):
+    """Compiles what changed in the loaded modules into their folders; returns the number of files compiled.
+    runs is the run's own classpath."""
     pending = os.path.join(FAST, "gone.json")  # kept until the users of a deleted class have compiled
     gone = set()
     with contextlib.suppress(OSError, ValueError), open(pending, encoding="utf-8") as f:
@@ -235,11 +239,13 @@ def compile_changed(java, loaded):
         sources = Sources(loaded, gone, work)
         replaced = {os.path.normcase(os.path.normpath(p)) for m in loaded for p in (m["jar"], m["classes"]) if p}
 
-        def union(key):
-            return list(dict.fromkeys(e for m in loaded for e in m[key]
+        def union(key, first=()):
+            return list(dict.fromkeys(e for e in [*first, *(e for m in loaded for e in m[key])]
                                       if os.path.normcase(os.path.normpath(e)) not in replaced and os.path.exists(e)))
 
-        cfg = {"JAVA": java, "COMPILECP": union("classpath"), "APT": os.pathsep.join(union("apt")),
+        cfg = {"JAVA": java, # The run's libraries first: modules compile against floors of their own (LWJGL 2, 3.2, 3.4), which
+               # share package names, and one javac takes the first it finds
+               "COMPILECP": union("classpath", runs), "APT": os.pathsep.join(union("apt")),
                "ARG": ["-g"] + list(dict.fromkeys(a for m in loaded for a in m["args"]))}
         out = os.path.join(work, "classes")
         try:
@@ -276,25 +282,27 @@ def build(launch):
     began = time.time()
     with locked(), ceiling():
         waited = time.time() - began
-        count = compile_changed(launch["java"], modules(launch["classpath"]))
+        count = compile_changed(launch["java"], modules(launch["classpath"]), launch["classpath"])
     print("harness: compiled %d file%s in %.1fs" % (count, "" if count == 1 else "s", time.time() - began), flush=True)
     return count, waited
 
 
 def ahead(launch_file, launch, into):
-    """Copies what is newer than Gradle's build into the run's folder; the entries to put ahead of its classpath."""
+    """Copies what is newer than Gradle's build into the run's folder (a WHOLE module's classes all of them, once any is
+    newer); the entries to put ahead of its classpath."""
     entries = []
     with locked():
         for module in modules(launch["classpath"]):
             loaded = module["entry"]
             since = os.stat(loaded if loaded.endswith(".jar") and os.path.exists(loaded) else launch_file).st_mtime_ns
             target = os.path.join(str(into), "fast", module["key"])
-            copied = False
-            for folder in [view(module)] + module["resources"]:
-                for path, (written, _) in tests.listing(folder).items():
-                    if written > since:
-                        tests.copy_whole(os.path.join(folder, path), os.path.join(target, path))
-                        copied = True
-            if copied:
-                entries.append(target)
+            found = [(folder, path, written > since) for folder in [view(module)] + module["resources"]
+                     for path, (written, _) in tests.listing(folder).items()]
+            if not any(newer for _, _, newer in found):
+                continue
+            every = module["key"] in WHOLE
+            for folder, path, newer in found:
+                if newer or every and folder == view(module):
+                    tests.copy_whole(os.path.join(folder, path), os.path.join(target, path))
+            entries.append(target)
     return entries
