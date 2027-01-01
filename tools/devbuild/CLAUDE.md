@@ -46,6 +46,7 @@ python -I CrystalGraphics/tools/devbuild/mc.py forge 1.20.1 -Dcrystalgui.autotes
 | Fabric | its dev mod is one remapped jar holding CrystalGraphics, so recording takes two Gradle passes and `--build` overlays that jar |
 | `--build` | compiles what changed in the engine and the Minecraft modules, downgrades it to what the run loads, and puts it and newer resources into the run's own copy. A version other than the active one compiles from copies Gradle generates, so it goes through Gradle |
 | Gradle | the first time for a node and side, after a build file changes, and with `--gradle`: it prepares the run and records it in `build/devbuild/mc/` without starting the game (`mc.gradle`) |
+| Goes cold | the record, when a build script or `mc.gradle` changes, a jar it names is gone, or `--gradle`/`-P` asks; compiled and copied files are redone only where their source changed |
 | Time, cached | about 5 s to the window, 30-40 s to the title screen, most of it the game's own loading. An edit adds about 10 s |
 | A server | the EULA and offline mode are Gradle's to write: record with `-PcgLiveServer -PcgAcceptEula`, and `-PcgSmokePort=N` for a port of its own |
 | Stopping | the game is `mc.py`'s child process: stop that, never another session's |

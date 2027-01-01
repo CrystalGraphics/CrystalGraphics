@@ -4,6 +4,7 @@ javac.py's compiler brings each recorded module's folder up to date, at the comp
 files than that, so what is newer than Gradle's build is downgraded (jvmdg), and overlay() puts it, with newer
 resources, into the run's own copy of each entry that holds the module. Gradle's output is never written.
 """
+import contextlib
 import glob
 import hashlib
 import json
@@ -211,6 +212,20 @@ def overrides(found, entries, since):
     return changed
 
 
+def prune(keep=3):
+    """Removes all but the newest merged jars of each name: each is a whole copy. A game reads them where they are, and
+    Windows refuses to remove one it holds."""
+    named = {}
+    for jar in glob.glob(os.path.join(glob.escape(MADE), "jars", "*", "*.jar")):
+        with contextlib.suppress(OSError):
+            named.setdefault(os.path.basename(jar), []).append((os.stat(os.path.dirname(jar)).st_mtime, jar))
+    for jars in named.values():
+        for _, jar in sorted(jars, reverse=True)[keep:]:
+            with contextlib.suppress(OSError):
+                os.remove(jar)
+                os.rmdir(os.path.dirname(jar))
+
+
 def overlay(entry, files, stored):
     """A copy of the built entry with `files` over it. stored makes a folder of (source, path inside it) files."""
     inside = os.path.relpath(entry, ROOT)
@@ -222,7 +237,10 @@ def overlay(entry, files, stored):
     stamp.append(f"{entry}|{os.stat(entry).st_mtime_ns}")
     # The file's own name: the loader names a module after it
     out = os.path.join(MADE, "jars", hashlib.sha1("\n".join(stamp).encode()).hexdigest()[:16], os.path.basename(entry))
-    if not os.path.exists(out):
+    if os.path.exists(out):
+        with contextlib.suppress(OSError):
+            os.utime(os.path.dirname(out))  # in use: not pruned
+    else:
         os.makedirs(os.path.dirname(out), exist_ok=True)
         replaced = {p.replace(os.sep, "/"): s for p, s in files.items()}
         with zipfile.ZipFile(entry) as old, zipfile.ZipFile(out + ".part", "w") as new:

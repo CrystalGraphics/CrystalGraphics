@@ -55,15 +55,28 @@ def gradle(loader, version, side, record, properties):
         sys.exit("mc: the build failed")
 
 
+def build_files():
+    """Every file that shapes a run: javac.py's, and the Minecraft nodes' scripts and build plugins, which lie deeper."""
+    for pattern in javac.tests.BUILD_FILES + ["CrystalGraphics/tools/devbuild/mc.gradle"]:
+        yield from (path for path in ROOT.glob(pattern) if path.is_file())
+    for tree in ("runtime", "CrystalGraphics/runtime", "CrystalGraphics/singlejar-logic"):
+        for base, dirs, files in os.walk(ROOT / tree):
+            dirs[:] = [d for d in dirs if d not in ("build", "versions", "runs", "run") and not d.startswith(".")]
+            yield from (Path(base, f) for f in files if f.endswith((".kts", ".kt", ".properties")))
+
+
 def stale_record(record):
     """Why the record cannot be launched as it is, or None."""
     if not record.exists():
         return "this node has not been recorded"
     built = record.stat().st_mtime
-    for pattern in javac.tests.BUILD_FILES + ["CrystalGraphics/tools/devbuild/mc.gradle"]:
-        for path in ROOT.glob(pattern):
-            if path.is_file() and path.stat().st_mtime > built:
-                return f"{path.relative_to(ROOT)} changed"
+    for path in build_files():
+        if path.stat().st_mtime > built:
+            return f"{path.relative_to(ROOT)} changed"
+    # A jar gone since, as a clean leaves it. A class folder that is not there may never have been
+    for entry in entries_of(json.loads(record.read_text(encoding="utf-8"))):
+        if entry.endswith(".jar") and not os.path.exists(entry):
+            return f"{os.path.basename(entry)} is gone"
     return None
 
 
@@ -95,7 +108,7 @@ def entries_of(launch):
     out = list(launch["classpath"])
     out += [e.rpartition("%%")[2] for e in launch["env"].get("MOD_CLASSES", "").split(os.pathsep) if e]
     for arg in launch["jvmArgs"]:
-        if not arg.startswith("@"):
+        if not arg.startswith("@") or not os.path.exists(arg[1:]):
             continue
         for line in Path(arg[1:]).read_text(encoding="utf-8").split("\n"):
             if line.startswith("-DlegacyClassPath.file="):
@@ -201,6 +214,7 @@ def main():
               flush=True)
         game = subprocess.Popen(command, cwd=launch["dir"], env=env)
         harness.prune()
+        mcbuild.prune()
         sys.exit(game.wait())
     finally:
         for name in listed:
