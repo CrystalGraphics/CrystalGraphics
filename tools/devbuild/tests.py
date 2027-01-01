@@ -512,7 +512,9 @@ def quick(javac, files):
             cache = os.path.join(CACHE, "javac-%s.aot" % hashlib.sha1((home + release).encode()).hexdigest()[:10])
             quiet = LIGHT + ["-J-Xlog:disable"]  # a warning about the cache is not a compile error
             if os.path.exists(cache):
-                return quiet + ["-J-XX:AOTCache=" + cache], lambda: None
+                # Checked as it loads: a file damaged in the middle crashes javac, and with this is only ignored
+                checked = ["-J-XX:+UnlockDiagnosticVMOptions", "-J-XX:+VerifySharedSpaces", "-J-XX:AOTCache=" + cache]
+                return quiet + checked, lambda: None
             part = "%s.%d.part" % (cache, os.getpid())
 
             def keep_cache():
@@ -543,6 +545,9 @@ def compile_stale(cfg, sources, front, out, work, test_module, tests, wanted):
             "-d", out, "-cp", os.pathsep.join(classpath), "-processorpath", cfg["APT"], "-implicit:none",
             "-encoding", "UTF-8", "-nowarn", *sorted(todo)])], capture_output=True, text=True)
         ran()
+        # What recording the warm-up says about itself, whatever the log settings
+        done.stderr = re.sub(r"(?m)^(Temporary AOTConfiguration|AOTCache).*\n", "", done.stderr)
+        done.stdout = re.sub(r"(?m)^(Temporary AOTConfiguration|AOTCache).*\n", "", done.stdout)
         if done.returncode:
             broken = {os.path.normpath(p) for p in re.findall(r"^(.+?\.java):\d+: error", done.stderr, re.M)}
             # Nor should somebody's half-written test stop another
