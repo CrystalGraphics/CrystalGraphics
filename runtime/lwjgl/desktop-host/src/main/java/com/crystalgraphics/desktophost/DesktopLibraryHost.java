@@ -49,9 +49,21 @@ public final class DesktopLibraryHost implements CgDesktopLibrary {
         CgPlatform.provide(CgClipboard.HOST, new Clipboard());
         CgPlatform.provide(CgDragDrop.HOST, new Drops(nativeWindow, nativeDisplay));
         CgPlatform.provide(CgFileIcons.HOST, new Icons());
-        CgPlatform.provide(CgSystemSounds.HOST, DesktopAlert::play);
+        CgPlatform.provide(CgSystemSounds.HOST, new Sounds());
         if (DesktopMediaControls.isAvailable()) CgPlatform.provide(CgMediaControls.HOST, new Media(nativeWindow));
         if (DesktopFileDialog.isAvailable()) CgPlatform.provide(CgFileDialog.HOST, new Dialogs(nativeWindow));
+    }
+
+    private static final class Sounds implements CgSystemSounds.Host {
+        @Override
+        public void alert() {
+            DesktopAlert.play();
+        }
+
+        @Override
+        public boolean pin(boolean pinned) {
+            return DesktopAlert.pin(pinned);
+        }
     }
 
     private static final class Dialogs implements CgFileDialog.Host {

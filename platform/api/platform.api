@@ -126,10 +126,12 @@ com/crystalgraphics/platform/CgSystemSounds
   extends java/lang/Object
   field public,static,final HOST Lcom/crystalgraphics/platform/CgService;
   method public,static alert ()V
+  method public,static pin (Z)Z
 com/crystalgraphics/platform/CgSystemSounds$Host
   access public,abstract,interface
   extends java/lang/Object
   field public,static,final NONE Lcom/crystalgraphics/platform/CgSystemSounds$Host;
+  method public pin (Z)Z
   method public,abstract alert ()V
 com/crystalgraphics/platform/audio/CgAudioDecoder
   access public,abstract,interface
