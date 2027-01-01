@@ -82,7 +82,7 @@ def compile_changed(found):
         count = javac.compile_changed(java, found, lwjgl_first(found))
         for module in found:
             lower(module, java, found)
-    print("mc: compiled %d file%s in %.1fs" % (count, "" if count == 1 else "s", time.time() - began), flush=True)
+    print("mc: " + javac.took(count, began, waited), flush=True)
     return count, waited
 
 

@@ -319,13 +319,19 @@ def guard(sources, out):
         raise Failed("Minecraft, loader or LWJGL imports in a loader-blind module: " + ", ".join(found))
 
 
+def took(count, began, waited):
+    """The line a build ends with; a wait for another build is not its compile time."""
+    line = "compiled %d file%s in %.1fs" % (count, "" if count == 1 else "s", time.time() - began - waited)
+    return line + (", after %.1fs waiting for another build" % waited if waited >= 1 else "")
+
+
 def build(launch):
     """Brings the run's classes up to date with the sources; raises Failed where they do not compile."""
     began = time.time()
     with locked(), ceiling():
         waited = time.time() - began
         count = compile_changed(launch["java"], modules(launch["classpath"]), launch["classpath"])
-    print("harness: compiled %d file%s in %.1fs" % (count, "" if count == 1 else "s", time.time() - began), flush=True)
+    print("harness: " + took(count, began, waited), flush=True)
     return count, waited
 
 
