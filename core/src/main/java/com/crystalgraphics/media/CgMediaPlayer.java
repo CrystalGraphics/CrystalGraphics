@@ -1,7 +1,5 @@
 package com.crystalgraphics.media;
 
-import com.crystalgraphics.media.audio.mixer.CgPcmRing;
-import com.crystalgraphics.media.audio.mixer.CgPcmVoice;
 import com.crystalgraphics.api.texture.CgTexture;
 import com.crystalgraphics.media.demux.CgDemuxer;
 import com.crystalgraphics.media.audio.sound.CgSoundClass;
@@ -26,7 +24,6 @@ import javax.annotation.Nullable;
 import java.io.Closeable;
 import java.io.IOException;
 import java.util.ArrayDeque;
-import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -84,11 +81,7 @@ public final class CgMediaPlayer implements AutoCloseable {
     private volatile CgMediaHost host;
 
     private static final int RATE = CgMediaSink.RATE, CHANNELS = CgMediaSink.CHANNELS;
-    private static final int RING = RATE * 2;
-    /** Sound ready before it starts, grown after each time it runs dry. */
-    private static final int FIRST_TARGET = RATE / 10, MOST_TARGET = RATE * 3 / 2, ENOUGH = RATE * 2 / 5;
-    /** As far ahead as it writes, so that a new rate is soon heard. */
-    private static final int AHEAD = RATE / 2;
+    private static final int ENOUGH = RATE * 2 / 5;
     /** What each packet queue reads ahead to; both may run over while the other still wants more, to the cap. */
     private static final int AUDIO_PACKETS = 256, VIDEO_PACKETS = 60, AUDIO_BYTES = 2 << 20, QUEUE_CAP = 48 << 20, QUEUE_FLOOR = 8 << 20;
     /** How many times as far ahead a network's packets are read: some 15 s, inside the same bytes. */
@@ -139,7 +132,6 @@ public final class CgMediaPlayer implements AutoCloseable {
     private double playbackRate = 1;
     private boolean pausesWithGame, gameHeld;
     private float sentGain;
-    private final CgRateMap timeline = new CgRateMap();
     private ReadyState state = ReadyState.HAVE_NOTHING;
     @Nullable
     private CgMediaError error;
@@ -147,8 +139,7 @@ public final class CgMediaPlayer implements AutoCloseable {
     private CgDemuxer demuxer;
     @Nullable
     private Closeable source;
-    @Nullable
-    private CgDemuxer.AudioDecoder decoder;
+    private final CgMediaAudio output;
     @Nullable
     private CgDemuxer.Info info;
     /** Moves with each seek: the demux thread seeks, then the media thread flushes, when theirs is behind. */
@@ -198,22 +189,6 @@ public final class CgMediaPlayer implements AutoCloseable {
     private long clockNanos;
 
     // The media thread's
-    private final float[] pcm = new float[8192 * CHANNELS];
-    private int pcmFrames, pcmAt;
-    private long skipBefore;
-    private boolean sentEnd, soundDone;
-    @Nullable
-    private CgDemuxer.Packet held;
-    private CgPcmVoice voice;
-    private boolean voiceStarted;
-    /** Made the first time the rate is not 1. */
-    @Nullable
-    private CgTimeStretch stretch;
-    @Nullable
-    private float[] raw;
-    private int target = FIRST_TARGET, starved;
-    /** Frames written into the voice's ring. */
-    private long written;
     private long timeupdateAt;
     private boolean canPlayThrough, loadedData;
 
@@ -223,6 +198,7 @@ public final class CgMediaPlayer implements AutoCloseable {
         this.pictures = pictures;
         this.opener = opener;
         this.sink = sink;
+        this.output = new CgMediaAudio(this, sink);
         this.nanos = nanos;
         this.events = events;
         this.wake = wake;
@@ -285,7 +261,7 @@ public final class CgMediaPlayer implements AutoCloseable {
     public synchronized CgMediaPlayer pause() {
         if (released || paused) return this;
         paused = true;
-        if (voice != null) voice.hold(true);
+        output.hold(true);
         emit(CgMediaEvent.TIMEUPDATE);
         emit(CgMediaEvent.PAUSE);
         return this;
@@ -334,17 +310,10 @@ public final class CgMediaPlayer implements AutoCloseable {
 
     /* The media thread's, under the lock: the decoders are its own */
     private void giveBack() {
-        if (voice != null) sink.stop(voice);
-        voice = null;
-        voiceStarted = false;
-        if (decoder != null) decoder.close();
+        output.release();
         if (nextDecoder != null) nextDecoder.close();
-        decoder = nextDecoder = null;
+        nextDecoder = null;
         decoderStream = -1;   // opened again by the demux thread's change of track
-        stretch = null;
-        raw = null;
-        if (held != null) held.close();
-        held = null;
         for (CgDemuxer.Packet packet; (packet = sound.take()) != null; ) packet.close();
         for (CgDemuxer.Packet packet; (packet = picture.take()) != null; ) packet.close();
         for (CgDemuxer.Packet packet : spare) packet.close();
@@ -469,7 +438,7 @@ public final class CgMediaPlayer implements AutoCloseable {
             released = true;
             PLAYERS.decrementAndGet();
             if (thumbnails != null) thumbnails.release();
-            if (voice != null) sink.stop(voice);
+            output.stop();
             listeners.clear();
             close = source;
             notifyAll();
@@ -553,7 +522,7 @@ public final class CgMediaPlayer implements AutoCloseable {
      */
     public synchronized double buffered() {
         double at = currentTime();
-        double ahead = voice == null || seeking ? 0 : voice.ring().queued() / (double) RATE * playbackRate;
+        double ahead = !output.ready() || seeking ? 0 : output.queued() / (double) RATE * playbackRate;
         double to = at + ahead;
         if (demuxer != null) {
             long now = nanos.getAsLong();
@@ -987,7 +956,7 @@ public final class CgMediaPlayer implements AutoCloseable {
             demuxer = opened.demuxer();
             source = opened.source();
             far = opened.far();
-            decoder = sounds;
+            output.decoder(sounds);
             if (images != null) {
                 int count = threads;
                 video = new CgMediaVideo(this, images, () -> opened.demuxer().video(count, MAX_PIXELS), pictures);
@@ -1268,170 +1237,34 @@ public final class CgMediaPlayer implements AutoCloseable {
         if (idle) return video != null && video.pump();
         CgMediaVideo frames = video;
         boolean pumped = frames != null && frames.pump();
-        if (stretch == null && playbackRate() != 1) {
-            stretch = new CgTimeStretch();
-            raw = new float[pcm.length];
-        }
-        CgPcmRing ring = voice.ring();
-        if (ring.ended()) return pumped;
         try {
-            if (pcmAt < pcmFrames) return write(ring) || pumped;
-            if (stretch != null && stretched(ring)) return true;
-            if (decoder == null || soundDone) return silence() || pumped;
-            if (stretch != null && stretch.writable() < raw.length / CHANNELS) return pumped;
-            float[] into = stretch == null ? pcm : raw;
-            int count = decoder.decode(into);
-            if (count > 0) {
-                int from = skipped(decoder.time(), count);
-                if (stretch == null) {
-                    pcmFrames = count;
-                    pcmAt = from;
-                    write(ring);
-                } else {
-                    stretch.write(raw, from, count - from);
-                }
-                return true;   // though a seek may have dropped all of it
-            }
-            if (count < 0) {
-                // A track shorter than the pictures goes on as silence
-                if (video != null && info.duration() >= 0 && writtenTo() < endSample()) soundDone = true;
-                else end(ring);
-                return true;
-            }
-            return feed() || pumped;
+            return output.pump(info.duration(), video != null) || pumped;
         } catch (IOException e) {
             fail(CgMediaError.Code.DECODE, e.getMessage());
             return false;
         }
     }
 
-    /** A hop at the current rate, if the stretcher holds enough. */
-    private boolean stretched(CgPcmRing ring) {
-        double rate;
-        synchronized (this) {
-            rate = playbackRate;
-            if (rate != timeline.rate()) timeline.change(written / (double) RATE, rate);
-        }
-        if (!stretch.hop(pcm, rate)) return false;
-        pcmFrames = CgTimeStretch.HOP;
-        pcmAt = 0;
-        write(ring);
-        return true;
-    }
-
-    /** No more sound: the ring ends once the stretcher has given up what it holds. */
-    private void end(CgPcmRing ring) {
-        if (stretch == null) {
-            ring.end();
-            return;
-        }
-        stretch.finish();
-        if (!stretched(ring)) ring.end();
-    }
-
-    /** The media sample written up to. */
-    private synchronized long writtenTo() {
-        return (long) (timeline.media(written / (double) RATE) * RATE);
-    }
-
-    /** A new ring and voice for where a seek, or the start, goes. */
+    /* A new voice for where a seek, or the start, goes */
     private void restart() {
         decodeGeneration = generation;
-        if (voice != null) sink.stop(voice);
-        if (nextDecoder != null) {
-            if (decoder != null) decoder.close();
-            decoder = nextDecoder;
-            nextDecoder = null;
-        }
-        if (decoder != null) decoder.flush();
-        if (held != null) spare.add(held);
-        held = null;
-        voice = new CgPcmVoice(new CgPcmRing(CHANNELS, RING), RATE, RATE, 1);
-        voiceStarted = false;
-        timeline.reset(seekTo, 1);
-        if (stretch != null) stretch.reset();
-        skipBefore = (long) (seekTo * 1e6);
-        written = 0;
-        pcmAt = pcmFrames = 0;
-        sentEnd = soundDone = canPlayThrough = false;
-        starved = 0;
+        output.restart(seekTo, nextDecoder);
+        nextDecoder = null;
+        canPlayThrough = false;
     }
 
-    /** Sound before where a seek asked for is decoded and dropped. */
-    private int skipped(long time, int frames) {
-        if (time == Long.MIN_VALUE || time >= skipBefore) return 0;
-        return (int) Math.min(frames, (skipBefore - time) * RATE / 1_000_000);
-    }
-
-    private boolean write(CgPcmRing ring) {
-        int wrote = 0;
-        while (pcmAt < pcmFrames) {
-            int n = Math.min(Math.min(pcmFrames - pcmAt, ring.writable()), Math.max(AHEAD, target + AHEAD / 2) - ring.queued());
-            if (n <= 0) break;
-            System.arraycopy(pcm, pcmAt * CHANNELS, ring.data(), ring.writeAt() * CHANNELS, n * CHANNELS);
-            ring.wrote(n);
-            pcmAt += n;
-            wrote += n;
-        }
-        written += wrote;
-        return wrote > 0;
-    }
-
-    private long endSample() {
-        return info.duration() < 0 ? Long.MAX_VALUE : info.duration() * RATE / 1_000_000;
-    }
-
-    /** A file with no sound plays silence, which is its clock; never far ahead of pictures that are being watched. */
-    private boolean silence() {
-        long end = endSample();
-        long at = writtenTo();
-        if (at >= end) {
-            end(voice.ring());
-            return true;
-        }
+    /** The sound sample silence may be written up to: a little past the pictures decoded, while they are watched. */
+    synchronized long silenceLimit() {
         CgMediaVideo frames = video;
-        long limit = end;
-        if (frames != null && !unseen() && frames.decodedUpTo() != Long.MAX_VALUE) {
-            limit = Math.min(end, frames.decodedUpTo() * RATE / 1_000_000 + RATE / 4);
-        }
-        float[] into = stretch == null ? pcm : raw;
-        int room = stretch == null ? pcm.length / CHANNELS : Math.min(raw.length / CHANNELS, stretch.writable());
-        int quiet = (int) Math.max(0, Math.min(room, limit - at));
-        if (quiet == 0) return false;
-        Arrays.fill(into, 0, quiet * CHANNELS, 0);
-        if (stretch != null) {
-            stretch.write(raw, 0, quiet);
-            return true;
-        }
-        pcmFrames = quiet;
-        pcmAt = 0;
-        return write(voice.ring());
+        if (frames == null || unseen() || frames.decodedUpTo() == Long.MAX_VALUE) return Long.MAX_VALUE;
+        return frames.decodedUpTo() * RATE / 1_000_000 + RATE / 4;
     }
 
-    private boolean feed() throws IOException {
-        CgDemuxer.Packet packet = held;
-        boolean last = false;
-        if (packet == null) {
-            synchronized (this) {
-                packet = sound.take();
-                if (packet == null) last = endOfFile && !sentEnd;
-                notifyAll();
-            }
-        }
-        if (packet == null) {
-            if (!last) return false;
-            sentEnd = decoder.send(null);
-            return true;
-        }
-        if (decoder.send(packet)) {
-            synchronized (this) {
-                spare.add(packet);
-            }
-            held = null;
-        } else {
-            held = packet;
-        }
-        return true;
+    /** The next packet of sound, or null; room in the queue wakes the demux thread. */
+    synchronized CgDemuxer.Packet takeSoundPacket() {
+        CgDemuxer.Packet packet = sound.take();
+        notifyAll();
+        return packet;
     }
 
     /** Moves the state on: ready, waiting, ended, the clock's events. */
@@ -1440,7 +1273,7 @@ public final class CgMediaPlayer implements AutoCloseable {
         synchronized (this) {
             dispose = released && !demuxing && !disposed && (video == null || video.idle());
             if (dispose) disposed = true;
-            if (released || error != null || voice == null || decodeGeneration != generation) {
+            if (released || error != null || !output.ready() || decodeGeneration != generation) {
                 if (!dispose) return;
             } else {
                 advance();
@@ -1461,12 +1294,11 @@ public final class CgMediaPlayer implements AutoCloseable {
         boolean held = pausesWithGame && CgMedia.gamePaused();
         if (held != gameHeld) {
             gameHeld = held;
-            voice.hold(held || paused || waiting || seeking);
+            output.hold(held || paused || waiting || seeking);
         }
-        if (voiceStarted && gain() != sentGain) sink.gain(voice, sentGain = gain());
-        CgPcmRing ring = voice.ring();
-        int queued = ring.queued();
-        boolean all = ring.ended();
+        if (output.started() && gain() != sentGain) output.gain(sentGain = gain());
+        int queued = output.queued();
+        boolean all = output.complete();
         if (state == ReadyState.HAVE_METADATA && (queued > 0 || all)) {
             state = ReadyState.HAVE_CURRENT_DATA;
             if (!loadedData) {
@@ -1474,10 +1306,8 @@ public final class CgMediaPlayer implements AutoCloseable {
                 emit(CgMediaEvent.LOADEDDATA);
             }
         }
-        if (waiting && voice.starved() == starved && queued <= 1 && !all) return;
-        // Silence goes only a little past the pictures decoded, which wait on this clock: a target grown by stalls
-        // could never be reached
-        int wanted = decoder == null || soundDone ? FIRST_TARGET : target;
+        if (waiting && output.stillDry() && queued <= 1 && !all) return;
+        int wanted = output.wanted();
         boolean ready = (all || queued >= wanted) && (video == null || unseen() || video.ready());
         if (ready && (state.compareTo(ReadyState.HAVE_FUTURE_DATA) < 0 || seeking)) {
             state = ReadyState.HAVE_FUTURE_DATA;
@@ -1499,33 +1329,29 @@ public final class CgMediaPlayer implements AutoCloseable {
             emit(CgMediaEvent.CANPLAYTHROUGH);
         }
         if (paused || gameHeld) return;
-        if (all && (voice.done() || queued <= 1)) {
+        if (all && (output.done() || queued <= 1)) {
             finish();
             return;
         }
-        if (!waiting && voiceStarted && voice.starved() > starved && !all) {
-            starved = voice.starved();
+        if (!waiting && output.started() && output.ranDry() && !all) {
+            output.grow();
             waiting = true;
             canPlayThrough = false;
-            target = Math.min(MOST_TARGET, target * 2);
             state = ReadyState.HAVE_CURRENT_DATA;
-            voice.hold(true);
+            output.hold(true);
             emit(CgMediaEvent.WAITING);
             return;
         }
         long now = nanos.getAsLong();
-        if (voiceStarted && !waiting && now - timeupdateAt >= TIMEUPDATE_NANOS) {
+        if (output.started() && !waiting && now - timeupdateAt >= TIMEUPDATE_NANOS) {
             timeupdateAt = now;
             emit(CgMediaEvent.TIMEUPDATE);
         }
     }
 
     private void begin() {
-        voice.hold(gameHeld);
-        if (!voiceStarted) {
-            voiceStarted = true;
-            sink.play(voice, sentGain = gain());
-        }
+        output.hold(gameHeld);
+        if (!output.started()) output.start(sentGain = gain());
         timeupdateAt = nanos.getAsLong();
         emit(CgMediaEvent.PLAYING);
     }
@@ -1562,7 +1388,7 @@ public final class CgMediaPlayer implements AutoCloseable {
         if (video != null) video.suspended = false;
         endOfFile = false;
         if (state.compareTo(ReadyState.HAVE_METADATA) > 0) state = ReadyState.HAVE_METADATA;
-        if (voice != null) voice.hold(true);
+        output.hold(true);
         for (CgDemuxer.Packet packet; (packet = sound.take()) != null; ) spare.add(packet);
         for (CgDemuxer.Packet packet; (packet = picture.take()) != null; ) spare.add(packet);
         needKey = false;
@@ -1574,10 +1400,9 @@ public final class CgMediaPlayer implements AutoCloseable {
     }
 
     private double position() {
-        if (suspended || voice == null || decodeGeneration != generation) return seekTo;
+        if (suspended || !output.ready() || decodeGeneration != generation) return seekTo;
         boolean held = paused || waiting || gameHeld;
-        double played = voice.played() - (held ? 0 : sink.latency());
-        double at = timeline.media(Math.max(0, played));
+        double at = output.time(held);
         // A held time counts what the device still had to play, so taking the delay off again must not step back
         // over it: a caption from before the pause would show for a frame. A loop goes back by far more
         if (held) heldAt = at;
@@ -1607,7 +1432,7 @@ public final class CgMediaPlayer implements AutoCloseable {
     }
 
     private void regain() {
-        if (voiceStarted) sink.gain(voice, sentGain = gain());
+        if (output.started()) output.gain(sentGain = gain());
         emit(CgMediaEvent.VOLUMECHANGE);
     }
 
@@ -1615,7 +1440,7 @@ public final class CgMediaPlayer implements AutoCloseable {
         synchronized (this) {
             if (released || error != null) return;
             error = new CgMediaError(code, message == null ? code.name() : message);
-            if (voice != null) sink.stop(voice);
+            output.stop();
             paused = true;
             seeking = false;
             emit(CgMediaEvent.ERROR);
@@ -1634,14 +1459,12 @@ public final class CgMediaPlayer implements AutoCloseable {
 
     private void dispose() {
         synchronized (this) {
-            if (held != null) held.close();
-            held = null;
             for (CgDemuxer.Packet packet; (packet = sound.take()) != null; ) packet.close();
             for (CgDemuxer.Packet packet; (packet = picture.take()) != null; ) packet.close();
             for (CgDemuxer.Packet packet : spare) packet.close();
             spare.clear();
         }
-        if (decoder != null) decoder.close();
+        output.close();
         if (nextDecoder != null) nextDecoder.close();
         if (video != null) video.close();
         synchronized (this) {
