@@ -11819,6 +11819,7 @@ com/crystalgraphics/media/audio/device/CgAudioQueue
   method public playAfter (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;FZI)V
   method public spatial (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;FFFF)V
   method public stop (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;)V
+  method public unplaced (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;)V
 com/crystalgraphics/media/audio/effect/CgEqualiser
   access public,final
   extends java/lang/Object
@@ -11967,6 +11968,7 @@ com/crystalgraphics/media/audio/mixer/CgAudioMixer
   method public startAfter (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;FZII)Z
   method public stop (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;)V
   method public submixes ([Lcom/crystalgraphics/media/audio/mixer/CgSubmix;)V
+  method public unplaced (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;)V
   method public voices ()I
 com/crystalgraphics/media/audio/mixer/CgAudioSource
   access public,abstract,interface
