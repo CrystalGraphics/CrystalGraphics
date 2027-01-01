@@ -44,7 +44,9 @@ The principles every design here answers to; the sections below assume them.
 ## Build and run
 
 Commands, the rules the build will not tell you, and its caveats are all in `docs/BUILD.md`. Running Minecraft —
-dev clients, `serverSmoke`, `prodSmoke` — is CrystalGUI's: this mod alone draws nothing.
+dev clients, `serverSmoke`, `prodSmoke` — is CrystalGUI's: this mod alone draws nothing. A dev client or server starts
+with `python -I CrystalGraphics/tools/devbuild/mc.py <loader> <version> --build` from CrystalGUI's root, never Gradle's
+`runClient`/`runServer` (`tools/devbuild/CLAUDE.md`); that stands wherever a doc shows those for a modern node.
 
 | Read | When |
 |---|---|

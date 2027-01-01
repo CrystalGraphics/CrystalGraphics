@@ -61,7 +61,7 @@ def build_files():
     """Every file that shapes a run: javac.py's, and the Minecraft nodes' scripts and build plugins, which lie deeper."""
     for pattern in javac.tests.BUILD_FILES + ["CrystalGraphics/tools/devbuild/mc.gradle"]:
         yield from (path for path in ROOT.glob(pattern) if path.is_file())
-    for tree in ("runtime", "CrystalGraphics/runtime", "CrystalGraphics/singlejar-logic"):
+    for tree in ("runtime", "CrystalGraphics/runtime", "CrystalGraphics/singlejar-logic", "docs/examples"):
         for base, dirs, files in os.walk(ROOT / tree):
             dirs[:] = [d for d in dirs if d not in ("build", "versions", "runs", "run") and not d.startswith(".")]
             yield from (Path(base, f) for f in files if f.endswith((".kts", ".kt", ".properties")))
