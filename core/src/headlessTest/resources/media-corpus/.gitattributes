@@ -1,0 +1,7 @@
+# Media files are bytes, whatever their names say (.ts is also TypeScript)
+*.ts   binary
+*.mp4  binary
+*.mkv  binary
+*.mka  binary
+*.m4a  binary
+*.webm binary
