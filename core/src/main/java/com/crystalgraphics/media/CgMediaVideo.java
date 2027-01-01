@@ -402,7 +402,10 @@ final class CgMediaVideo {
     void close() {
         if (held != null) held.close();
         held = null;
-        for (CgVideoFrame frame : frames) frame.discard();
+        synchronized (this) {
+            last = null;   // a released player is still asked for its picture
+            for (CgVideoFrame frame : frames) frame.discard();
+        }
         GROWN.addAndGet(-grown);
         grown = 0;
         if (decoder != null) decoder.close();

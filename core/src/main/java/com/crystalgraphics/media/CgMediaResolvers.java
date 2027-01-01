@@ -108,6 +108,7 @@ public final class CgMediaResolvers {
     }
 
     private static void captions(CgMediaPlayer player, CgYouTubeVideo video) {
+        player.title(video.title());
         for (CgYouTubeVideo.Caption caption : video.captions()) {
             player.addTextTrackOnDemand(() -> CgYouTube.captions(caption), caption.language(), caption.label());
         }

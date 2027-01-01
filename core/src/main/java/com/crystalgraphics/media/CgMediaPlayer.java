@@ -25,6 +25,7 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.List;
+import java.util.Objects;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -236,6 +237,7 @@ public final class CgMediaPlayer implements AutoCloseable {
 
     /* Set for a player that opens nothing until it is asked to play or seek */
     private boolean deferred;
+    private String called = "";
 
     /** Before {@link #startDemuxing}. */
     void deferOpening() {
@@ -832,9 +834,22 @@ public final class CgMediaPlayer implements AutoCloseable {
         return info == null ? 0 : info.height();
     }
 
-    /** The file's title tag, empty where it has none. */
+    /** The file's title tag, else the name {@link #title(String)} gave it; empty with neither. */
     public synchronized String title() {
-        return info == null ? "" : info.title();
+        String own = info == null ? "" : info.title();
+        return own == null || own.isEmpty() ? called : own;
+    }
+
+    /**
+     * What to call it where the file says nothing, as a page knows a stream's name.
+     *
+     * <pre>{@code
+     * player.title("Big Buck Bunny");
+     * }</pre>
+     */
+    public synchronized CgMediaPlayer title(String name) {
+        called = Objects.requireNonNull(name, "name");
+        return this;
     }
 
     // -- listening -----------------------------------------------------------------------------------------------

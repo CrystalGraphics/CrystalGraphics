@@ -124,6 +124,12 @@ public final class CgPartyView implements CgNetBehaviour {
         return timeline.positionAt(CgWatchParties.clientMillis.getAsLong() + offset()) - media.currentTime();
     }
 
+    /** What plays after this one, in order. */
+    public List<CgMediaRef> queued() {
+        List<CgMediaRef> queued = object.get(CgWatchParty.QUEUE);
+        return queued == null ? List.of() : queued;
+    }
+
     /** The screens the server gave this party. */
     public List<CgScreenSpec> screens() {
         List<CgScreenSpec> screens = object.get(CgWatchParty.SCREENS);
