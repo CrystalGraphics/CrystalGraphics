@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -150,6 +151,30 @@ def stored(files):
     return target
 
 
+def packed(files, name="classes.jar"):
+    """stored() as one jar. Java looks for each class it loads in every folder ahead of it on the classpath, a disk
+    check each, and in a jar only an index: twelve folders of fresh classes took a fifth of the start."""
+    sizes = []
+    for source, inside in files:
+        stat = os.stat(source)
+        sizes.append(f"{inside}|{stat.st_mtime_ns}|{stat.st_size}")
+    target = COPIES / ("store-" + hashlib.sha1("\n".join(["jar", name, *sorted(sizes)]).encode()).hexdigest()[:16]) / name
+    if target.is_file():
+        with contextlib.suppress(OSError):
+            os.utime(target.parent)  # in use: not pruned
+        return target
+    target.parent.mkdir(parents=True, exist_ok=True)
+    part = target.with_name(f"{target.name}.{os.getpid()}.part")
+    with zipfile.ZipFile(part, "w", zipfile.ZIP_STORED, strict_timestamps=False) as jar:
+        for source, inside in files:
+            jar.write(source, inside)
+    try:
+        os.replace(part, target)
+    except OSError:  # another run made it first
+        part.unlink(missing_ok=True)
+    return target
+
+
 def prune():
     """Removes what no launch has used for a day; Windows refuses to move what a run still holds."""
     for old in [*COPIES.glob("store*"), *COPIES.glob("instant-*")]:
@@ -167,8 +192,9 @@ def files_of(folder, prefix):
     return [(os.path.join(folder, path), os.path.join(prefix, path)) for path in javac.tests.listing(folder)]
 
 
-def copy(classpath):
-    """The run's own copy of every built entry, each at its path under ROOT inside a stored folder."""
+def copy(classpath, pack=False):
+    """The run's own copy of every built entry, each at its path under ROOT inside a stored folder. With `pack`, a folder
+    of classes alone comes as a jar; Minecraft's mod folders have to stay folders."""
     out = []
     for entry in classpath:
         path = Path(entry)
@@ -182,7 +208,9 @@ def copy(classpath):
             continue
         inside = str(path.relative_to(ROOT))
         files = files_of(str(path), inside) if path.is_dir() else [(str(path), inside)]
-        if files:
+        if pack and path.is_dir() and files and all(f.endswith(".class") for _, f in files):
+            out.append(str(packed(files_of(str(path), ""), "classes.jar")))
+        elif files:
             out.append(str(stored(files) / inside))
     return out
 
@@ -244,8 +272,8 @@ def main():
     held = time.time()
     with reading(launch["classpath"]):
         seen["waited"] = seen.get("waited", 0.0) + time.time() - held
-        entries = copy(launch["classpath"])
-        classpath = os.pathsep.join(javac.ahead(str(LAUNCH), launch, stored) + entries).replace("\\", "/")
+        entries = copy(launch["classpath"], pack=True)
+        classpath = os.pathsep.join(javac.ahead(str(LAUNCH), launch, packed) + entries).replace("\\", "/")
         options = own_copies(launch["jvmArgs"], jvm)
     # An argument file: the classpath alone is longer than Windows lets a command be
     with tempfile.NamedTemporaryFile("w", suffix=".args", delete=False, encoding="utf-8") as listed:
