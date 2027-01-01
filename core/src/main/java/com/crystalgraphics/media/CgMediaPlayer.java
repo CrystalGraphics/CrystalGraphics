@@ -295,8 +295,12 @@ public final class CgMediaPlayer implements AutoCloseable {
      * Gives back what a paused player can make again: its decoders, their surfaces, its voice and what it had queued.
      * The place, the tracks and the picture on screen are kept, and {@link #play}, a seek or {@link #resume} takes it up
      * there. False where it is playing, seeking or not yet loaded.
+     *
+     * <pre>{@code
+     * if (hidden && player.paused()) player.suspend();   // play() undoes it
+     * }</pre>
      */
-    boolean suspend() {
+    public boolean suspend() {
         synchronized (this) {
             if (suspended) return true;
             if (released || error != null || !paused || seeking || info == null) return false;
@@ -318,7 +322,8 @@ public final class CgMediaPlayer implements AutoCloseable {
         wake.run();
     }
 
-    synchronized boolean suspended() {
+    /** Whether it has given its decoders back: {@link #suspend}. */
+    public synchronized boolean suspended() {
         return suspended;
     }
 
