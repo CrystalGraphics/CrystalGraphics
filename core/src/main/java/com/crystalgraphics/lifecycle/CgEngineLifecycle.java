@@ -1,5 +1,7 @@
 package com.crystalgraphics.lifecycle;
 
+import com.crystalgraphics.media.party.CgMediaCommands;
+import com.crystalgraphics.media.party.CgWatchParty;
 import com.crystalgraphics.api.emoji.CgEmojiPacks;
 import com.crystalgraphics.command.CgActorCommands;
 import com.crystalgraphics.command.CgAnimDebugCommands;
@@ -108,6 +110,7 @@ public final class CgEngineLifecycle {
         CgTraceRun.open();
         CgAssetMounts.mount();
         addDiscovered(CgListenerDiscovery.Side.COMMON);
+        CgWatchParty.declareKeys();
         // Raised only now: set before, every listener just added was caught up on pre-init, then dispatched it again.
         preInit = true;
         listeners.dispatch("onPreInit", CgLifecycleListener::onPreInit);
@@ -139,6 +142,8 @@ public final class CgEngineLifecycle {
             if (!CgCommands.supports(CgCommands.Side.SERVER)) return;
             CgCommands.server(new CgCoreCommands("cg"));
             CgCommands.client(new CgCoreCommands("cgc"));
+            CgCommands.server(CgMediaCommands.server());
+            CgCommands.client(CgMediaCommands.client());
             CgCommands.client(new CgActorCommands());
             CgCommands.client(new CgAnimDebugCommands());
         }

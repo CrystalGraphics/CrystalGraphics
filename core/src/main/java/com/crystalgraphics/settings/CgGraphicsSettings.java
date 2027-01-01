@@ -23,6 +23,10 @@ public final class CgGraphicsSettings {
             "Share of each effect's particles to spawn, thinned evenly so an effect keeps its shape.",
             1f, 0f, 1f, 0.05f);
 
+    public static final CgSetting.Number MEDIA_SCREENS = FILE.number("media", "max_screens", "Video screens at once",
+            "The most watch party screens that load and play at once; the nearest win. 0 shows none.",
+            4f, 0f, 16f, 1f);
+
     public static final CgSetting.Toggle FOLLOW_MINECRAFT_PARTICLES = FILE.toggle("effects", "follow_minecraft_particles",
             "Follow Minecraft's Particles", "Also spawn Minecraft's Particles share: 50% on Decreased, 15% on Minimal.",
             false);

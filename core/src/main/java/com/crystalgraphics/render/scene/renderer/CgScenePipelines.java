@@ -1,5 +1,6 @@
 package com.crystalgraphics.render.scene.renderer;
 
+import com.crystalgraphics.media.party.CgWatchParty;
 import com.crystalgraphics.render.scene.component.CgLineBatchComponent;
 import com.crystalgraphics.render.debug.CgDebugDraw;
 import com.crystalgraphics.render.scene.component.CgQuadComponent;
@@ -81,6 +82,7 @@ public final class CgScenePipelines {
             CgTextMaterials.precache(list);
             CgCanvasPrimitives.precache(list);
             CgQuadComponent.precache(list);
+            CgWatchParty.precache(list);
             CgDebugDraw.precache(list);
             CgLineBatchComponent.precache(list);
             list.addPass(CgSceneMedia.LIGHT_SHADER);

@@ -843,7 +843,8 @@ the user may never press.
 
 - The addresses in an answer expire after some hours and work only from the machine that asked. **Keep the link, not
   the answer.**
-- Never pass it a link a server named: it runs a program on the player's computer.
+- A link somebody else named runs a program on the player's computer and tells YouTube who they are: ask first, as
+  watch parties do (`CgMediaTrust`).
 
 | `-Dcrystalgraphics.media.youtube.…` | |
 |:---|:---|
@@ -971,30 +972,135 @@ void surface(in v2f i, inout CgSurface s) {
 }
 ```
 
-For one the world lights, use `ShadingModel WorldLit` and write `s.baseColor` instead of `s.emissive`. On a mesh you
+The scene's own quad (`CgScene.quad`) already runs its `v` downwards, so a material drawn on one takes `cg_TexCoord0.xy`
+unflipped. For one the world lights, use `ShadingModel WorldLit` and write `s.baseColor` instead of `s.emissive`. On a mesh you
 build yourself you can flip its texture coordinates instead.
 
 ### Watching together
 
-A **watch party** is a networked object ([`NETWORKING.md`](NETWORKING.md)): the server keeps the film's time, and each
-client keeps its own player to it, within a tenth of a second, through pauses, seeks, stalls and late arrivals.
+A **watch party** is a screen in the world that everyone sees in step. The server says what plays and where it is;
+each player's own machine fetches the video, once that player agrees. Server code is all a mod needs:
 
 ```java
-// On the server
-CgWatchParty party = CgWatchParty.spawn(CgAnchor.at(level, x, y, z), player);   // player may drive it
-party.load("https://example.com/film.mp4");
-party.queue("https://example.com/next.mp4");
+CgWatchParty party = CgWatchParty.create(CgAnchor.at(level, x, y, z))
+        .owner(player)                                                  // may drive it
+        .screen(CgScreenSpec.wall(CgScreenSpec.Facing.NORTH, 8, 4.5f))  // 8 by 4.5 blocks, drawn by the engine
+        .spawn();
 
-// On each client, once: put each party's picture somewhere
-CgWatchParty.onPlayer(
-        (object, watched) -> screens.put(object, CgMediaScreen.of(watched.media()).show(wall, "_MainTex")),
-        object -> screens.remove(object).close());
+party.play(CgMediaRef.parse("https://youtu.be/dQw4w9WgXcQ"));
+party.queue(CgMediaRef.web("https://example.com/next.mp4"));
+party.pause();
+party.play();
+party.seek(90);
+party.skip();
 ```
 
-- **Who may drive it:** the owner, operators (the permission `crystalgraphics:media.party`), or everyone after
-  `anyone(true)`. A client asks with `CgWatchParty.askPlaying`, `askSeek`, `askSpeed`, `askQueue` and `askNext`; the
-  server ignores an ask from anybody else.
-- The address is opened as one a server named (`openFromServer`), with its limits.
+Without a mod, an operator types the same:
+
+```
+/cgmedia create 8 4 north
+/cgmedia play https://youtu.be/dQw4w9WgXcQ
+/cgmedia queue hosted:movies/trailer.mp4
+/cgmedia pause | resume | skip | seek 90 | remove
+```
+
+### What can play
+
+| `CgMediaRef` | Who fetches it | The player is asked |
+|---|---|---|
+| `asset("mymod:videos/intro.mp4")` | nobody: it is in the mod or a resource pack | never |
+| `web("https://…")` | each player, from the site | once per site |
+| `youtube("dQw4w9WgXcQ")` | each player's own yt-dlp ([section 11](#11-youtube)) | once, for YouTube |
+| `hosted("movies/x.mp4")` | the server's media folder, or its mirror | never, unless a mirror is set |
+| `relayed("https://…")` | the server, which passes it on. Off unless `relay` is on | never |
+| `custom("twitch", "name")` | what `CgMediaResolvers` looks it up as | once per site |
+
+`CgMediaRef.parse(text)` reads what a person types: a link, `hosted:path`, `relayed:link`, `mymod:path`.
+
+### Playing your own files: use a mirror
+
+A file that only the server has can be streamed to players, but **every viewer costs the server's upload the whole
+bitrate of the video**. At 50 Mbit/s of upload, leaving room for the game:
+
+| Video | Per viewer | Viewers |
+|---|---|---|
+| 1080p H.264, high quality | 8 Mbit/s | 5 |
+| 1080p H.264, modest | 5 Mbit/s | 8 |
+| 1080p H.265 | 3 Mbit/s | 13 |
+| 720p H.264 | 2.5 Mbit/s | 16 |
+
+**So put the folder on a web host or CDN and name it as a mirror.** Players then fetch from there, the server sends no
+video at all, and no code changes:
+
+```toml
+# config/crystalgraphics/media.toml, on the server
+mirror = "https://media.example.com/wolfserver/"   # hosted:movies/x.mp4 plays from <mirror>movies/x.mp4
+```
+
+- The host must answer range requests, as web servers and CDNs do, and hold the same paths as the folder.
+- Each player is asked about the mirror's site once.
+
+Without a mirror the server streams from `folder` (`media` in the game's directory) as the video plays: a player never
+holds the whole file and nothing is written to their disk. `upload_mbit` (20 unless set) caps what streaming may use;
+a viewer it cannot serve is told the upload is full, and the log names the number a file fits.
+
+### What the player decides
+
+Nothing is loaded from a site until the player agrees, on the screen that asks: the **Allow Video** key (J), or
+`/cgmediac allow [once|server|always]`. A link a server named is only ever fetched from a public address, so it cannot
+reach the player's own network.
+
+```
+/cgmediac allow always | deny        answers the nearest screen
+/cgmediac volume 40 | hide | show    this player's alone
+```
+
+The most screens that load at once is a video setting of the player's (4 unless changed); the nearest win.
+
+### Who may drive it, and what it accepts
+
+```java
+CgWatchParty.create(anchor)
+        .control(CgPartyControl.EVERYONE)        // OWNER (the default), OPERATORS, EVERYONE, or a lambda
+        .accepts((player, ref) -> ref.kind() == CgMediaRef.Kind.YOUTUBE)
+        .startTogether(Duration.ofSeconds(8))    // wait, that long at most, for everyone to have it ready
+        .persisted()                             // saved with the world; comes back paused
+        .spawn();
+
+party.onFinished(ref -> reward(party));
+party.onRefused((player, why) -> log(player, why));
+
+// A saved party keeps its control, but not your lambdas: give them back as it returns
+CgWatchParty.onRestored(back -> back.accepts(myRule));
+```
+
+The permission `crystalgraphics:media.party` (operators unless a permission mod says otherwise) may drive any party.
+`config/crystalgraphics/media.toml` settles what the whole server allows:
+
+| Key | Default | |
+|---|---|---|
+| `web`, `youtube`, `hosted` | `true` | each kind on or off |
+| `relay` | `false` | whether the server fetches and passes on links |
+| `hosts` | empty | the sites a link may name; empty for any |
+| `folder`, `mirror`, `upload_mbit` | `media`, empty, `20` | hosted files, above |
+| `parties_per_player` | `4` | screens a player may create by command |
+
+### A look or a source of your own
+
+```java
+// client: your own screen shape; the engine still syncs it
+CgWatchParties.onJoin(view -> view.show(curvedScreenMaterial, "_MainTex"));
+
+// both sides: a kind of link of yours. The lookup runs on a worker, after the player agreed to twitch.tv
+CgMediaResolvers.register("twitch", "twitch.tv", ref -> playlistOf(ref.value()));
+
+// client: ask for consent with a dialog of your own
+CgMediaTrust.prompt(question -> myDialog(question.host(),
+        yes -> question.answer(yes, CgMediaTrust.Scope.SERVER)));
+```
+
+How close players are kept: within 40 ms nothing changes; to a second the speed shifts 5% with the pitch kept; past
+that it seeks. A player who stalls catches up alone, and a live stream simply follows its live edge.
 
 ---
 

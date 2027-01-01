@@ -1,8 +1,10 @@
 package com.crystalgraphics.media.party;
 
+import com.crystalgraphics.api.material.CgMaterialInstance;
 import com.crystalgraphics.media.CgMediaPlayer;
 import com.crystalgraphics.media.CgMediaRef;
 import com.crystalgraphics.media.CgMediaResolvers;
+import com.crystalgraphics.media.CgMediaScreen;
 import com.crystalgraphics.media.CgMediaTrust;
 import com.crystalgraphics.net.object.CgNetBehaviour;
 import com.crystalgraphics.net.object.CgNetObject;
@@ -66,6 +68,11 @@ public final class CgPartyView implements CgNetBehaviour {
     private boolean reportedReady, reportedEnd, stalled, sought;
     private long soughtAt;
     private double lead;
+    private boolean dormant, hidden;
+    private float volume = 1;
+    private CgMediaScreen custom;
+    private CgMaterialInstance customMaterial;
+    private String customSampler = "";
 
     CgPartyView(CgNetObject object) {
         this.object = object;
@@ -106,6 +113,65 @@ public final class CgPartyView implements CgNetBehaviour {
         CgMediaPlayer now = media();
         if (now != null) listener.accept(now);
         return this;
+    }
+
+    /** The screens the server gave this party. */
+    public List<CgScreenSpec> screens() {
+        List<CgScreenSpec> screens = object.get(CgWatchParty.SCREENS);
+        return screens == null ? List.of() : screens;
+    }
+
+    /**
+     * Puts the video on {@code material}'s sampler {@code name}, for each video as it opens: a screen of your own shape,
+     * heard from the party's anchor.
+     */
+    public CgPartyView show(CgMaterialInstance material, String name) {
+        customMaterial = material;
+        customSampler = name;
+        showCustom();
+        return this;
+    }
+
+    /** This player's own loudness, 0 to 1: nobody else's changes. */
+    public CgPartyView volume(float loudness) {
+        volume = Math.max(0, Math.min(1, loudness));
+        if (media() != null) media().volume(volume);
+        return this;
+    }
+
+    public float volume() {
+        return volume;
+    }
+
+    /** Takes this party's screen away for this player alone, sound and all. */
+    public CgPartyView hidden(boolean hide) {
+        hidden = hide;
+        dormant(hide);
+        return this;
+    }
+
+    public boolean hidden() {
+        return hidden;
+    }
+
+    /* Holds no player while dormant: too far to be worth one, or hidden */
+    void dormant(boolean asleep) {
+        if (dormant == asleep) return;
+        dormant = asleep;
+        if (asleep) {
+            close();
+            status = Status.IDLE;
+        } else {
+            revision = -1;
+        }
+    }
+
+    private void showCustom() {
+        CgMediaPlayer media = media();
+        if (customMaterial == null || media == null) return;
+        if (custom != null) custom.close();
+        custom = CgMediaScreen.of(media).show(customMaterial, customSampler)
+                .speaker(object.x(), object.y(), object.z());
     }
 
     /** The player's answer to {@link Status#ASKING}; also lets a refused one change their mind. */
@@ -171,6 +237,7 @@ public final class CgPartyView implements CgNetBehaviour {
         // Quickly at first, for a few samples to choose between
         if (ticks % (answers < 3 ? 5 : ASK) == 0) askTime();
         ticks++;
+        if (dormant) return;
         if (timeline().revision() != revision) open();
         if (looking != null && looking.isDone()) found();
         if (player == null) return;
@@ -275,7 +342,9 @@ public final class CgPartyView implements CgNetBehaviour {
         status = Status.OPEN;
         CgMediaPlayer media = player.media();
         if (media != null) {
+            media.volume(volume);
             for (Consumer<CgMediaPlayer> listener : opened) listener.accept(media);
+            showCustom();
         }
     }
 
@@ -286,6 +355,8 @@ public final class CgPartyView implements CgNetBehaviour {
     }
 
     private void drop() {
+        if (custom != null) custom.close();
+        custom = null;
         if (player != null) player.release();
         player = null;
     }
@@ -321,7 +392,8 @@ public final class CgPartyView implements CgNetBehaviour {
         }
         double expected = timeline.positionAt(now);
         if (duration > 0 && expected >= duration) {
-            if (player.ended() && !reportedEnd) {
+            // One that arrived after the end never plays it, and says so all the same, or the party stays there
+            if (!reportedEnd && (player.ended() || steady && expected > duration + 1)) {
                 reportedEnd = true;
                 object.send(CgWatchParty.REPORT, new CgWatchParty.Report(revision, true, duration));
             }

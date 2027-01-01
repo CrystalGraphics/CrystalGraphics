@@ -1,0 +1,205 @@
+package com.crystalgraphics.media.party;
+
+import com.crystalgraphics.api.font.CgFont;
+import com.crystalgraphics.api.font.CgFontStyle;
+import com.crystalgraphics.api.font.CgGenericFamily;
+import com.crystalgraphics.api.font.CgSystemFontFace;
+import com.crystalgraphics.api.font.CgSystemFonts;
+import com.crystalgraphics.api.material.CgMaterial;
+import com.crystalgraphics.api.material.CgMaterialInstance;
+import com.crystalgraphics.camera.CgCamera;
+import com.crystalgraphics.media.CgMediaPlayer;
+import com.crystalgraphics.media.CgMediaScreen;
+import com.crystalgraphics.media.CgMediaTrust;
+import com.crystalgraphics.net.object.CgNetObject;
+import com.crystalgraphics.render.scene.CgScene;
+import com.crystalgraphics.render.scene.component.CgQuadComponent;
+import com.crystalgraphics.render.scene.component.CgTextComponent;
+import com.crystalgraphics.render.view.CgView;
+import com.crystalgraphics.settings.CgGraphicsSettings;
+import org.joml.Quaternionf;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import javax.annotation.Nullable;
+
+/*
+ * Draws the screens parties describe, on the client: the nearest few hold a player, the rest hold nothing. A screen
+ * with no video to show says why on its face.
+ */
+final class CgPartyScreens {
+
+    static final String GLOWING = "assets/crystalgraphics/shaders/media/screen.shader";
+    static final String LIT = "assets/crystalgraphics/shaders/media/screen_lit.shader";
+
+    private static final class Shown {
+        final List<CgScreenSpec> specs;
+        final List<CgQuadComponent> quads = new ArrayList<>();
+        final List<CgTextComponent> labels = new ArrayList<>();
+        final List<CgMaterialInstance> materials = new ArrayList<>();
+        @Nullable
+        CgMediaPlayer player;
+        @Nullable
+        CgMediaScreen film;
+        String said = "";
+
+        Shown(CgPartyView view, List<CgScreenSpec> specs) {
+            this.specs = specs;
+            CgNetObject at = view.object();
+            CgScene scene = CgScene.client();
+            for (CgScreenSpec spec : specs) {
+                CgMaterialInstance material = CgMaterial.load(spec.worldLit() ? LIT : GLOWING).instance();
+                materials.add(material);
+                double x = at.x() + spec.x(), y = at.y() + spec.y(), z = at.z() + spec.z();
+                float turn = (float) Math.toRadians(spec.yaw());
+                Quaternionf facing = new Quaternionf().rotationY(turn);
+                quads.add(scene.quad(spec.width(), spec.height(), material).at(x, y, z).rotation(facing).spawn());
+                CgFont face = font();
+                if (face == null) continue;
+                // Just in front, or the two fight for the same depth
+                labels.add(scene.text("").font(face).height(spec.height() / 14).turned(true)
+                        .at(x + Math.sin(turn) * 0.02, y, z + Math.cos(turn) * 0.02).rotation(facing).spawn());
+            }
+        }
+
+        /* The screen's picture and sound follow whatever player the view holds now */
+        void follow(CgPartyView view) {
+            CgMediaPlayer now = view.media();
+            if (now == player) return;
+            if (film != null) film.close();
+            film = null;
+            player = now;
+            if (now == null) return;
+            film = CgMediaScreen.of(now);
+            for (CgMaterialInstance material : materials) film.show(material, "_MainTex");
+            CgNetObject at = view.object();
+            for (CgScreenSpec spec : specs) {
+                double x = at.x() + spec.x(), y = at.y() + spec.y(), z = at.z() + spec.z();
+                if (spec.speakers().isEmpty()) film.speaker(x, y, z);
+                for (CgScreenSpec.Speaker speaker : spec.speakers()) {
+                    film.speaker(x + speaker.x(), y + speaker.y(), z + speaker.z());
+                }
+            }
+        }
+
+        void say(String words) {
+            if (words.equals(said)) return;
+            said = words;
+            for (CgTextComponent label : labels) label.text(words);
+        }
+
+        void remove() {
+            if (film != null) film.close();
+            for (CgQuadComponent quad : quads) quad.remove();
+            for (CgTextComponent label : labels) label.remove();
+            for (CgMaterialInstance material : materials) material.delete();
+        }
+    }
+
+    private static final Map<CgPartyView, Shown> SHOWN = new HashMap<>();
+    @Nullable
+    private static CgFont font;
+
+    /* The installed sans-serif, or null on a machine with none: the screens then say nothing */
+    @Nullable
+    private static CgFont font() {
+        if (font == null) {
+            CgSystemFonts fonts = CgSystemFonts.get();
+            CgSystemFontFace face = fonts.generic(CgGenericFamily.SANS_SERIF, CgFontStyle.REGULAR);
+            if (face != null) font = fonts.load(face, CgFontStyle.REGULAR, 48);
+        }
+        return font;
+    }
+
+    private CgPartyScreens() {
+    }
+
+    /* Client thread, each tick */
+    static void tick() {
+        List<CgPartyView> views = CgWatchParties.views();
+        if (!SHOWN.isEmpty()) {
+            SHOWN.entrySet().removeIf(entry -> {
+                if (views.contains(entry.getKey())) return false;
+                entry.getValue().remove();
+                return true;
+            });
+        }
+        if (views.isEmpty()) return;
+        CgCamera camera = CgView.main().camera();
+        views.removeIf(view -> view.screens().isEmpty());
+        views.sort(Comparator.comparingDouble(view -> distance(view, camera)));
+        int most = (int) CgGraphicsSettings.MEDIA_SCREENS.get(), open = 0;
+        for (CgPartyView view : views) {
+            boolean shows = !view.hidden() && open < most;
+            if (shows) open++;
+            view.dormant(!shows);
+            Shown shown = SHOWN.get(view);
+            if (shown != null && (!shows || !shown.specs.equals(view.screens()))) {
+                shown.remove();
+                SHOWN.remove(view);
+                shown = null;
+            }
+            if (!shows) continue;
+            if (shown == null) SHOWN.put(view, shown = new Shown(view, view.screens()));
+            shown.follow(view);
+            shown.say(words(view));
+        }
+    }
+
+    /* The nearest screen still waiting to be agreed to, answered */
+    static boolean answer(boolean allow, CgMediaTrust.Scope scope) {
+        CgPartyView nearest = nearest(CgPartyView.Status.ASKING);
+        if (nearest == null) return false;
+        nearest.answer(allow, scope);
+        return true;
+    }
+
+    @Nullable
+    static CgPartyView nearest(@Nullable CgPartyView.Status status) {
+        CgCamera camera = CgView.main().camera();
+        CgPartyView best = null;
+        double near = Double.MAX_VALUE;
+        for (CgPartyView view : CgWatchParties.views()) {
+            if (status != null && view.status() != status) continue;
+            double away = distance(view, camera);
+            if (best == null || away < near) {
+                best = view;
+                near = away;
+            }
+        }
+        return best;
+    }
+
+    private static double distance(CgPartyView view, CgCamera from) {
+        CgNetObject at = view.object();
+        double best = Double.MAX_VALUE;
+        for (CgScreenSpec spec : view.screens()) {
+            double dx = at.x() + spec.x() - from.x(), dy = at.y() + spec.y() - from.y(), dz = at.z() + spec.z() - from.z();
+            best = Math.min(best, dx * dx + dy * dy + dz * dz);
+        }
+        if (view.screens().isEmpty()) {
+            double dx = at.x() - from.x(), dy = at.y() - from.y(), dz = at.z() - from.z();
+            best = dx * dx + dy * dy + dz * dz;
+        }
+        return best;
+    }
+
+    private static String words(CgPartyView view) {
+        return switch (view.status()) {
+            case IDLE -> "";
+            case ASKING -> "Load video from " + view.host() + "?\nPress the Allow Video key, or type /cgmediac allow";
+            case REFUSED -> "Not loading from " + view.host() + "\nType /cgmediac allow to change your mind";
+            case LOOKING -> "Finding the video...";
+            case FAILED -> view.message();
+            case OPEN -> {
+                CgMediaPlayer media = view.media();
+                yield media != null && media.readyState().ordinal() < CgMediaPlayer.ReadyState.HAVE_CURRENT_DATA.ordinal()
+                        ? "Loading..." : "";
+            }
+        };
+    }
+}

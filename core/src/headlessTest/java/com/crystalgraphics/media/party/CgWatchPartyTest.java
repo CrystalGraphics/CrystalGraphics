@@ -258,6 +258,19 @@ public class CgWatchPartyTest {
     }
 
     @Test
+    public void aVideoThatRanOutWithNobodyWatchingMovesOnForTheNextViewer() {
+        rig.client(0).moveTo(1000, 0, 0);
+        rig.client(1).moveTo(1000, 0, 0);
+        party.play(film("short"));
+        party.queue(film("b"));
+        run(30);
+        assertEquals(film("short"), party.current());
+        rig.client(1).moveTo(0, 0, 0);
+        run(3);
+        assertEquals(film("b"), party.current());
+    }
+
+    @Test
     public void nothingIsLoadedFromASiteUntilThePlayerAgrees() {
         party.play(CgMediaRef.web("https://videos.example.com/a.mp4"));
         run(1);

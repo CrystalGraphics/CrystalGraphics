@@ -1,6 +1,11 @@
 package com.crystalgraphics.media.party;
 
+import com.crystalgraphics.api.material.CgMaterial;
 import com.crystalgraphics.media.CgMediaRef;
+import com.crystalgraphics.media.CgMediaTrust;
+import com.crystalgraphics.platform.input.CgKeyBindings;
+import com.crystalgraphics.platform.input.CgKeyCodes;
+import com.crystalgraphics.render.precache.CgPipelineList;
 import com.crystalgraphics.net.CgNetwork;
 import com.crystalgraphics.net.CgPeer;
 import com.crystalgraphics.net.CgPermission;
@@ -90,6 +95,8 @@ public final class CgWatchParty {
     static final CgNetField<CgPartyTimeline> TIMELINE = CgNetField.of("timeline", CgPartyTimeline.CODEC).persisted();
     static final CgNetField<List<CgMediaRef>> QUEUE =
             CgNetField.of("queue", CgCodecs.listOf(CgMediaRef.CODEC)).persisted();
+    static final CgNetField<List<CgScreenSpec>> SCREENS =
+            CgNetField.of("screens", CgCodecs.listOf(CgScreenSpec.CODEC)).persisted();
     private static final CgNetField<String> MODE = CgNetField.of("control", CgCodecs.STRING).serverOnly().persisted();
     private static final CgNetField<Long> TOGETHER = CgNetField.ofLong("together").serverOnly().persisted();
     /* Where a saved party was, written as it plays: the clock its timeline is on does not outlive the server */
@@ -148,7 +155,7 @@ public final class CgWatchParty {
 
     private static CgNetType.Builder<CgNetObject> type(String name) {
         return CgNetType.define(name)
-                .fields(TIMELINE, QUEUE, MODE, TOGETHER, RESUME)
+                .fields(SCREENS, TIMELINE, QUEUE, MODE, TOGETHER, RESUME)
                 .commands(DRIVE, PLAY, ADD, REPORT).calls(TIME, OPEN).range(96);
     }
 
@@ -189,6 +196,18 @@ public final class CgWatchParty {
         type.onClient(CgPartyView::new);
     }
 
+    /** Engine side, the world's precache: the screens' materials. */
+    public static void precache(CgPipelineList list) {
+        list.add(CgMaterial.load(CgPartyScreens.GLOWING), false);
+        list.add(CgMaterial.load(CgPartyScreens.LIT), false);
+    }
+
+    /** The key that agrees to what the nearest screen asks. Client, before the loader registers keys. */
+    public static void declareKeys() {
+        CgKeyBindings.declare("crystalgraphics:media_allow", CgKeyCodes.KEY_J, "crystalgraphics:keys",
+                () -> CgPartyScreens.answer(true, CgMediaTrust.Scope.SERVER));
+    }
+
     /** The network's share of a server tick: what hosted files send. */
     public static void serverTick() {
         CgMediaHosting.serverTick();
@@ -197,6 +216,7 @@ public final class CgWatchParty {
     /** The network's share of a client tick: asks for the hosted pieces readers want. */
     public static void clientTick() {
         CgHostedSource.Link.GAME.tick();
+        CgPartyScreens.tick();
     }
 
     // ── Server ───────────────────────────────────────────────────────────────
@@ -215,6 +235,7 @@ public final class CgWatchParty {
         private boolean persisted;
         private long together;
         private double range;
+        private final List<CgScreenSpec> screens = new ArrayList<>();
 
         private Builder(CgAnchor anchor) {
             this.anchor = anchor;
@@ -233,6 +254,12 @@ public final class CgWatchParty {
 
         public Builder accepts(BiPredicate<CgPeer, CgMediaRef> filter) {
             accepts = Objects.requireNonNull(filter, "filter");
+            return this;
+        }
+
+        /** A screen every client draws; may be said more than once. */
+        public Builder screen(CgScreenSpec screen) {
+            screens.add(Objects.requireNonNull(screen, "screen"));
             return this;
         }
 
@@ -256,6 +283,7 @@ public final class CgWatchParty {
         public CgWatchParty spawn() {
             install();
             CgNetObject object = (persisted ? SAVED : TYPE).spawn(anchor)
+                    .set(SCREENS, List.copyOf(screens))
                     .set(TIMELINE, CgPartyTimeline.IDLE)
                     .set(QUEUE, Collections.emptyList())
                     .set(MODE, control == CgPartyControl.OPERATORS ? "operators"
@@ -332,6 +360,18 @@ public final class CgWatchParty {
 
     public CgWatchParty speed(float times) {
         timeline(timeline().rate(Math.max(0.25f, Math.min(4f, times)), serverMillis.getAsLong()));
+        return this;
+    }
+
+    public CgWatchParty screen(CgScreenSpec screen) {
+        List<CgScreenSpec> now = new ArrayList<>(object.get(SCREENS));
+        now.add(Objects.requireNonNull(screen, "screen"));
+        object.set(SCREENS, now);
+        return this;
+    }
+
+    public CgWatchParty clearScreens() {
+        object.set(SCREENS, Collections.emptyList());
         return this;
     }
 
