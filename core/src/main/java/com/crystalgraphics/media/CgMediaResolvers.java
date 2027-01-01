@@ -102,7 +102,10 @@ public final class CgMediaResolvers {
             return found;
         }
         CgYouTube.look("https://youtu.be/" + ref.value())
-                .then(video -> found.complete(new Found(video.best(), player -> captions(player, video))))
+                .then(video -> found.complete(new Found(video.best(), player -> {
+                    captions(player, video);
+                    player.poster("https://i.ytimg.com/vi/" + ref.value() + "/maxresdefault.jpg");
+                })))
                 .onError(error -> found.completeExceptionally(new IllegalStateException(error.detail())));
         return found;
     }

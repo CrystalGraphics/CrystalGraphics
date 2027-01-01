@@ -123,6 +123,7 @@ public final class CgWatchParty {
     static final CgNetCommand<Drive> DRIVE = CgNetCommand.of("drive", Drive.CODEC).fromAnyViewer();
     static final CgNetCommand<String> PLAY = CgNetCommand.of("play", CgCodecs.STRING).fromAnyViewer();
     static final CgNetCommand<String> ADD = CgNetCommand.of("add", CgCodecs.STRING).fromAnyViewer();
+    static final CgNetCommand<String> CUE = CgNetCommand.of("cue", CgCodecs.STRING).fromAnyViewer();
     static final CgNetCommand<Report> REPORT = CgNetCommand.of("report", Report.CODEC).fromAnyViewer();
     static final CgNetCall<Long, Long> TIME = CgNetCall.of("time", CgCodecs.LONG, CgCodecs.LONG).fromAnyViewer();
     /* Asks to be let at what plays: the mirror's address, or empty for the reference itself */
@@ -156,7 +157,7 @@ public final class CgWatchParty {
     private static CgNetType.Builder<CgNetObject> type(String name) {
         return CgNetType.define(name)
                 .fields(SCREENS, TIMELINE, QUEUE, MODE, TOGETHER, RESUME)
-                .commands(DRIVE, PLAY, ADD, REPORT).calls(TIME, OPEN).range(96);
+                .commands(DRIVE, PLAY, ADD, CUE, REPORT).calls(TIME, OPEN).range(96);
     }
 
     // ── Install ──────────────────────────────────────────────────────────────
@@ -172,8 +173,9 @@ public final class CgWatchParty {
 
     private static void handlers(CgNetType<CgNetObject> type) {
         type.onCommand(DRIVE, (party, sender, drive) -> of(party).drive(sender, drive));
-        type.onCommand(PLAY, (party, sender, text) -> of(party).asked(sender, text, true));
-        type.onCommand(ADD, (party, sender, text) -> of(party).asked(sender, text, false));
+        type.onCommand(PLAY, (party, sender, text) -> of(party).asked(sender, text, PLAY));
+        type.onCommand(ADD, (party, sender, text) -> of(party).asked(sender, text, ADD));
+        type.onCommand(CUE, (party, sender, text) -> of(party).asked(sender, text, CUE));
         type.onCommand(REPORT, (party, sender, report) -> of(party).reported(sender, report));
         type.onCall(TIME, (party, sender, sent, reply) -> {
             of(party).state().watching.put(sender.id(), serverMillis.getAsLong());
@@ -328,6 +330,13 @@ public final class CgWatchParty {
         return this;
     }
 
+    /** Puts {@code ref} up at its start, waiting for a play: nobody's screen moves until one comes. */
+    public CgWatchParty cue(CgMediaRef ref) {
+        check(ref);
+        set(ref, false);
+        return this;
+    }
+
     /** After what plays and what is already waiting; with nothing playing, now. */
     public CgWatchParty queue(CgMediaRef ref) {
         check(ref);
@@ -443,7 +452,7 @@ public final class CgWatchParty {
         }
     }
 
-    private void asked(CgPeer sender, @Nullable String text, boolean now) {
+    private void asked(CgPeer sender, @Nullable String text, CgNetCommand<String> asked) {
         if (text == null || text.length() > CgMediaRef.MAX_LENGTH + 16 || !mayDrive(sender)) return;
         CgMediaRef ref;
         try {
@@ -463,8 +472,10 @@ public final class CgWatchParty {
             refuse(sender, why);
             return;
         }
-        LOG.info("Media: {} {} {}", sender.name(), now ? "plays" : "queues", ref);
-        if (now) set(ref);
+        LOG.info("Media: {} {} {}", sender.name(), asked == PLAY ? "plays" : asked == CUE ? "puts up" : "queues", ref);
+        // A viewer's link onto an empty screen waits too: only a play starts it
+        if (asked == PLAY) set(ref);
+        else if (asked == CUE || current().isNone()) set(ref, false);
         else add(ref);
     }
 
@@ -567,16 +578,24 @@ public final class CgWatchParty {
 
     private CgWatchParty playing(boolean on) {
         CgPartyTimeline now = timeline();
-        if (now.playing() != on && !now.ref().isNone()) timeline(now.playing(on, serverMillis.getAsLong()));
+        if (now.playing() == on || now.ref().isNone()) return this;
+        // From its start, with the same moment's grace as a new one, so all begin together
+        long lead = on && now.position() == 0 ? object.getLong(TOGETHER) : 0;
+        timeline(now.playing(on, serverMillis.getAsLong() + lead));
         return this;
     }
 
     private void set(CgMediaRef ref) {
+        set(ref, true);
+    }
+
+    private void set(CgMediaRef ref, boolean playing) {
         State state = state();
         state.ready.clear();
         state.ended.clear();
         long start = serverMillis.getAsLong() + (ref.isNone() ? 0 : object.getLong(TOGETHER));
-        timeline(timeline().next(ref, start));
+        CgPartyTimeline next = timeline().next(ref, start);
+        timeline(playing ? next : next.playing(false, start));
         object.setDouble(RESUME, 0);
     }
 

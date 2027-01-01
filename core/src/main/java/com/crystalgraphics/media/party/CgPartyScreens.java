@@ -12,6 +12,8 @@ import com.crystalgraphics.camera.CgCamera;
 import com.crystalgraphics.media.CgMediaPlayer;
 import com.crystalgraphics.media.CgMediaScreen;
 import com.crystalgraphics.media.CgMediaTrust;
+import com.crystalgraphics.media.image.CgImage;
+import com.crystalgraphics.media.image.CgImages;
 import com.crystalgraphics.net.object.CgNetObject;
 import com.crystalgraphics.render.scene.CgScene;
 import com.crystalgraphics.render.scene.component.CgQuadComponent;
@@ -48,6 +50,11 @@ final class CgPartyScreens {
         @Nullable
         CgMediaScreen film;
         String said = "";
+        /* What an unstarted video shows in the film's place, and how much of it had arrived when last painted */
+        @Nullable
+        CgImage poster;
+        int posterVersion;
+        boolean rolling;
 
         Shown(CgPartyView view, List<CgScreenSpec> specs) {
             this.specs = specs;
@@ -79,7 +86,12 @@ final class CgPartyScreens {
         /* The screen's picture and sound follow whatever player the view holds now */
         void follow(CgPartyView view) {
             CgMediaPlayer now = view.media();
-            if (now == player) return;
+            if (now == player) {
+                if (now != null && !rolling) face(view, now);
+                return;
+            }
+            still();
+            rolling = false;
             if (film != null) film.close();
             film = null;
             player = now;
@@ -88,7 +100,6 @@ final class CgPartyScreens {
                 return;
             }
             film = CgMediaScreen.of(now);
-            for (CgQuadComponent quad : glowing) film.show(quad);
             for (CgMaterialInstance material : materials) film.show(material, "_MainTex");
             CgNetObject at = view.object();
             for (CgScreenSpec spec : specs) {
@@ -98,6 +109,34 @@ final class CgPartyScreens {
                     film.speaker(x + speaker.x(), y + speaker.y(), z + speaker.z());
                 }
             }
+            face(view, now);
+        }
+
+        /* The poster until it is started, then the film for good. Lit screens show the film's first picture */
+        private void face(CgPartyView view, CgMediaPlayer now) {
+            if (!view.waiting() || now.poster().isEmpty()) {
+                rolling = true;
+                still();
+                for (CgQuadComponent quad : glowing) film.show(quad);
+                return;
+            }
+            if (poster == null) {
+                poster = CgImages.of(now.poster());
+                posterVersion = -1;
+            } else if (poster.error() != null && now.poster().endsWith("/maxresdefault.jpg")) {
+                now.poster(now.poster().replace("/maxresdefault.jpg", "/hqdefault.jpg"));
+                still();
+                return;
+            }
+            if (posterVersion == poster.version()) return;
+            posterVersion = poster.version();
+            CgImage shown = poster;
+            for (CgQuadComponent quad : glowing) quad.paint((canvas, width, height) -> cover(canvas, shown, width, height));
+        }
+
+        private void still() {
+            if (poster != null) poster.release();
+            poster = null;
         }
 
         void say(String words) {
@@ -107,11 +146,21 @@ final class CgPartyScreens {
         }
 
         void remove() {
+            still();
             if (film != null) film.close();
             for (CgQuadComponent quad : quads) quad.remove();
             for (CgTextComponent label : labels) label.remove();
             for (CgMaterialInstance material : materials) material.delete();
         }
+    }
+
+    /* Over black, filling the screen and cut where its shape differs */
+    private static void cover(CgCanvas canvas, CgImage picture, int width, int height) {
+        blank(canvas, width, height);
+        if (!picture.ready() || picture.width() <= 0 || picture.height() <= 0) return;
+        float scale = Math.max((float) width / picture.width(), (float) height / picture.height());
+        float w = picture.width() * scale, h = picture.height() * scale;
+        canvas.image(picture, (width - w) / 2, (height - h) / 2, w, h);
     }
 
     /* A screen with no film: black */
@@ -216,6 +265,8 @@ final class CgPartyScreens {
             case FAILED -> view.message();
             case OPEN -> {
                 CgMediaPlayer media = view.media();
+                // Its picture is up, and nothing is loading it that a viewer waits for
+                if (media != null && view.waiting() && !media.poster().isEmpty()) yield "";
                 yield media != null && media.readyState().ordinal() < CgMediaPlayer.ReadyState.HAVE_CURRENT_DATA.ordinal()
                         ? "Loading..." : "";
             }

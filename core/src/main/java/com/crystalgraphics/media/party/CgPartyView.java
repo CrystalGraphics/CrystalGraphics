@@ -243,6 +243,17 @@ public final class CgPartyView implements CgNetBehaviour {
         object.send(CgWatchParty.ADD, text);
     }
 
+    /** Asks for what {@code text} names to be put up, waiting for a {@link #play()}. */
+    public void cue(String text) {
+        object.send(CgWatchParty.CUE, text);
+    }
+
+    /** Whether what is up has not been started: a screen shows its picture, and a play begins it. */
+    public boolean waiting() {
+        CgPartyTimeline timeline = timeline();
+        return !timeline.ref().isNone() && !timeline.playing() && timeline.position() == 0;
+    }
+
     private void drive(String what, double value) {
         object.send(CgWatchParty.DRIVE, new CgWatchParty.Drive(timeline().revision(), what, value));
     }

@@ -237,7 +237,7 @@ public final class CgMediaPlayer implements AutoCloseable {
 
     /* Set for a player that opens nothing until it is asked to play or seek */
     private boolean deferred;
-    private String called = "", by = "", face = "";
+    private String called = "", by = "", face = "", still = "";
 
     /** Before {@link #startDemuxing}. */
     void deferOpening() {
@@ -872,6 +872,23 @@ public final class CgMediaPlayer implements AutoCloseable {
     /** The address of the author's picture; empty until {@link #authorPicture(String)} gives one. */
     public synchronized String authorPicture() {
         return face;
+    }
+
+    /** The picture to show before it is started, as HTML's {@code poster}; empty where nothing gave one. */
+    public synchronized String poster() {
+        return still;
+    }
+
+    /**
+     * The address of a picture to show before it is started.
+     *
+     * <pre>{@code
+     * player.poster("https://i.ytimg.com/vi/aqz-KE-bpKQ/maxresdefault.jpg");
+     * }</pre>
+     */
+    public synchronized CgMediaPlayer poster(String address) {
+        still = Objects.requireNonNull(address, "address");
+        return this;
     }
 
     /**
