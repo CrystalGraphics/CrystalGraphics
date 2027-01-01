@@ -296,7 +296,9 @@ public final class CgRasterPass extends CgPass {
     public CgRasterPass add(CgDrawCommands commands) {
         declaring();
         requireTarget();
-        if (!chunks.isEmpty() || drawer != null) throw new IllegalStateException(this + " draws chunks: commands go in a pass of their own");
+        // A pooled pass keeps its drawer from an earlier recording, so what it has drawn is what counts
+        if (drawer != null) drawer.land();
+        if (!chunks.isEmpty()) throw new IllegalStateException(this + " draws chunks: commands go in a pass of their own");
         commandLists.add(commands);
         for (int c = 0; c < commands.size(); c++) {
             if (commands.indirectCount(c) instanceof CgGraphBuffer count) named(count, CgAccess.COMPUTE_READ);
