@@ -71,9 +71,7 @@ public record CgTextureSettings(@Nullable String colour, boolean mips, @Nullable
      *                          only a binding's sampler carries
      */
     public static CgTextureSettings of(String image) {
-        // An image's settings sit beside it as name.yaml; a render target, which has no image, is named by that file
-        int dot = image.lastIndexOf('.'), end = Math.max(image.lastIndexOf('/'), image.lastIndexOf(':'));
-        String file = dot > end ? image.substring(0, dot) + ".yaml" : image + ".yaml";
+        String file = file(image);
         try (InputStream in = CgIO.openStream(file)) {
             if (in == null) return PLAIN;
             Object tree = CgAssetYaml.read(new String(in.readAllBytes(), StandardCharsets.UTF_8));
@@ -95,6 +93,12 @@ public record CgTextureSettings(@Nullable String colour, boolean mips, @Nullable
         } catch (IOException e) {
             throw new UncheckedIOException(image + "'s settings do not read", e);
         }
+    }
+
+    /* An image's settings sit beside it as name.yaml; a render target, which has no image, is named by that file */
+    static String file(String image) {
+        int dot = image.lastIndexOf('.'), end = Math.max(image.lastIndexOf('/'), image.lastIndexOf(':'));
+        return dot > end ? image.substring(0, dot) + ".yaml" : image + ".yaml";
     }
 
     /**

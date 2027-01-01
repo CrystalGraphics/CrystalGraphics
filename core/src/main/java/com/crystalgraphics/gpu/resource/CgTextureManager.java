@@ -1,6 +1,8 @@
 package com.crystalgraphics.gpu.resource;
 
 import com.crystalgraphics.mc.CgAssetReloader;
+import com.crystalgraphics.mc.CgReloadListener;
+import com.crystalgraphics.util.io.CgIO;
 import com.crystalgraphics.mc.CgReloadable;
 
 import java.util.Arrays;
@@ -43,10 +45,29 @@ public final class CgTextureManager {
     /** By key, then by spec. */
     private final Map<String, Map<Texels, CgTextureAbstract>> cache = new HashMap<>();
 
+    /* What getOrCreate(path) last answered, so asking again reads no settings file; forgotten when any asset changes */
+    private final Map<String, CgTexture2D> filed = new HashMap<>();
+
     /** The shared stand-in: never in {@link #cache}. */
     private CgTexture2D fallback;
 
-    private CgTextureManager() {}
+    private CgTextureManager() {
+        CgAssetReloader.addListener(new CgReloadListener() {
+            @Override
+            public void onReload() {
+                forgetFiled();
+            }
+
+            @Override
+            public void onChanged(String id) {
+                forgetFiled();
+            }
+        });
+    }
+
+    private synchronized void forgetFiled() {
+        filed.clear();
+    }
 
     public static CgTextureManager get() {
         return INSTANCE;
@@ -86,9 +107,16 @@ public final class CgTextureManager {
     }
 
     /** {@code path} as its settings file says, loaded at its first use; the {@link #getFallback() fallback} for no path. */
-    public CgTexture2D getOrCreate(String path) {
+    public synchronized CgTexture2D getOrCreate(String path) {
         if (path == null || path.isEmpty()) return getFallback();
-        return getOrCreate(path, CgTextureSettings.of(path));
+        CgTexture2D known = filed.get(path);
+        if (known != null && !known.isDeleted()) {
+            CgIO.noteRead(CgTextureSettings.file(path));
+            return known;
+        }
+        CgTexture2D texture = getOrCreate(path, CgTextureSettings.of(path));
+        if (texture != fallback) filed.put(path, texture);
+        return texture;
     }
 
     /** {@code path} as {@code settings} say, shared by the two. */
@@ -121,6 +149,7 @@ public final class CgTextureManager {
             }
         }
         cache.clear();
+        filed.clear();
         if (fallback != null) fallback.delete();
         fallback = null;
     }
