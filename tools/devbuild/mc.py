@@ -8,12 +8,14 @@
     python -I CrystalGraphics/tools/devbuild/mc.py forge 1.20.1 --gradle            # Gradle builds and records again
     python -I CrystalGraphics/tools/devbuild/mc.py forge 1.20.1 -Dcrystalgui.autotest=true --quickPlaySingleplayer World
 
--D, -X and agents go to the JVM, -P to Gradle (which then records again: cgExample, cgAcceptEula), everything else to
-Minecraft. --build compiles with javac (mcbuild.py) and the run takes
+-D, -X and agents go to the JVM, everything else to Minecraft. -P options work as they do for runClient and runServer:
+those that only change the launch (cgJoin, cgUser, cgClientDir, cgLiveServer...) are applied here, and any other set of
+them (cgExample, cgDevMods) is recorded on its own, so Gradle runs for it once. --build compiles with javac (mcbuild.py) and the run takes
 what is newer than Gradle's build, classes and resources. Gradle runs the first time for a node and side, after a
 build file changes, and with --gradle: it prepares the run and records how it would start (mc.gradle). The game reads a
 copy of the build, as a Gradle run does.
 """
+import hashlib
 import json
 import os
 import subprocess
@@ -86,6 +88,75 @@ def generated(record):
     return any("stonecutter" in source
                for module in Path(str(record) + ".modules").glob("*.json")
                for source in json.loads(module.read_text(encoding="utf-8"))["sources"])
+
+
+# Options whose build scripts only change how the game is started, so they are applied here and record nothing
+LAUNCH_ONLY = ("cgJoin", "cgUser", "cgClientDir", "cgGameDir", "cgJvmArgs", "cgGraphics", "cgVulkanValidation",
+               "cgLiveServer", "cgAcceptEula", "cgSmokePort")
+
+
+def split(args):
+    """The -P options: {name: value} applied at launch, and those Gradle has to build with."""
+    launch, build = {}, []
+    for arg in (a for a in args if a.startswith("-P")):
+        name, _, value = arg[2:].partition("=")
+        if name in LAUNCH_ONLY:
+            launch[name] = value
+        else:
+            build.append(arg)
+    # A smoke run reads the EULA and the port as Gradle prepares it
+    if any(a.startswith("-PcgServerSmoke") for a in build):
+        build += [f"-P{n}={launch[n]}" for n in ("cgAcceptEula", "cgSmokePort") if n in launch]
+    return launch, build
+
+
+def record_of(loader, version, side, build):
+    """Each set of options Gradle builds with has a record of its own, so each is Gradle's once."""
+    tag = "-" + hashlib.sha1("\n".join(sorted(build)).encode()).hexdigest()[:8] if build else ""
+    return RECORDS / f"{loader}-{version}-{side}{tag}.json"
+
+
+def applied(given, loader, version, side, run_dir):
+    """What the options add to a run, as the loader's build script adds it: JVM options, game arguments, run folder."""
+    node = ROOT / "runtime" / "mc" / "modern" / loader / "versions" / version
+    jvm, game, folder = given.get("cgJvmArgs", "").split(), [], run_dir
+    if side == "client":
+        if "cgGameDir" in given:
+            folder = str(node / "runs" / given["cgGameDir"])
+        if "cgClientDir" in given:
+            folder = str(node / given["cgClientDir"])
+        if "cgJoin" in given:
+            server = given["cgJoin"]
+            host, _, port = server.partition(":")
+            # 1.20 replaced --server/--port with --quickPlayMultiplayer
+            new = tuple(int(n) for n in version.split(".")) >= (1, 20)
+            jvm.append("-Dcrystalgraphics.join=" + server)
+            game += ["--quickPlayMultiplayer", server] if new else ["--server", host, "--port", port or "25565"]
+        if "cgUser" in given:
+            game += ["--username", given["cgUser"]]
+    if "cgGraphics" in given:
+        game += ["--graphicsBackend", given["cgGraphics"]]
+    if "cgVulkanValidation" in given:
+        game.append("--vulkanValidation")
+    if side == "server" and "cgLiveServer" in given:
+        prepare_server(Path(folder), given.get("cgSmokePort") or "25599", "cgAcceptEula" in given)
+        game.append("nogui")
+    return jvm, game, folder
+
+
+def prepare_server(folder, port, accept):
+    """cg-modern-loader's prepareServerDir for a live server: its port, offline mode, and the EULA only if asked."""
+    folder.mkdir(parents=True, exist_ok=True)
+    wanted = {"server-port": port, "online-mode": "false"}
+    properties = folder / "server.properties"
+    lines = properties.read_text(encoding="utf-8").splitlines() if properties.is_file() else []
+    lines = [l for l in lines if l.partition("=")[0] not in wanted] + [f"{k}={v}" for k, v in wanted.items()]
+    properties.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    eula = folder / "eula.txt"
+    if not (eula.is_file() and "eula=true" in eula.read_text(encoding="utf-8").replace(" ", "")):
+        if not accept:
+            sys.exit(f"mc: the server needs Mojang's EULA: -PcgAcceptEula writes it to {eula}")
+        eula.write_text("eula=true\n", encoding="utf-8")
 
 
 def built_here(path):
@@ -165,12 +236,12 @@ def main():
         sys.exit("usage: mc.py <forge|neoforge|fabric> <version> [client|server] [--build|--check] [--gradle] [-D...] [game arguments]")
     loader, version, args = args[0], args[1], args[2:]
     side = args.pop(0) if args and args[0] in ("client", "server") else "client"
-    record = RECORDS / f"{loader}-{version}-{side}.json"
+    given, properties = split(args)
+    record = record_of(loader, version, side, properties)
     began = time.time()
     seen = {"mode": f"{loader}-{version}-{side}"}
 
-    properties = [a for a in args if a.startswith("-P")]
-    reason = "asked" if "--gradle" in args or properties else stale_record(record)
+    reason = "asked" if "--gradle" in args else stale_record(record)
     if not reason and ("--build" in args or "--check" in args) and generated(record):
         reason = "this version compiles from copies Gradle generates"
     if reason:
@@ -193,7 +264,13 @@ def main():
         return
 
     jvm = [a for a in args if a.startswith(("-D", "-X", "-javaagent", "-agentlib"))]
-    rest = [a for a in args if a not in ("--gradle", "--build") and a not in jvm and a not in properties]
+    rest = [a for a in args if a not in ("--gradle", "--build") and a not in jvm and not a.startswith("-P")]
+    more, game, run_dir = applied(given, loader, version, side, launch["dir"])
+    jvm, rest = more + jvm, game + rest
+    # A gauntlet's last report must not pass for this run's
+    for arg in launch["jvmArgs"]:
+        if arg.startswith("-Dcrystalgraphics.gauntlet.out="):
+            Path(arg.partition("=")[2], "report.txt").unlink(missing_ok=True)
     harness.COPIES.mkdir(parents=True, exist_ok=True)
     listed = []
     try:
@@ -208,11 +285,11 @@ def main():
         joined = os.pathsep.join(classpath).replace("\\", "/")
         cp = temporary(".args", f'-cp "{joined}"\n', listed)
         command = [launch["java"], *options, *jvm, "@" + cp, launch["main"], *launch["args"], *rest]
-        os.makedirs(launch["dir"], exist_ok=True)
+        os.makedirs(run_dir, exist_ok=True)
         timings.record("mc", began, ready=time.time() - began, **seen)
-        print(f"mc: starting after {time.time() - began:.1f}s, log in {os.path.relpath(launch['dir'], ROOT)}{os.sep}logs",
+        print(f"mc: starting after {time.time() - began:.1f}s, log in {os.path.relpath(run_dir, ROOT)}{os.sep}logs",
               flush=True)
-        game = subprocess.Popen(command, cwd=launch["dir"], env=env)
+        game = subprocess.Popen(command, cwd=run_dir, env=env)
         harness.prune()
         mcbuild.prune()
         sys.exit(game.wait())
