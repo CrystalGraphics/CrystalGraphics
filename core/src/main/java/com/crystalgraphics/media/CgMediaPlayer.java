@@ -1456,10 +1456,11 @@ public final class CgMediaPlayer implements AutoCloseable {
     }
 
     private void seekLocked(double seconds) {
+        heldAt = 0;
         seekTo = seconds;
-        steppedTo = Double.NaN;
         heldAsked = 0;
         deferred = false;
+        steppedTo = Double.NaN;
         stepSeek = false;
         generation++;
         // A stream's fetch for where it was is a second or more the new place would wait for
@@ -1486,6 +1487,10 @@ public final class CgMediaPlayer implements AutoCloseable {
         boolean held = paused || waiting || gameHeld;
         double played = voice.played() - (held ? 0 : sink.latency());
         double at = timeline.media(Math.max(0, played));
+        // A held time counts what the device still had to play, so taking the delay off again must not step back
+        // over it: a caption from before the pause would show for a frame. A loop goes back by far more
+        if (held) heldAt = at;
+        else if (at < heldAt && heldAt - at < 1) at = heldAt;
         double length = duration();
         return Double.isNaN(length) ? at : Math.min(at, length);
     }
@@ -1498,7 +1503,6 @@ public final class CgMediaPlayer implements AutoCloseable {
         if (voiceStarted) sink.gain(voice, sentGain = gain());
         emit(CgMediaEvent.VOLUMECHANGE);
     }
-        heldAt = 0;
 
     void fail(CgMediaError.Code code, @Nullable String message) {
         synchronized (this) {
@@ -1526,10 +1530,6 @@ public final class CgMediaPlayer implements AutoCloseable {
             if (held != null) held.close();
             held = null;
             for (CgDemuxer.Packet packet; (packet = sound.take()) != null; ) packet.close();
-        // A held time counts what the device still had to play, so taking the delay off again must not step back
-        // over it: a caption from before the pause would show for a frame. A loop goes back by far more
-        if (held) heldAt = at;
-        else if (at < heldAt && heldAt - at < 1) at = heldAt;
             for (CgDemuxer.Packet packet; (packet = picture.take()) != null; ) packet.close();
             for (CgDemuxer.Packet packet : spare) packet.close();
             spare.clear();
