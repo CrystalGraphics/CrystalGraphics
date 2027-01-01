@@ -35,7 +35,9 @@ public final class CgVideoFrame {
 
     private long serial, time, duration;
     private int width, height, planes, bitDepth, matrix, primaries, transfer, chromaLocation;
-    private boolean semiPlanar, fullRange;
+    private boolean semiPlanar, fullRange, interlaced;
+    private int rotation;
+    private double pixelAspect = 1;
     private final int[] planeWidth = new int[PLANES], planeHeight = new int[PLANES], planeBytes = new int[PLANES];
     private ByteBuffer pixels = ByteBuffer.allocateDirect(0);
     private final CgUploadLease[] staged = new CgUploadLease[PLANES];
@@ -64,6 +66,7 @@ public final class CgVideoFrame {
         planes = 0;
         semiPlanar = false;
         onGpu = false;
+        shape(0, 1, false);
         colour(2, false, 2, 2, 0);
     }
 
@@ -73,6 +76,42 @@ public final class CgVideoFrame {
         this.primaries = primaries;
         this.transfer = transfer;
         this.chromaLocation = chromaLocation;
+    }
+
+    /**
+     * How the stored picture is shown: turned clockwise by {@code rotation} degrees (0, 90, 180 or 270), each pixel
+     * {@code pixelAspect} times as wide as it is tall, and whether it is two fields woven together. After
+     * {@link #describe}.
+     */
+    public void shape(int rotation, double pixelAspect, boolean interlaced) {
+        this.rotation = rotation;
+        this.pixelAspect = pixelAspect > 0 ? pixelAspect : 1;
+        this.interlaced = interlaced;
+    }
+
+    public int rotation() {
+        return rotation;
+    }
+
+    public boolean interlaced() {
+        return interlaced;
+    }
+
+    /** As wide as it is shown: {@link #width} with the pixels' shape and the turn applied. */
+    public int displayWidth() {
+        return displayWidth(width, height, rotation, pixelAspect);
+    }
+
+    public int displayHeight() {
+        return displayHeight(width, height, rotation, pixelAspect);
+    }
+
+    public static int displayWidth(int width, int height, int rotation, double pixelAspect) {
+        return rotation % 180 == 0 ? (int) Math.round(width * pixelAspect) : height;
+    }
+
+    public static int displayHeight(int width, int height, int rotation, double pixelAspect) {
+        return rotation % 180 == 0 ? height : (int) Math.round(width * pixelAspect);
     }
 
     /** The planes in order; a semi-planar frame's second holds U and V in turn. */
@@ -118,6 +157,7 @@ public final class CgVideoFrame {
         copy.describe(time, duration, width, height, bitDepth);
         copy.colour(matrix, fullRange, primaries, transfer, chromaLocation);
         copy.semiPlanar = semiPlanar;
+        copy.shape(rotation, pixelAspect, interlaced);
         for (int i = 0; i < planes; i++) copy.plane(i, planeWidth[i], planeHeight[i], planeBytes[i]);
         ByteBuffer to = copy.pixels(bytes());
         if (onGpu) {

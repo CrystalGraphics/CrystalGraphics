@@ -83,6 +83,30 @@ public class CgMediaPlayerTest {
     }
 
     @Test
+    public void aDecoderThatBreaksIsOpenedAgainOnce() {
+        file.pictures = true;
+        file.pictureFailures = 1;
+        file.soundFailures = 1;
+        CgMediaPlayer player = player();
+        player.play();
+        run(player, 1.5);
+        assertFalse(events.contains(ERROR));
+        assertTrue(player.currentTime() > 0.5);
+        assertEquals(2, file.openedDecoders);
+        assertTrue(file.closedSounds >= 1);
+    }
+
+    @Test
+    public void aDecoderThatKeepsBreakingEndsIt() {
+        file.pictures = true;
+        file.pictureFailures = 2;
+        CgMediaPlayer player = player();
+        player.play();
+        run(player, 1.5);
+        assertTrue(events.contains(ERROR));
+    }
+
+    @Test
     public void openingLoadsWithoutPlaying() {
         CgMediaPlayer player = player();
         run(player, 0.1);
@@ -606,6 +630,8 @@ public class CgMediaPlayerTest {
         /** A seek goes back to a multiple of this many pictures, as to a keyframe. */
         private int group = 1;
         private boolean closed, broken, refused;
+        /** How many times the next decoder to reach its third picture or second sound breaks. */
+        private int pictureFailures, soundFailures;
 
         @Override
         public Info info() {
@@ -654,7 +680,11 @@ public class CgMediaPlayerTest {
                 }
 
                 @Override
-                public int decode(CgVideoFrame into) {
+                public int decode(CgVideoFrame into) throws IOException {
+                    if (at >= 2 && pictureFailures > 0) {
+                        pictureFailures--;
+                        throw new IOException("the decoder broke");
+                    }
                     if (at < 0) return ending ? -1 : 0;
                     into.describe(at * 100_000L, 100_000, 64, 36, 8);
                     at = -1;
@@ -680,6 +710,11 @@ public class CgMediaPlayerTest {
         }
 
         @Override
+        public AudioDecoder audio(int stream, int rate, int channels) {
+            return audio(rate, channels);
+        }
+
+        @Override
         public AudioDecoder audio(int rate, int channels) {
             return !sounds ? null : new AudioDecoder() {
                 private int at = -1;
@@ -695,7 +730,11 @@ public class CgMediaPlayerTest {
                 }
 
                 @Override
-                public int decode(float[] into) {
+                public int decode(float[] into) throws IOException {
+                    if (at >= 2 && soundFailures > 0) {
+                        soundFailures--;
+                        throw new IOException("the decoder broke");
+                    }
                     if (at < 0) return ending ? -1 : 0;
                     time = at * 100_000L;
                     at = -1;

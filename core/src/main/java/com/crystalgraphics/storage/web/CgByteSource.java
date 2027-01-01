@@ -5,6 +5,8 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.nio.ByteBuffer;
+import java.util.Collections;
+import java.util.Map;
 
 /**
  * A file read from anywhere in it, without fetching the whole: what a media player reads. A path, a resource id, a
@@ -46,7 +48,7 @@ public interface CgByteSource extends Closeable {
 
     /** {@code url} as {@link CgWeb#fetch} takes it. Nothing is opened or connected until the first read. */
     static CgByteSource open(String url) throws IOException {
-        return open(url, false);
+        return open(url, false, Collections.emptyMap());
     }
 
     /**
@@ -54,7 +56,19 @@ public interface CgByteSource extends Closeable {
      * a file path is refused. {@link CgWeb#ofServer} marks an address the same way for {@link #open}.
      */
     static CgByteSource openFromServer(String url) throws IOException {
-        return open(url, true);
+        return open(url, true, Collections.emptyMap());
+    }
+
+    /**
+     * As {@link #open(String)}, sending {@code headers} with each request to that address's own origin: a signed-in
+     * file's {@code Authorization}, {@code Cookie} or {@code Referer}. Only a web address takes them.
+     *
+     * <pre>{@code
+     * CgByteSource.open(url, Map.of("Authorization", "Bearer " + token));
+     * }</pre>
+     */
+    static CgByteSource open(String url, Map<String, String> headers) throws IOException {
+        return open(url, false, headers);
     }
 
     /** Bytes already held: not copied, so leave them as they are. */
@@ -62,7 +76,7 @@ public interface CgByteSource extends Closeable {
         return new CgMemoryByteSource(bytes);
     }
 
-    private static CgByteSource open(String url, boolean fromServer) throws IOException {
+    private static CgByteSource open(String url, boolean fromServer, Map<String, String> headers) throws IOException {
         String at = url.trim();
         if (CgWeb.isOfServer(at)) {
             at = CgWeb.address(at);
@@ -73,7 +87,14 @@ public interface CgByteSource extends Closeable {
             CgWebUrl web = CgWebUrl.parse(at);
             return new CgStreamByteSource(fromServer
                     ? CgWebRoute.Client.GAME.upstream(web)
-                    : from -> CgWebTransport.request(web).policy(CgWeb.clientPolicy()).open(from));
+                    : from -> {
+                CgWebTransport request = CgWebTransport.request(web).policy(CgWeb.clientPolicy());
+                headers.forEach((name, value) -> {
+                    if (name.equalsIgnoreCase("cookie") || name.equalsIgnoreCase("referer")) request.identity(name, value);
+                    else request.header(name, value);
+                });
+                return request.open(from);
+            });
         }
         if (fromServer && !CgWebScheduler.isResourceId(at)) {
             throw new CgWebException("a server's UI cannot name a file: " + at);

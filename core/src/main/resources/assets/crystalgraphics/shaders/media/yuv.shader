@@ -19,6 +19,7 @@ Properties {
     _RowB ("B", vec4) = (1, 0, 0, 0)
     _Layout ("x wide samples, y interleaved chroma, z alpha, w alpha's scale", vec4) = (0, 0, 0, 1)
     _Siting ("Where chroma is sampled from, in texture units; z transfer, w 1 for BT.2020 primaries", vec4) = (0, 0, 0, 0)
+    _Shape ("x quarter turns clockwise, y interlaced, z one line of the stored picture", vec4) = (0, 0, 0, 0)
 }
 
 struct v2f { vec2 uv; };
@@ -26,7 +27,11 @@ struct v2f { vec2 uv; };
 void vertex(out v2f o) {
     vec2 corner = vec2(float((CG_VERTEX_ID & 1) << 1), float(CG_VERTEX_ID & 2));
     // Unflipped: planes hold the top row first, and so must the picture, as a loaded image does
-    o.uv = corner;
+    // Which stored texel each shown one is, turned clockwise
+    if (_Shape.x > 2.5) o.uv = vec2(1.0 - corner.y, corner.x);
+    else if (_Shape.x > 1.5) o.uv = 1.0 - corner;
+    else if (_Shape.x > 0.5) o.uv = vec2(corner.y, 1.0 - corner.x);
+    else o.uv = corner;
     gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
 }
 
@@ -74,6 +79,13 @@ void fragment(in v2f i, out vec4 fragColor) {
     vec2 chroma = i.uv + _Siting.xy;
     vec3 yuv;
     yuv.x = sample_one(_Luma, i.uv);
+    if (_Shape.y > 0.5) {
+        // Woven fields comb where things moved: a line unlike both neighbours the same way is blended with them
+        float above = sample_one(_Luma, i.uv - vec2(0.0, _Shape.z));
+        float below = sample_one(_Luma, i.uv + vec2(0.0, _Shape.z));
+        float comb = (yuv.x - above) * (yuv.x - below) * _Layout.w * _Layout.w;
+        if (comb > 0.0016) yuv.x = 0.5 * yuv.x + 0.25 * (above + below);
+    }
     if (_Layout.y > 0.5) yuv.yz = sample_pair(chroma);
     else yuv.yz = vec2(sample_one(_Cb, chroma), sample_one(_Cr, chroma));
     vec3 rgb = vec3(dot(_RowR.xyz, yuv) + _RowR.w, dot(_RowG.xyz, yuv) + _RowG.w, dot(_RowB.xyz, yuv) + _RowB.w);

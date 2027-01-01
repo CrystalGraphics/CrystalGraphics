@@ -129,6 +129,20 @@ public final class CgWebTransport {
         return this;
     }
 
+    /**
+     * A {@code Cookie} or {@code Referer} your application was given for this address. Like any header of your own it
+     * is not sent on to another origin. Never take either from a server's UI.
+     */
+    public CgWebTransport identity(String name, String value) {
+        String lower = name.toLowerCase(Locale.ROOT);
+        if (!lower.equals("cookie") && !lower.equals("referer") || value.indexOf('\r') >= 0 || value.indexOf('\n') >= 0
+                || value.indexOf(0) >= 0) {
+            throw new IllegalArgumentException("not a cookie or referrer: " + name);
+        }
+        headers.put(name, value);
+        return this;
+    }
+
     /** Polled between reads; true stops the transfer with an {@link InterruptedIOException}. */
     public CgWebTransport cancelledWhen(BooleanSupplier cancelled) {
         this.cancelled = cancelled;

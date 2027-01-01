@@ -33,7 +33,8 @@ public final class CgVideoPixels {
         int transfer = frame.transfer() == 16 ? 1 : frame.transfer() == 18 ? 2 : 0;
         boolean wideGamut = frame.primaries() == 9;
         // One tap a pixel at the frame's own size or above, four where it shrinks
-        int taps = width < sourceWidth || height < sourceHeight ? 2 : 1;
+        int turn = frame.rotation() / 90;
+        int taps = width < frame.displayWidth() || height < frame.displayHeight() ? 2 : 1;
         byte[] out = new byte[width * height * 4];
         float[] rgb = new float[3];
         for (int y = 0, at = 0; y < height; y++) {
@@ -41,8 +42,15 @@ public final class CgVideoPixels {
                 float l = 0, u = 0, v = 0, a = 0;
                 for (int j = 0; j < taps; j++) {
                     for (int i = 0; i < taps; i++) {
-                        float s = (x + (i + 0.5f) / taps) / width, t = (y + (j + 0.5f) / taps) / height;
-                        l += sample(pixels, frame, 0, 1, 0, s * sourceWidth, t * sourceHeight, wide);
+                        float across = (x + (i + 0.5f) / taps) / width, down = (y + (j + 0.5f) / taps) / height;
+                        // The stored texel a shown one is, as yuv.shader turns it
+                        float s = turn == 1 ? down : turn == 2 ? 1 - across : turn == 3 ? 1 - down : across;
+                        float t = turn == 1 ? 1 - across : turn == 2 ? 1 - down : turn == 3 ? across : down;
+                        float lx = s * sourceWidth, ly = t * sourceHeight;
+                        float line = sample(pixels, frame, 0, 1, 0, lx, ly, wide);
+                        if (frame.interlaced()) line = weave(line, sample(pixels, frame, 0, 1, 0, lx, ly - 1, wide),
+                                sample(pixels, frame, 0, 1, 0, lx, ly + 1, wide), top);
+                        l += line;
                         float cx = s * chromaWidth + siteX, cy = t * chromaHeight + siteY;
                         u += sample(pixels, frame, 1, pair ? 2 : 1, 0, cx, cy, wide);
                         v += pair ? sample(pixels, frame, 1, 2, 1, cx, cy, wide) : sample(pixels, frame, 2, 1, 0, cx, cy, wide);
@@ -64,6 +72,12 @@ public final class CgVideoPixels {
             }
         }
         return out;
+    }
+
+    /** A luma sample of woven fields, blended with the lines around it where it combs: {@code yuv.shader}'s. */
+    private static float weave(float line, float above, float below, float top) {
+        boolean combed = (line - above) * (line - below) / (top * top) > 0.0016f;
+        return combed ? 0.5f * line + 0.25f * (above + below) : line;
     }
 
     /** Bilinear at {@code (x, y)} in the plane's texels, clamped to its edge; a sample as stored. */

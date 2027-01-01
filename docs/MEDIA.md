@@ -117,7 +117,9 @@ What you get depends on which part of the file it is:
 | The container | `SRC_NOT_SUPPORTED` |
 | The picture, and the sound is fine | The sound plays with no picture, as in a browser |
 | The picture, and there is no sound | `SRC_NOT_SUPPORTED` |
-| The file's default sound, even if the picture is fine | `SRC_NOT_SUPPORTED` |
+| One sound track of several | Another is played; with none, the picture plays silently |
+
+`player.unsupportedTracks()` lists what was left out, with its codec.
 
 ---
 
@@ -504,6 +506,8 @@ Inside a recorded paint, use the recording form, so the upload is part of the sa
 CgTexture picture = player.frame(recording);
 ```
 
+- **It is shown as it was meant to be**: a phone's rotation and non-square pixels are applied, and interlaced
+  pictures are deinterlaced. `videoWidth()` and `videoHeight()` are the shown size.
 - **`null` is normal**: before the first picture, and always for sound.
 - **Asking is what keeps pictures decoding.** A video nothing has drawn for a second stops decoding pictures and keeps
   its sound, so an off-screen video costs little without you doing anything.
@@ -552,6 +556,16 @@ It reads the file once, off your thread, and an hour of sound costs the same mem
 ---
 
 ## 8. Tracks and qualities
+
+### Chapters, tags and cover art
+
+```java
+for (CgMediaChapter chapter : player.chapters()) menu.item(chapter.title(), () -> player.seek(chapter.start()));
+String artist = player.tags().getOrDefault("artist", "");
+byte[] cover = player.artwork();      // a PNG or JPEG file, or null
+```
+
+Ask once the metadata has loaded.
 
 ### Languages of sound
 
@@ -668,8 +682,9 @@ CgMediaPlayer show = CgMedia.openOnPlay("https://example.com/index.m3u8");  // a
 | **Segments** as MPEG-TS, fMP4 or packed AAC/MP3, and byte ranges | ✅ |
 | **AES-128 encrypted** segments | ✅ |
 | **SAMPLE-AES and DRM** | ❌ |
-| **Subtitles listed in the playlist** | ❌ add them with `addTextTrack` ([§9](#9-subtitles)) |
-| **Streams whose timestamps restart at a discontinuity**, as some ad insertion does | ❌ |
+| **Subtitles listed in the playlist** (WebVTT, recorded streams) | ✅ listed in `textTracks()` |
+| **Timestamps that restart at a discontinuity**, as ad insertion does | ✅ |
+| **Headers, cookies and authorisation** of your own | ✅ [signed-in addresses](#signed-in-addresses) |
 | **DASH**, and feeding your own segments (Media Source Extensions) | ❌ |
 | **RTMP, RTSP, WebRTC** | ❌ |
 
@@ -688,10 +703,20 @@ CgMediaPlayer show = CgMedia.openOnPlay("https://example.com/index.m3u8");  // a
 | Drag the seek bar | the picture follows wherever that costs nothing (`seeksAtOnce`) |
 | Hover the seek bar | pictures from the stream itself ([§7](#hover-pictures-for-a-seek-bar)) |
 | Scroll the video out of view | pictures stop decoding after a second; sound plays on |
-| The connection stalls | `WAITING`, then `PLAYING` when there is data again; a failing read is tried three times before `ERROR` |
+| The connection drops | it plays what it holds, shows `WAITING`, and tries again with longer waits for some fifteen seconds before `ERROR` |
+| The server says no (401, 404) | `ERROR` at once: a refusal is not retried |
 
 The rules for switching quality are **hls.js's**, the library most websites play HLS with: two running averages of
 the speed, a step up only with room to spare, a step down before it stalls.
+
+### Signed-in addresses
+
+```java
+CgMedia.open(url, Map.of("Authorization", "Bearer " + token, "Referer", "https://example.com/"));
+```
+
+They go with every request to that address's own origin, a stream's segments included, and to no other. Only for your
+application's own addresses: `openFromServer` takes none.
 
 ### Beside a browser
 
@@ -980,10 +1005,6 @@ Check this before you promise a feature.
 |---|---|
 | DRM (encrypted media such as Netflix's) and SAMPLE-AES | it raises `ERROR` |
 | DASH, and pushing your own segments (Media Source Extensions) | HLS is the streaming format |
-| HLS streams whose timestamps restart at a discontinuity, as some ad insertion does | they do not play correctly |
-| A file's rotation tag, as phones write | the picture is shown as stored, so it may be sideways |
-| Non-square pixels, as some DVD and broadcast files have | the picture is shown at its stored size |
-| Interlaced video | not deinterlaced |
 | HDR output | HDR is tone mapped to SDR |
 | Surround output | sound is mixed to stereo |
 | Recording and encoding | it only plays |

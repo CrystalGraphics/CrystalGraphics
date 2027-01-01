@@ -34,7 +34,10 @@ final class CgStreamByteSource implements CgByteSource {
     private static final int BLOCK = CgBlockCache.BLOCK;
     /** Read through rather than open again: a connection costs more than this many bytes. */
     static final long SKIP = 512 * 1024;
-    private static final int RETRIES = 3;
+    /* Waits before each new try, in milliseconds: some fifteen seconds of a network that is away */
+    private static final int[] BACKOFF = {0, 250, 1000, 2000, 4000, 8000};
+    /* Where nothing has ever arrived, the address is more likely wrong than the network away */
+    private static final int UNOPENED_RETRIES = 2;
 
     private final Upstream upstream;
     private final CgBlockCache cache;
@@ -84,16 +87,32 @@ final class CgStreamByteSource implements CgByteSource {
             try {
                 fill(index);
             } catch (InterruptedIOException e) {
-                if (closed || ++failures >= RETRIES) throw e;
+                if (closed) throw e;
                 drop();
+                retry(e, failures++);
             } catch (CgWebException e) {
-                // An answer, not a broken connection
                 drop();
-                throw e;
+                // A refusal stays refused; a busy or failing server may not
+                if (e.status() != 408 && e.status() != 429 && e.status() < 500) throw e;
+                retry(e, failures++);
             } catch (IOException e) {
                 drop();
                 if (closed) throw new InterruptedIOException("closed");
-                if (++failures >= RETRIES) throw e;
+                retry(e, failures++);
+            }
+        }
+    }
+
+    /* Waits out the backoff before try {@code failures + 2}, or throws {@code why} where there are no more */
+    private void retry(IOException why, int failures) throws IOException {
+        if (failures >= (length < 0 && stream == null && streamAt == 0 ? UNOPENED_RETRIES : BACKOFF.length)) throw why;
+        long until = System.nanoTime() + BACKOFF[failures] * 1_000_000L;
+        while (System.nanoTime() < until) {
+            if (closed) throw new InterruptedIOException("closed");
+            try {
+                Thread.sleep(20);
+            } catch (InterruptedException e) {
+                throw new InterruptedIOException("interrupted");
             }
         }
     }

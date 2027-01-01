@@ -190,7 +190,7 @@ public final class CgMediaThumbnails {
             if (decoder.send(ended ? null : packet)) held = false;
         }
         if (!found || frame.planes() == 0) return null;
-        int tall = Math.max(1, Math.round(WIDTH * frame.height() / (float) frame.width()));
+        int tall = Math.max(1, Math.round(WIDTH * frame.displayHeight() / (float) frame.displayWidth()));
         byte[] rgba = CgVideoPixels.rgba(frame, WIDTH, tall);
         ByteBuffer pixels = ByteBuffer.allocateDirect(rgba.length);
         pixels.put(rgba).flip();
