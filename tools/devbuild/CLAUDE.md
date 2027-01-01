@@ -50,7 +50,7 @@ python -I CrystalGraphics/tools/devbuild/harness.py -Dcrystalgraphics.harness.ba
 | Builds beside it | safe: it runs from its own copy and takes Gradle's output locks while copying |
 | VFX kits | the engine's `gokukit` (with its actor prefabs) and the kit folders: mounted only for a scene whose descriptor says `.playsKits()`; `gokukit` alone with `.usesEngineKit()` |
 | UI scenes | a descriptor's `.uiOnly()` keeps the loading screen up for the UI alone; the engine's 3D work follows it (`-Dcrystalgraphics.harness.uiOnly=false` to compare) |
-| Still `runHarness` | `-Pharness.downlevel=...` only. Any other `runHarness` from an agent is refused; `-Pharness.gradle` lets it through when `harness.py` fails |
+| Still `runHarness` | `-Pharness.downlevel=...` with `--no-configuration-cache` only. Any other `runHarness` from an agent is refused; `-Pharness.gradle` lets it through when `harness.py` fails |
 
 An unattended run passes `--seconds=N`. Scenes and their switches: `gl-debug-harness/AGENTS.md`.
 
