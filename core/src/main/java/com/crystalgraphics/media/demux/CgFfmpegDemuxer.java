@@ -53,8 +53,12 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
     private enum Hardware { AUTO, ON, OFF }
 
     private static final CgVar.Choice<Hardware> HARDWARE = CgVar.choice("crystalgraphics.media.hardware", Hardware.AUTO,
-            "Decode video on the GPU. AUTO from 1080p: below that, copying frames back costs what it saves");
-    private static final long HARDWARE_PIXELS = 1920L * 1080;
+            "Decode video on the GPU. AUTO from 720p, or from 1080p where frames have to be copied back");
+    /**
+     * Where AUTO starts. Under 720p the GPU saves little CPU and shows the first picture later; a frame copied back
+     * costs about what decoding it did until 1080p.
+     */
+    private static final long SHARED_PIXELS = 1280L * 720, COPIED_PIXELS = 1920L * 1080;
 
     /** Subtitle codecs that are text, ASS among them; pictures (PGS) are not read. */
     private static final Set<String> TEXT = Set.of("subrip", "webvtt", "mov_text", "text", "ass");
@@ -253,8 +257,9 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
     @Nullable
     public VideoDecoder video(int threads, long most) throws IOException {
         Hardware wanted = HARDWARE.get();
+        long from = CgVideoTexture.takesSurfaces() ? SHARED_PIXELS : COPIED_PIXELS;
         return decoder(threads, most, wanted == Hardware.ON
-                || wanted == Hardware.AUTO && Math.max(expected, (long) info.width() * info.height()) >= HARDWARE_PIXELS);
+                || wanted == Hardware.AUTO && Math.max(expected, (long) info.width() * info.height()) >= from);
     }
 
     @Override
