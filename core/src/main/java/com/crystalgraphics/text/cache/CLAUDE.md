@@ -145,8 +145,8 @@ The authoritative path is:
 2. registry transforms the public glyph key into the relevant internal cache key
 3. registry looks in the paged atlas family
 4. on hit, return placement
-5. on a bitmap miss, rasterise it here, on whichever thread draws, while the frame's 2 ms inline budget lasts
-   (`INLINE_NANOS_PER_FRAME`, `glyph.inline-us`). A recording thread's upload queues on the atlas and lands before
+5. on a bitmap miss, rasterise it here, on whichever thread draws, while the frame's 4 ms inline budget lasts
+   (`INLINE_NANOS_PER_FRAME`, `glyph.inline-us`), from faces of the registry's own: a `CgFont`'s stays at its shaping size. A recording thread's upload queues on the atlas and lands before
    any frame reads it. Past the budget ask a worker and return null; the glyph draws a frame or more later, and the
    picture showing it is held until it does (`CgPictureHold`). An MSDF miss asks a worker for the field and draws its bitmap stand-in,
    under the same budget. Past the budget, generated here only where the worker route cannot deliver (a failed

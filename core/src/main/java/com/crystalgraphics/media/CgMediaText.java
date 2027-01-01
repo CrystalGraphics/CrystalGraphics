@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.Callable;
 import java.util.ArrayList;
 import java.util.Set;
 import java.util.HashSet;
@@ -27,6 +28,8 @@ final class CgMediaText {
         /** An ASS track's header, or a whole script; null for a track of cues. */
         private byte[] script;
         private boolean whole;
+        /** What reads a track not yet shown; null once asked, or where it came with its cues. */
+        private Callable<byte[]> unread;
         private Supplier<List<CgDemuxer.Font>> fonts = List::of;
         private final List<CgMediaAss.Event> events = new ArrayList<>();
         private final Set<Long> had = new HashSet<>();
@@ -76,6 +79,33 @@ final class CgMediaText {
 
     void add(CgMediaTrack info) {
         tracks.add(new Track(info));
+    }
+
+    /** A track read when it is first shown. */
+    void add(CgMediaTrack info, Callable<byte[]> unread) {
+        Track track = new Track(info);
+        track.unread = unread;
+        tracks.add(track);
+    }
+
+    /** What has to be read for track {@code index} now it shows, or null; asked once. */
+    Callable<byte[]> reading(int index) {
+        if (index < 0 || index >= tracks.size()) return null;
+        Track track = tracks.get(index);
+        Callable<byte[]> unread = track.unread;
+        track.unread = null;
+        return unread;
+    }
+
+    /** The cues of a track read late, sorted; or nothing, and it is asked for again when next shown. */
+    void read(int index, List<CgTextCue> cues, Callable<byte[]> again) {
+        Track track = tracks.get(index);
+        if (cues == null) {
+            track.unread = again;
+            return;
+        }
+        for (CgTextCue cue : cues) track.longest = Math.max(track.longest, cue.end() - cue.start());
+        track.cues.addAll(cues);
     }
 
     /** A new track holding {@code cues}, which are sorted. */

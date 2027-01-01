@@ -31,7 +31,8 @@ public enum CgBlendMode {
     /** No blend: {@code Blend OFF}. Unreal's Opaque. */
     OPAQUE(CgBlendState.DISABLED),
     /** {@code Blend SRC_ALPHA ONE_MINUS_SRC_ALPHA}. Unreal's Translucent. */
-    ALPHA(blend(GLC.GL_SRC_ALPHA, GLC.GL_ONE_MINUS_SRC_ALPHA, GLC.GL_FUNC_ADD)),
+    // Alpha composites as ONE, or a soft edge leaves an opaque target see-through
+    ALPHA(CgBlendState.ALPHA),
     /** {@code Blend ONE ONE_MINUS_SRC_ALPHA}. Unreal's AlphaComposite. */
     PREMULTIPLIED(blend(GLC.GL_ONE, GLC.GL_ONE_MINUS_SRC_ALPHA, GLC.GL_FUNC_ADD)),
     /** {@code Blend ONE ONE}. Unreal's Additive. */

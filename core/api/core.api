@@ -2486,6 +2486,7 @@ com/crystalgraphics/api/canvas/CgCanvas
   method public fill (Lcom/crystalgraphics/api/vector/CgVectorPath;I)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public fill (Lcom/crystalgraphics/api/vector/CgVectorPath;Lcom/crystalgraphics/api/paint/CgPaint;)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public flatLayer (FFFF)Lcom/crystalgraphics/api/canvas/CgCanvasLayer;
+  method public glyphShift (FF)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public hold (Lcom/crystalgraphics/api/canvas/CgFrameHold;)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public image (Lcom/crystalgraphics/api/paint/brush/CgBrush;FFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public image (Lcom/crystalgraphics/api/texture/CgTexture;FFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;
@@ -4437,6 +4438,8 @@ com/crystalgraphics/api/paint/effect/CgBackdropFilter
   method public scaled (F)Lcom/crystalgraphics/api/paint/effect/CgBackdropFilter;
   method public stages ()Ljava/util/List;
   method public tint ()I
+  method public through ()Z
+  method public through (Z)Lcom/crystalgraphics/api/paint/effect/CgBackdropFilter;
   method public tint (I)Lcom/crystalgraphics/api/paint/effect/CgBackdropFilter;
   method public toString ()Ljava/lang/String;
   method public writeTo (Lcom/crystalgraphics/api/material/CgMaterialValues;)V
@@ -11356,6 +11359,8 @@ com/crystalgraphics/media/CgMedia
   method public,static open (Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public,static open (Ljava/lang/String;[B)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public,static openFromServer (Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaPlayer;
+  method public,static openOnPlay (Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaPlayer;
+  method public,static warm ()V
 com/crystalgraphics/media/CgMediaCaps
   access public,final,record
   extends java/lang/Record
@@ -11413,6 +11418,7 @@ com/crystalgraphics/media/CgMediaPicture
   extends java/lang/Record
   method public <init> (II[B)V
   method public bitmap ()[B
+  method public fitted (I)Lcom/crystalgraphics/media/CgMediaPicture;
   method public height ()I
   method public png ()[B
   method public rgba ()[B
@@ -11428,19 +11434,25 @@ com/crystalgraphics/media/CgMediaPlayer
   method public addTextTrack (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public addTextTrack ([BLjava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public addTextTrackFromServer (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaPlayer;
+  method public addTextTrackOnDemand (Ljava/util/concurrent/Callable;Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public audioTrack ()I
   method public audioTrack (I)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public audioTracks ()Ljava/util/List;
   method public buffered ()D
   method public close ()V
+  method public colourSpace ()Ljava/lang/String;
+  method public connectionSpeed ()J
   method public currentTime ()D
+  method public deferred ()Z
   method public droppedFrames ()J
   method public duration ()D
   method public ended ()Z
   method public error ()Lcom/crystalgraphics/media/CgMediaError;
   method public frame ()Lcom/crystalgraphics/api/texture/CgTexture;
   method public frame (Lcom/crystalgraphics/render/graph/CgRecording;)Lcom/crystalgraphics/api/texture/CgTexture;
+  method public frame (Lcom/crystalgraphics/render/graph/CgRecording;II)Lcom/crystalgraphics/api/texture/CgTexture;
   method public frameRate ()D
+  method public hardwareDecoding ()Z
   method public hasAudio ()Z
   method public hasVideo ()Z
   method public loop ()Z
@@ -11455,12 +11467,20 @@ com/crystalgraphics/media/CgMediaPlayer
   method public play ()Lcom/crystalgraphics/media/CgMediaPlayer;
   method public playbackRate ()D
   method public playbackRate (D)Lcom/crystalgraphics/media/CgMediaPlayer;
+  method public playingQuality ()I
+  method public qualities ()Ljava/util/List;
+  method public quality ()I
+  method public quality (I)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public readyState ()Lcom/crystalgraphics/media/CgMediaPlayer$ReadyState;
   method public release ()V
   method public seek (D)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public seeking ()Z
+  method public seeksAtOnce (D)Z
   method public snapshot ()Lcom/crystalgraphics/job/reply/CgReply;
+  method public startingQuality (I)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public step (I)Lcom/crystalgraphics/media/CgMediaPlayer;
+  method public subtitleLift ()F
+  method public subtitleLift (F)V
   method public textTrack ()I
   method public textTrack (I)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public textTracks ()Ljava/util/List;
@@ -11482,6 +11502,16 @@ com/crystalgraphics/media/CgMediaPlayer$ReadyState
   field public,static,final HAVE_NOTHING Lcom/crystalgraphics/media/CgMediaPlayer$ReadyState;
   method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaPlayer$ReadyState;
   method public,static values ()[Lcom/crystalgraphics/media/CgMediaPlayer$ReadyState;
+com/crystalgraphics/media/CgMediaQuality
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (IIJ)V
+  method public bandwidth ()J
+  method public height ()I
+  method public width ()I
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/media/CgMediaThumbnails
   access public,final
   extends java/lang/Object
@@ -11529,6 +11559,11 @@ com/crystalgraphics/media/CgWaveform
   method public,static read (Ljava/lang/String;I)Lcom/crystalgraphics/media/CgWaveform;
   method public,static read (Ljava/lang/String;[BI)Lcom/crystalgraphics/media/CgWaveform;
   method public,static readFromServer (Ljava/lang/String;I)Lcom/crystalgraphics/media/CgWaveform;
+com/crystalgraphics/media/CgVideoStills
+  access public,final
+  extends java/lang/Object
+  field public,static,final WIDTH I
+  method public,static of (Ljava/lang/String;)Lcom/crystalgraphics/job/CgJob;
 com/crystalgraphics/media/audio/CgAudioEngine
   access public,final
   extends com/crystalgraphics/frame/CgWorldSubsystem
@@ -12115,9 +12150,20 @@ com/crystalgraphics/media/demux/CgDemuxer
   extends java/lang/Object
   implements java/io/Closeable
   method public audio (III)Lcom/crystalgraphics/media/demux/CgDemuxer$AudioDecoder;
+  method public buffersAhead ()Z
   method public cheapSeeks ()Z
   method public codecData (I)[B
+  method public connectionSpeed ()J
   method public fonts ()Ljava/util/List;
+  method public heldUntil (J)J
+  method public holds (J)Z
+  method public interrupt ()V
+  method public playingAt (J)V
+  method public playingQuality ()I
+  method public qualities ()Ljava/util/List;
+  method public quality ()I
+  method public quality (I)V
+  method public seekPrecisely (J)V
   method public softwareVideo (IJ)Lcom/crystalgraphics/media/demux/CgDemuxer$VideoDecoder;
   method public tracks ()Ljava/util/List;
   method public,abstract audio (II)Lcom/crystalgraphics/media/demux/CgDemuxer$AudioDecoder;
@@ -12174,6 +12220,8 @@ com/crystalgraphics/media/demux/CgDemuxer$VideoDecoder
   access public,abstract,interface
   extends java/lang/Object
   implements java/lang/AutoCloseable
+  method public keepOnGpu (Z)V
+  method public hardware ()Z
   method public,abstract close ()V
   method public,abstract decode (Lcom/crystalgraphics/media/video/CgVideoFrame;)I
   method public,abstract flush ()V
@@ -12187,6 +12235,8 @@ com/crystalgraphics/media/demux/CgFfmpegDemuxer
   method public audio (III)Lcom/crystalgraphics/media/demux/CgDemuxer$AudioDecoder;
   method public close ()V
   method public codecData (I)[B
+  method public describe (Lcom/crystalgraphics/media/demux/CgDemuxer$Packet;)V
+  method public expect (J)V
   method public fonts ()Ljava/util/List;
   method public info ()Lcom/crystalgraphics/media/demux/CgDemuxer$Info;
   method public packet ()Lcom/crystalgraphics/media/demux/CgDemuxer$Packet;
@@ -12197,27 +12247,42 @@ com/crystalgraphics/media/demux/CgFfmpegDemuxer
   method public startTime ()J
   method public tracks ()Ljava/util/List;
   method public video (IJ)Lcom/crystalgraphics/media/demux/CgDemuxer$VideoDecoder;
+  method public,static canDescribe ()Z
   method public,static numberFrom (Lcom/crystalgraphics/media/demux/CgDemuxer$Packet;I)V
   method public,static open (Lcom/crystalgraphics/storage/web/CgByteSource;)Lcom/crystalgraphics/media/demux/CgFfmpegDemuxer;
   method public,static open (Lcom/crystalgraphics/storage/web/CgByteSource;Lcom/crystalgraphics/media/CgMediaCaps;)Lcom/crystalgraphics/media/demux/CgFfmpegDemuxer;
+  method public,static warm ()V
 com/crystalgraphics/media/demux/hls/CgHlsDemuxer
   access public,final
   extends java/lang/Object
   implements com/crystalgraphics/media/demux/CgDemuxer
   method public audio (II)Lcom/crystalgraphics/media/demux/CgDemuxer$AudioDecoder;
   method public audio (III)Lcom/crystalgraphics/media/demux/CgDemuxer$AudioDecoder;
+  method public buffersAhead ()Z
   method public cheapSeeks ()Z
   method public close ()V
   method public codecData (I)[B
+  method public connectionSpeed ()J
   method public fonts ()Ljava/util/List;
+  method public heldUntil (J)J
+  method public holds (J)Z
   method public info ()Lcom/crystalgraphics/media/demux/CgDemuxer$Info;
+  method public interrupt ()V
   method public packet ()Lcom/crystalgraphics/media/demux/CgDemuxer$Packet;
+  method public playingAt (J)V
+  method public playingQuality ()I
+  method public qualities ()Ljava/util/List;
+  method public quality ()I
+  method public quality (I)V
   method public read (Lcom/crystalgraphics/media/demux/CgDemuxer$Packet;)Z
   method public seek (J)V
+  method public seekPrecisely (J)V
   method public stop ()V
   method public tracks ()Ljava/util/List;
   method public video (IJ)Lcom/crystalgraphics/media/demux/CgDemuxer$VideoDecoder;
+  method public,static open (Lcom/crystalgraphics/media/demux/hls/CgHlsSource;Lcom/crystalgraphics/media/CgMediaCaps;ILjava/util/function/Consumer;)Lcom/crystalgraphics/media/demux/hls/CgHlsDemuxer;
   method public,static open (Lcom/crystalgraphics/media/demux/hls/CgHlsSource;Lcom/crystalgraphics/media/CgMediaCaps;Ljava/util/function/Consumer;)Lcom/crystalgraphics/media/demux/hls/CgHlsDemuxer;
+  method public,static openForPictures (Lcom/crystalgraphics/media/demux/hls/CgHlsSource;Lcom/crystalgraphics/media/CgMediaCaps;Ljava/util/function/Consumer;)Lcom/crystalgraphics/media/demux/hls/CgHlsDemuxer;
 com/crystalgraphics/media/demux/hls/CgHlsPlaylist
   access public,final,record
   extends java/lang/Record
@@ -12247,11 +12312,12 @@ com/crystalgraphics/media/demux/hls/CgHlsPlaylist$Range
 com/crystalgraphics/media/demux/hls/CgHlsPlaylist$Rendition
   access public,final,record
   extends java/lang/Record
-  method public <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V
+  method public <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZ)V
   method public group ()Ljava/lang/String;
   method public isDefault ()Z
   method public language ()Ljava/lang/String;
   method public name ()Ljava/lang/String;
+  method public original ()Z
   method public uri ()Ljava/lang/String;
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
@@ -12293,6 +12359,7 @@ com/crystalgraphics/media/demux/hls/CgHlsSource
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
+  method public,static offer (Ljava/lang/String;[B)V
 com/crystalgraphics/media/demux/hls/CgHlsSource$Fetch
   access public,abstract,interface
   extends java/lang/Object
@@ -12313,6 +12380,7 @@ com/crystalgraphics/media/gpu/CgVideoTexture
   method public releasePlanes ()V
   method public show (Lcom/crystalgraphics/media/video/CgVideoFrame;Lcom/crystalgraphics/render/graph/CgRecording;)V
   method public texture ()Lcom/crystalgraphics/api/texture/CgTexture;
+  method public,static takesSurfaces ()Z
 com/crystalgraphics/media/image/CgImage
   access public,final
   extends java/lang/Object
@@ -12341,6 +12409,7 @@ com/crystalgraphics/media/image/CgImage
   method public release ()V
   method public remote ()Z
   method public sized (FF)Lcom/crystalgraphics/media/image/CgImage;
+  method public standIn ()Lcom/crystalgraphics/media/image/CgImage;
   method public stream ()Lcom/crystalgraphics/media/image/frames/CgImageStream;
   method public timeline ()Lcom/crystalgraphics/media/image/frames/CgImageTimeline;
   method public version ()I
@@ -12667,6 +12736,21 @@ com/crystalgraphics/media/image/gpu/CgImageTexture
   method public,static clear ()Lcom/crystalgraphics/gpu/resource/CgTexture2DArray;
   method public,static of (Lcom/crystalgraphics/media/image/CgImage;)Lcom/crystalgraphics/media/image/gpu/CgImageTexture;
   method public,static releaseAll ()V
+com/crystalgraphics/media/subtitle/CgCueSpan
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Ljava/lang/String;Ljava/lang/String;IIZZZLjava/util/Set;)V
+  method public bold ()Z
+  method public classes ()Ljava/util/Set;
+  method public color ()I
+  method public italic ()Z
+  method public ruby ()Ljava/lang/String;
+  method public rubyColor ()I
+  method public text ()Ljava/lang/String;
+  method public underline ()Z
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/media/subtitle/CgSubtitles
   access public,final
   extends java/lang/Object
@@ -12676,15 +12760,18 @@ com/crystalgraphics/media/subtitle/CgSubtitles
 com/crystalgraphics/media/subtitle/CgTextCue
   access public,final,record
   extends java/lang/Record
-  method public <init> (DDLjava/lang/String;FZFFLcom/crystalgraphics/media/subtitle/CgTextCue$Align;)V
+  method public <init> (DDLjava/lang/String;FZFFLcom/crystalgraphics/media/subtitle/CgTextCue$Align;Lcom/crystalgraphics/media/subtitle/CgTextCue$Align;)V
   method public align ()Lcom/crystalgraphics/media/subtitle/CgTextCue$Align;
+  method public classes ()Ljava/util/Set;
   method public end ()D
   method public line ()F
+  method public lineAlign ()Lcom/crystalgraphics/media/subtitle/CgTextCue$Align;
   method public markup ()Ljava/lang/String;
   method public percent ()Z
   method public plain ()Ljava/lang/String;
   method public position ()F
   method public size ()F
+  method public spans ()Ljava/util/List;
   method public start ()D
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
@@ -12715,6 +12802,7 @@ com/crystalgraphics/media/video/CgVideoFrame
   method public duration ()J
   method public fullRange ()Z
   method public height ()I
+  method public kept ()Lcom/crystalgraphics/media/video/CgVideoSurface;
   method public matrix ()I
   method public overlay ()Lcom/crystalgraphics/media/video/CgVideoOverlay;
   method public pixels ()Ljava/nio/ByteBuffer;
@@ -12730,6 +12818,8 @@ com/crystalgraphics/media/video/CgVideoFrame
   method public semiPlanar (Z)V
   method public serial ()J
   method public stage ()V
+  method public surface ()Lcom/crystalgraphics/media/video/CgVideoSurface;
+  method public surface (Lcom/crystalgraphics/media/video/CgVideoSurface;)V
   method public takeStaged (I)Lcom/crystalgraphics/gpu/CgUploadLease;
   method public time ()J
   method public transfer ()I
@@ -12742,6 +12832,7 @@ com/crystalgraphics/media/video/CgVideoFrameChooser
   method public add (Lcom/crystalgraphics/media/video/CgVideoFrame;)Z
   method public choose (JJJDZ)Lcom/crystalgraphics/media/video/CgVideoFrame;
   method public clear ()V
+  method public drainTo (Ljava/util/List;)V
   method public dropped ()J
   method public size ()I
 com/crystalgraphics/media/video/CgVideoOverlay
@@ -12750,15 +12841,62 @@ com/crystalgraphics/media/video/CgVideoOverlay
   method public <init> ()V
   method public clear ()V
   method public content ()J
-  method public height ()I
+  field public,static,final MOST I
+  method public count ()I
+  method public height (I)I
+  method public lift ()F
+  method public canvasHeight ()I
+  method public canvasWidth ()I
   method public pixels ()Ljava/nio/ByteBuffer;
   method public pixels (I)Ljava/nio/ByteBuffer;
   method public revision ()J
-  method public set (Ljava/lang/Object;JIIIIJ)V
+  method public set (Ljava/lang/Object;JIIF[IJ)V
   method public source ()Ljava/lang/Object;
-  method public width ()I
-  method public x ()I
-  method public y ()I
+  method public width (I)I
+  method public x (I)I
+  method public y (I)I
+com/crystalgraphics/media/video/CgVideoSurface
+  access public,abstract,interface
+  extends java/lang/Object
+  method public,abstract copy (Lcom/crystalgraphics/platform/rhi/resource/CgGpuTexture;Lcom/crystalgraphics/platform/rhi/resource/CgGpuTexture;)Z
+  method public,abstract held ()Z
+  method public,abstract hold ()V
+  method public,abstract letGo ()V
+  method public,abstract read (Ljava/nio/ByteBuffer;)Z
+  method public,abstract release ()V
+com/crystalgraphics/media/youtube/CgYouTube
+  access public,final
+  extends java/lang/Object
+  field public,static,final INSTALL Ljava/lang/String;
+  method public,static captions (Lcom/crystalgraphics/media/youtube/CgYouTubeVideo$Caption;)[B
+  method public,static installed ()Z
+  method public,static look (Ljava/lang/String;)Lcom/crystalgraphics/job/CgJob;
+  method public,static lookAgain (Ljava/lang/String;)Lcom/crystalgraphics/job/CgJob;
+  method public,static plays (Ljava/lang/String;)Z
+  method public,static standBy ()V
+com/crystalgraphics/media/youtube/CgYouTubeVideo
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/util/List;)V
+  method public best ()Ljava/lang/String;
+  method public captions ()Ljava/util/List;
+  method public file ()Ljava/lang/String;
+  method public live ()Z
+  method public stream ()Ljava/lang/String;
+  method public title ()Ljava/lang/String;
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/media/youtube/CgYouTubeVideo$Caption
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+  method public label ()Ljava/lang/String;
+  method public language ()Ljava/lang/String;
+  method public url ()Ljava/lang/String;
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
 com/crystalgraphics/net/CgAudience
   access public,abstract,interface
   extends java/lang/Object
@@ -23498,6 +23636,7 @@ com/crystalgraphics/text/atlas/CgGlyphAtlas
   extends java/lang/Object
   field public,static,final DEFAULT_MAX_PAGES I
   field public,static,final MAX_RECTS_FACTORY Lcom/crystalgraphics/text/atlas/CgGlyphAtlas$PackerFactory;
+  field public,static,final SKYLINE_FACTORY Lcom/crystalgraphics/text/atlas/CgGlyphAtlas$PackerFactory;
   field public,static,final UNBOUNDED_PAGES I
   method public allocateBitmap (Lcom/crystalgraphics/api/font/CgGlyphKey;[BIIFFFFJ)Lcom/crystalgraphics/api/font/CgGlyphPlacement;
   method public allocateMsdf (Lcom/crystalgraphics/api/font/CgGlyphKey;[BIIFFFFFFFFFJ)Lcom/crystalgraphics/api/font/CgGlyphPlacement;
@@ -23592,6 +23731,19 @@ com/crystalgraphics/text/atlas/packing/CgPackingStrategy
   method public,abstract insert (IIILjava/lang/Object;)Lcom/crystalgraphics/text/atlas/packing/MaxRectsPacker$PackedRect;
   method public,abstract insert (IILjava/lang/Object;)Lcom/crystalgraphics/text/atlas/packing/MaxRectsPacker$PackedRect;
   method public,abstract utilization ()F
+com/crystalgraphics/text/atlas/packing/CgSkylinePacker
+  access public,final
+  extends java/lang/Object
+  implements com/crystalgraphics/text/atlas/packing/CgPackingStrategy
+  method public <init> (II)V
+  method public <init> (III)V
+  method public getBinHeight ()I
+  method public getBinWidth ()I
+  method public getPackedCount ()I
+  method public insert (IIILjava/lang/Object;)Lcom/crystalgraphics/text/atlas/packing/MaxRectsPacker$PackedRect;
+  method public insert (IILjava/lang/Object;)Lcom/crystalgraphics/text/atlas/packing/MaxRectsPacker$PackedRect;
+  method public mayFit (II)Z
+  method public utilization ()F
 com/crystalgraphics/text/atlas/packing/MaxRectsPacker
   access public
   extends java/lang/Object
@@ -24198,7 +24350,7 @@ com/crystalgraphics/text/render/CgTextBatch
   method public camera (Lorg/joml/Matrix4fc;Lorg/joml/Matrix4fc;FF)Lcom/crystalgraphics/text/render/CgTextBatch;
   method public capture (Lcom/crystalgraphics/text/render/CgTextDraw;Lcom/crystalgraphics/text/render/CgTextCapture;)Z
   method public degradedDraws ()J
-  method public draw (Lcom/crystalgraphics/api/text/CgText;FFILorg/joml/Matrix4f;IIILcom/crystalgraphics/text/render/CgTextGamma;)Z
+  method public draw (Lcom/crystalgraphics/api/text/CgText;FFILorg/joml/Matrix4f;IIILcom/crystalgraphics/text/render/CgTextGamma;FF)Z
   method public draw (Lcom/crystalgraphics/text/render/CgTextDraw;)Z
   method public draw (Lorg/joml/Matrix4f;IIIF)Lcom/crystalgraphics/text/render/CgTextDraw;
   method public incompleteDraws ()J
@@ -24263,6 +24415,7 @@ com/crystalgraphics/text/render/CgTextDraw
   method public sameAs (Lcom/crystalgraphics/text/render/CgTextDraw;)Z
   method public scopes ([I)Lcom/crystalgraphics/text/render/CgTextDraw;
   method public set (Lcom/crystalgraphics/text/render/CgTextDraw;)Lcom/crystalgraphics/text/render/CgTextDraw;
+  method public shift (FF)Lcom/crystalgraphics/text/render/CgTextDraw;
   method public solid (I)Lcom/crystalgraphics/text/render/CgTextDraw;
   method public style ()Lcom/crystalgraphics/text/style/CgTextStyle;
   method public style (Lcom/crystalgraphics/text/style/CgTextStyle;)Lcom/crystalgraphics/text/render/CgTextDraw;

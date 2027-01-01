@@ -126,7 +126,6 @@ void fragment(in v2f i, out vec4 fragColor) {
     } else if (kind == uint(CG_ELEMENT_SHADOW)) {
         fill = vec4(tint.rgb, 1.0);
         shadowOpacity = tint.a;
-        soft = cg_element_shadow(p, halfSize, rx, ry, uintBitsToFloat(CG_ELEMENT(n).paint), rounded, ramp);
         edge = -sdf_rounded_box(p, halfSize, rx, ry);
         // Not inside the box casting it, as CSS clips an outer shadow: uv is that box, in this rect's units from its
         // corner, and borderColor its radii
@@ -134,6 +133,8 @@ void fragment(in v2f i, out vec4 fragColor) {
         cg_element_radii(CG_ELEMENT(n).borderColor, bx, by);
         vec2 boxHalf = max((uvRect.zw - uvRect.xy) * 0.5, vec2(0.0));
         coverage = 1.0 - sdf_coverage(sdf_rounded_box(i._cg_in_local - (uvRect.xy + uvRect.zw) * 0.5, boxHalf, bx, by), ramp);
+        // Nothing shows under the box, often most of the quad, so no blur is worked out there
+        soft = coverage > 0.0 ? cg_element_shadow(p, halfSize, rx, ry, uintBitsToFloat(CG_ELEMENT(n).paint), rounded, ramp) : 0.0;
     } else if (kind == uint(CG_ELEMENT_INSET_SHADOW)) {
         // uv is the hole, in the box's units from its corner, and radii its corners: shadow where the blurred hole does
         // not reach

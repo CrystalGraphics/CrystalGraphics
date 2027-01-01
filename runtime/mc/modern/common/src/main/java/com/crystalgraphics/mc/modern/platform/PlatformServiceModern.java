@@ -12,6 +12,7 @@ import com.crystalgraphics.mc.modern.platform.gl.GLDeviceModern;
 import com.crystalgraphics.sdl.InputSdl;
 import com.crystalgraphics.sdl.SdlCursorService;
 import com.crystalgraphics.sdl.SdlDisplayScale;
+import com.crystalgraphics.sdl.SdlHostWindow;
 import com.crystalgraphics.sdl.SdlNativeWindow;
 *///?} else {
 import com.crystalgraphics.lwjgl3.ClipboardGlfw;
@@ -26,6 +27,7 @@ import com.crystalgraphics.lwjgl3.StbVorbisDecoder;
 
 import com.crystalgraphics.mc.modern.platform.service.GameClassesModern;
 import com.crystalgraphics.mc.modern.platform.service.HostResourcesModern;
+import com.crystalgraphics.mc.modern.platform.service.HostWindowModern;
 import com.crystalgraphics.platform.input.CgClipboard;
 import com.crystalgraphics.platform.input.CgInput;
 import com.crystalgraphics.platform.service.CgHostResources;
@@ -211,6 +213,7 @@ public final class PlatformServiceModern implements CgPlatformService {
         CgPlatform.provide(CgInput.HOST, new InputModern(InputSdl.INSTANCE));
         CgPlatform.provide(CgClipboard.HOST, ClipboardSdl.INSTANCE);
         CgDesktopLibrary.installIfPresent(SdlNativeWindow.INSTANCE, SdlNativeWindow::display);
+        CgPlatform.provide(CgHostWindow.HOST, new HostWindowModern(new SdlHostWindow(PlatformServiceModern::windowHandle)));
         *///?} else {
         CgPlatform.provide(CgCursorService.SERVICE,
                 new GlfwCursorService(PlatformServiceModern::windowHandle));
@@ -218,7 +221,8 @@ public final class PlatformServiceModern implements CgPlatformService {
         CgPlatform.provide(CgInput.HOST, new InputModern(new InputGlfw(PlatformServiceModern::windowHandle, () -> true)));
         CgPlatform.provide(CgClipboard.HOST, new ClipboardGlfw(PlatformServiceModern::windowHandle));
         CgDesktopLibrary.installIfPresent(GlfwNativeWindow.of(PlatformServiceModern::windowHandle), GlfwNativeWindow::display);
-        CgPlatform.provide(CgHostWindow.HOST, new GlfwHostWindow(PlatformServiceModern::windowHandle));
+        CgPlatform.provide(CgHostWindow.HOST,
+                new HostWindowModern(new GlfwHostWindow(PlatformServiceModern::windowHandle)));
         //?}
         CgPlatform.provide(CgHostResources.HOST, HostResourcesModern.INSTANCE);
         //? if >=1.14.4 {

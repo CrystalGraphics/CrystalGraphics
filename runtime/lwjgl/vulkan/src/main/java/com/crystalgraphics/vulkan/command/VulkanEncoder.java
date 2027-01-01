@@ -53,6 +53,7 @@ import static org.lwjgl.vulkan.KHRDynamicRendering.VK_STRUCTURE_TYPE_RENDERING_A
 import static org.lwjgl.vulkan.KHRDynamicRendering.VK_STRUCTURE_TYPE_RENDERING_INFO_KHR;
 import static org.lwjgl.vulkan.KHRDynamicRendering.nvkCmdBeginRenderingKHR;
 import static org.lwjgl.vulkan.VK10.*;
+import static org.lwjgl.vulkan.VK11.VK_QUEUE_FAMILY_EXTERNAL;
 import static org.lwjgl.vulkan.VK12.vkResetQueryPool;
 
 /**
@@ -565,6 +566,14 @@ public final class VulkanEncoder implements CgCommandList {
                         | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
     }
 
+    /** Takes another API's image from it for a read, or gives it back. It never leaves {@code GENERAL}. */
+    private void owns(VkCommandBuffer cmd, VulkanTexture t, boolean take) {
+        int ours = device.host().queueFamily();
+        VulkanBarriers.external(cmd, t.image, t.aspect, take ? VK_QUEUE_FAMILY_EXTERNAL : ours,
+                take ? ours : VK_QUEUE_FAMILY_EXTERNAL, take ? VK_ACCESS_TRANSFER_READ_BIT : 0);
+        device.barriers++;
+    }
+
     /** A copy moves one aspect: a depth-stencil texture's depth. */
     private static int copyAspect(VulkanTexture t) {
         return (t.aspect & VK_IMAGE_ASPECT_COLOR_BIT) != 0 ? VK_IMAGE_ASPECT_COLOR_BIT
@@ -824,7 +833,9 @@ public final class VulkanEncoder implements CgCommandList {
         int sl = volume(s) ? 0 : sr.z(), dl = volume(d) ? 0 : dr.z(), layers = volume(s) ? 1 : sr.depth();
         VkCommandBuffer cmd = cmd();
         before(cmd);
-        to(cmd, s, sr.mip(), 1, sl, layers, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+        boolean imported = s.importedMemory != 0;
+        if (imported) owns(cmd, s, true);
+        else to(cmd, s, sr.mip(), 1, sl, layers, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
         to(cmd, d, dr.mip(), 1, dl, layers, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
         try (MemoryStack stack = stackPush()) {
             VkImageCopy.Buffer c = VkImageCopy.calloc(1, stack);
@@ -834,9 +845,11 @@ public final class VulkanEncoder implements CgCommandList {
             c.dstOffset().set(dr.x(), dr.y(), volume(d) ? dr.z() : 0);
             c.extent().set(sr.width(), sr.height(), volume(s) ? sr.depth() : 1);
             device.crumbs().mark(cmd, "copy texture into", dst.desc().label(), sr.width(), sr.height());
-            vkCmdCopyImage(cmd, s.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, d.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, c);
+            vkCmdCopyImage(cmd, s.image, imported ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                    d.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, c);
         }
-        rest(cmd, s, sr.mip(), 1, sl, layers);
+        if (imported) owns(cmd, s, false);
+        else rest(cmd, s, sr.mip(), 1, sl, layers);
         rest(cmd, d, dr.mip(), 1, dl, layers);
         after(cmd);
     }

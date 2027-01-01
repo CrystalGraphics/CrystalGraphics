@@ -431,6 +431,10 @@ public final class CgGLDevice implements CgRHI {
 
     @Override public CgGpuBuffer createBuffer(CgGpuBuffer.Desc desc) { return new GLBuffer(gl, desc); }
 
+    @Override public boolean namesTextures() { return true; }
+
+    @Override public int textureName(CgGpuTexture texture) { return ((GLTexture) texture).name; }
+
     @Override public CgGpuTexture createTexture(CgGpuTexture.Desc desc) { return new GLTexture(gl, desc); }
 
     @Override

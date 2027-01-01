@@ -102,6 +102,8 @@ public final class CgDataUrl {
 
     private static byte[] percentDecode(String body) {
         byte[] in = body.getBytes(StandardCharsets.UTF_8);
+        // Base64 has none, and a picture's is megabytes
+        if (body.indexOf('%') < 0) return in;
         ByteArrayOutputStream out = new ByteArrayOutputStream(in.length);
         for (int i = 0; i < in.length; i++) {
             if (in[i] == '%' && i + 2 < in.length) {

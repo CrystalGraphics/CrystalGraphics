@@ -135,6 +135,42 @@ public interface CgRHI {
 
     CgGpuTexture createTexture(CgGpuTexture.Desc desc);
 
+    /** Whether {@link #textureName} answers: a device whose textures another API can be told about, as OpenGL's. */
+    default boolean namesTextures() {
+        return false;
+    }
+
+    /** {@code texture}'s own name in the device's API, for native code writing into it: a GL texture name. 0 where none. */
+    default int textureName(CgGpuTexture texture) {
+        return 0;
+    }
+
+    /**
+     * The LUID of the graphics card a D3D11 device must be made on for {@link #importD3D11} to take its textures; 0
+     * where this device takes none. A Vulkan device on Windows, with {@code VK_KHR_external_memory_win32}.
+     */
+    default long d3d11Adapter() {
+        return 0;
+    }
+
+    /**
+     * A D3D11 texture as a texture of this device, over the same memory: nothing is copied. Only a copy source
+     * ({@link CgCommandList#copyTexture}); {@link #release} it as any other.
+     *
+     * <pre>{@code
+     * // D3D11: D3D11_RESOURCE_MISC_SHARED | SHARED_NTHANDLE, then IDXGIResource1::CreateSharedHandle
+     * CgGpuTexture shared = rhi.importD3D11(handle, new CgGpuTexture.Desc("video", CgGpuTexture.Kind.D2,
+     *         CgFormat.R8_UNORM, width, height, 1, 1, 1, EnumSet.of(CgGpuTexture.Usage.SAMPLED)));
+     * rhi.encoder().copyTexture(shared, region, plane, region);
+     * }</pre>
+     *
+     * <p>The handle stays the caller's to close. D3D11 must have finished writing (an event query waited for) before
+     * the copy is recorded, and must not write again until that frame has retired.</p>
+     */
+    default CgGpuTexture importD3D11(long handle, CgGpuTexture.Desc desc) {
+        throw new UnsupportedOperationException("This device takes no D3D11 textures");
+    }
+
     CgGpuSampler createSampler(CgGpuSampler.Desc desc);
 
     /** One stage's SPIR-V, from a {@link CgGlslCompiler}. */

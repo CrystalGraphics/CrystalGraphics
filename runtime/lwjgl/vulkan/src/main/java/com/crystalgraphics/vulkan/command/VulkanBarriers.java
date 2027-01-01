@@ -46,6 +46,22 @@ public final class VulkanBarriers {
     /** A layout transition over one subresource range, waiting on {@code srcStage} for {@code dstStage}. */
     public static void image(VkCommandBuffer cmd, long image, int aspect, int baseMip, int mips, int baseLayer, int layers,
                       int oldLayout, int newLayout, int srcStage, int srcAccess, int dstStage, int dstAccess) {
+        move(cmd, image, aspect, baseMip, mips, baseLayer, layers, oldLayout, newLayout, srcStage, srcAccess, dstStage,
+                dstAccess, VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED);
+    }
+
+    /**
+     * One image of another API's, in {@code GENERAL}, between {@code VK_QUEUE_FAMILY_EXTERNAL} and ours, around a
+     * transfer that reads it.
+     */
+    static void external(VkCommandBuffer cmd, long image, int aspect, int srcFamily, int dstFamily, int dstAccess) {
+        move(cmd, image, aspect, 0, 1, 0, 1, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL,
+                VK_PIPELINE_STAGE_TRANSFER_BIT, 0, VK_PIPELINE_STAGE_TRANSFER_BIT, dstAccess, srcFamily, dstFamily);
+    }
+
+    private static void move(VkCommandBuffer cmd, long image, int aspect, int baseMip, int mips, int baseLayer, int layers,
+                             int oldLayout, int newLayout, int srcStage, int srcAccess, int dstStage, int dstAccess,
+                             int srcFamily, int dstFamily) {
         int src = stage(cmd, srcStage, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT);
         int dst = stage(cmd, dstStage, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
         if (sync2(cmd)) {
@@ -60,8 +76,8 @@ public final class VulkanBarriers {
                     .putLong(VkImageMemoryBarrier2.DSTACCESSMASK, access(cmd, dstAccess, dst) & 0xFFFFFFFFL)
                     .putInt(VkImageMemoryBarrier2.OLDLAYOUT, oldLayout)
                     .putInt(VkImageMemoryBarrier2.NEWLAYOUT, newLayout)
-                    .putInt(VkImageMemoryBarrier2.SRCQUEUEFAMILYINDEX, VK_QUEUE_FAMILY_IGNORED)
-                    .putInt(VkImageMemoryBarrier2.DSTQUEUEFAMILYINDEX, VK_QUEUE_FAMILY_IGNORED)
+                    .putInt(VkImageMemoryBarrier2.SRCQUEUEFAMILYINDEX, srcFamily)
+                    .putInt(VkImageMemoryBarrier2.DSTQUEUEFAMILYINDEX, dstFamily)
                     .putLong(VkImageMemoryBarrier2.IMAGE, image)
                     .putInt(range + VkImageSubresourceRange.ASPECTMASK, aspect)
                     .putInt(range + VkImageSubresourceRange.BASEMIPLEVEL, baseMip)
@@ -82,8 +98,8 @@ public final class VulkanBarriers {
                 .putInt(VkImageMemoryBarrier.DSTACCESSMASK, access(cmd, dstAccess, dst))
                 .putInt(VkImageMemoryBarrier.OLDLAYOUT, oldLayout)
                 .putInt(VkImageMemoryBarrier.NEWLAYOUT, newLayout)
-                .putInt(VkImageMemoryBarrier.SRCQUEUEFAMILYINDEX, VK_QUEUE_FAMILY_IGNORED)
-                .putInt(VkImageMemoryBarrier.DSTQUEUEFAMILYINDEX, VK_QUEUE_FAMILY_IGNORED)
+                .putInt(VkImageMemoryBarrier.SRCQUEUEFAMILYINDEX, srcFamily)
+                .putInt(VkImageMemoryBarrier.DSTQUEUEFAMILYINDEX, dstFamily)
                 .putLong(VkImageMemoryBarrier.IMAGE, image)
                 .putInt(range + VkImageSubresourceRange.ASPECTMASK, aspect)
                 .putInt(range + VkImageSubresourceRange.BASEMIPLEVEL, baseMip)

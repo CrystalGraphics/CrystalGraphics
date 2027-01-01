@@ -86,7 +86,7 @@ import com.crystalgraphics.util.trace.CgChannels;
 public final class CgCanvas {
 
     /** A save's fields: the affine, opacity, intensity, clip entry, clip rect and whether it is one, clip node, cull rect. */
-    private static final int SAVED = 23;
+    private static final int SAVED = 25;
     /** Minecraft's missing texture's magenta, with black in the other two quarters. */
     private static final int MISSING_MAGENTA = 0xFFF800F8;
 
@@ -123,6 +123,8 @@ public final class CgCanvas {
     private float targetHeight;
     private float scale = 1f;
     boolean snap = true;
+    /** What {@link #glyphShift} has added up to, in target pixels. */
+    float shiftX, shiftY;
     /** Set while a picture draws: its small axis-aligned paths come from the path cache even off the pixel grid, filtered where they land. */
     boolean subpixelPaths;
 
@@ -162,6 +164,8 @@ public final class CgCanvas {
     /** Pictures this recording asked for that held nothing yet: {@link #picturesPending}. */
     private int picturesPending;
     int depth;
+    /** The save depth {@link #uncull} holds from; -1 outside one. */
+    int unculled = -1;
 
     /**
      * What this canvas draws ahead of its first frame: the element under each blend it composites with, glass in every
@@ -206,6 +210,7 @@ public final class CgCanvas {
         b = c = tx = ty = 0f;
         opacity = intensity = 1f;
         snap = true;
+        shiftX = shiftY = 0f;
         resetClip();
         cullX0 = cullY0 = 0f;
         cullX1 = camera.width();
@@ -275,6 +280,7 @@ public final class CgCanvas {
         recording = null;
         target = null;
         depth = 0;
+        unculled = -1;
         if (drawn != null) CgRenderer.executeNow(drawn);
     }
 
@@ -288,6 +294,7 @@ public final class CgCanvas {
         chunking = false;
         executeAtEnd = false;
         depth = 0;
+        unculled = -1;
     }
 
     /**
@@ -340,7 +347,7 @@ public final class CgCanvas {
 
     // ── State ──────────────────────────────────────────────────────────
 
-    /** Pushes the transform, opacity, intensity, clip and pixel snapping; {@link #restore} pops them. */
+    /** Pushes the transform, opacity, intensity, clip, pixel snapping and glyph shift; {@link #restore} pops them. */
     public CgCanvas save() {
         if ((depth + 1) * SAVED > stack.length) stack = Arrays.copyOf(stack, stack.length * 2);
         int o = depth++ * SAVED;
@@ -367,6 +374,8 @@ public final class CgCanvas {
         stack[o + 20] = cullY0;
         stack[o + 21] = cullX1;
         stack[o + 22] = cullY1;
+        stack[o + 23] = shiftX;
+        stack[o + 24] = shiftY;
         return this;
     }
 
@@ -381,6 +390,7 @@ public final class CgCanvas {
             throw new IllegalStateException("restore() past an open layer's opening: close the layer first");
         }
         int o = --depth * SAVED;
+        if (unculled > depth) unculled = -1;
         boolean moved = a != stack[o] || b != stack[o + 1] || c != stack[o + 2] || d != stack[o + 3]
                 || tx != stack[o + 4] || ty != stack[o + 5];
         a = stack[o];
@@ -409,6 +419,8 @@ public final class CgCanvas {
         cullY0 = stack[o + 20];
         cullX1 = stack[o + 21];
         cullY1 = stack[o + 22];
+        shiftX = stack[o + 23];
+        shiftY = stack[o + 24];
         return this;
     }
 
@@ -502,6 +514,26 @@ public final class CgCanvas {
         return snap;
     }
 
+    /**
+     * Says later text stands ({@code dx}, {@code dy}) target pixels from where it rests: its glyphs snap as they would
+     * there and then move that far. Text sliding to its place travels between pixels and arrives without a jump,
+     * whether or not the place is a whole pixel. Adds to what an outer {@link #save} said.
+     *
+     * <pre>{@code
+     * canvas.save().translate(restX + slide, y);
+     * canvas.glyphShift(slide, 0);
+     * canvas.text(title, 0, 0);
+     * canvas.restore();
+     * }</pre>
+     *
+     * <p>{@link #pixelSnap} is the boxes' own.</p>
+     */
+    public CgCanvas glyphShift(float dx, float dy) {
+        shiftX += dx;
+        shiftY += dy;
+        return this;
+    }
+
     /** Clips later items to a rect, intersected with the clip now. */
     public CgCanvas clip(float x, float y, float w, float h) {
         return clip(x, y, w, h, null);
@@ -586,6 +618,25 @@ public final class CgCanvas {
         cullY0 = Math.max(cullY0, y0);
         cullX1 = Math.max(cullX0, Math.min(cullX1, x1));
         cullY1 = Math.max(cullY0, Math.min(cullY1, y1));
+    }
+
+    /**
+     * Stops culling to what shows until the matching {@link #restore}, for what a compositor moves without a new
+     * recording: what is recorded is kept whole, so moving it onto the screen shows all of it. Clips still apply.
+     *
+     * <pre>{@code
+     * canvas.save();
+     * canvas.translate(0, slideY).movable();   // half off the screen now, slid fully on by a replay
+     * canvas.uncull();
+     * paintBar(canvas);
+     * canvas.restore();
+     * }</pre>
+     */
+    public CgCanvas uncull() {
+        cullX0 = cullY0 = -Float.MAX_VALUE;
+        cullX1 = cullY1 = Float.MAX_VALUE;
+        if (unculled < 0) unculled = depth;
+        return this;
     }
 
     /**

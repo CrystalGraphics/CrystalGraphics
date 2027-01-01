@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InterruptedIOException;
 import java.nio.ByteBuffer;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * Random access over something read forward: one stream, its blocks kept ({@link CgBlockCache}), and another stream
@@ -39,6 +40,8 @@ final class CgStreamByteSource implements CgByteSource {
     private final CgBlockCache cache;
     private final CgBlockCache.Blocks blocks = new CgBlockCache.Blocks();
     private final byte[] chunk = new byte[BLOCK];
+    /* Held by a read, which may be connecting for tens of seconds: close() never waits for it */
+    private final ReentrantLock reading = new ReentrantLock();
 
     @Nullable private volatile InputStream stream;
     private long streamAt;
@@ -56,7 +59,18 @@ final class CgStreamByteSource implements CgByteSource {
     }
 
     @Override
-    public synchronized int read(long position, ByteBuffer into) throws IOException {
+    public int read(long position, ByteBuffer into) throws IOException {
+        reading.lock();
+        try {
+            return readHeld(position, into);
+        } finally {
+            reading.unlock();
+            // Closed meanwhile, its job found this held
+            if (closed) releaseIfFree();
+        }
+    }
+
+    private int readHeld(long position, ByteBuffer into) throws IOException {
         if (position < 0) throw new IOException("a position before the start");
         if (!into.hasRemaining()) return 0;
         int index = (int) (position / BLOCK), from = (int) (position % BLOCK);
@@ -155,10 +169,19 @@ final class CgStreamByteSource implements CgByteSource {
         CgJob.executor(CgJobLane.BACKGROUND).execute(() -> {
             InputStream in = stream;
             if (in != null) closeQuietly(in);
-            synchronized (CgStreamByteSource.this) {
-                stream = null;
-                cache.drop(blocks);
-            }
+            releaseIfFree();
         });
+    }
+
+    /* What a closed source held, unless a read has it: that read releases it as it ends */
+    boolean releaseIfFree() {
+        if (!reading.tryLock()) return false;
+        try {
+            stream = null;
+            cache.drop(blocks);
+            return true;
+        } finally {
+            reading.unlock();
+        }
     }
 }

@@ -370,13 +370,16 @@ float cg_text_coverage(sampler2DArray atlas, vec2 uv, float atlasLayer, vec2 par
         vec2 bitmapSize = vec2(textureSize(atlas, 0).xy);
         vec2 bdx = dFdx(uv) * bitmapSize;
         vec2 bdy = dFdy(uv) * bitmapSize;
-        // A nearest-sampled bitmap glyph not drawn texel for texel (rotated, or scaled by a node the compositor moves)
-        // takes the texel filter (canvas/primitives/texel.glsl): nearest drops or doubles a column per glyph, so each
-        // letter steps on its own while the scale animates.
+        // A nearest-sampled bitmap glyph not drawn texel for texel (rotated, or moved or scaled by a node the compositor
+        // moves) takes the texel filter (canvas/primitives/texel.glsl): nearest drops or doubles a column per glyph, so
+        // each letter steps on its own while the scale animates, and jumps whole pixels while it slides.
         bool oneToOne = all(lessThan(abs(vec4(abs(bdx.x) - 1.0, bdx.y, bdy.x, abs(bdy.y) - 1.0)), vec4(1.0e-4)));
+        // Text at rest has each fragment on a texel's centre; a slide by part of a pixel takes it off
+        bool onTexel = all(lessThan(abs(fract(uv * bitmapSize) - 0.5), vec2(0.02)));
         float bitmap = CG_QUAD_EDGE_ROTATED || !oneToOne
                 ? cg_texel_aa_sample(atlas, uvw, CG_QUAD_UV_RECT, CG_QUAD_EDGE_FILTER).r
-                : texture(atlas, uvw).r;
+                // A filter one pixel wide is bilinear, held inside the glyph: its neighbour in the atlas touches it
+                : onTexel ? texture(atlas, uvw).r : cg_texel_aa_sample(atlas, uvw, CG_QUAD_UV_RECT, 1.0).r;
         float emPx = CG_QUAD_CUSTOM2 / sqrt(max(abs(bdx.x * bdy.y - bdx.y * bdy.x), 1.0e-8));
         coverage = text_gamma_fill(bitmap, emPx, gammaSmall, gammaLarge, u_TextGammaSmall, u_TextGammaLarge,
                                    u_TextGammaRamp);

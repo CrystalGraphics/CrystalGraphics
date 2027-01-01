@@ -318,6 +318,44 @@ public class CgMediaPlayerTest {
         assertTrue(player.paused());
     }
 
+    /* As a held key: a step a redraw, each showing the next picture, and only one seek for a run of them going back */
+    @Test
+    public void aHeldStepShowsEveryPictureBothWays() {
+        file.pictures = true;
+        file.packets = 100;
+        file.group = 30;
+        CgMediaPlayer player = player();
+        watch(player, 0.2);
+        player.seek(5.05);
+        watch(player, 0.2);
+
+        for (int i = 1; i <= 20; i++) {
+            player.step(1);
+            assertEquals(5.0 + i * 0.1, watch(player, 1.0 / 60), 1e-9);
+        }
+        for (int i = 1; i <= 20; i++) {
+            player.step(-1);
+            assertEquals(7.0 - i * 0.1, watch(player, 1.0 / 60), 1e-9);
+        }
+
+        // Past what was held: one seek, which keeps what it decodes on the way
+        player.seek(5.05);
+        watch(player, 0.2);
+        player.step(-1);
+        assertEquals(4.9, watch(player, 0.2), 1e-9);
+        long sought = file.soughtTo;
+        for (int i = 1; i <= 19; i++) {
+            player.step(-1);
+            assertEquals(4.9 - i * 0.1, watch(player, 1.0 / 60), 1e-9);
+        }
+        assertEquals("no seek while the pictures are held", sought, file.soughtTo);
+        assertEquals(3.0, player.currentTime(), 0.05);
+
+        player.play();
+        run(player, 0.3);
+        assertTrue("plays on from where it was stepped to", player.currentTime() > 3.1 && player.currentTime() < 3.5);
+    }
+
     @Test
     public void cuesShowOnTimeAndSayWhenTheyChange() {
         CgMediaPlayer player = player();
@@ -379,6 +417,39 @@ public class CgMediaPlayerTest {
     }
 
     @Test
+    public void aSuspendedPlayerGivesItsDecodersBackAndTakesUpWhereItWas() {
+        file.pictures = true;
+        file.packets = 100;
+        CgMediaPlayer player = player();
+        player.play();
+        run(player, 2);
+        assertFalse("not while it plays", player.suspend());
+        player.pause();
+        run(player, 0.2);
+        double at = player.currentTime();
+
+        assertTrue(player.suspend());
+        run(player, 1);
+        assertEquals("the sound's decoder", 1, file.closedSounds);
+        assertEquals("the picture's", 1, file.closedDecoders);
+        assertEquals("the place is kept", at, player.currentTime(), 1e-6);
+        assertEquals(CgMediaPlayer.ReadyState.HAVE_ENOUGH_DATA, player.readyState());
+        assertFalse("the file stays open", file.closed);
+
+        events.clear();
+        player.play();
+        assertEquals("from there", at, player.currentTime(), 1e-6);
+        run(player, 1);
+        assertEquals(2, file.openedDecoders);
+        assertEquals("and on", at + 1, player.currentTime(), 0.35);
+        assertFalse("a resume is no seek to anyone listening", events.contains(CgMediaEvent.SEEKING)
+                || events.contains(CgMediaEvent.SEEKED));
+        player.release();
+        run(player, 0.1);
+        assertEquals(2, file.closedDecoders);
+    }
+
+    @Test
     public void aFileOfPicturesAloneKeepsItsOwnTime() {
         file.pictures = true;
         file.sounds = false;
@@ -392,6 +463,29 @@ public class CgMediaPlayerTest {
         run(player, 0.1);
         assertTrue(player.disposed());
         assertEquals(0, file.openPackets);
+    }
+
+    /** Silence is written only a little past the pictures decoded, so no more than that may be waited for. */
+    @Test
+    public void picturesAloneComeBackFromEveryStall() {
+        file.pictures = true;
+        file.sounds = false;
+        file.packets = 3000;
+        CgMediaPlayer player = player();
+        player.play();
+        for (int stall = 1; stall <= 6; stall++) {
+            watch(player, 1);
+            // Drawn on with nothing read, until it runs dry
+            for (int i = 0; i < 30 * 60; i++) {
+                step(player, false);
+                player.picture(frame -> { });
+                nanos += 16_666_667;
+                sink.tick();
+            }
+            double stuck = player.currentTime();
+            watch(player, 1);
+            assertTrue("stall " + stall + " at " + stuck, player.currentTime() > stuck + 0.5);
+        }
     }
 
     @Test
@@ -506,9 +600,11 @@ public class CgMediaPlayerTest {
     }
 
     private static final class Fake implements CgDemuxer {
-        private int packets = 30, next, openPackets, decodedPictures, openedDecoders, closedDecoders;
+        private int packets = 30, next, openPackets, decodedPictures, openedDecoders, closedDecoders, closedSounds;
         private boolean pictures, sounds = true;
         private long soughtTo = -1;
+        /** A seek goes back to a multiple of this many pictures, as to a keyframe. */
+        private int group = 1;
         private boolean closed, broken, refused;
 
         @Override
@@ -537,7 +633,7 @@ public class CgMediaPlayerTest {
         @Override
         public void seek(long micros) {
             soughtTo = micros;
-            next = (int) (micros / 100_000) * ((sounds ? 1 : 0) + (pictures ? 1 : 0));
+            next = (int) (micros / 100_000) / group * group * ((sounds ? 1 : 0) + (pictures ? 1 : 0));
         }
 
         /** Ten pictures a second. */
@@ -619,6 +715,7 @@ public class CgMediaPlayerTest {
 
                 @Override
                 public void close() {
+                    closedSounds++;
                 }
             };
         }

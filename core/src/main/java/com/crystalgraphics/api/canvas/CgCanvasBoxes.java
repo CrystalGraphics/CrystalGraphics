@@ -231,10 +231,15 @@ final class CgCanvasBoxes {
                 dw *= image.width() / (float) Math.max(1, brush.regionWidth());
                 dh *= image.height() / (float) Math.max(1, brush.regionHeight());
             }
-            CgImage drawn = image.sized(dw, dh);
-            // The size already decoded is drawn while the right one loads
-            if (drawn != image && !drawn.ready() && image.loaded()) cv.loading();
-            else image = drawn;
+            image = image.sized(dw, dh);
+        }
+        // A size already decoded is drawn while the right one loads, as a zoom crosses sizes
+        if (!image.ready()) {
+            CgImage near = image.standIn();
+            if (near != null) {
+                cv.loading();
+                image = near;
+            }
         }
         CgImageTexture kept = CgImageTexture.of(image);
         CgTexture array = kept.texture();

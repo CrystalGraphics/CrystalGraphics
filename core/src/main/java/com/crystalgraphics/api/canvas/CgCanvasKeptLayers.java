@@ -159,10 +159,12 @@ final class CgCanvasKeptLayers {
         l.load = CgLoad.CLEAR;
         l.opened = true;
         l.passMark = recording.passCount();
-        cv.cullX0 = x0;
-        cv.cullY0 = y0;
-        cv.cullX1 = x0 + pw;
-        cv.cullY1 = y0 + ph;
+        // The clip outside applies where the picture composites: the picture is drawn whole, or what scrolls out of
+        // that clip and back stays missing from it
+        cv.cullX0 = cv.clipX0 = x0;
+        cv.cullY0 = cv.clipY0 = y0;
+        cv.cullX1 = cv.clipX1 = x0 + pw;
+        cv.cullY1 = cv.clipY1 = y0 + ph;
         // Its clear lands even when nothing is drawn: what vacated is cleared
         cv.pass();
         cv.recorder.openPass();
@@ -353,8 +355,12 @@ final class CgCanvasKeptLayers {
         if (kept.thumbnailStale && (kept.thumbnailDrawn == -1L || now - kept.thumbnailAt >= THUMBNAIL_REFRESH_NANOS)) {
             cv.recorder.end();
             CgComputePass pass = recording.compute("canvas.kept.thumbnail");
-            CgGpuOps.shrink(pass, shown.texture(), sx, shown.texture().getHeight() - sy - sh, sw, sh, kept.thumbnail, 0, 0,
-                    dw, dh);
+            // A caller's edge a rounding error outside the texture is the texture's edge
+            float left = Math.max(0f, sx), bottom = Math.max(0f, shown.texture().getHeight() - sy - sh);
+            CgGpuOps.shrink(pass, shown.texture(), left, bottom,
+                    Math.max(dw, Math.min(sx + sw, shown.texture().getWidth()) - left),
+                    Math.max(dh, Math.min(shown.texture().getHeight() - sy, shown.texture().getHeight()) - bottom),
+                    kept.thumbnail, 0, 0, dw, dh);
             pass.end();
             kept.thumbnailDrawn = kept.drawCount;
             kept.thumbnailX = sx;

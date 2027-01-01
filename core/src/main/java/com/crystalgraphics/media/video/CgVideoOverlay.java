@@ -11,7 +11,7 @@ import java.nio.ByteOrder;
  *
  * <pre>{@code
  * overlay.pixels(w * h * 4).put(rgba).flip();                 // each rectangle's rows after the one before
- * overlay.set(renderer, revision, 1280, 720, new int[] {1, x, y, w, h}, content);
+ * overlay.set(renderer, revision, 1280, 720, 0, new int[] {1, x, y, w, h}, content);
  * }</pre>
  */
 public final class CgVideoOverlay {
@@ -22,6 +22,7 @@ public final class CgVideoOverlay {
     private ByteBuffer pixels = ByteBuffer.allocateDirect(0);
     private final int[] boxes = new int[1 + 4 * MOST];
     private int canvasWidth, canvasHeight;
+    private float lift;
     private long content, revision;
     @Nullable
     private Object source;
@@ -38,10 +39,13 @@ public final class CgVideoOverlay {
     }
 
     /**
+     * @param lift    how far up its bottom lines were drawn, of the canvas's height
      * @param boxes   the count of rectangles, then each one's x, y, width and height on the canvas; copied
      * @param content 0 for nothing drawn, else different for every different picture
      */
-    public void set(@Nullable Object source, long revision, int canvasWidth, int canvasHeight, int[] boxes, long content) {
+    public void set(@Nullable Object source, long revision, int canvasWidth, int canvasHeight, float lift, int[] boxes,
+                    long content) {
+        this.lift = lift;
         this.source = source;
         this.revision = revision;
         this.canvasWidth = canvasWidth;
@@ -54,6 +58,11 @@ public final class CgVideoOverlay {
         source = null;
         revision = content = 0;
         canvasWidth = canvasHeight = boxes[0] = 0;
+        lift = 0;
+    }
+
+    public float lift() {
+        return lift;
     }
 
     /** What filled it, and how far that had got: whether to fill it again. */

@@ -70,9 +70,10 @@ final class CgMediaAss implements AutoCloseable {
 
     /**
      * The track at {@code micros}, drawn {@code width} by {@code height} for a video of {@code videoWidth} by
-     * {@code videoHeight}, into {@code into}.
+     * {@code videoHeight}, into {@code into}, its bottom lines {@code lift} of the height up.
      */
-    synchronized void draw(long micros, int width, int height, int videoWidth, int videoHeight, CgVideoOverlay into) {
+    synchronized void draw(long micros, int width, int height, int videoWidth, int videoHeight, float lift,
+                           CgVideoOverlay into) {
         long at = revision.get();
         if (renderer == null) {
             into.clear();
@@ -82,6 +83,7 @@ final class CgMediaAss implements AutoCloseable {
             renderer.event(event.data(), event.start() / 1000, event.duration() / 1000);
         }
         renderer.videoSize(videoWidth, videoHeight);
+        renderer.linePosition(lift * 100);
         long wrote = renderer.render(micros / 1000, width, height, boxes, current);
         if (wrote < 0) {
             current = ByteBuffer.allocateDirect((int) Math.min(-wrote * 2, width * (long) height * 4));
@@ -95,7 +97,7 @@ final class CgMediaAss implements AutoCloseable {
             into.pixels(bytes).put(current).flip();
             current.clear();
         }
-        into.set(this, at, width, height, boxes, content);
+        into.set(this, at, width, height, lift, boxes, content);
     }
 
     /** Makes the renderer and reads its fonts, which takes as long as the system's fonts do. Once. */

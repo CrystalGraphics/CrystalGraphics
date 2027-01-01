@@ -42,6 +42,11 @@ public final class CgVideoFrame {
 
     private final CgVideoOverlay overlay = new CgVideoOverlay();
 
+    /** Kept across pictures for its decoder to fill again; {@code onGpu} says this picture is in it. */
+    @Nullable
+    private CgVideoSurface surface;
+    private boolean onGpu;
+
     /** What is drawn over it. Not cleared by {@link #describe}: whoever draws it says what it holds. */
     public CgVideoOverlay overlay() {
         return overlay;
@@ -58,6 +63,7 @@ public final class CgVideoFrame {
         this.bitDepth = bitDepth;
         planes = 0;
         semiPlanar = false;
+        onGpu = false;
         colour(2, false, 2, 2, 0);
     }
 
@@ -81,6 +87,24 @@ public final class CgVideoFrame {
         semiPlanar = interleaved;
     }
 
+    /** The picture is in {@code surface}, not in {@link #pixels()}. After the planes are said. */
+    public void surface(CgVideoSurface surface) {
+        this.surface = surface;
+        onGpu = true;
+    }
+
+    /** Where this picture is on the card, or null where its planes are in {@link #pixels()}. */
+    @Nullable
+    public CgVideoSurface surface() {
+        return onGpu ? surface : null;
+    }
+
+    /** The surface it last held, for a decoder to fill again. */
+    @Nullable
+    public CgVideoSurface kept() {
+        return surface;
+    }
+
     /** The buffer the planes go in, at least {@code bytes} long, position 0. */
     public ByteBuffer pixels(int bytes) {
         if (pixels.capacity() < bytes) pixels = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder());
@@ -96,15 +120,22 @@ public final class CgVideoFrame {
         copy.semiPlanar = semiPlanar;
         for (int i = 0; i < planes; i++) copy.plane(i, planeWidth[i], planeHeight[i], planeBytes[i]);
         ByteBuffer to = copy.pixels(bytes());
-        pixels.limit(bytes()).position(0);
-        to.put(pixels).flip();
-        pixels.clear();
+        if (onGpu) {
+            surface.read(to);
+        } else {
+            pixels.limit(bytes()).position(0);
+            to.put(pixels).flip();
+            pixels.clear();
+        }
         return copy;
     }
 
-    /** Gives its buffer back until it is filled again. */
+    /** Gives its buffer and surface back until it is filled again. */
     public void discard() {
         unstage();
+        if (surface != null) surface.release();
+        surface = null;
+        onGpu = false;
         if (pixels.capacity() > 0) pixels = ByteBuffer.allocateDirect(0);
     }
 
@@ -117,7 +148,7 @@ public final class CgVideoFrame {
      * Each is taken once by {@link #takeStaged}; what is not taken goes back at the next {@link #describe}.
      */
     public void stage() {
-        for (int i = 0; i < planes; i++) {
+        for (int i = 0; !onGpu && i < planes; i++) {
             int from = planeOffset(i);
             pixels.limit(from + planeBytes[i]).position(from);
             staged[i] = CgUploads.copyOf(pixels, false);

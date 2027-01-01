@@ -146,6 +146,10 @@ public class CgLineBreaker {
             throw new IllegalArgumentException("metrics must not be null");
         }
 
+        // A box sized to its text, then less its padding, is a few millionths short of it. Browsers lay out in
+        // 64ths of a pixel, so that much over still fits
+        if (maxWidth > 0) maxWidth += 1f / 64f;
+
         List<List<CgShapedRun>> lines = new ArrayList<List<CgShapedRun>>();
         List<CgShapedRun> currentLine = new ArrayList<CgShapedRun>();
         float totalHeight = 0.0f;
@@ -164,8 +168,8 @@ public class CgLineBreaker {
             CgShapedRun run = pending.poll();
             float remainingWidth = maxWidth > 0 ? limit - currentWidth : Float.MAX_VALUE;
 
-            if (maxWidth > 0 && run.totalAdvance() - hangs(context, run) - spaces(context, run) - edgeGap(context, run, run.sourceEnd())
-                    > remainingWidth && !allHangs(context, run)) {
+            if (maxWidth > 0 && run.totalAdvance() - overlap(currentLine, run) - hangs(context, run) - spaces(context, run)
+                    - edgeGap(context, run, run.sourceEnd()) > remainingWidth && !allHangs(context, run)) {
                 // Try to split the run against the CURRENT line's remaining space first —
                 // finalizing the line before even attempting a split (the old behavior) threw
                 // away however much of the run would still have fit, leaving the line short of
@@ -200,8 +204,8 @@ public class CgLineBreaker {
                             List<CgShapedRun> parts = splitAtLineBreaks(context, run, 0f, fullWidth, reshaper, true);
                             CgShapedRun kept = parts == null ? run : parts.get(0);
                             if (parts != null) for (int i = parts.size() - 1; i > 0; i--) pending.addFirst(parts.get(i));
+                            currentWidth += kept.totalAdvance() - overlap(currentLine, kept);
                             currentLine.add(kept);
-                            currentWidth += kept.totalAdvance();
                             continue;
                         }
                     }
@@ -236,8 +240,8 @@ public class CgLineBreaker {
                     for (CgShapedRun fragment : fragments) {
                         float fragRemaining = maxWidth > 0 ? limit - currentWidth : Float.MAX_VALUE;
                         // The space a piece ends with hangs past the edge, as it did where the split was chosen
-                        if (maxWidth > 0 && fragment.totalAdvance() - hangs(context, fragment) - spaces(context, fragment)
-                                - edgeGap(context, fragment, fragment.sourceEnd())
+                        if (maxWidth > 0 && fragment.totalAdvance() - overlap(currentLine, fragment) - hangs(context, fragment)
+                                - spaces(context, fragment) - edgeGap(context, fragment, fragment.sourceEnd())
                                 > fragRemaining && !allHangs(context, fragment)
                                 && !currentLine.isEmpty()) {
                             lines.add(reorderVisually(currentLine));
@@ -251,8 +255,8 @@ public class CgLineBreaker {
                             limit = maxWidth - shape.right(lineTop, tall);
                         }
                         if (fragment.glyphIds().length > 0) {
+                            currentWidth += fragment.totalAdvance() - overlap(currentLine, fragment);
                             currentLine.add(fragment);
-                            currentWidth += fragment.totalAdvance();
                         }
                     }
                     continue;
@@ -260,8 +264,8 @@ public class CgLineBreaker {
             }
 
             // Whole-run placement: the run fits as-is, or no splitting was possible/available.
+            currentWidth += run.totalAdvance() - overlap(currentLine, run);
             currentLine.add(run);
-            currentWidth += run.totalAdvance();
         }
 
         // Finalize last line
@@ -270,6 +274,22 @@ public class CgLineBreaker {
         }
 
         return lines;
+    }
+
+    /*
+     * How much narrower the line is with {@code next} at its end, one of the two a box reaching over the other: what
+     * the layout takes off once the line is made (CgTextLayoutEngine.overhung). Uncounted here, a line measured at its
+     * own width would not fit in it.
+     */
+    private static float overlap(List<CgShapedRun> line, CgShapedRun next) {
+        if (line.isEmpty()) return 0f;
+        CgShapedRun last = line.get(line.size() - 1);
+        boolean boxed = next.inlineBox() != null;
+        if (boxed == (last.inlineBox() != null) || last.rtl() || next.rtl()) return 0f;
+        CgShapedRun text = boxed ? last : next;
+        if (text.glyphIds().length == 0) return 0f;
+        float overhang = boxed ? next.inlineBox().startOverhang() : last.inlineBox().endOverhang();
+        return Math.max(0f, Math.min(overhang, text.totalAdvance() / 2f));
     }
 
     /**

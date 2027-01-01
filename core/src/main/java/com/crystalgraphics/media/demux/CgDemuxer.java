@@ -1,5 +1,6 @@
 package com.crystalgraphics.media.demux;
 
+import com.crystalgraphics.media.CgMediaQuality;
 import com.crystalgraphics.media.CgMediaTrack;
 import com.crystalgraphics.media.video.CgVideoFrame;
 
@@ -47,9 +48,58 @@ public interface CgDemuxer extends Closeable {
         return List.of();
     }
 
+    /**
+     * Any thread, and never waits: a seek is about to be asked for, so a fetch in progress may be given up. What was
+     * being read then ends or throws, and the {@link #seek} that must follow starts again.
+     */
+    default void interrupt() {
+    }
+
+    /** Any thread, and never waits: whether a seek to {@code micros} would fetch nothing. */
+    default boolean holds(long micros) {
+        return true;
+    }
+
+    /** Any thread, and never waits: how far from {@code micros} on is in memory; {@code micros} where none says. */
+    default long heldUntil(long micros) {
+        return micros;
+    }
+
+    /** Whether it fetches ahead by itself, so a reader over a network need not read far to be safe from it. */
+    default boolean buffersAhead() {
+        return false;
+    }
+
     /** Whether a seek costs little enough to be made just to look: not over a stream of segments. */
     default boolean cheapSeeks() {
         return true;
+    }
+
+    /** The qualities a stream is offered in, the lowest first; empty where there is nothing to choose. */
+    default List<CgMediaQuality> qualities() {
+        return List.of();
+    }
+
+    /** The one of {@link #qualities} asked for, or -1 where it follows the connection. Any thread, as its setter. */
+    default int quality() {
+        return -1;
+    }
+
+    default void quality(int index) {
+    }
+
+    /** The one of {@link #qualities} being read, -1 where there are none. Any thread. */
+    default int playingQuality() {
+        return -1;
+    }
+
+    /** How fast it has been arriving from a network, in bits a second; 0 where that is not measured. */
+    default long connectionSpeed() {
+        return 0;
+    }
+
+    /** Where playing has got to, in microseconds: how much of what was read is still to be played. */
+    default void playingAt(long micros) {
     }
 
     /** Fills {@code into} with the next packet; false at the end. */
@@ -57,6 +107,11 @@ public interface CgDemuxer extends Closeable {
 
     /** To the keyframe at or before {@code micros}. */
     void seek(long micros) throws IOException;
+
+    /** {@link #seek} for somebody looking closely, as a frame step is: a stream keeps its quality though it comes later. */
+    default void seekPrecisely(long micros) throws IOException {
+        seek(micros);
+    }
 
     /** A decoder of the audio track, or null where it has none. Call before the first read. */
     @Nullable
@@ -134,6 +189,14 @@ public interface CgDemuxer extends Closeable {
 
         /** The next picture into {@code into}: 1, or 0 when it needs another packet, -1 once it is drained. */
         int decode(CgVideoFrame into) throws IOException;
+
+        /** Leave pictures on the card where it can, as {@link CgVideoFrame#surface()}. */
+        default void keepOnGpu(boolean keep) {}
+
+        /** Whether the GPU decoded the last picture. */
+        default boolean hardware() {
+            return false;
+        }
 
         /** Behind: skip what no other frame needs. */
         void hurry(boolean on);

@@ -28,6 +28,8 @@ public final class VulkanTexture implements CgGpuTexture {
     public final Desc desc;
     public final long image;
     public final long allocation;
+    /** The memory of another API's texture it is bound to ({@link #imported}), else 0. */
+    public final long importedMemory;
     /** Whether it is placed in a heap whose memory it does not own ({@code CgTransientMemory}). */
     public final boolean placed;
     public final int format;
@@ -54,11 +56,12 @@ public final class VulkanTexture implements CgGpuTexture {
     private int viewCount;
 
     public VulkanTexture(Desc desc, long image, long allocation, int format, int aspect) {
-        this(desc, image, allocation, false, format, aspect, restingFor(desc, aspect), VK_IMAGE_LAYOUT_UNDEFINED);
+        this(desc, image, allocation, false, format, aspect, restingFor(desc, aspect), VK_IMAGE_LAYOUT_UNDEFINED, 0L);
     }
 
     private VulkanTexture(Desc desc, long image, long allocation, boolean placed, int format, int aspect, int resting,
-                          int layout) {
+                          int layout, long importedMemory) {
+        this.importedMemory = importedMemory;
         this.desc = desc;
         this.image = image;
         this.allocation = allocation;
@@ -76,7 +79,7 @@ public final class VulkanTexture implements CgGpuTexture {
      * the host's own record of it true. It has no allocation: destroying it destroys only its views.
      */
     public static VulkanTexture borrowed(Desc desc, long image, int format, int aspect, int layout) {
-        return new VulkanTexture(desc, image, 0L, false, format, aspect, layout, layout);
+        return new VulkanTexture(desc, image, 0L, false, format, aspect, layout, layout, 0L);
     }
 
     /**
@@ -84,10 +87,19 @@ public final class VulkanTexture implements CgGpuTexture {
      * destroys the image alone. Every use of the memory begins with {@link #discard}.
      */
     public static VulkanTexture placed(Desc desc, long image, int format, int aspect) {
-        return new VulkanTexture(desc, image, 0L, true, format, aspect, restingFor(desc, aspect), VK_IMAGE_LAYOUT_UNDEFINED);
+        return new VulkanTexture(desc, image, 0L, true, format, aspect, restingFor(desc, aspect), VK_IMAGE_LAYOUT_UNDEFINED, 0L);
     }
 
-    /** Whether the image belongs to a host rather than to this device. */
+    /**
+     * An image over another API's memory, a D3D11 texture's: destroying it frees its hold on that memory. It stays in
+     * {@code GENERAL}, the other API's, and is only ever copied from.
+     */
+    public static VulkanTexture imported(Desc desc, long image, long memory, int format, int aspect) {
+        return new VulkanTexture(desc, image, 0L, false, format, aspect, VK_IMAGE_LAYOUT_GENERAL,
+                VK_IMAGE_LAYOUT_GENERAL, memory);
+    }
+
+    /** Whether the image belongs to a host or another API rather than to this device. */
     public boolean borrowed() {
         return allocation == 0L && !placed;
     }

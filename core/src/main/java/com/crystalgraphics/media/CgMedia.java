@@ -1,5 +1,7 @@
 package com.crystalgraphics.media;
 
+import com.crystalgraphics.job.CgJob;
+import com.crystalgraphics.job.CgJobLane;
 import com.crystalgraphics.job.CgJobLoop;
 import com.crystalgraphics.media.demux.CgFfmpegDemuxer;
 import com.crystalgraphics.media.demux.hls.CgHlsDemuxer;
@@ -7,8 +9,12 @@ import com.crystalgraphics.media.demux.hls.CgHlsPlaylist;
 import com.crystalgraphics.media.demux.hls.CgHlsSource;
 import com.crystalgraphics.storage.web.CgByteSource;
 import com.crystalgraphics.storage.web.CgWeb;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 import javax.annotation.Nullable;
+import java.util.function.Consumer;
+import java.io.Closeable;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 
@@ -40,16 +46,63 @@ import java.nio.ByteBuffer;
  */
 public final class CgMedia {
 
+    private static final Logger LOG = LogManager.getLogger("CgMedia");
+
     private CgMedia() {
     }
 
+    /**
+     * Loads the decoding libraries and makes the video device on a worker, so the first file opened does not wait for
+     * them, about a second.
+     *
+     * <pre>{@code
+     * CgMedia.warm();   // something here is likely to play: an editor over files, a media browser
+     * }</pre>
+     *
+     * <p>Returns at once and does nothing the second time. A file opened meanwhile waits for the rest of the load.</p>
+     */
+    public static void warm() {
+        CgJob.executor(CgJobLane.BACKGROUND).execute(() -> {
+            try {
+                CgFfmpegDemuxer.warm();
+            } catch (UnsatisfiedLinkError e) {
+                LOG.warn("Video and compressed audio will not play: {}", e.getMessage());
+            }
+        });
+    }
+
     public static CgMediaPlayer open(String url) {
+        return open(url, false);
+    }
+
+    /**
+     * As {@link #open(String)}, but nothing is fetched until {@link CgMediaPlayer#play} or a seek, as HTML's
+     * {@code preload="none"}: for a video the player may never start. Its length and size are unknown until then.
+     *
+     * <pre>{@code
+     * CgMediaPlayer trailer = CgMedia.openOnPlay("https://example.com/trailer.mp4");
+     * trailer.play();   // opens it
+     * }</pre>
+     */
+    public static CgMediaPlayer openOnPlay(String url) {
+        return open(url, true);
+    }
+
+    private static CgMediaPlayer open(String url, boolean onPlay) {
         CgHlsSource at = CgWeb.isOfServer(url.trim())
                 ? new CgHlsSource(CgWeb.address(url.trim()), CgByteSource::openFromServer)
                 : new CgHlsSource(url.trim(), CgByteSource::open);
         boolean far = CgWeb.isOfServer(url.trim()) || url.trim().regionMatches(true, 0, "http", 0, 4) && url.contains("://");
-        return player(() -> CgByteSource.open(url), CgMediaCaps.forPath(url), at, far);
+        return player(() -> CgByteSource.open(url), CgMediaCaps.forPath(url), at, far, onPlay);
     }
+
+    /* For CgVideoStills: a playlist at a variant sharp enough to be looked at, not the smallest */
+    static CgMediaPlayer.Opened openForStill(String url) throws IOException {
+        return demuxer(() -> CgByteSource.open(url), CgMediaCaps.forPath(url),
+                new CgHlsSource(url.trim(), CgByteSource::open), true, false, STILL_LINES, closing -> { });
+    }
+
+    private static final int STILL_LINES = 720;
 
     /** An address a server's UI named: fetched by the server and sent over the game's connection. */
     public static CgMediaPlayer openFromServer(String url) {
@@ -93,25 +146,68 @@ public final class CgMedia {
      * further ahead, as for a network.
      */
     private static CgMediaPlayer player(Opener source, CgMediaCaps caps, @Nullable CgHlsSource playlists, boolean far) {
+        return player(source, caps, playlists, far, false);
+    }
+
+    private static CgMediaPlayer player(Opener source, CgMediaCaps caps, @Nullable CgHlsSource playlists, boolean far,
+                                        boolean onPlay) {
         CgJobLoop caller = CgJobLoop.current();
-        CgMediaPlayer player = new CgMediaPlayer(opening -> {
-            CgByteSource bytes = source.open();
-            opening.accept(bytes);
-            try {
-                if (playlists != null && isPlaylist(bytes)) {
-                    bytes.close();
-                    CgHlsDemuxer stream = CgHlsDemuxer.open(playlists, caps, opening);
-                    return new CgMediaPlayer.Opened(stream, stream::stop, far);
-                }
-                return new CgMediaPlayer.Opened(CgFfmpegDemuxer.open(bytes, caps), bytes, far);
-            } catch (IOException | RuntimeException | UnsatisfiedLinkError e) {
-                bytes.close();
-                throw e;
+        CgMediaPlayer.Opener demuxers = new CgMediaPlayer.Opener() {
+            @Override
+            public CgMediaPlayer.Opened open(Consumer<Closeable> opening) throws IOException {
+                return open(opening, 0);
             }
-        }, CgMediaThread.sink(), System::nanoTime, caller::post, CgMediaThread::wake, CgMediaThread.pictures());
+
+            @Override
+            public CgMediaPlayer.Opened open(Consumer<Closeable> opening, int lines) throws IOException {
+                return demuxer(source, caps, playlists, far, false, lines, opening);
+            }
+
+            @Override
+            public CgMediaPlayer.Opened openForPictures(Consumer<Closeable> opening) throws IOException {
+                return demuxer(source, caps, playlists, far, true, 0, opening);
+            }
+        };
+        CgMediaPlayer player = new CgMediaPlayer(demuxers, CgMediaThread.sink(), System::nanoTime, caller::post,
+                CgMediaThread::wake, CgMediaThread.pictures());
         CgMediaThread.add(player);
+        CgMediaHost host = CgMediaHost.current();
+        if (host != null) host.adopt(player);
+        if (onPlay) player.deferOpening();
         player.startDemuxing();
         return player;
+    }
+
+    private static CgMediaPlayer.Opened demuxer(Opener source, CgMediaCaps caps, @Nullable CgHlsSource playlists,
+                                                boolean far, boolean pictures, int lines,
+                                                Consumer<Closeable> opening) throws IOException {
+        // Named as a playlist, it is not fetched once to see that it is one and again to read it
+        if (playlists != null && namesPlaylist(playlists.url())) return stream(playlists, caps, far, pictures, lines, opening);
+        CgByteSource bytes = source.open();
+        opening.accept(bytes);
+        try {
+            if (playlists != null && isPlaylist(bytes)) {
+                bytes.close();
+                return stream(playlists, caps, far, pictures, lines, opening);
+            }
+            return new CgMediaPlayer.Opened(CgFfmpegDemuxer.open(bytes, caps), bytes, far);
+        } catch (IOException | RuntimeException | UnsatisfiedLinkError e) {
+            bytes.close();
+            throw e;
+        }
+    }
+
+    private static CgMediaPlayer.Opened stream(CgHlsSource playlists, CgMediaCaps caps, boolean far, boolean pictures,
+                                               int lines, Consumer<Closeable> opening) throws IOException {
+        CgHlsDemuxer stream = pictures ? CgHlsDemuxer.openForPictures(playlists, caps, opening)
+                : CgHlsDemuxer.open(playlists, caps, lines, opening);
+        return new CgMediaPlayer.Opened(stream, stream::stop, far);
+    }
+
+    private static boolean namesPlaylist(String url) {
+        int query = url.indexOf('?');
+        String path = query < 0 ? url : url.substring(0, query);
+        return path.regionMatches(true, path.length() - 5, ".m3u8", 0, 5);
     }
 
     private static boolean isPlaylist(CgByteSource bytes) throws IOException {

@@ -130,6 +130,11 @@ public interface CgVulkanHost {
     /** Whether the device was created with {@code textureCompressionBC}: BC7 images may be made and sampled. */
     boolean textureCompressionBC();
 
+    /** Whether the device was created with {@code VK_KHR_external_memory_win32}: D3D11 textures can be imported. */
+    default boolean externalMemoryWin32() {
+        return false;
+    }
+
     /** Whether {@code VK_NV_device_diagnostic_checkpoints} is enabled, for {@code VulkanBreadcrumbs}. */
     default boolean checkpoints() {
         return false;

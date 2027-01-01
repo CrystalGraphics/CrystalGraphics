@@ -22,8 +22,8 @@ Every engine switch is a variable (`com.crystalgraphics.variable.CgVar`): typed,
   launch.
 - Declaring a new switch: a `static final CgVar` beside what reads it, in the package that owns it, with a description.
   `RawPropertyReadsTest` fails on a `System.getProperty("crystalgraphics...")` anywhere else, and this file's table
-  is regenerated from the registry by `DebugFlagsDocTest` (`./gradlew :core:test --tests
-  "com.crystalgraphics.variable.DebugFlagsDocTest"`): it rewrites the file and fails, and you commit the diff.
+  is regenerated from the registry by `DebugFlagsDocTest` (`python -I tools/quicktest/qt.py DebugFlagsDocTest`, from
+  CrystalGUI's root): it rewrites the file and fails, and you commit the diff.
 
 ## Read before the engine loads
 
@@ -245,8 +245,9 @@ The 1.7.10 hotswap plugin and integration test run before CrystalGraphics' class
 | Variable | Takes | Default | |
 |---|---|---|---|
 | `crystalgraphics.media.cacheMb` | 1 to 1024 | `32` | The most memory media read from the web, a server or a jar keeps to seek back over, in megabytes |
-| `crystalgraphics.media.hls.height` | 1 to 8192 | `1080` | The tallest variant of an HLS stream that is picked. |
-| `crystalgraphics.media.hardware` | auto, on, off | `auto` | Decode video on the GPU. AUTO from 1080p: below that, copying frames back costs what it saves |
+| `crystalgraphics.media.hls.height` | 1 to 8192 | `1080` | The tallest variant of an HLS stream that is picked or moved to. |
+| `crystalgraphics.media.hardware` | auto, on, off | `auto` | Decode video on the GPU. AUTO from 720p, or from 1080p where frames have to be copied back |
+| `crystalgraphics.media.zeroCopy` | true, false | `true` | On Windows with OpenGL, a picture decoded on the GPU stays there instead of being copied back. It does by itself where the driver will not share, as on a second graphics card |
 | `crystalgraphics.media.maxPixels` | 1 to 2147483647 | `9437184` | The most pixels a frame of a video from a server or the web may have. |
 | `crystalgraphics.media.maxStreams` | 1 to 64 | `48` | The most tracks a media file from a server or the web may have. |
 
@@ -367,7 +368,7 @@ The 1.7.10 hotswap plugin and integration test run before CrystalGraphics' class
 |---|---|---|---|
 | `crystalgraphics.text.deterministicGlyphs` | true, false | `false` | Every glyph job runs on the thread that asks for it, in the order asked, so the atlas fills the same way every run: for pixel comparisons of text, never for play. Read at launch. |
 | `crystalgraphics.text.gamma` | true, false | `true` | What a new text renderer starts with: Skia's text gamma and contrast; false draws coverage exactly as rasterised, for comparing. |
-| `crystalgraphics.text.inlineGlyphMs` | 0.0 to 100.0 | `2.0` | Milliseconds a frame spends generating missing glyphs itself; 0 sends every miss to the workers. Read at launch. |
+| `crystalgraphics.text.inlineGlyphMs` | 0.0 to 100.0 | `4.0` | Milliseconds a frame spends generating missing glyphs itself; 0 sends every miss to the workers. Read at launch. |
 | `crystalgraphics.text.replay` | true, false | `true` | Replay unchanged text draws; off records every draw, for comparison. Read at launch. |
 | `crystalgraphics.text.traceQuadLoop` | true, false | `false` | Time every iteration of text's quad-submission loop and report the slowest: tells a blocking call inside the loop from the render thread being descheduled. Costs a fifth of the loop. Read at launch. |
 

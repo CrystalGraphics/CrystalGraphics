@@ -44,6 +44,8 @@ public class CgBackdrop {
     private CgGraphTexture capture;
     /** The blur's target per working scale (1, 2 and 4), each the grid over its scale. */
     private final CgGraphTexture[] blurTargets = new CgGraphTexture[3];
+    /* The sigma each target holds of the current capture, 0 for none: panes sharing a capture share its blur */
+    private final float[] blurredAt = new float[3];
     @Nullable
     private CgGraphTexture blurred;
     @Nullable
@@ -72,6 +74,7 @@ public class CgBackdrop {
         int w = this.x1 - this.x0, h = this.y1 - this.y0;
         rec.copy(source, this.x0, this.y0, w, h, capture, this.x0, this.y0, w, h, false);
         blurred = capture;
+        Arrays.fill(blurredAt, 0f);
         return capture;
     }
 
@@ -91,6 +94,8 @@ public class CgBackdrop {
                     new CgTextureDesc(gridWidth / scale, gridHeight / scale, type));
             blurTargets[at] = target;
         }
+        if (blurredAt[at] == sigma) return blurred = target;
+        blurredAt[at] = sigma;
         // Again on a re-execution: its capture is copied again, and skipped, the blur keeps the last pane's backdrop
         CgComputePass pass = rec.compute(name + ".blur").again().timed(GPU_BLUR);
         CgGpuOps.blurScaled(pass, capture, x0, y0, x1 - x0, y1 - y0, target, sigma, CgGpuOps.Edge.MIRROR);
@@ -176,6 +181,7 @@ public class CgBackdrop {
         capture = null;
         blurred = null;
         Arrays.fill(blurTargets, null);
+        Arrays.fill(blurredAt, 0f);
         type = null;
         gridWidth = gridHeight = 0;
     }

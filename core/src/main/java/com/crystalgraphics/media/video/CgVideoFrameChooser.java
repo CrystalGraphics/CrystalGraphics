@@ -1,5 +1,6 @@
 package com.crystalgraphics.media.video;
 
+import java.util.List;
 import java.util.function.Consumer;
 
 /**
@@ -109,6 +110,16 @@ public final class CgVideoFrameChooser {
         maxDrift = START_DRIFT;
         chosen = averaged = wasMoving = fed = false;
         first = true;
+    }
+
+    /** Moves the queued frames to {@code into}, oldest first, and starts again: they are the caller's, not given back. */
+    public void drainTo(List<CgVideoFrame> into) {
+        for (int i = 0; i < size; i++) {
+            into.add(queue[i].frame);
+            queue[i].frame = null;
+        }
+        size = 0;
+        clear();
     }
 
     /**

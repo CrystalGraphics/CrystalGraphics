@@ -2,9 +2,12 @@ package com.crystalgraphics.media.demux.hls;
 
 import javax.annotation.Nullable;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -25,8 +28,14 @@ public record CgHlsPlaylist(List<Variant> variants, List<Rendition> audio, List<
     public record Variant(String uri, long bandwidth, int width, int height, String codecs, String audioGroup) {
     }
 
-    /** An audio track with a playlist of its own. */
-    public record Rendition(String group, String uri, String language, String name, boolean isDefault) {
+    /**
+     * An audio track with a playlist of its own.
+     *
+     * @param original whether it is the sound the video was made with, rather than a dub: said by its name or, on
+     *                 YouTube, which marks no default, by a tag of its own
+     */
+    public record Rendition(String group, String uri, String language, String name, boolean isDefault,
+                            boolean original) {
     }
 
     /** {@code bytes} of {@code length} from {@code offset}; a length of -1 is the whole address. */
@@ -98,7 +107,8 @@ public record CgHlsPlaylist(List<Variant> variants, List<Rendition> audio, List<
                     Map<String, String> a = attributes(value);
                     if ("AUDIO".equals(a.get("TYPE")) && a.containsKey("URI")) {
                         audio.add(new Rendition(a.getOrDefault("GROUP-ID", ""), a.get("URI"),
-                                a.getOrDefault("LANGUAGE", ""), a.getOrDefault("NAME", ""), "YES".equals(a.get("DEFAULT"))));
+                                a.getOrDefault("LANGUAGE", ""), a.getOrDefault("NAME", ""), "YES".equals(a.get("DEFAULT")),
+                                original(a)));
                     }
                 }
                 case "#EXTINF" -> duration = Math.max(0, decimal(value.split(",", 2)[0]));
@@ -135,6 +145,17 @@ public record CgHlsPlaylist(List<Variant> variants, List<Rendition> audio, List<
             }
         }
         return new CgHlsPlaylist(variants, audio, segments, sequence, target, ended);
+    }
+
+    private static boolean original(Map<String, String> media) {
+        if (media.getOrDefault("NAME", "").toLowerCase(Locale.ROOT).contains("original")) return true;
+        // Base64 of a protobuf holding "acont" = "original"
+        try {
+            byte[] tags = Base64.getDecoder().decode(media.getOrDefault("YT-EXT-XTAGS", ""));
+            return new String(tags, StandardCharsets.ISO_8859_1).contains("original");
+        } catch (IllegalArgumentException notBase64) {
+            return false;
+        }
     }
 
     /** {@code KEY=value,KEY="a, quoted one"}. */

@@ -76,13 +76,16 @@ public final class CgSubtitles {
     public static CgTextCue cue(double start, double end, String markup, String settings) {
         float line = Float.NaN, position = Float.NaN, size = 100;
         boolean percent = false;
-        CgTextCue.Align align = CgTextCue.Align.CENTER;
+        CgTextCue.Align align = CgTextCue.Align.CENTER, lineAlign = CgTextCue.Align.START;
         for (String setting : settings.trim().split("\\s+")) {
             int colon = setting.indexOf(':');
             if (colon < 0) continue;
             String value = setting.substring(colon + 1);
             int comma = value.indexOf(',');
-            if (comma >= 0) value = value.substring(0, comma);
+            if (comma >= 0) {
+                if (setting.startsWith("line:")) lineAlign = align(value.substring(comma + 1), lineAlign);
+                value = value.substring(0, comma);
+            }
             switch (setting.substring(0, colon)) {
                 case "line" -> {
                     percent = value.endsWith("%");
@@ -90,11 +93,7 @@ public final class CgSubtitles {
                 }
                 case "position" -> position = number(value, position);
                 case "size" -> size = number(value, size);
-                case "align" -> {
-                    for (CgTextCue.Align each : CgTextCue.Align.values()) {
-                        if (each.name().equalsIgnoreCase(value)) align = each;
-                    }
-                }
+                case "align" -> align = align(value, align);
                 default -> {
                 }
             }
@@ -112,7 +111,14 @@ public final class CgSubtitles {
             if (at >= 0 && at % 3 != 1) align = at % 3 == 0 ? CgTextCue.Align.START : CgTextCue.Align.END;
             markup = markup.substring(6);
         }
-        return new CgTextCue(start, end, markup, line, percent, position, size, align);
+        return new CgTextCue(start, end, markup, line, percent, position, size, align, lineAlign);
+    }
+
+    private static CgTextCue.Align align(String value, CgTextCue.Align otherwise) {
+        for (CgTextCue.Align each : CgTextCue.Align.values()) {
+            if (each.name().equalsIgnoreCase(value)) return each;
+        }
+        return otherwise;
     }
 
     private static float number(String value, float otherwise) {

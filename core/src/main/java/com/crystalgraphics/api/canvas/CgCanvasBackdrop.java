@@ -3,6 +3,7 @@ package com.crystalgraphics.api.canvas;
 import com.crystalgraphics.api.paint.effect.CgFilter;
 import com.crystalgraphics.api.material.CgMaterialInterface;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import javax.annotation.Nullable;
@@ -22,7 +23,9 @@ import com.crystalgraphics.render.ui.property.CgSpatialTree;
 /**
  * A canvas's glass panes: what is drawn under a pane captured (the target, then each open layer over it), blurred,
  * and drawn through the glass material as one element, its corners the box's. One capture serves every pane after it
- * while nothing is painted over what a pane samples and no layer opened, so a settled UI captures once a turn.
+ * while nothing is painted over what a pane samples and no layer opened, so a settled UI captures once a turn. A pane
+ * {@link CgBackdropFilter#through} reads instead what the last pane containing it read. A canvas that has drawn one
+ * takes each new capture into textures of its own, so an earlier pane's outlasts it.
  *
  * <p>A pane whose filter holds materials is filtered to a picture first. One material with nothing after it then draws
  * the pane from that picture; any other chain runs picture to picture, each material over the whole captured region,
@@ -39,6 +42,24 @@ final class CgCanvasBackdrop {
     private final List<CgCanvasGlass> panes = new ArrayList<>();
     private int panesUsed;
     @Nullable private CgBackdrop backdrop;
+    /** The captures, the first alone until a pane reads through; how often each was taken, and which is current. */
+    private final List<CgBackdrop> captures = new ArrayList<>();
+    private int[] taken = new int[1];
+    private int current;
+    private boolean throughSeen;
+    /** This turn's panes that are not through, in order: each one's rect, the capture it read and that one's count. */
+    private float[] rects = new float[32];
+    private int[] read = new int[16];
+    private int under;
+    /** The same for panes in a kept or filtered layer, each with the copy it took of that layer's picture. */
+    private final List<Copy> copies = new ArrayList<>();
+    private int copied;
+
+    private static final class Copy {
+        float x0, y0, x1, y1;
+        CgGraphTexture of, sharp;
+        int px, py, cx, cy, w, h;
+    }
     /**
      * What the target is composited over when it is shown, for glass to capture under it: the host's frame under a
      * recorder's picture. Null where the target is what is behind, as a stage's own target is.
@@ -68,6 +89,10 @@ final class CgCanvasBackdrop {
         wantX0 = wantY0 = Integer.MAX_VALUE;
         wantX1 = wantY1 = Integer.MIN_VALUE;
         panesUsed = 0;
+        current = 0;
+        under = 0;
+        copied = 0;
+        backdrop = captures.isEmpty() ? null : captures.get(0);
     }
 
     /** Sets what is behind the target for this turn: a recorder's picture over the host's frame. */
@@ -117,7 +142,7 @@ final class CgCanvasBackdrop {
         float pad = 3f * blurs + reads * pixels / local + 4f;
         int root = cv.layers.backdropRoot();
         if (root >= 0) {
-            rootedPane(box, glass, material, chained, root, shiftX, shiftY, px0 - pad, py0 - pad, px1 + pad, py1 + pad);
+            rootedPane(box, glass, material, chained, root, shiftX, shiftY, px0, py0, px1, py1, pad);
             return;
         }
         int w = Math.max(1, Math.round(cv.camera.width())), h = Math.max(1, Math.round(cv.camera.height()));
@@ -125,35 +150,44 @@ final class CgCanvasBackdrop {
         int cy0 = Math.max(0, (int) Math.floor(h - py1 - pad)), cy1 = Math.min(h, (int) Math.ceil(h - py0 + pad));
         if (cx1 <= cx0 || cy1 <= cy0) return;
         cv.recorder.end();
-        if (backdrop == null) backdrop = new CgBackdrop("canvas.backdrop");
         // Top-down, as what was painted is counted
         int ty0 = h - cy1, ty1 = h - cy0;
         CgCanvasLayers layers = cv.layers;
-        boolean holds = captured && capturedOpens == layers.opens && cx0 >= backdrop.x0() && cy0 >= backdrop.y0()
-                && cx1 <= backdrop.x1() && cy1 <= backdrop.y1()
-                && !(paintedX1 > cx0 && paintedX0 < cx1 && paintedY1 > ty0 && paintedY0 < ty1);
-        if (!holds) {
-            // Taken over last turn's panes as well, so the panes after this one find it whole
-            int kx0 = cx0, ky0 = ty0, kx1 = cx1, ky1 = ty1;
-            if (!captured && lastX1 > lastX0) {
-                kx0 = Math.max(0, Math.min(kx0, lastX0));
-                ky0 = Math.max(0, Math.min(ky0, lastY0));
-                kx1 = Math.min(w, Math.max(kx1, lastX1));
-                ky1 = Math.min(h, Math.max(ky1, lastY1));
+        CgBackdrop source = null;
+        if (f.through()) {
+            throughSeen = true;
+            source = readUnder(px0, py0, px1, py1);
+        }
+        if (source == null) {
+            boolean holds = captured && capturedOpens == layers.opens && cx0 >= backdrop.x0() && cy0 >= backdrop.y0()
+                    && cx1 <= backdrop.x1() && cy1 <= backdrop.y1()
+                    && !(paintedX1 > cx0 && paintedX0 < cx1 && paintedY1 > ty0 && paintedY0 < ty1);
+            if (!holds) {
+                // Taken over last turn's panes as well, so the panes after this one find it whole
+                int kx0 = cx0, ky0 = ty0, kx1 = cx1, ky1 = ty1;
+                if (!captured && lastX1 > lastX0) {
+                    kx0 = Math.max(0, Math.min(kx0, lastX0));
+                    ky0 = Math.max(0, Math.min(ky0, lastY0));
+                    kx1 = Math.min(w, Math.max(kx1, lastX1));
+                    ky1 = Math.min(h, Math.max(ky1, lastY1));
+                }
+                next();
+                CgGraphTexture capture = backdrop.capture(cv.recording, behind != null ? behind : cv.target, w, h,
+                        CgBackdrop.formatOf(cv.target), kx0, h - ky1, kx1, h - ky0);
+                if (behind != null || layers.count > 0) layers.drawOver(capture, behind != null, w, h);
+                captured = true;
+                capturedOpens = layers.opens;
+                paintedX0 = paintedY0 = Float.MAX_VALUE;
+                paintedX1 = paintedY1 = -Float.MAX_VALUE;
             }
-            CgGraphTexture capture = backdrop.capture(cv.recording, behind != null ? behind : cv.target, w, h,
-                    CgBackdrop.formatOf(cv.target), kx0, h - ky1, kx1, h - ky0);
-            if (behind != null || layers.count > 0) layers.drawOver(capture, behind != null, w, h);
-            captured = true;
-            capturedOpens = layers.opens;
-            paintedX0 = paintedY0 = Float.MAX_VALUE;
-            paintedX1 = paintedY1 = -Float.MAX_VALUE;
+            source = backdrop;
+            if (!f.through()) remember(px0, py0, px1, py1);
         }
         wantX0 = Math.min(wantX0, cx0);
         wantY0 = Math.min(wantY0, ty0);
         wantX1 = Math.max(wantX1, cx1);
         wantY1 = Math.max(wantY1, ty1);
-        backdrop.blur(cv.recording, f.blur());
+        source.blur(cv.recording, f.blur());
         // Into the innermost layer: where its picture's (0, 0) is in the capture's bottom-left texels
         float offsetX = 0f, offsetY = 0f;
         if (layers.count > 0) {
@@ -163,17 +197,16 @@ final class CgCanvasBackdrop {
             offsetY = h - (top.ownerY + top.y0 + top.h);
         }
         if (material == null && !chained) {
-            glass.backdrop(backdrop.blurred(), backdrop.sharp(), backdrop.gridWidth(), backdrop.gridHeight(), offsetX,
-                    offsetY, backdrop.x0(), backdrop.y0(), backdrop.x1(), backdrop.y1()).apply();
+            glass.backdrop(source.blurred(), source.sharp(), source.gridWidth(), source.gridHeight(), offsetX, offsetY, source.x0(), source.y0(),
+                    source.x1(), source.y1()).apply();
             cv.pass();
             draw(box, glass.instance(), false);
             return;
         }
         // A chain's blurs work in blocks of 4 from the picture's corner
         int pw = chained ? cx1 - cx0 + 3 & ~3 : cx1 - cx0, ph = chained ? cy1 - cy0 + 3 & ~3 : cy1 - cy0;
-        CgGraphTexture picture = filtered(box, first, cx0, cy0, pw, ph, backdrop.blurred(), backdrop.sharp(),
-                backdrop.gridWidth(), backdrop.gridHeight(), backdrop.x0(), backdrop.y0(), backdrop.x1(), backdrop.y1(),
-                null);
+        CgGraphTexture picture = filtered(box, first, cx0, cy0, pw, ph, source.blurred(), source.sharp(), source.gridWidth(),
+                source.gridHeight(), source.x0(), source.y0(), source.x1(), source.y1(), null);
         if (!chained) {
             cv.pass();
             through(box, material, picture, offsetX - cx0, offsetY - cy0);
@@ -185,6 +218,74 @@ final class CgCanvasBackdrop {
         cv.pass();
         if (over == null) through(box, CgUiMaterials.element(), picture, offsetX - cx0, offsetY - cy0);
         else draw(box, over.apply().instance(), false);
+    }
+
+    /** Makes {@link #backdrop} the capture to take into: a new one where a pane may still read the last. */
+    private void next() {
+        if (captured && throughSeen) current++;
+        while (captures.size() <= current) captures.add(new CgBackdrop("canvas.backdrop." + captures.size()));
+        if (taken.length <= current) taken = Arrays.copyOf(taken, current + 4);
+        backdrop = captures.get(current);
+        taken[current]++;
+    }
+
+    private void remember(float x0, float y0, float x1, float y1) {
+        if (under == read.length / 2) {
+            rects = Arrays.copyOf(rects, rects.length * 2);
+            read = Arrays.copyOf(read, read.length * 2);
+        }
+        rects[under * 4] = x0;
+        rects[under * 4 + 1] = y0;
+        rects[under * 4 + 2] = x1;
+        rects[under * 4 + 3] = y1;
+        read[under * 2] = current;
+        read[under * 2 + 1] = taken[current];
+        under++;
+    }
+
+    /** What the last pane containing the rect read, or null where none does. */
+    @Nullable
+    private CgBackdrop readUnder(float x0, float y0, float x1, float y1) {
+        for (int i = under - 1; i >= 0; i--) {
+            int r = i * 4;
+            if (x0 < rects[r] - 0.5f || y0 < rects[r + 1] - 0.5f || x1 > rects[r + 2] + 0.5f
+                    || y1 > rects[r + 3] + 0.5f) continue;
+            if (taken[read[i * 2]] == read[i * 2 + 1]) return captures.get(read[i * 2]);
+            // Taken over before this canvas knew to keep it: the next turn does
+            canvas.live();
+            return null;
+        }
+        return null;
+    }
+
+    private void keepCopy(CgGraphTexture of, CgGraphTexture sharp, float x0, float y0, float x1, float y1, int px,
+                          int py, int cx, int cy, int w, int h) {
+        if (copied == copies.size()) copies.add(new Copy());
+        Copy c = copies.get(copied++);
+        c.of = of;
+        c.sharp = sharp;
+        c.x0 = x0;
+        c.y0 = y0;
+        c.x1 = x1;
+        c.y1 = y1;
+        c.px = px;
+        c.py = py;
+        c.cx = cx;
+        c.cy = cy;
+        c.w = w;
+        c.h = h;
+    }
+
+    /** The copy the last pane of picture {@code of} containing the rect took, or null where none does. */
+    @Nullable
+    private Copy copyUnder(CgGraphTexture of, float x0, float y0, float x1, float y1) {
+        for (int i = copied - 1; i >= 0; i--) {
+            Copy c = copies.get(i);
+            if (c.of == of && x0 >= c.x0 - 0.5f && y0 >= c.y0 - 0.5f && x1 <= c.x1 + 0.5f && y1 <= c.y1 + 0.5f) {
+                return c;
+            }
+        }
+        return null;
     }
 
     /** Whether a pane after a chain's materials would change nothing. */
@@ -264,8 +365,8 @@ final class CgCanvasBackdrop {
      * {@code (x0, y0)-(x1, y1)}, the root's device pixels, top-down.
      */
     private void rootedPane(CgCanvasBox box, CgCanvasGlass glass, @Nullable CgMaterialInterface material,
-                            boolean chained, int root, float shiftX, float shiftY, float x0, float y0, float x1,
-                            float y1) {
+                            boolean chained, int root, float shiftX, float shiftY, float paneX0, float paneY0,
+                            float paneX1, float paneY1, float pad) {
         CgCanvas cv = canvas;
         CgCanvasLayers layers = cv.layers;
         CgCanvasLayer l = layers.at(root);
@@ -274,23 +375,35 @@ final class CgCanvasBackdrop {
         layers.readable(l);
         // What it reads, in the picture's texels, top-down; the picture is its texture's top-left
         float left = l.ownerX + l.x0, top = l.ownerY + l.y0;
+        float x0 = paneX0 - pad, y0 = paneY0 - pad, x1 = paneX1 + pad, y1 = paneY1 + pad;
         int tx0 = Math.max(0, (int) Math.floor(x0 - left)), tx1 = Math.min(l.w, (int) Math.ceil(x1 - left));
         int ty0 = Math.max(0, (int) Math.floor(y0 - top)), ty1 = Math.min(l.h, (int) Math.ceil(y1 - top));
         if (tx1 <= tx0 || ty1 <= ty0) return;
         CgRecording rec = cv.recording;
         int from = rec.passCount();
-        int w = tx1 - tx0, h = ty1 - ty0;
+        // Through the pane it lies on: that one's copy, taken before it was drawn. A material's pane takes its own
+        Copy through = box.backdrop.through() && !chained && material == null
+                ? copyUnder(l.texture, paneX0, paneY0, paneX1, paneY1) : null;
+        int w = through != null ? through.w : tx1 - tx0, h = through != null ? through.h : ty1 - ty0;
         // Bottom-left; a corner in the capture that keeps the blur's blocks where the picture's are
-        int px = tx0, py = l.texture.getHeight() - ty1, cx = px & 3, cy = py & 3;
-        CgGraphTexture sharp = rec.scratch("canvas.backdrop.region", CgGpuOps.scratchSize(cx + w),
-                CgGpuOps.scratchSize(cy + h), CgFormat.RGBA16_FLOAT);
-        rec.copy(l.texture, px, py, w, h, sharp, cx, cy, w, h, false);
+        int px = through != null ? through.px : tx0, py = through != null ? through.py : l.texture.getHeight() - ty1;
+        int cx = through != null ? through.cx : px & 3, cy = through != null ? through.cy : py & 3;
+        CgGraphTexture sharp = through != null ? through.sharp : rec.scratch("canvas.backdrop.region",
+                CgGpuOps.scratchSize(cx + w), CgGpuOps.scratchSize(cy + h), CgFormat.RGBA16_FLOAT);
+        if (through == null) {
+            rec.copy(l.texture, px, py, w, h, sharp, cx, cy, w, h, false);
+            if (!box.backdrop.through()) keepCopy(l.texture, sharp, paneX0, paneY0, paneX1, paneY1, px, py, cx, cy, w, h);
+        }
         CgCanvasLayer into = layers.top();
         // The target's bottom-left pixel in the capture's: the picture's own, or the innermost layer's place in it
         float offsetX = cx - px, offsetY = cy - py;
         if (into != l) {
             // Before it is placed: one just placed holds whatever its storage last held until its first pass clears it
-            layers.drawOver(sharp, root + 1, cx - tx0 - left, sharp.getHeight() - cy - h - ty0 - top);
+            // The copy's own top, in the picture's texels: the pane's, or where the pane it reads through lies
+            int copyLeft = px, copyTop = l.texture.getHeight() - py - h;
+            if (through == null) {
+                layers.drawOver(sharp, root + 1, cx - copyLeft - left, sharp.getHeight() - cy - h - copyTop - top);
+            }
             if (!into.opened) layers.place(into);
             offsetX += into.ownerX + into.x0 - left;
             offsetY += l.texture.getHeight() - (into.ownerY + into.y0 + into.h - top);

@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
@@ -118,5 +119,31 @@ public class CgHlsTest {
     @Test(expected = IOException.class)
     public void sampleEncryptionIsRefusedByName() throws IOException {
         CgHlsPlaylist.parse("#EXTM3U\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"k\"\n");
+    }
+
+    @Test
+    public void theOriginalSoundStartsWhereNoneIsTheDefault() throws IOException {
+        // As YouTube writes it: every language AUTOSELECT, none DEFAULT, the original said in a tag or the name
+        CgHlsPlaylist master = CgHlsPlaylist.parse("#EXTM3U\n"
+                + "#EXT-X-MEDIA:URI=\"ar\",TYPE=AUDIO,GROUP-ID=\"a\",LANGUAGE=\"ar\",NAME=\"x - dubbed-auto\",DEFAULT=NO\n"
+                + "#EXT-X-MEDIA:URI=\"en\",TYPE=AUDIO,GROUP-ID=\"a\",LANGUAGE=\"en-US\",NAME=\"American English - original\",DEFAULT=NO\n"
+                + "#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO=\"a\"\nv\n");
+        List<CgHlsPlaylist.Rendition> heard = CgHlsDemuxer.audioOf(master, master.variants().get(0));
+        assertEquals("en", heard.get(0).uri());
+        assertEquals("English (US) original", CgHlsDemuxer.label(heard.get(0)));
+        assertEquals("Arabic (auto-dubbed)", CgHlsDemuxer.label(heard.get(1)));
+    }
+
+    @Test
+    public void packedAudioSaysWhereItBegins() {
+        byte[] owner = "com.apple.streaming.transportStreamTimestamp\0".getBytes(StandardCharsets.US_ASCII);
+        int frame = owner.length + 8;
+        // ID3v2.4: a header, then one PRIV frame of 90 kHz ticks
+        ByteBuffer tag = ByteBuffer.allocate(10 + 10 + frame + 2);
+        tag.put("ID3".getBytes(StandardCharsets.US_ASCII)).put((byte) 4).put((byte) 0).put((byte) 0).putInt(10 + frame);
+        tag.put("PRIV".getBytes(StandardCharsets.US_ASCII)).putInt(frame).putShort((short) 0).put(owner).putLong(900_000);
+        assertEquals(10_000_000L, CgHlsStream.packedTime(tag.array()));
+        assertEquals("a transport stream has its own", -1, CgHlsStream.packedTime(new byte[] {0x47, 0x40, 0, 0x10, 0, 0, 0, 0, 0, 0, 0}));
+        assertEquals(-1, CgHlsStream.packedTime(new byte[] {'I', 'D', '3', 4, 0, 0, 127, 127, 127, 127, 'P', 'R'}));
     }
 }
