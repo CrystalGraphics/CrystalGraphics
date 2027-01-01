@@ -946,9 +946,33 @@ screen.close();                              // the player is still yours to rel
 ```
 
 - The picture holds a mip chain, so a far screen does not shimmer.
-- A mesh's texture coordinates run up and a picture's rows run down: flip `v` in your shader.
 - With no speaker the sound is heard everywhere. With several, each ear takes the loudest.
 - `attenuation(...)` changes how distance takes it down; unset, it is full within 4 blocks and gone by 36.
+
+The picture arrives upside down unless the shader flips it, because a mesh's `v` runs bottom to top and a picture's
+rows run top to bottom. A screen that glows like a TV:
+
+```glsl
+#domain surface
+Material { ShadingModel Unlit }
+
+Properties {
+    _MainTex ("The film", sampler2D) = "black"
+}
+
+struct v2f { vec2 uv; };
+
+void vertex(inout CgVertex v, out v2f o) {
+    o.uv = vec2(cg_TexCoord0.x, 1.0 - cg_TexCoord0.y);   // the flip
+}
+
+void surface(in v2f i, inout CgSurface s) {
+    s.emissive = texture(_MainTex, i.uv).rgb;
+}
+```
+
+For one the world lights, use `ShadingModel WorldLit` and write `s.baseColor` instead of `s.emissive`. On a mesh you
+build yourself you can flip its texture coordinates instead.
 
 ### Watching together
 
