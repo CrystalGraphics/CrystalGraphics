@@ -20,6 +20,99 @@ Game sounds (by name, in the world, riding an entity, music, mixes) are a differ
 This page is written for someone who has never played a video from code. Read sections 1 to 3 first: they give you the
 words and the picture that everything else uses. After that, jump to what you need.
 
+## Formats and platforms
+
+### Containers
+
+| Container | Usual extensions |
+|---|---|
+| MP4 and QuickTime | `.mp4` `.m4v` `.m4a` `.mov` `.3gp` |
+| Matroska and WebM | `.mkv` `.mka` `.webm` |
+| MPEG transport stream | `.ts` `.m2ts` |
+| Ogg | `.ogg` `.oga` `.opus` |
+| MP3 | `.mp3` |
+| WAV | `.wav` |
+| FLAC | `.flac` |
+| AAC (ADTS) | `.aac` |
+| HLS playlist | `.m3u8`, with MPEG-TS, fMP4 or packed AAC/MP3 segments |
+
+A file is recognised by what is in it, not by its extension.
+
+### Video codecs
+
+| Codec | Software decoding | On the GPU |
+|---|---|---|
+| H.264 (AVC) | every platform | Windows |
+| VP8 | every platform | no |
+| VP9 | every platform | Windows |
+| AV1 (dav1d) | every platform | Windows |
+| H.265 (HEVC) | **none** | Windows (D3D11VA), Linux (VA-API), macOS (VideoToolbox) |
+
+8 and 10 bit, limited and full range, SDR and HDR (PQ and HLG).
+
+### Audio codecs
+
+| Codec | |
+|---|---|
+| AAC | including LATM |
+| MP3 | |
+| Opus | |
+| Vorbis | |
+| FLAC | |
+| AC-3, E-AC-3 | mixed down to stereo, as all surround is |
+| PCM | 8, 16, 24 and 32 bit integer; 32 and 64 bit float |
+| A-law, µ-law | |
+
+### Subtitles
+
+| Format | As a file you add | Inside a video |
+|---|---|---|
+| WebVTT | `.vtt` | yes |
+| SubRip | `.srt` | yes |
+| ASS and SSA (drawn by libass) | `.ass` `.ssa` | yes, with the fonts the file carries |
+| MP4 timed text (`mov_text`) | no | yes |
+
+### Pictures
+
+Still and animated pictures are not played by a media player; the engine's images load them
+(`com.crystalgraphics.media.image`): PNG and APNG, JPEG, GIF, WebP, AVIF, JPEG XL, BMP, ICO and CUR.
+
+### What is not supported
+
+| | |
+|---|---|
+| Containers | AVI, FLV, WMV/ASF, AIFF |
+| Video | MPEG-1 and MPEG-2, MPEG-4 Part 2 (DivX, Xvid), VC-1, Theora, ProRes |
+| Audio | MP2, ALAC, DTS, TrueHD, WMA, ADPCM |
+| Subtitles | picture-based ones: PGS (Blu-ray), VobSub (DVD) |
+
+What happens depends on which part it is:
+
+| Unsupported | Result |
+|---|---|
+| the container | `SRC_NOT_SUPPORTED` |
+| the picture, with sound that is supported | the sound plays and there is no picture, as a browser does |
+| the picture, with no sound | `SRC_NOT_SUPPORTED` |
+| the file's default sound, even with a supported picture | `SRC_NOT_SUPPORTED` |
+
+### Platforms
+
+The Java is the same everywhere; the decoders are native libraries, built for these five:
+
+| System | Processor | Needs |
+|---|---|---|
+| Windows | x64 | |
+| Linux | x64 | glibc 2.17 or newer; libva, only for H.265 |
+| Linux | aarch64 | glibc 2.17 or newer; libva, only for H.265 |
+| macOS | x64 (Intel) | macOS 11 or newer |
+| macOS | aarch64 (Apple silicon) | macOS 11 or newer |
+
+**Not built for**: 32-bit systems, Windows on ARM, Linux without glibc (such as Alpine) and Android. There the player
+raises `SRC_NOT_SUPPORTED`; nothing else in the game is affected.
+
+On Minecraft this is every version and loader the engine runs on: Forge 1.7.10 to 26.3, NeoForge 1.20.2 to 26.3 and
+Fabric 1.14.4 to 26.3.
+
 ## Built like a browser's player
 
 Chromium, mpv and VLC are not one decoder call. They are a pipeline, and each stage is a solved problem. This engine
@@ -60,7 +153,7 @@ A file that does not say which colours it uses is read as other players read it:
 - **Colours as authored**: 8 and 10 bit, limited and full range, and HDR files that do not look washed out.
 - **The game never stalls**: nothing on your thread reads, decodes or waits, and the audio thread never allocates.
 
-What it does not do is listed in [§17](#17-what-it-does-not-do).
+What it does not do is listed in [§16](#16-what-it-does-not-do).
 
 ## If you have used `<video>` in a browser
 
@@ -126,11 +219,10 @@ player for you** unless it belongs to a host ([§12](#12-owning-what-an-applicat
 11. [YouTube](#11-youtube)
 12. [Owning what an application plays](#12-owning-what-an-application-plays)
 13. [Giving resources back: suspend](#13-giving-resources-back-suspend)
-14. [Formats and platforms](#14-formats-and-platforms)
-15. [Testing without Minecraft](#15-testing-without-minecraft)
-16. [Performance and debugging](#16-performance-and-debugging)
-17. [What it does not do](#17-what-it-does-not-do)
-18. [Questions people ask](#18-questions-people-ask)
+14. [Testing without Minecraft](#14-testing-without-minecraft)
+15. [Performance and debugging](#15-performance-and-debugging)
+16. [What it does not do](#16-what-it-does-not-do)
+17. [Questions people ask](#17-questions-people-ask)
 
 ---
 
@@ -658,111 +750,7 @@ player.play();          // takes it up where it was; no seek events are told
 
 ---
 
-## 14. Formats and platforms
-
-### Containers
-
-| Container | Usual extensions |
-|---|---|
-| MP4 and QuickTime | `.mp4` `.m4v` `.m4a` `.mov` `.3gp` |
-| Matroska and WebM | `.mkv` `.mka` `.webm` |
-| MPEG transport stream | `.ts` `.m2ts` |
-| Ogg | `.ogg` `.oga` `.opus` |
-| MP3 | `.mp3` |
-| WAV | `.wav` |
-| FLAC | `.flac` |
-| AAC (ADTS) | `.aac` |
-| HLS playlist | `.m3u8`, with MPEG-TS, fMP4 or packed AAC/MP3 segments |
-
-A file is recognised by what is in it, not by its extension.
-
-### Video codecs
-
-| Codec | Software decoding | On the GPU |
-|---|---|---|
-| H.264 (AVC) | every platform | Windows |
-| VP8 | every platform | no |
-| VP9 | every platform | Windows |
-| AV1 (dav1d) | every platform | Windows |
-| H.265 (HEVC) | **none** | Windows (D3D11VA), Linux (VA-API), macOS (VideoToolbox) |
-
-8 and 10 bit, limited and full range, SDR and HDR (PQ and HLG).
-
-### Audio codecs
-
-| Codec | |
-|---|---|
-| AAC | including LATM |
-| MP3 | |
-| Opus | |
-| Vorbis | |
-| FLAC | |
-| AC-3, E-AC-3 | mixed down to stereo, as all surround is |
-| PCM | 8, 16, 24 and 32 bit integer; 32 and 64 bit float |
-| A-law, µ-law | |
-
-### Subtitles
-
-| Format | As a file you add | Inside a video |
-|---|---|---|
-| WebVTT | `.vtt` | yes |
-| SubRip | `.srt` | yes |
-| ASS and SSA (drawn by libass) | `.ass` `.ssa` | yes, with the fonts the file carries |
-| MP4 timed text (`mov_text`) | no | yes |
-
-### Pictures
-
-Still and animated pictures are not played by a media player; the engine's images load them
-(`com.crystalgraphics.media.image`): PNG and APNG, JPEG, GIF, WebP, AVIF, JPEG XL, BMP, ICO and CUR.
-
-### What is not supported
-
-| | |
-|---|---|
-| Containers | AVI, FLV, WMV/ASF, AIFF |
-| Video | MPEG-1 and MPEG-2, MPEG-4 Part 2 (DivX, Xvid), VC-1, Theora, ProRes |
-| Audio | MP2, ALAC, DTS, TrueHD, WMA, ADPCM |
-| Subtitles | picture-based ones: PGS (Blu-ray), VobSub (DVD) |
-
-What happens depends on which part it is:
-
-| Unsupported | Result |
-|---|---|
-| the container | `SRC_NOT_SUPPORTED` |
-| the picture, with sound that is supported | the sound plays and there is no picture, as a browser does |
-| the picture, with no sound | `SRC_NOT_SUPPORTED` |
-| the file's default sound, even with a supported picture | `SRC_NOT_SUPPORTED` |
-
-### Platforms
-
-The Java is the same everywhere; the decoders are native libraries, built for these five:
-
-| System | Processor | Needs |
-|---|---|---|
-| Windows | x64 | |
-| Linux | x64 | glibc 2.17 or newer; libva, only for H.265 |
-| Linux | aarch64 | glibc 2.17 or newer; libva, only for H.265 |
-| macOS | x64 (Intel) | macOS 11 or newer |
-| macOS | aarch64 (Apple silicon) | macOS 11 or newer |
-
-**Not built for**: 32-bit systems, Windows on ARM, Linux without glibc (such as Alpine) and Android. There the player
-raises `SRC_NOT_SUPPORTED`; nothing else in the game is affected.
-
-On Minecraft this is every version and loader the engine runs on: Forge 1.7.10 to 26.3, NeoForge 1.20.2 to 26.3 and
-Fabric 1.14.4 to 26.3.
-
-### Decoding on the graphics card
-
-General GPU decoding is on Windows: H.264, VP9, AV1 and H.265. It is automatic: used from 720p where the picture can
-stay on the card, and from 1080p where it has to be copied back, because below that it costs more than it saves. Where
-the card refuses a file, the CPU decodes it. `hardwareDecoding()` says which happened.
-
-H.265 is the exception: it has no software decoder here, so it needs the operating system or the card, and fails where
-neither can.
-
----
-
-## 15. Testing without Minecraft
+## 14. Testing without Minecraft
 
 With no audio output a player runs silently and keeps time, so ordinary JUnit tests work. Two things to do yourself:
 hand it bytes, and drain the job loop, which is what delivers events.
@@ -789,7 +777,7 @@ The decoding libraries are needed here too, as they are in the game. WAV is the 
 
 ---
 
-## 16. Performance and debugging
+## 15. Performance and debugging
 
 ### What it costs
 
@@ -809,6 +797,15 @@ CPU milliseconds per second of playback, eight videos at once, RTX 4070 SUPER:
 | 1080p60 AV1 | about 5000 | about 900 |
 
 For a single player the difference is within noise, and the first picture arrives 60 to 80 ms later on the GPU.
+
+### Decoding on the graphics card
+
+General GPU decoding is on Windows: H.264, VP9, AV1 and H.265. It is automatic: used from 720p where the picture can
+stay on the card, and from 1080p where it has to be copied back, because below that it costs more than it saves. Where
+the card refuses a file, the CPU decodes it. `hardwareDecoding()` says which happened.
+
+H.265 is the exception: it has no software decoder here, so it needs the operating system or the card, and fails where
+neither can.
 
 ### What is it doing?
 
@@ -844,7 +841,7 @@ Every flag is in [`DEBUG_FLAGS.md`](DEBUG_FLAGS.md).
 
 ---
 
-## 17. What it does not do
+## 16. What it does not do
 
 Check this before you promise a feature.
 
@@ -862,7 +859,7 @@ Check this before you promise a feature.
 
 ---
 
-## 18. Questions people ask
+## 17. Questions people ask
 
 ### A media player or `CgSounds`?
 
