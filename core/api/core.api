@@ -2486,7 +2486,7 @@ com/crystalgraphics/api/canvas/CgCanvas
   method public fill (Lcom/crystalgraphics/api/vector/CgVectorPath;I)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public fill (Lcom/crystalgraphics/api/vector/CgVectorPath;Lcom/crystalgraphics/api/paint/CgPaint;)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public flatLayer (FFFF)Lcom/crystalgraphics/api/canvas/CgCanvasLayer;
-  method public glyphShift (FF)Lcom/crystalgraphics/api/canvas/CgCanvas;
+  method public glyphTravel (FFFFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public hold (Lcom/crystalgraphics/api/canvas/CgFrameHold;)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public image (Lcom/crystalgraphics/api/paint/brush/CgBrush;FFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public image (Lcom/crystalgraphics/api/texture/CgTexture;FFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;
@@ -2526,6 +2526,7 @@ com/crystalgraphics/api/canvas/CgCanvas
   method public recording ()Z
   method public rectilinear ()Z
   method public replay (Lcom/crystalgraphics/api/canvas/CgPaintChunk;)Z
+  method public restTransform ([F)[F
   method public restore ()Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public rotate (F)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public save ()Lcom/crystalgraphics/api/canvas/CgCanvas;

@@ -30,6 +30,8 @@ final class CgCanvasText {
     /** The transform as text's pose: its glyph quads bake it, rotation included. */
     private final Matrix4f pose = new Matrix4f();
     private final Target target = new Target();
+    private final float[] rest = new float[6];
+    private float[] travelled = new float[0];
     @Nullable private CgTextBatch batch;
     @Nullable private CgPictureEffects effects;
     CgTextGamma gamma = CgTextGamma.initial();
@@ -45,7 +47,7 @@ final class CgCanvasText {
         cv.pass();
         int tint = cv.opacity >= 1f ? argb : (argb & 0x00FFFFFF) | Math.round((argb >>> 24) * cv.opacity) << 24;
         CgTextBatch batch = batch();
-        batch.draw(text, x, y, tint, pose(), cv.clip, cv.base, cv.effect, gamma, cv.shiftX, cv.shiftY);
+        batch.draw(text, x, y, tint, pose(), cv.clip, cv.base, cv.effect, gamma);
         draws++;
     }
 
@@ -54,7 +56,7 @@ final class CgCanvasText {
         cv.pass();
         Matrix4f at = pose();
         draws++;
-        return batch().draw(at, cv.clip, cv.base, cv.effect, cv.opacity).gamma(gamma).shift(cv.shiftX, cv.shiftY);
+        return batch().draw(at, cv.clip, cv.base, cv.effect, cv.opacity).gamma(gamma);
     }
 
     /** A picture's effects under it or over it: {@link CgCanvas#pictureEffects}. */
@@ -92,9 +94,30 @@ final class CgCanvasText {
         return batch == null ? 0 : batch.incompleteDraws();
     }
 
+    /** Where text rests under the transform now. */
     private Matrix4f pose() {
+        float[] t = canvas.restTransform(rest);
+        return pose.set(t[0], t[1], 0f, 0f, t[2], t[3], 0f, 0f, 0f, 0f, 1f, 0f, t[4], t[5], 0f, 1f);
+    }
+
+    /** {@code count} of {@code records}' quads from {@code from}, moved by the travel, in {@link #travelled}. */
+    private float[] travel(float[] records, int from, int count) {
         CgCanvas cv = canvas;
-        return pose.set(cv.a, cv.b, 0f, 0f, cv.c, cv.d, 0f, 0f, 0f, 0f, 1f, 0f, cv.tx, cv.ty, 0f, 1f);
+        int stride = CgQuadRecord.FLOATS, length = count * stride;
+        if (travelled.length < length) travelled = new float[Math.max(length, travelled.length * 2)];
+        float[] out = travelled;
+        System.arraycopy(records, from * stride, out, 0, length);
+        for (int o = 0; o < length; o += stride) {
+            int at = o + CgQuadRecord.ORIGIN, right = o + CgQuadRecord.RIGHT, up = o + CgQuadRecord.UP;
+            float ox = out[at], oy = out[at + 1], rx = out[right], ry = out[right + 1], ux = out[up], uy = out[up + 1];
+            out[at] = cv.ta * ox + cv.tc * oy + cv.ttx;
+            out[at + 1] = cv.tb * ox + cv.td * oy + cv.tty;
+            out[right] = cv.ta * rx + cv.tc * ry;
+            out[right + 1] = cv.tb * rx + cv.td * ry;
+            out[up] = cv.ta * ux + cv.tc * uy;
+            out[up + 1] = cv.tb * ux + cv.td * uy;
+        }
+        return out;
     }
 
     private CgTextBatch batch() {
@@ -117,6 +140,15 @@ final class CgCanvasText {
             // Asked at the base node alone: the rect's device bounds against the clip and the target
             if (at == null || cv.base != 0) return true;
             float ax = at.m00(), bx = at.m01(), cx = at.m10(), dx = at.m11(), ox = at.m30(), oy = at.m31();
+            if (cv.travels) {
+                float a = ax, b = bx, c = cx, d = dx, x = ox, y = oy;
+                ax = cv.ta * a + cv.tc * b;
+                bx = cv.tb * a + cv.td * b;
+                cx = cv.ta * c + cv.tc * d;
+                dx = cv.tb * c + cv.td * d;
+                ox = cv.ta * x + cv.tc * y + cv.ttx;
+                oy = cv.tb * x + cv.td * y + cv.tty;
+            }
             float minX = Math.min(Math.min(ax * x0 + cx * y0, ax * x1 + cx * y0), Math.min(ax * x0 + cx * y1, ax * x1 + cx * y1)) + ox;
             float maxX = Math.max(Math.max(ax * x0 + cx * y0, ax * x1 + cx * y0), Math.max(ax * x0 + cx * y1, ax * x1 + cx * y1)) + ox;
             float minY = Math.min(Math.min(bx * x0 + dx * y0, bx * x1 + dx * y0), Math.min(bx * x0 + dx * y1, bx * x1 + dx * y1)) + oy;
@@ -144,6 +176,11 @@ final class CgCanvasText {
                               float[] records, int from, int count, int spatial) {
             if (count <= 0) return;
             int stride = CgQuadRecord.FLOATS;
+            if (canvas.travels) {
+                canvas.live();   // off its resting place: kept by nothing, and painted again
+                records = travel(records, from, count);
+                from = 0;
+            }
             float x0 = Float.POSITIVE_INFINITY, y0 = Float.POSITIVE_INFINITY;
             float x1 = Float.NEGATIVE_INFINITY, y1 = Float.NEGATIVE_INFINITY;
             for (int o = from * stride, end = (from + count) * stride; o < end; o += stride) {

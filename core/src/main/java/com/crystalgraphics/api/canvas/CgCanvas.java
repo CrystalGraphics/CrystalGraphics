@@ -86,7 +86,7 @@ import com.crystalgraphics.util.trace.CgChannels;
 public final class CgCanvas {
 
     /** A save's fields: the affine, opacity, intensity, clip entry, clip rect and whether it is one, clip node, cull rect. */
-    private static final int SAVED = 25;
+    private static final int SAVED = 30;
     /** Minecraft's missing texture's magenta, with black in the other two quarters. */
     private static final int MISSING_MAGENTA = 0xFFF800F8;
 
@@ -123,8 +123,9 @@ public final class CgCanvas {
     private float targetHeight;
     private float scale = 1f;
     boolean snap = true;
-    /** What {@link #glyphShift} has added up to, in target pixels. */
-    float shiftX, shiftY;
+    /** {@link #glyphTravel}'s, while {@link #travels}. */
+    float ta = 1f, tb, tc, td = 1f, ttx, tty;
+    boolean travels;
     /** Set while a picture draws: its small axis-aligned paths come from the path cache even off the pixel grid, filtered where they land. */
     boolean subpixelPaths;
 
@@ -210,7 +211,7 @@ public final class CgCanvas {
         b = c = tx = ty = 0f;
         opacity = intensity = 1f;
         snap = true;
-        shiftX = shiftY = 0f;
+        glyphTravel(1f, 0f, 0f, 1f, 0f, 0f);
         resetClip();
         cullX0 = cullY0 = 0f;
         cullX1 = camera.width();
@@ -222,8 +223,8 @@ public final class CgCanvas {
         paths.begin();
         keptLayers.sweep();
         picturesPending = 0;
-        return this;
         nextChange = Double.POSITIVE_INFINITY;
+        return this;
     }
 
     /**
@@ -375,8 +376,13 @@ public final class CgCanvas {
         stack[o + 20] = cullY0;
         stack[o + 21] = cullX1;
         stack[o + 22] = cullY1;
-        stack[o + 23] = shiftX;
-        stack[o + 24] = shiftY;
+        stack[o + 23] = ta;
+        stack[o + 24] = tb;
+        stack[o + 25] = tc;
+        stack[o + 26] = td;
+        stack[o + 27] = ttx;
+        stack[o + 28] = tty;
+        stack[o + 29] = travels ? 1f : 0f;
         return this;
     }
 
@@ -420,8 +426,13 @@ public final class CgCanvas {
         cullY0 = stack[o + 20];
         cullX1 = stack[o + 21];
         cullY1 = stack[o + 22];
-        shiftX = stack[o + 23];
-        shiftY = stack[o + 24];
+        ta = stack[o + 23];
+        tb = stack[o + 24];
+        tc = stack[o + 25];
+        td = stack[o + 26];
+        ttx = stack[o + 27];
+        tty = stack[o + 28];
+        travels = stack[o + 29] != 0f;
         return this;
     }
 
@@ -516,22 +527,35 @@ public final class CgCanvas {
     }
 
     /**
-     * Says later text stands ({@code dx}, {@code dy}) target pixels from where it rests: its glyphs snap as they would
-     * there and then move that far. Text sliding to its place travels between pixels and arrives without a jump,
-     * whether or not the place is a whole pixel. Adds to what an outer {@link #save} said.
+     * Says later text is drawn moved from where it rests, by this transform of target pixels ({@code x' = a x + c y +
+     * tx}, {@code y' = b x + d y + ty}): its glyphs are sized and snapped where they rest, then moved, rotated and
+     * scaled whole. Text being animated travels between pixels, keeps one raster size and arrives without a jump,
+     * whatever place it rests at. Replaces what an outer {@link #save} said.
      *
      * <pre>{@code
      * canvas.save().translate(restX + slide, y);
-     * canvas.glyphShift(slide, 0);
+     * canvas.glyphTravel(1, 0, 0, 1, slide, 0);
      * canvas.text(title, 0, 0);
      * canvas.restore();
+     *
+     * // Growing about (cx, cy): the transform draws it large, the travel says that is not where it rests
+     * canvas.save().translate(cx, cy).scale(s, s).translate(-cx, -cy);
+     * canvas.glyphTravel(s, 0, 0, s, cx - s * cx, cy - s * cy);
      * }</pre>
      *
-     * <p>{@link #pixelSnap} is the boxes' own.</p>
+     * <ul>
+     *   <li>The transform now is still where the text is drawn; this only says how much of it is travel.</li>
+     *   <li>A travel that cannot be undone (a scale of zero) is ignored. {@link #pixelSnap} is the boxes' own.</li>
+     * </ul>
      */
-    public CgCanvas glyphShift(float dx, float dy) {
-        shiftX += dx;
-        shiftY += dy;
+    public CgCanvas glyphTravel(float a, float b, float c, float d, float tx, float ty) {
+        travels = (a != 1f || b != 0f || c != 0f || d != 1f || tx != 0f || ty != 0f) && Math.abs(a * d - b * c) > 1e-6f;
+        ta = travels ? a : 1f;
+        tb = travels ? b : 0f;
+        tc = travels ? c : 0f;
+        td = travels ? d : 1f;
+        ttx = travels ? tx : 0f;
+        tty = travels ? ty : 0f;
         return this;
     }
 
@@ -1121,6 +1145,40 @@ public final class CgCanvas {
         return out;
     }
 
+    /**
+     * The transform text is laid out under, as {@link #transform} writes it: the one now less the
+     * {@link #glyphTravel travel}. Text placed on a whole pixel is rounded against this one; rounded against
+     * {@link #transform} it lands a pixel off where it rests, as it stops moving.
+     *
+     * <pre>{@code
+     * float[] t = canvas.restTransform(affine);
+     * float onPixel = (Math.round(y * t[3] + t[5]) - t[5]) / t[3];
+     * }</pre>
+     */
+    public float[] restTransform(float[] out) {
+        transform(out);
+        if (travels) {
+            float det = ta * td - tc * tb;
+            float ia = td / det, ib = -tb / det, ic = -tc / det, id = ta / det;
+            float x = tx - ttx, y = ty - tty;
+            // Undone afresh each frame, so rounded: the same place to the bit while only the travel changes, or text on
+            // a half pixel flips between frames
+            out[0] = steady(ia * a + ic * b, 65536f);
+            out[1] = steady(ib * a + id * b, 65536f);
+            out[2] = steady(ia * c + ic * d, 65536f);
+            out[3] = steady(ib * c + id * d, 65536f);
+            out[4] = steady(ia * x + ic * y, 256f);
+            out[5] = steady(ib * x + id * y, 256f);
+        }
+        return out;
+    }
+
+    private final float[] snapping = new float[6];
+
+    private static float steady(float value, float perUnit) {
+        return Math.round(value * perUnit) / perUnit;
+    }
+
     /** Whether a chunk is being taken: {@link #beginChunk} and {@link #endChunk} do not nest. */
     public boolean chunking() {
         return chunking;
@@ -1368,30 +1426,6 @@ public final class CgCanvas {
         return playbackDraws + text.playbackDraws();
     }
 
-    /** Items drawn with a material since the canvas was made: see {@link #live()}. Rises only. */
-    public long liveDraws() {
-        return live + text.live();
-    }
-
-    /**
-     * A picture's strokes, glows and shadows, drawn from its silhouette ({@link CgPictureField}) as a glyph's are from
-     * its field: {@code effect}'s steps under the picture ({@code over} false), then, once the caller has drawn the
-     * picture at the same rect, those over it. The effect's first {@code FILL} is the picture itself; any other
-     * {@code FILL} paints the silhouette. A step takes any paint, tinted by {@code argb}; a material
-     * reads the silhouette's distance, and a stencil step's material draws an edge of its own.
-     *
-     * <pre>{@code
-     * CgPictureField field = CgPictureFields.of("mymod:textures/gui/icon.png", canvas.deviceSize(w, h),
-     *         canvas.deviceLength(GLOWING.fieldReach()));
-     * if (field == null) canvas.loading();                                  // drawn plain until its field is built
-     * else canvas.pictureEffects(field, x, y, w, h, GLOWING, 0xFFFFFFFF, false);
-     * canvas.box(x, y, w, h).fill(icon).draw();
-     * if (field != null) canvas.pictureEffects(field, x, y, w, h, GLOWING, 0xFFFFFFFF, true);
-     * }</pre>
-     *
-     * <ul>
-     *   <li>An effect reaches at most half the field's range past the edge ({@code CgPictureFields.range}); past it
-     *       the shader clamps, as for a glyph.</li>
     /**
      * As {@link #live()}, for a draw known to stay as it is until {@code until}, in {@link CgFrameClock#seconds()}: an
      * animated picture's next frame. Not kept by a chunk or a layer, but a whole frame holds until then.
@@ -1420,6 +1454,30 @@ public final class CgCanvas {
         return liveDraws() - timed;
     }
 
+    /** Items drawn with a material since the canvas was made: see {@link #live()}. Rises only. */
+    public long liveDraws() {
+        return live + text.live();
+    }
+
+    /**
+     * A picture's strokes, glows and shadows, drawn from its silhouette ({@link CgPictureField}) as a glyph's are from
+     * its field: {@code effect}'s steps under the picture ({@code over} false), then, once the caller has drawn the
+     * picture at the same rect, those over it. The effect's first {@code FILL} is the picture itself; any other
+     * {@code FILL} paints the silhouette. A step takes any paint, tinted by {@code argb}; a material
+     * reads the silhouette's distance, and a stencil step's material draws an edge of its own.
+     *
+     * <pre>{@code
+     * CgPictureField field = CgPictureFields.of("mymod:textures/gui/icon.png", canvas.deviceSize(w, h),
+     *         canvas.deviceLength(GLOWING.fieldReach()));
+     * if (field == null) canvas.loading();                                  // drawn plain until its field is built
+     * else canvas.pictureEffects(field, x, y, w, h, GLOWING, 0xFFFFFFFF, false);
+     * canvas.box(x, y, w, h).fill(icon).draw();
+     * if (field != null) canvas.pictureEffects(field, x, y, w, h, GLOWING, 0xFFFFFFFF, true);
+     * }</pre>
+     *
+     * <ul>
+     *   <li>An effect reaches at most half the field's range past the edge ({@code CgPictureFields.range}); past it
+     *       the shader clamps, as for a glyph.</li>
      *   <li>A gradient step throws, naming it. A step whose material is still loading is skipped, and the canvas
      *       counts it as {@link #loading()}.</li>
      * </ul>
@@ -1661,16 +1719,21 @@ public final class CgCanvas {
     /**
      * The X nearest {@code x} that lands on a whole device pixel: hinted icon art keeps its edges sharp there. {@code x}
      * itself where an upright line leans on the screen, by a turn or a {@code skewX}.
+     *
+     * <p>Rounded where it rests ({@link #restTransform}): what is animating keeps one place in its own units, and lands
+     * on the pixel when it stops. Round with this rather than from {@link #transform}.</p>
      */
     public float snapX(float x) {
-        if (Math.abs(c) > 1e-5f || Math.abs(a) < 1e-6f) return x;
-        return (Math.round(a * x + tx) - tx) / a;
+        float[] t = restTransform(snapping);
+        if (Math.abs(t[2]) > 1e-5f || Math.abs(t[0]) < 1e-6f) return x;
+        return (Math.round(t[0] * x + t[4]) - t[4]) / t[0];
     }
 
     /** The Y-axis twin of {@link #snapX}: {@code y} itself where a level line leans. */
     public float snapY(float y) {
-        if (Math.abs(b) > 1e-5f || Math.abs(d) < 1e-6f) return y;
-        return (Math.round(d * y + ty) - ty) / d;
+        float[] t = restTransform(snapping);
+        if (Math.abs(t[1]) > 1e-5f || Math.abs(t[3]) < 1e-6f) return y;
+        return (Math.round(t[3] * y + t[5]) - t[5]) / t[3];
     }
 
     /**

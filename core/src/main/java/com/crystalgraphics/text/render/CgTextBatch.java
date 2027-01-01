@@ -175,7 +175,7 @@ public final class CgTextBatch {
     /** Sort keys, grown to the glyph count. */
     private long[] sortKeys = new long[0];
     private final Matrix4f inverseModelView = new Matrix4f();
-    private final Vector3f localDelta = new Vector3f(), posePhase = new Vector3f(), gridFraction = new Vector3f();
+    private final Vector3f localDelta = new Vector3f(), posePhase = new Vector3f();
     private final Vector3f bakeOrigin = new Vector3f(), bakeRight = new Vector3f(), bakeUp = new Vector3f();
     private float quadX, quadY, quadW, quadH;
 
@@ -224,11 +224,10 @@ public final class CgTextBatch {
      * @return whether everything drew as asked; false while a glyph or shadow is still generating
      */
     public boolean draw(CgText text, float x, float y, int argb, Matrix4f pose, int clip, int spatial, int effect,
-                        CgTextGamma gamma, float shiftX, float shiftY) {
+                        CgTextGamma gamma) {
         // A draw's constraints are screen pixels; the value's are the pose's units
         float scale = CgTextRaster.maxScale(pose);
-        CgTextDraw draw = scratch.reset().of(text).at(x, y).color(argb).pose(pose).clip(clip).node(spatial, effect).gamma(gamma)
-                .shift(shiftX, shiftY);
+        CgTextDraw draw = scratch.reset().of(text).at(x, y).color(argb).pose(pose).clip(clip).node(spatial, effect).gamma(gamma);
         draw.constraints(text.maxWidth() * scale, text.maxHeight() * scale);
         return draw(draw);
     }
@@ -619,8 +618,6 @@ public final class CgTextBatch {
     /** Resolves {@code draw}, then replays it or records and lands its quads. */
     private void drawInternal(CgTextDraw draw, Matrix4f pose) {
         useCamera(pose);
-        // The grid travels with what is sliding: a glyph snaps where it rests, then moves as far as it has
-        gridFraction.set(draw.shiftX - (float) Math.floor(draw.shiftX), draw.shiftY - (float) Math.floor(draw.shiftY), 0f);
         ResolvedDraw resolved = resolveDraw(draw);
         CgTextLayout layout = resolved.layout();
         runs = 0;
@@ -754,7 +751,7 @@ public final class CgTextBatch {
             synchronized (registry) {
                 // 0: a glyph's colour is its span's, or none, so a fill tells a span's colour from its own paint.
                 glyphCount = resolvedGlyphs.resolve(layout, originX, originY, frame, world,
-                        effectiveTargetPx, wantMsdf, large, fontKey, 0, posePhase.x - gridFraction.x, 1f / bitmapScale);
+                        effectiveTargetPx, wantMsdf, large, fontKey, 0, posePhase.x, 1f / bitmapScale);
             }
         }
         CgTrace.counter(CgChannels.TEXT, "draw.glyphCount", glyphCount);
@@ -1544,7 +1541,7 @@ public final class CgTextBatch {
         pivotY = baseline;
         // From the line's baseline, so every glyph on a line takes the same correction.
         if (snap) {
-            pixelSnapDelta(pixelPose, inverseModelView, quadX, baseline, gridFraction, localDelta);
+            pixelSnapDelta(pixelPose, inverseModelView, quadX, baseline, localDelta);
             quadX += localDelta.x;
             quadY += localDelta.y;
             pivotX += localDelta.x;
@@ -1556,15 +1553,14 @@ public final class CgTextBatch {
      * The local-space offset that puts the glyph on a whole pixel on screen after {@code modelView}, X on the
      * sub-pixel grid. Screen text only.
      */
-    private static void pixelSnapDelta(Matrix4f modelView, Matrix4f invModelView, float qx, float qy, Vector3f grid,
-                                       Vector3f out) {
+    private static void pixelSnapDelta(Matrix4f modelView, Matrix4f invModelView, float qx, float qy, Vector3f out) {
         out.set(qx, qy, 0f);
         modelView.transformPosition(out);
         // X rounds to the sub-pixel grid first, the bucket (CgGlyphKey.SUB_PIXEL_BUCKETS) taking the rest; flooring
         // separately is off by 0.75 px. Y floors.
-        int quartersX = CgResolvedGlyphs.subPixelQuarters(out.x - grid.x);
-        float snappedX = Math.floorDiv(quartersX, CgGlyphKey.SUB_PIXEL_BUCKETS) + grid.x;
-        out.set(snappedX - out.x, CgResolvedGlyphs.floorPixel(out.y - grid.y) + grid.y - out.y, 0f);
+        int quartersX = CgResolvedGlyphs.subPixelQuarters(out.x);
+        float snappedX = Math.floorDiv(quartersX, CgGlyphKey.SUB_PIXEL_BUCKETS);
+        out.set(snappedX - out.x, CgResolvedGlyphs.floorPixel(out.y) - out.y, 0f);
         invModelView.transformDirection(out);
     }
 

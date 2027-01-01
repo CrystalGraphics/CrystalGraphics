@@ -89,7 +89,7 @@ final class CgWorkerFontContext {
                     job.getBitmapRasterKey());
         }
 
-        byte[] pixels = CgFontRegistry.normalizeBitmapBuffer(bitmap);
+        byte[] pixels = bordered(CgFontRegistry.normalizeBitmapBuffer(bitmap), width, height);
         // Bearing/size MUST come from this bitmap's own left/top/width/height, NOT from
         // FTGlyphMetrics (the outline's sub-pixel-precise bounding box). FreeType hints/
         // grid-fits the outline to the pixel grid during rendering -- a per-glyph, per-size,
@@ -100,8 +100,10 @@ final class CgWorkerFontContext {
         // outline and per effective pixel size -- exactly the inconsistent, scale-dependent
         // glyph distortion this was causing (worse for synthetic bold/italic, whose
         // embolden/shear further perturbs the hinting-vs-outline divergence).
-        float bearingX = bitmap.getLeft();
-        float bearingY = bitmap.getTop();
+        float bearingX = bitmap.getLeft() - BORDER;
+        float bearingY = bitmap.getTop() + BORDER;
+        width += 2 * BORDER;
+        height += 2 * BORDER;
         float metricsWidth = width;
         float metricsHeight = height;
         return CgGlyphGenerationResult.bitmap(
@@ -115,6 +117,21 @@ final class CgWorkerFontContext {
                 bearingY,
                 metricsWidth,
                 metricsHeight);
+    }
+
+    /**
+     * Blank texels round a bitmap glyph. Without them its quad ends at its ink, so drawn between pixels its edges cannot
+     * fade into the next one and jump a whole pixel instead.
+     */
+    private static final int BORDER = 1;
+
+    private static byte[] bordered(byte[] pixels, int width, int height) {
+        int wide = width + 2 * BORDER;
+        byte[] out = new byte[wide * (height + 2 * BORDER)];
+        for (int row = 0; row < height; row++) {
+            System.arraycopy(pixels, row * width, out, (row + BORDER) * wide + BORDER, width);
+        }
+        return out;
     }
 
     /**
