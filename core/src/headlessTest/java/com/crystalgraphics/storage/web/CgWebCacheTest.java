@@ -208,6 +208,14 @@ public class CgWebCacheTest {
     }
 
     @Test
+    public void anAnswerVaryingOnOriginIsKept() throws IOException {
+        CgWebCache cache = open();
+        cache.store(url("a"), ok("a", bytes("picture"), "vary", "Origin, Accept-Encoding"));
+        cache.flush();
+        assertNotNull(open().get(url("a")));
+    }
+
+    @Test
     public void pastItsLimitTheLeastRecentlyUsedGo() throws IOException {
         CgWebCache cache = open();
         for (String name : new String[] {"a", "b", "c", "d"}) {

@@ -79,7 +79,10 @@ public record CgWebEntry(String url, String answeredBy, String hash, long size, 
         if (vary == null) return true;
         for (String each : vary.split(",")) {
             String name = each.trim();
-            if (!name.isEmpty() && !name.equalsIgnoreCase("Accept-Encoding")) return false;
+            // Origin is never sent, so every request of ours matches an answer that varies on it
+            if (!name.isEmpty() && !name.equalsIgnoreCase("Accept-Encoding") && !name.equalsIgnoreCase("Origin")) {
+                return false;
+            }
         }
         return true;
     }
