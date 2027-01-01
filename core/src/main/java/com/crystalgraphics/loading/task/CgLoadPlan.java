@@ -110,6 +110,11 @@ public final class CgLoadPlan {
         return !added.isEmpty() || !waiting.isEmpty() || !rendering.isEmpty() || CgLoadTracker.busy();
     }
 
+    /** Whether every listener has named its tasks. */
+    public boolean sealed() {
+        return sealed;
+    }
+
     /** Every listener has had {@code onLoad}: a task waiting on one never added fails from now. The lifecycle's. */
     public void seal() {
         sealed = true;

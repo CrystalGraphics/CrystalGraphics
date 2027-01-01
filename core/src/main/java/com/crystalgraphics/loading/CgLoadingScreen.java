@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 import javax.annotation.Nullable;
 
@@ -149,6 +150,8 @@ public final class CgLoadingScreen {
     private static CgLoadingView view = new CgLogoLoadingView();
     /** The host's opening held behind the screen, or null. */
     @Nullable private static Runnable held;
+    /** The first frame of this showing the view drew, or 0: what its logged times count from. */
+    private static long drawnAt;
     /** The host drew the screen or held its opening here, so it draws it until the fade ends. */
     private static boolean hostDraws;
 
@@ -196,6 +199,40 @@ public final class CgLoadingScreen {
         Task task = new Task(reason);
         RAISING.add(task);
         return task;
+    }
+
+    /**
+     * Keeps the screen up for the load tasks {@code tasks} accepts alone: for a host whose first screen needs only part
+     * of the load, such as a tool that opens on its UI. It then hides as soon as those end, with no hold and a short
+     * fade, and the rest (the engine's programs, assets and effects among them) goes on in the frames after. Before the
+     * graphics start; null waits for everything again.
+     *
+     * <pre>{@code
+     * CgLoadingScreen.waitOnly(id -> id.startsWith("mytool:"));
+     * }</pre>
+     *
+     * <ul>
+     *   <li>Processes and tasks {@link #add}ed or {@link #task} still keep it up.</li>
+     *   <li>What draws before the rest is built draws late, or builds at its draw.</li>
+     * </ul>
+     */
+    public static void waitOnly(@Nullable Predicate<String> tasks) {
+        only = tasks;
+    }
+
+    /** Whether the screen waits for the task {@code id}: true for every task unless {@link #waitOnly} narrowed them. */
+    public static boolean waitsFor(String id) {
+        Predicate<String> tasks = only;
+        return tasks == null || tasks.test(id);
+    }
+
+    /** {@link #waitOnly}'s. */
+    @Nullable private static Predicate<String> only;
+    /** The fade-out's seconds where {@link #waitOnly} narrowed the load. */
+    private static final float SHORT_FADE_OUT = 0.25f;
+
+    private static float fadeOut() {
+        return only == null ? FADE_OUT : SHORT_FADE_OUT;
     }
 
     /** Hears {@code true} when the screen shows and {@code false} when it hides. Render thread. */
@@ -251,7 +288,7 @@ public final class CgLoadingScreen {
 
     /** Hidden and its fade-out over: drawn to the end, or out of time. */
     private static boolean fadedOut(long now) {
-        return !shown() && hiddenAt != 0L && (left >= FADE_OUT || now - hiddenAt >= FADE_OUT_LATEST_NANOS);
+        return !shown() && hiddenAt != 0L && (left >= fadeOut() || now - hiddenAt >= FADE_OUT_LATEST_NANOS);
     }
 
     /**
@@ -394,7 +431,8 @@ public final class CgLoadingScreen {
         lastFrame = now;
         Mode mode = MODE.get();
         reasons.clear();
-        String raised = collect(RAISING, "loading:"), asked = raised != null ? raised : shown() && !gaveUp ? collect(ENGINE, "crystalgraphics:") : null;
+        String raised = collect(RAISING, "loading:"),
+                asked = raised != null ? raised : shown() && !gaveUp && only == null ? collect(ENGINE, "crystalgraphics:") : null;
         trackReasons(now);
         if (asked == null && shown() && !gaveUp && CgLoadPlan.get().busy()) asked = planReason();
         if (mode == Mode.ALWAYS) asked = asked != null ? asked : "always shown";
@@ -443,7 +481,7 @@ public final class CgLoadingScreen {
         targetProgress = state == State.LOADING ? Math.max(targetProgress, CgLoadTracker.progress(now)) : 1f;
         if (shown() && LOG_PROGRESS.get() && now - lastProgressLog >= 1_000_000_000L) {
             lastProgressLog = now;
-            StringBuilder s = new StringBuilder("[loading] ").append((now - shownAt) / 1_000_000L).append(" ms: bar ")
+            StringBuilder s = new StringBuilder("[loading] ").append(onScreen(now)).append(" ms: bar ")
                     .append(Math.round(targetProgress * 100f)).append("%, running");
             for (CgLoadTask t : CgLoadTracker.running()) s.append(' ').append(t.id());
             LOGGER.info(s.toString());
@@ -493,15 +531,16 @@ public final class CgLoadingScreen {
             if (hiddenAt == 0L || !viewReady || fadedOut(now)) return;
             left += step;
             fadeFrames++;
-            fadeLastLeave = Math.min(1f, left / FADE_OUT);
+            fadeLastLeave = Math.min(1f, left / fadeOut());
         }
         if (warm) warmFrame();
         // Never wait for the view's build here: it held the frame 220 ms cold
         if (!viewReady) return;
+        if (drawnAt == 0L) drawnAt = now;
         // The host's framebuffer, or the target given, as the current target, nothing bound
         try (CgExecutor.Into into = CgExecutor.into(target != null ? target : CgExternalTarget.host(framebuffer, width, height))) {
             view.draw(width, height, shownProgress, Math.min(1f, appeared / FADE_IN),
-                    shown() ? 0f : Math.min(1f, left / FADE_OUT), shown() ? reason : null);
+                    shown() ? 0f : Math.min(1f, left / fadeOut()), shown() ? reason : null);
         }
     }
 
@@ -563,7 +602,7 @@ public final class CgLoadingScreen {
         } else {
             quietFrames++;
         }
-        if (quietFrames >= HOLD_FRAMES.get()) return true;
+        if (only != null || quietFrames >= HOLD_FRAMES.get()) return true;
         if ((now - holdingAt) / 1e9f >= MAX_HOLD.get()) {
             LOGGER.warn("[loading] hidden after holding {} s: first-use work never stopped", MAX_HOLD.get());
             return true;
@@ -656,8 +695,13 @@ public final class CgLoadingScreen {
         }
     }
 
-    /** Why it shows while only plan tasks run: the oldest running, or waiting. */
+    /** Why it shows while only plan tasks run: the oldest running, or waiting; null once none it waits for is left. */
+    @Nullable
     private static String planReason() {
+        if (only != null && CgLoadPlan.get().sealed()) {
+            for (CgLoadTask t : CgLoadTracker.all()) if (!t.done() && only.test(t.id())) return t.id();
+            return null;
+        }
         List<CgLoadTask> running = CgLoadTracker.running();
         return running.isEmpty() ? "loading" : running.get(0).id();
     }
@@ -666,6 +710,7 @@ public final class CgLoadingScreen {
         state = State.LOADING;
         reason = why;
         shownAt = now;
+        drawnAt = 0L;
         gaveUp = false;
         framesShown = 0;
         shownProgress = targetProgress = 0f;
@@ -687,7 +732,7 @@ public final class CgLoadingScreen {
         quietFrames = 0;
         lastFirstUse = firstUseWork();
         reason = "holding";
-        LOGGER.info("[loading] loaded after {} ms; holding", (now - shownAt) / 1_000_000L);
+        LOGGER.info("[loading] loaded after {} ms on screen; holding", onScreen(now));
     }
 
     private static void hide(long now) {
@@ -695,10 +740,10 @@ public final class CgLoadingScreen {
         hiddenAt = now;
         left = 0f;
         // Never drawn: nothing to fade
-        if (!viewReady) left = FADE_OUT;
+        if (!viewReady) left = fadeOut();
         reason = null;
-        LOGGER.info("[loading] hidden after {} ms, {} frames ({} ms held)", (now - shownAt) / 1_000_000L, framesShown,
-                (now - holdingAt) / 1_000_000L);
+        LOGGER.info("[loading] hidden after {} ms on screen ({} ms held), {} ms after it was first asked for",
+                onScreen(now), (now - holdingAt) / 1_000_000L, (now - shownAt) / 1_000_000L);
         LOGGER.info("[loading] assets at the hide: {}", CgVfxAssets.instance().summary());
         CgTrace.marker(CgChannels.MISC, "loading.hide", framesShown + " frames");
         atHide = firstUseCounts();
@@ -712,6 +757,11 @@ public final class CgLoadingScreen {
             throw new IllegalStateException("[loading] the render thread was held by work " + CgLoadWatchdog.stalls()
                     + " times while loading (crystalgraphics.loading.strict): see the watchdog's reports");
         }
+    }
+
+    /** Milliseconds the screen has been drawn: less than since it was asked for, which covers the graphics start. */
+    private static long onScreen(long now) {
+        return drawnAt == 0L ? 0L : (now - drawnAt) / 1_000_000L;
     }
 
     private static void tell(boolean shown) {

@@ -305,6 +305,11 @@ public final class CgGraphicsLifecycle {
         // Never after a host's shader toolchain fetch: offline it fails only after its retries and timeouts, and the
         // driver compiles these as fast as the toolchain would
         CgLoadPlan.get().task("crystalgraphics:programs").render(task -> {
+            // A screen that doesn't wait for them has the frames to itself
+            if (CgLoadingScreen.shown() && !CgLoadingScreen.waitsFor("crystalgraphics:programs")) {
+                task.nextFrame();
+                return false;
+            }
             boolean done = CgScenePipelines.bootStep();
             int total = CgPipelinePrecache.total();
             if (total > 0) task.progress(1f - CgPipelinePrecache.remaining() / (float) total);

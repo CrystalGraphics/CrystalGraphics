@@ -138,6 +138,20 @@ task.detail("Goku's mesh");               // shown beside its name with showTask
 
 ---
 
+### A host whose first screen needs only part of the load
+
+A tool that opens on its UI needn't wait for the engine's 3D programs, assets and effects. Name what the screen waits
+for, before the graphics start; it hides as soon as those tasks end, and the rest loads in the frames after.
+
+```java
+CgLoadingScreen.waitOnly(id -> id.startsWith("mytool:"));
+
+// In a task that only has to run behind a screen waiting for it:
+if (CgLoadingScreen.waitsFor("crystalgraphics:programs")) ...
+```
+
+What draws before the rest is built draws late or builds at its draw, so the first moments stutter more.
+
 ## 4. Keeping the loading screen smooth
 
 Every rule here comes from a hold the watchdog found. While the screen shows, the render thread beats once a frame;
