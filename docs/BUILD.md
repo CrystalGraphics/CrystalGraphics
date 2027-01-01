@@ -109,7 +109,7 @@ build is unaffected.
 ```bash
 ./gradlew checkAllTargets                        # every node, every source set -- once Minecraft host work is done, never otherwise
 ./gradlew singleJar checkSingleJar               # the shipped jar
-python -I tools/quicktest/qt.py <Class>...       # tests, from CrystalGUI's root; Gradle only if it fails
+python -I CrystalGraphics/tools/devbuild/tests.py <Class>...       # tests, from CrystalGUI's root; Gradle only if it fails
 ./gradlew :runtime:mc:modern:common:1.20.1:test  # the Blaze3D mirror override check (F5)
 ./gradlew :runtime:mc:modern:<branch>:<version>:checkStubEquivalence   # real vs stub, byte for byte
 ./gradlew -p singlejar-logic generateStubDatabase                      # regenerate stubs.zip

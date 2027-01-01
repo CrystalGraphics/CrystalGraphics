@@ -1,0 +1,51 @@
+// Writes each test task's classpath and JVM settings for tests.py, without building anything.
+
+// What every library module here compiles against, in the included builds too: an edited CrystalGraphics file can
+// need a module or a jar that nothing on CrystalGUI's own test classpath does
+gradle.projectsEvaluated {
+    def root = System.getProperty('devbuild.root')
+    def base = new File(root).canonicalPath
+    gradle.rootProject.allprojects { p ->
+        def dir = p.projectDir.canonicalPath
+        if (!dir.startsWith(base) || dir.substring(base.length()).split('[/\\\\]').any { it == 'runtime' }) return
+        def main = p.extensions.findByName('sourceSets')?.findByName('main')
+        if (main == null) return
+        def out = new File(root, "build/devbuild/tests/deps-${dir.substring(base.length()).replaceAll('[/\\\\]', '-')}.txt")
+        out.parentFile.mkdirs()
+        out.setText(main.compileClasspath.files.join('\n') + '\n', 'UTF-8')
+    }
+}
+
+// A printQtCp task in every project of every build in the repository that has tests
+allprojects {
+    afterEvaluate { p ->
+        def root = System.getProperty('devbuild.root')
+        def base = new File(root).canonicalPath
+        def dir = p.projectDir.canonicalPath
+        if (!dir.startsWith(base + File.separator)) return
+        def module = dir.substring(base.length() + 1).replace(File.separator, '/')
+
+        tasks.register('printQtCp') {
+            doLast {
+                // A copy: asking a task for its classpath can add tasks
+                tasks.withType(Test).toList().each { t ->
+                    def set = t.name
+                    def c = tasks.findByName('compile' + set.capitalize() + 'Java')
+                    if (c == null) return
+                    def lines = [
+                            'CP=' + t.classpath.asPath,
+                            'COMPILECP=' + c.classpath.asPath,
+                            'APT=' + (c.options.annotationProcessorPath?.asPath ?: ''),
+                            'JAVA=' + t.javaLauncher.get().executablePath,
+                            'DIR=' + t.workingDir,
+                    ]
+                    t.allJvmArgs.each { lines << 'JVM=' + it }
+                    c.options.allCompilerArgs.each { lines << 'ARG=' + it }
+                    def out = new File(root, "build/devbuild/tests/${module.replace('/', '-')}-${set}.txt")
+                    out.parentFile.mkdirs()
+                    out.setText(lines.join('\n') + '\n', 'UTF-8')
+                }
+            }
+        }
+    }
+}

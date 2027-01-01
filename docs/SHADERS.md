@@ -437,7 +437,7 @@ Fragment-only, never legal in a vertex shader or a kernel: `fwidth`/`dFdx`/`dFdy
   for every shipped kernel. Both resolve the stage conditionals through `CgShaderStages`. GL-free.
 - **`DevicePipelinesTest`** in `runtime/lwjgl/vulkan` builds every shipped shader's pipeline in every keyword variant on
   a real GL and Vulkan device, and lists every failure. Run it on any GPU that disagrees:
-  `python -I tools/quicktest/qt.py DevicePipelinesTest`, from CrystalGUI's root.
+  `python -I CrystalGraphics/tools/devbuild/tests.py DevicePipelinesTest`, from CrystalGUI's root.
 
 #### Loops — every count has a ceiling
 

@@ -1,0 +1,78 @@
+// For harness.py, as an init script so no build file changes:
+//  - adds :gl-debug-harness:writeHarnessLaunch, which builds what runHarness runs and records how it starts it;
+//  - has each module it runs record how its main classes are compiled, which is what javac.py compiles by. A task of
+//    its own in each, since a classpath resolves only as a task runs and one build cannot look into another's projects.
+// Task actions hold only files, strings and providers, so the configuration cache can store them.
+
+import groovy.json.JsonOutput
+
+def checkout = buildscript.sourceFile.canonicalFile.parentFile.parentFile.parentFile.parentFile
+// This script is CrystalGraphics/tools/devbuild/'s; without CrystalGUI round it, the checkout is CrystalGraphics
+if (!new File(checkout, 'settings.gradle.kts').isFile()) checkout = new File(checkout, 'CrystalGraphics')
+
+gradle.projectsEvaluated {
+    def here = gradle.rootProject.projectDir.canonicalFile
+    def recorded = []
+    gradle.rootProject.allprojects.each { p ->
+        def dir = p.projectDir.canonicalPath
+        def under = dir.startsWith(checkout.path) ? dir.substring(checkout.path.length()).replace('\\', '/') : ''
+        // The engine and the harness alone: a plugin build's modules are nobody's to recompile
+        if (!(under ==~ '/(core|language|taffy|gl-debug-harness|harness-scenes|CrystalGraphics/(core|platform|natives/[^/]+|runtime/lwjgl/[^/]+))')) return
+        def main = p.extensions.findByName('sourceSets')?.findByName('main')
+        if (main == null || p.tasks.findByName('compileJava') == null) return
+        def compile = p.tasks.getByName('compileJava')
+        def jarTask = p.tasks.findByName('jar')
+        def jar = jarTask == null ? null : jarTask.archiveFile.get().asFile.path
+        def sources = main.java.srcDirs.collect { it.path }
+        def resources = main.resources.srcDirs.collect { it.path }
+        def classes = compile.destinationDirectory.map { it.asFile.path }
+        def classpath = p.files({ compile.classpath })
+        def processors = p.files({ compile.options.annotationProcessorPath ?: [] })
+        def args = p.provider { compile.options.compilerArgs.collect { it.toString() } }
+        def out = new File(checkout, "build/devbuild/modules/${under.substring(1).replace('/', '-')}.json")
+        recorded << p.tasks.register('recordCompile') {
+            dependsOn compile
+            doLast {
+                out.parentFile.mkdirs()
+                out.setText(JsonOutput.toJson([
+                        dir      : dir,
+                        sources  : sources,
+                        resources: resources,
+                        classes  : classes.get(),
+                        jar      : jar,
+                        classpath: classpath.files.collect { it.path },
+                        apt      : processors.files.collect { it.path },
+                        args     : args.get(),
+                ]), 'UTF-8')
+            }
+        }
+    }
+    gradle.rootProject.tasks.register('recordCompiles') { dependsOn recorded }
+
+    def harness = gradle.rootProject.findProject(':gl-debug-harness')
+    if (harness == null || here != checkout) return
+    def run = harness.tasks.getByName('runHarness')
+    def java = run.javaLauncher.map { it.executablePath.asFile.path }
+    def jvmArgs = harness.provider { run.allJvmArgs.collect { it.toString() } }
+    def mainClass = run.mainClass
+    def workingDir = run.workingDir.path
+    def classpath = run.classpath
+    def out = new File(checkout, 'build/devbuild/launch.json')
+
+    harness.tasks.register('writeHarnessLaunch') {
+        dependsOn run.classpath
+        dependsOn { run.taskDependencies.getDependencies(run) }
+        dependsOn gradle.rootProject.tasks.named('recordCompiles')
+        dependsOn gradle.includedBuild('CrystalGraphics').task(':recordCompiles')
+        doLast {
+            out.parentFile.mkdirs()
+            out.setText(JsonOutput.toJson([
+                    java     : java.get(),
+                    jvmArgs  : jvmArgs.get(),
+                    classpath: classpath.files.collect { it.path },
+                    main     : mainClass.get(),
+                    dir      : workingDir,
+            ]), 'UTF-8')
+        }
+    }
+}

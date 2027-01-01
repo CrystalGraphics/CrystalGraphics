@@ -60,10 +60,10 @@ dev clients, `serverSmoke`, `prodSmoke` — is CrystalGUI's: this mod alone draw
 **Never Gradle.** From CrystalGUI's root, which holds this submodule:
 
 ```bash
-python -I tools/quicktest/qt.py CgAnimationTest CgCommandsTest   # name classes, never the whole suite
+python -I CrystalGraphics/tools/devbuild/tests.py CgAnimationTest CgCommandsTest   # name classes, never the whole suite
 ```
 
-Gradle's test tasks are for when `qt.py` itself fails to run them. `:core:unicode` and the build checks stay Gradle's.
+Gradle's test tasks are for when `tests.py` itself fails to run them. `:core:unicode` and the build checks stay Gradle's.
 
 ---
 
@@ -78,11 +78,11 @@ submodule (`gl-debug-harness/`, Java 25) and runs from CrystalGUI's root; author
 slows every other session. From CrystalGUI's root, these compile only what changed:
 
 ```bash
-python -I tools/quicktest/harness.py --build --mode=forward-renderer          # after editing Java
-python -I tools/quicktest/harness.py --mode=cgui-desktop --rhi=vulkan         # any scene on the Vulkan device
-python -I tools/quicktest/harness.py --check                                  # does it compile?
-python -I tools/quicktest/harness.py --list
-# Flags: tools/quicktest/CLAUDE.md. Every scene: gl-debug-harness/AGENTS.md § Quick Start.
+python -I CrystalGraphics/tools/devbuild/harness.py --build --mode=forward-renderer          # after editing Java
+python -I CrystalGraphics/tools/devbuild/harness.py --mode=cgui-desktop --rhi=vulkan         # any scene on the Vulkan device
+python -I CrystalGraphics/tools/devbuild/harness.py --check                                  # does it compile?
+python -I CrystalGraphics/tools/devbuild/harness.py --list
+# Flags: CrystalGraphics/tools/devbuild/CLAUDE.md. Every scene: gl-debug-harness/AGENTS.md § Quick Start.
 # Outputs land in gl-debug-harness/harness-output/{scene}/
 ```
 

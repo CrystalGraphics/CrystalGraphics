@@ -1,0 +1,217 @@
+#!/usr/bin/env python3
+"""Starts the GL debug harness with java directly, so a launch costs no Gradle.
+
+    python -I CrystalGraphics/tools/devbuild/harness.py --build --mode=cgui-desktop   # after editing code: compiles, then launches
+    python -I CrystalGraphics/tools/devbuild/harness.py --mode=cgui-desktop           # what is built already, at once
+    python -I CrystalGraphics/tools/devbuild/harness.py --check                       # does it compile? builds and exits
+    python -I CrystalGraphics/tools/devbuild/harness.py -Dcrystalgui.paint.idleSkip=false -Xlog:gc --mode=cgui-gallery --rhi=vulkan
+
+-D, -X and agents go to the JVM, everything else to the harness. --build compiles with javac (javac.py); Gradle
+runs the first time, after a build file changes, with --gradle, and for a -P (cgExample, harness.assetRoots,
+harness.extraClasspath), which stays until Gradle next builds. Without --build it runs what was last built, and says so
+where a source file is newer. It reads a copy of the build, as runHarness does, so a build beside it breaks neither.
+--downlevel still needs runHarness (-Pharness.downlevel).
+"""
+import contextlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import javac  # noqa: E402
+
+ROOT = Path(javac.ROOT)
+LAUNCH = ROOT / "build" / "devbuild" / "launch.json"
+COPIES = ROOT / "build" / "run-copies"
+TABLE = ROOT / ".gradle" / "output-locks.txt"
+
+
+def build(properties):
+    wrapper = str(ROOT / ("gradlew.bat" if os.name == "nt" else "gradlew"))
+    done = subprocess.run([wrapper, "-q", "--console=plain", "-I",
+                           str(Path(__file__).resolve().with_name("harness.gradle")), ":gl-debug-harness:writeHarnessLaunch", *properties], cwd=ROOT)
+    if done.returncode:
+        sys.exit("harness: the build failed")
+
+
+def stale(classpath):
+    """Whether a Java source is newer than everything built for the run."""
+    built = 0.0
+    for entry in [*classpath, str(javac.FAST)]:
+        path = Path(entry)
+        if ROOT in path.parents and path.exists():
+            files = path.rglob("*.class") if path.is_dir() else [path]
+            built = max([built] + [f.stat().st_mtime for f in files])
+    for tree in ("core", "language", "taffy", "harness-scenes", "gl-debug-harness", "CrystalGraphics/core",
+                 "CrystalGraphics/platform", "CrystalGraphics/runtime/lwjgl"):
+        for base, dirs, files in os.walk(ROOT / tree):
+            dirs[:] = [d for d in dirs if d not in ("build", "test", "headlessTest", "trackedTest", "resources")
+                       and not d.startswith(".")]
+            for name in files:
+                if name.endswith(".java") and os.path.getmtime(os.path.join(base, name)) > built:
+                    return os.path.join(base, name)
+    return None
+
+
+@contextlib.contextmanager
+def table():
+    """Gradle's table of who holds which build folder (output-locks.gradle.kts), locked, as a list of lines to change."""
+    TABLE.parent.mkdir(exist_ok=True)
+    with open(TABLE, "r+b" if TABLE.exists() else "w+b") as file:
+        # Java locks the whole file; a lock on its first byte collides with that
+        if os.name == "nt":
+            import msvcrt
+            while True:
+                try:
+                    file.seek(0)
+                    msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError:
+                    time.sleep(0.02)
+        else:
+            import fcntl
+            fcntl.lockf(file, fcntl.LOCK_EX)
+        try:
+            file.seek(0)
+            lines = [line for line in file.read().decode().split("\n") if line.strip()]
+            yield lines
+            file.seek(0)
+            file.truncate()
+            file.write("\n".join(lines).encode())
+            file.flush()
+        finally:
+            if os.name == "nt":
+                file.seek(0)
+                msvcrt.locking(file.fileno(), msvcrt.LK_UNLCK, 1)
+
+
+@contextlib.contextmanager
+def reading(classpath):
+    """Holds the build folders of the classpath as a reader, so no build rewrites a jar while it is copied."""
+    modules = set()
+    for entry in classpath:
+        path = Path(entry)
+        if ROOT in path.parents:
+            parts = path.relative_to(ROOT).parts
+            if "build" in parts:
+                modules.add("/" + "/".join(parts[:parts.index("build")]))
+    mine = f"{os.getpid()}|harness.py|:harness.py|read|"
+    began = said = time.time()
+    while True:
+        with table() as lines:
+            if not any(l.split("|")[3] != "read" and l.split("|")[4] in modules and not l.startswith(mine) for l in lines):
+                lines.extend(mine + m for m in sorted(modules))
+                break
+        # A killed build's lines stay until Gradle next writes the table, so give up as Gradle does
+        if time.time() - began > 600:
+            break
+        if time.time() - said > 5:
+            said = time.time()
+            print("harness: waiting for a build to finish writing")
+        time.sleep(0.1)
+    try:
+        yield
+    finally:
+        with table() as lines:
+            lines[:] = [l for l in lines if not l.startswith(mine)]
+
+
+def own_copies(recorded, given, into):
+    """The recorded JVM options, the engines folder among them copied as the classpath is."""
+    out = []
+    for option in recorded:
+        name, _, value = option.partition("=")
+        if name == "-Dcrystalgui.engines.dir" and Path(value).is_dir():
+            target = into / Path(value).relative_to(ROOT)
+            shutil.copytree(value, target, dirs_exist_ok=True)
+            option = f"{name}={target}"
+        # Roots given by hand come ahead of the run's own, as runHarness merges them
+        if name == "-Dcrystalgraphics.resourceOverrideDirs":
+            for mine in [g for g in given if g.startswith(name + "=")]:
+                given[given.index(mine)] = name + "=" + os.pathsep.join([mine.partition("=")[2], value])
+        out.append(option)
+    return out
+
+
+def copy(classpath, into):
+    """The run's own copy of every built entry, under build/run-copies; folders of finished runs are removed."""
+    COPIES.mkdir(parents=True, exist_ok=True)
+    for old in COPIES.glob("instant-*"):
+        try:
+            if time.time() - old.stat().st_mtime <= 600:
+                continue
+            aside = old.with_name(old.name + "-done")
+            old.rename(aside)  # refused on Windows while a run holds its jars
+        except OSError:  # held, or another run removed it first
+            continue
+        shutil.rmtree(aside, ignore_errors=True)
+    out = []
+    for entry in classpath:
+        path = Path(entry)
+        if not path.exists():
+            # An empty source set's folder is never made; a jar that is gone means the record is old
+            if path.suffix == ".jar":
+                sys.exit(f"harness: {path.name} is missing; run with --build")
+            continue
+        if ROOT not in path.parents or "build" not in path.relative_to(ROOT).parts:
+            out.append(str(path))
+            continue
+        target = into / path.relative_to(ROOT)
+        if path.is_dir():
+            shutil.copytree(path, target)
+        else:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, target)
+        out.append(str(target))
+    return out
+
+
+def main():
+    args = sys.argv[1:]
+    properties = [a for a in args if a.startswith("-P")]
+    built = "--build" in args or "--gradle" in args or "--check" in args or bool(properties)
+    reason = None
+    if not LAUNCH.exists():
+        reason = "nothing is built yet"
+    elif built:
+        reason = "asked" if properties or "--gradle" in args else javac.needs_gradle(str(LAUNCH))
+    if reason:
+        print(f"harness: building with Gradle ({reason})", flush=True)
+        build(properties)
+    launch = json.loads(LAUNCH.read_text(encoding="utf-8"))
+    if built and not reason:
+        try:
+            javac.build(launch)
+        except javac.Failed as failed:
+            sys.exit(f"harness: the build failed: {failed}")
+    if "--check" in args:
+        return
+    if not built:
+        newer = stale(launch["classpath"])
+        if newer:
+            print(f"harness: {os.path.relpath(newer, ROOT)} is newer than the build; --build to include it")
+    jvm = [a for a in args if a.startswith(("-D", "-X", "-javaagent", "-agentlib"))]
+    rest = [a for a in args if a not in ("--build", "--gradle") and a not in jvm and a not in properties]
+    into = COPIES / f"instant-{int(time.time() * 1000):x}"
+    with reading(launch["classpath"]):
+        entries = copy(launch["classpath"], into)
+        classpath = os.pathsep.join(javac.ahead(str(LAUNCH), launch, into) + entries).replace("\\", "/")
+        options = own_copies(launch["jvmArgs"], jvm, into)
+    # An argument file: the classpath alone is longer than Windows lets a command be
+    with tempfile.NamedTemporaryFile("w", suffix=".args", delete=False, encoding="utf-8") as listed:
+        listed.write(f'-cp "{classpath}"\n')
+    try:
+        command = [launch["java"], *options, *jvm, "@" + listed.name, launch["main"], *rest]
+        sys.exit(subprocess.run(command, cwd=launch["dir"]).returncode)
+    finally:
+        os.unlink(listed.name)
+
+
+if __name__ == "__main__":
+    main()
