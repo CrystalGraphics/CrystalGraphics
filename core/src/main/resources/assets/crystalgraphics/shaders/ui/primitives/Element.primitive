@@ -203,4 +203,7 @@ void fragment(in v2f i, out vec4 fragColor) {
     if (s.premultiplied) s.color.rgb *= 1.0 + fadeBoost.y;
     float _cg_k = s.coverage * soft * clip * shadowOpacity * (1.0 - fadeBoost.x) * cg_effect_opacity(node);
     fragColor = cg_UiWrite(s, _cg_k);
+    // A wide blur steps by one level every few dozen pixels, which the eye reads as rings. Offset per record, so the
+    // layers of one box-shadow list don't share their noise and add it up
+    if (shadow && fragColor.a > 0.0) fragColor = cg_gradient_dither(fragColor, gl_FragCoord.xy + float(n) * 17.0);
 }
