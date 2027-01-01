@@ -22,7 +22,10 @@ import java.util.List;
  */
 final class CgHlsStream implements CgByteSource {
 
-    private static final int MOST_SEGMENT = 64 << 20;
+    private static final int MOST_SEGMENT = 64 << 20, MOST_FAILED_RELOADS = 8;
+    private int failedReloads;
+    /** The period of the segment last served. */
+    private long period;
 
     /** Follows the segments of one variant. */
     interface Guide {
@@ -115,7 +118,8 @@ final class CgHlsStream implements CgByteSource {
         if (leftAt >= 0) return null;
         CgHlsPlaylist.Segment segment = segment();
         if (segment == null) return null;
-        if (served && guide != null && guide.leave()) {
+        // Past a discontinuity the timestamps start over, which takes another demuxer
+        if (served && (segment.period() != period || guide != null && guide.leave())) {
             leftAt = segment.sequence();
             return null;
         }
@@ -129,6 +133,7 @@ final class CgHlsStream implements CgByteSource {
         if (segment.key() != null) body = decrypt(segment, body);
         if (!served) packedAt = packedTime(body);
         served = true;
+        period = segment.period();
         next = segment.sequence() + 1;
         fetchAhead();
         if (segment.map() == null || segment.map().equals(map)) return body;
@@ -181,7 +186,13 @@ final class CgHlsStream implements CgByteSource {
                     throw new InterruptedIOException("interrupted");
                 }
             }
-            if (!closed) playlist = list.load();
+            if (closed) continue;
+            try {
+                playlist = list.load();
+                failedReloads = 0;
+            } catch (IOException e) {
+                if (++failedReloads >= MOST_FAILED_RELOADS) throw e;
+            }
         }
     }
 

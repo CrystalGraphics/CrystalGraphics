@@ -53,6 +53,8 @@ player.release();
   media time. The ring is kept half a second full, so a new rate is heard soon.
 - A game pause (`CgMedia.gamePaused`) holds only players that ask for it (`pausesWithGame`).
 - With no audio output, `CgMediaSink.Silent` keeps time, so a server and a headless test behave as a client does.
+- A decoder that breaks is opened again once, video in software, by a new generation; the next failure is `DECODE`.
+  A damaged packet is skipped below that and never gets there.
 - Release closes the byte source first, which unblocks a read. Decoders are freed once the demux thread is gone.
 - A suspend is asked from anywhere and done on the media thread, whose decoders they are (`giveBack`). The demux thread
   reopens the sound's decoder by the change-of-track path. A resume is a seek that tells no events.
@@ -64,6 +66,8 @@ player.release();
 - The chooser's front frame is on screen. Only a later choice or `clear` may write it, both under `CgMediaVideo`'s lock.
 - While the clock stands still, the chooser must hand back passed frames, or a late decode stops for good.
 - A player nothing has drawn for a second drops video packets and resumes at a keyframe. Its sound carries on.
+- A frame carries how it is shown (`shape`: rotation, pixel aspect, interlaced). Anything laying a picture out uses
+  `displayWidth()`/`displayHeight()`; `width()`/`height()` are the stored picture.
 - `frame()` uploads the chosen frame's planes and converts them once. Samples over 8 bits are two bytes in `RG8`,
   which filters exactly.
 - `CgVideoPixels` (CPU: snapshots, thumbnails) is a port of `yuv.shader`. Change one, change both.
@@ -106,6 +110,8 @@ player.release();
   A height somebody chose is given before it opens (`startingQuality`): set after, it opens one and then another. A switch ends the stream before a
   segment and opens a new demuxer on the other variant; the decoders take its codec setup from its packets
   (`CgFfmpegDemuxer.describe`), so no frame is lost. `info()` reports the largest variant's size throughout.
+- **Timestamps start over at a discontinuity**, so each period takes its own demuxer, placed where the playlist says
+  (`Segment.period`), and each picture is timed by the packet it was decoded from: the decoder outlives the demuxer.
 - Only variants of one video codec are moved between, and not at all with a native library without `FfPacket.setup`.
 - `CgHlsDemuxer.stop` must never wait on a fetch.
 - Packed audio (plain AAC or MP3 segments, as YouTube's) is counted by FFmpeg from 0: its place comes from the
@@ -141,6 +147,7 @@ player.release();
 | What | How |
 |---|---|
 | Player logic | step `demuxStep`, `decodeStep`, `update` by hand with a fake `CgDemuxer` and clock. Never sleep |
+| What real files and streams do | `CgMediaCorpusTest`, over `headlessTest/resources/media-corpus` (`make.sh`) |
 | Sync | `CgMediaSyncTest`: flashes within 20 ms of their beeps at any rate |
 | Frames on the GPU | harness `media` scene, on `gl` and `vulkan`, after any change to `CgVideoTexture` or `yuv.shader`; for zero copy add `-Dcrystalgraphics.media.hardware=on` |
 | The native shim | `FfmpegFuzzTest` in natives, after any change to it (`FFMPEG_FUZZ=20000` for a long run) |

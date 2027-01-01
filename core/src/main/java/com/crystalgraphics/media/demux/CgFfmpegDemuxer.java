@@ -30,6 +30,10 @@ import java.nio.FloatBuffer;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import com.crystalgraphics.media.CgMediaChapter;
+import java.util.Map;
+import java.util.LinkedHashMap;
+import java.util.Collections;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -65,6 +69,9 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
     /** The most a file's attached fonts may hold together. */
     private static final long MOST_FONT_BYTES = 64L << 20;
 
+    private static final String[] TAGS = {"title", "artist", "album", "album_artist", "composer", "genre", "date",
+            "track", "disc", "comment"};
+
     private final FfDemuxer file;
     private final Info info;
     private long start;
@@ -79,7 +86,9 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
         this.start = file.startTime() == FfDemuxer.NO_TIME ? 0 : file.startTime();
         this.info = new Info(file.duration() == FfDemuxer.NO_TIME ? -1 : file.duration(),
                 audio == null ? -1 : audio.index(), video == null ? -1 : video.index(),
-                video == null ? 0 : video.width(), video == null ? 0 : video.height(), video == null ? 0 : video.frameRate(), file.tag("title"));
+                // As shown, which is what a view lays out by
+                video == null ? 0 : CgVideoFrame.displayWidth(video.width(), video.height(), video.rotation(), video.pixelAspect()),
+                video == null ? 0 : CgVideoFrame.displayHeight(video.width(), video.height(), video.rotation(), video.pixelAspect()), video == null ? 0 : video.frameRate(), file.tag("title"));
     }
 
     public static CgFfmpegDemuxer open(CgByteSource source) throws IOException {
@@ -199,6 +208,57 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
     }
 
     @Override
+    public List<CgMediaTrack> refused() {
+        List<CgMediaTrack> refused = new ArrayList<>();
+        for (FfStream stream : file.streams()) {
+            CgMediaTrack.Kind kind;
+            if (stream.isAttachedPicture()) continue;
+            if (stream.type() == FfStream.Type.VIDEO && !stream.decodable()) kind = CgMediaTrack.Kind.VIDEO;
+            else if (stream.type() == FfStream.Type.AUDIO && !stream.decodable()) kind = CgMediaTrack.Kind.AUDIO;
+            else if (stream.type() == FfStream.Type.SUBTITLE && !TEXT.contains(stream.codec())) kind = CgMediaTrack.Kind.TEXT;
+            else continue;
+            refused.add(new CgMediaTrack(stream.index(), kind, stream.codec(), stream.language(), stream.title(),
+                    stream.isDefault()));
+        }
+        return refused;
+    }
+
+    @Override
+    public synchronized List<CgMediaChapter> chapters() {
+        if (closed) return List.of();
+        List<CgMediaChapter> chapters = new ArrayList<>();
+        long[] times = file.chapters();
+        for (int i = 0; i * 2 + 1 < times.length; i++) {
+            chapters.add(new CgMediaChapter(Math.max(0, times[i * 2] - start) / 1e6,
+                    Math.max(0, times[i * 2 + 1] - start) / 1e6, file.chapterTitle(i)));
+        }
+        return chapters;
+    }
+
+    @Override
+    public synchronized Map<String, String> tags() {
+        if (closed) return Collections.emptyMap();
+        Map<String, String> tags = new LinkedHashMap<>();
+        for (String key : TAGS) {
+            String value = file.tag(key);
+            // Ogg keeps them on the stream rather than the file
+            if (value.isEmpty() && info.audioTrack() >= 0) value = file.tag(info.audioTrack(), key);
+            if (!value.isEmpty()) tags.put(key, value);
+        }
+        return tags;
+    }
+
+    @Override
+    @Nullable
+    public synchronized byte[] artwork() {
+        if (closed) return null;
+        for (FfStream stream : file.streams()) {
+            if (stream.isAttachedPicture()) return file.attachedPicture(stream.index());
+        }
+        return null;
+    }
+
+    @Override
     public AudioDecoder audio(int stream, int sampleRate, int channels) throws IOException {
         return new Sound(FfDecoder.audio(file, file.streams().get(stream), sampleRate, channels), channels);
     }
@@ -243,7 +303,11 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
 
     @Override
     public void seek(long micros) throws IOException {
-        file.seek(start + micros);
+        // A transport stream seeks by time alone, not to a keyframe: start far enough back to pass one. Before the
+        // first timestamp is the file's beginning; at it, a decode time already lies past the first keyframe
+        boolean transport = file.format().contains("mpegts");
+        long back = transport ? 10_000_000 : 0;
+        file.seek(start + Math.max(transport ? -1_000_000 : 0, micros - back));
     }
 
     @Override
@@ -331,6 +395,14 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
     private final class Pictures implements VideoDecoder {
         private final FfDecoder decoder;
         private final FfFrame frame = new FfFrame();
+        private final int rotation;
+        private final double pixelAspect;
+
+        /* A stream of periods starts its timestamps over, so a picture is timed by the packet it came from */
+        private static final int SENT = 64;
+        private final long[] sentAt = new long[SENT], sentStart = new long[SENT];
+        private int sent;
+        private long latestStart = start;
 
         private boolean unsharable;
         /** Surfaces taken from a frame while the card was still copying from them. */
@@ -341,8 +413,19 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
             return decoder.hardware();
         }
 
+        private long startOf(long pts) {
+            for (int i = 1; i <= Math.min(sent, SENT); i++) {
+                int at = (sent - i) % SENT;
+                if (sentAt[at] == pts) return sentStart[at];
+            }
+            return latestStart;
+        }
+
         private Pictures(FfDecoder decoder) {
             this.decoder = decoder;
+            FfStream stream = file.streams().get(info.videoTrack());
+            rotation = stream.rotation();
+            pixelAspect = stream.pixelAspect();
         }
 
         @Override
@@ -385,17 +468,25 @@ public final class CgFfmpegDemuxer implements CgDemuxer {
 
         @Override
         public boolean send(@Nullable Packet packet) throws IOException {
-            return decoder.send(packet == null ? null : ((Held) packet).packet);
+            if (packet == null) return decoder.send(null);
+            Held held = (Held) packet;
+            long pts = held.packet.pts();
+            if (!decoder.send(held.packet)) return false;
+            sentAt[sent % SENT] = pts;
+            sentStart[sent % SENT] = latestStart = held.start;
+            sent++;
+            return true;
         }
 
         @Override
         public int decode(CgVideoFrame into) throws IOException {
             if (!decoder.receive(frame)) return decoder.drained() ? -1 : 0;
             if (frame.planes() == 0) throw new IOException("Pictures of a kind that cannot be drawn: " + frame.pixelFormat());
-            long pts = frame.pts() == FfDemuxer.NO_TIME ? 0 : frame.pts() - start;
+            long pts = frame.pts() == FfDemuxer.NO_TIME ? 0 : frame.pts() - startOf(frame.pts());
             into.describe(pts, Math.max(0, frame.duration()), frame.width(), frame.height(), frame.bitDepth());
             into.colour(frame.matrix(), frame.fullRange(), frame.primaries(), frame.transfer(), frame.chromaLocation());
             into.semiPlanar(frame.semiPlanar());
+            into.shape(rotation, pixelAspect, frame.interlaced());
             for (int i = 0; i < frame.planes(); i++) {
                 into.plane(i, frame.planeWidth(i), frame.planeHeight(i), frame.planeBytes(i));
             }

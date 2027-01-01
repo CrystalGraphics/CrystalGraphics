@@ -1,6 +1,7 @@
 package com.crystalgraphics.media.demux;
 
 import com.crystalgraphics.media.CgMediaQuality;
+import com.crystalgraphics.media.CgMediaChapter;
 import com.crystalgraphics.media.CgMediaTrack;
 import com.crystalgraphics.media.video.CgVideoFrame;
 
@@ -9,6 +10,9 @@ import javax.annotation.Nullable;
 import java.io.Closeable;
 import java.io.IOException;
 import java.util.List;
+import java.util.Collections;
+import java.util.Map;
+import java.util.concurrent.Callable;
 
 /**
  * An opened media file as the player reads it: what it holds, its compressed packets in order, and decoders for them.
@@ -116,6 +120,35 @@ public interface CgDemuxer extends Closeable {
     /** A decoder of the audio track, or null where it has none. Call before the first read. */
     @Nullable
     AudioDecoder audio(int sampleRate, int channels) throws IOException;
+
+    /** Tracks the file holds and this cannot decode. */
+    default List<CgMediaTrack> refused() {
+        return List.of();
+    }
+
+    /** Its chapters, timed as the packets are. */
+    default List<CgMediaChapter> chapters() {
+        return List.of();
+    }
+
+    /** The metadata it has, under FFmpeg's keys. */
+    default Map<String, String> tags() {
+        return Collections.emptyMap();
+    }
+
+    /** Its attached cover picture as stored (PNG or JPEG), or null. */
+    @Nullable
+    default byte[] artwork() {
+        return null;
+    }
+
+    /** A language of subtitles kept beside the file, read when first asked for. */
+    record Subtitles(String language, String label, Callable<byte[]> file) {
+    }
+
+    default List<Subtitles> subtitles() {
+        return List.of();
+    }
 
     /** Its audio tracks that decode and its text tracks, in the file's order. */
     default List<CgMediaTrack> tracks() {

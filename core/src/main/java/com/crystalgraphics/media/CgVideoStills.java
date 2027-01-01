@@ -93,8 +93,8 @@ public final class CgVideoStills {
                     decoder.flush();
                 }
                 if (!decode(demuxer, decoder, packet, frame)) break;
-                width = Math.min(WIDTH, frame.width());
-                height = Math.max(1, Math.round(width * frame.height() / (float) frame.width()));
+                width = Math.min(WIDTH, frame.displayWidth());
+                height = Math.max(1, Math.round(width * frame.displayHeight() / (float) frame.displayWidth()));
                 rgba = CgVideoPixels.rgba(frame, width, height);
                 if (!seeks || !blank(rgba)) break;
             }

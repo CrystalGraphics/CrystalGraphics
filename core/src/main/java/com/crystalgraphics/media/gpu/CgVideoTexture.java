@@ -92,8 +92,8 @@ public final class CgVideoTexture {
         CgVideoOverlay overlay = frame.overlay();
         boolean same = frame.serial() == shown && planes[0] != null;
         // Its subtitles' canvas, which may be larger than the frame
-        int across = overlay.canvasWidth() > 0 ? overlay.canvasWidth() : frame.width();
-        int down = overlay.canvasHeight() > 0 ? overlay.canvasHeight() : frame.height();
+        int across = overlay.canvasWidth() > 0 ? overlay.canvasWidth() : frame.displayWidth();
+        int down = overlay.canvasHeight() > 0 ? overlay.canvasHeight() : frame.displayHeight();
         if (frame.planes() == 0 || frame.serial() == shown && overlay.content() == drawnOverlay && colour != null
                 && colour.getWidth() == across && colour.getHeight() == down) return;
         if (material == null) material = CgMaterial.load(SHADER).instance();
@@ -253,5 +253,6 @@ public final class CgVideoTexture {
         }
         float transfer = frame.transfer() == 16 ? 1 : frame.transfer() == 18 ? 2 : 0;
         material.vec4("_Siting", x, y, transfer, frame.primaries() == 9 ? 1 : 0);
+        material.vec4("_Shape", frame.rotation() / 90, frame.interlaced() ? 1 : 0, 1f / frame.height(), 0);
     }
 }

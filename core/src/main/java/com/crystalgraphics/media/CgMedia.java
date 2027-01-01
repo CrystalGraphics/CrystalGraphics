@@ -17,6 +17,10 @@ import java.util.function.Consumer;
 import java.io.Closeable;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.util.Map;
+import java.util.LinkedHashMap;
+import java.util.Collections;
+import java.net.URI;
 
 /**
  * Plays sound and video from a file, a resource id, a {@code data:} URL or a web address, an HLS playlist included.
@@ -86,6 +90,32 @@ public final class CgMedia {
      */
     public static CgMediaPlayer openOnPlay(String url) {
         return open(url, true);
+    }
+
+    /**
+     * As {@link #open(String)} for an address that wants to know who asks: {@code headers} go with every request to its
+     * origin, a stream's segments included, and to no other.
+     *
+     * <pre>{@code
+     * CgMedia.open(url, Map.of("Authorization", "Bearer " + token, "Referer", "https://example.com/"));
+     * }</pre>
+     *
+     * <p>For your application's own addresses. {@link #openFromServer} takes none.</p>
+     */
+    public static CgMediaPlayer open(String url, Map<String, String> headers) {
+        Map<String, String> sent = new LinkedHashMap<>(headers);
+        CgHlsSource at = new CgHlsSource(url.trim(), each -> CgByteSource.open(each,
+                sameOrigin(url.trim(), each) ? sent : Collections.emptyMap()));
+        return player(() -> CgByteSource.open(url, sent), CgMediaCaps.forPath(url), at, true);
+    }
+
+    private static boolean sameOrigin(String of, String other) {
+        try {
+            URI a = URI.create(of), b = URI.create(other);
+            return a.getScheme().equalsIgnoreCase(b.getScheme()) && a.getAuthority().equalsIgnoreCase(b.getAuthority());
+        } catch (RuntimeException unreadable) {
+            return false;
+        }
     }
 
     private static CgMediaPlayer open(String url, boolean onPlay) {

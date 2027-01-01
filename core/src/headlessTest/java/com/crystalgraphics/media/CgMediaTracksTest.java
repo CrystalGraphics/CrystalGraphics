@@ -107,4 +107,31 @@ public class CgMediaTracksTest {
         assertEquals(0, small[2] & 0xFF, 2);
         assertEquals(255, small[3] & 0xFF);
     }
+
+    @Test
+    public void wovenFieldsBlendAndATurnedPictureTurnsClockwise() {
+        CgVideoFrame frame = new CgVideoFrame();
+        frame.describe(0, 0, 4, 4, 8);
+        frame.colour(1, false, 1, 1, 2);
+        frame.plane(0, 4, 4, 16);
+        frame.plane(1, 2, 2, 4);
+        frame.plane(2, 2, 2, 4);
+        frame.shape(0, 1, true);
+        ByteBuffer out = frame.pixels(frame.bytes());
+        for (int i = 0; i < 16; i++) out.put((byte) (i / 4 % 2 == 0 ? 60 : 180));
+        for (int i = 0; i < 8; i++) out.put((byte) 128);
+        out.flip();
+        // A middle line: 60 and 180 blend to 120, limited range
+        assertEquals(121, CgVideoPixels.rgba(frame.copy(), 4, 4)[1 * 16] & 0xFF, 2);
+
+        // Black top half, white bottom half, turned a quarter clockwise: white on the left
+        frame.shape(90, 1, false);
+        out = frame.pixels(frame.bytes());
+        for (int i = 0; i < 16; i++) out.put((byte) (i < 8 ? 16 : 235));
+        for (int i = 0; i < 8; i++) out.put((byte) 128);
+        out.flip();
+        byte[] turned = CgVideoPixels.rgba(frame.copy(), 4, 4);
+        assertEquals(255, turned[0] & 0xFF, 2);
+        assertEquals(0, turned[3 * 4] & 0xFF, 2);
+    }
 }

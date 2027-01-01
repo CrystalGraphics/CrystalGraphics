@@ -15,6 +15,12 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
+import java.util.Map;
+import java.util.HashSet;
+import java.util.HashMap;
+import java.nio.charset.StandardCharsets;
+import java.io.InterruptedIOException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.Locale;
@@ -82,6 +88,9 @@ public final class CgHlsDemuxer implements CgDemuxer {
         private volatile CgFfmpegDemuxer demuxer;
         private long start = Long.MIN_VALUE, last;
         private boolean ended;
+        /* The period the clock was started in, and what each other one's own timestamps are counted from */
+        private long anchor = -1;
+        private final Map<Long, Long> periods = new HashMap<>();
 
         private Input(CgHlsSource source, CgHlsPlaylist playlist, @Nullable CgHlsAbr abr) throws IOException {
             this.source = source;
@@ -118,8 +127,20 @@ public final class CgHlsDemuxer implements CgDemuxer {
                     if (next.leftAt() >= 0 && !closed) continue;
                     throw e;
                 }
-                long packed = next.packedAt();
-                if (packed >= 0) {
+                long packed = next.packedAt(), period = periodOf(sequence);
+                // A recorded stream's clock is its first segment's; a live one's is wherever it is joined
+                if (anchor < 0) anchor = playlist.ended() ? playlist.segments().get(0).period() : period;
+                if (period != anchor) {
+                    // Its timestamps start anywhere: placed where the playlist says this segment falls
+                    long at = live ? micros : timeOf(sequence);
+                    if (packed >= 0) opened.startAt(-at);
+                    else {
+                        Long base = periods.get(period);
+                        if (base == null) periods.put(period, base = opened.startTime() - at);
+                        opened.startAt(base);
+                    }
+                    switched = true;
+                } else if (packed >= 0) {
                     // Separate audio counts on the video's clock, not from wherever its own first segment is
                     if (start == Long.MIN_VALUE) start = main != null ? main.start : packed;
                     opened.startAt(start - packed);
@@ -139,6 +160,21 @@ public final class CgHlsDemuxer implements CgDemuxer {
                 ended = false;
                 return;
             }
+        }
+
+        private long periodOf(long sequence) {
+            long at = sequence - playlist.segments().get(0).sequence();
+            return playlist.segments().get((int) Math.max(0, Math.min(at, playlist.segments().size() - 1))).period();
+        }
+
+        /* Where the playlist says a segment falls */
+        private long timeOf(long sequence) {
+            double at = 0;
+            for (CgHlsPlaylist.Segment segment : playlist.segments()) {
+                if (segment.sequence() >= sequence) break;
+                at += segment.duration();
+            }
+            return (long) (at * 1e6);
         }
 
         /** Reads the next packet, moving to another variant where the stream ended for one. */
@@ -256,6 +292,8 @@ public final class CgHlsDemuxer implements CgDemuxer {
     private volatile Input sound;
     /** The languages of the separate audio, and which {@code sound} reads. */
     private final List<CgHlsPlaylist.Rendition> sounds = new ArrayList<>();
+    private final List<CgHlsPlaylist.Rendition> subtitles = new ArrayList<>();
+    private static final int MOST_SUBTITLES = 8 << 20;
     private int heard, first;
     private final Info info;
     private final boolean live;
@@ -277,6 +315,7 @@ public final class CgHlsDemuxer implements CgDemuxer {
         opening.accept(this::stop);
         master = source;
         CgHlsPlaylist playlist = source.load();
+        subtitles.addAll(playlist.subtitles());
         CgHlsPlaylist.Rendition rendition = null;
         CgHlsAbr moves = null;
         List<CgMediaQuality> offered = new ArrayList<>();
@@ -496,6 +535,33 @@ public final class CgHlsDemuxer implements CgDemuxer {
         return info;
     }
 
+    /** The playlist's subtitle languages, each read from its segments when first shown. Recorded streams only. */
+    @Override
+    public List<Subtitles> subtitles() {
+        if (live) return List.of();
+        List<Subtitles> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (CgHlsPlaylist.Rendition r : subtitles) {
+            if (!seen.add(r.language() + '/' + r.name())) continue;   // the same words offered by another group
+            out.add(new Subtitles(r.language(), label(r), () -> read(r)));
+        }
+        return out;
+    }
+
+    private byte[] read(CgHlsPlaylist.Rendition rendition) throws IOException {
+        CgHlsSource at = master.beside(rendition.uri());
+        List<String> parts = new ArrayList<>();
+        int bytes = 0;
+        for (CgHlsPlaylist.Segment segment : at.load().segments()) {
+            if (closed) throw new InterruptedIOException("closed");
+            byte[] part = at.fetch(segment.at().uri(), segment.at().offset(), segment.at().length(), MOST_SUBTITLES,
+                    source -> { });
+            if ((bytes += part.length) > MOST_SUBTITLES) throw new IOException("Subtitles over " + MOST_SUBTITLES + " bytes");
+            parts.add(new String(part, StandardCharsets.UTF_8));
+        }
+        return CgHlsSubtitles.join(parts, Math.max(0, main.start)).getBytes(StandardCharsets.UTF_8);
+    }
+
     /** A seek here fetches a segment: too much on the variant that plays, not on the smallest. */
     @Override
     public boolean cheapSeeks() {
@@ -597,7 +663,7 @@ public final class CgHlsDemuxer implements CgDemuxer {
     public boolean read(Packet into) throws IOException {
         if (sound == null) {
             if (!main.read(into)) return false;
-            if (abr != null) main.renumber(into);
+            if (abr != null || switched) main.renumber(into);
             if (into.time() != Long.MIN_VALUE) main.last = into.time();
             return true;
         }
@@ -610,7 +676,7 @@ public final class CgHlsDemuxer implements CgDemuxer {
             }
             // Numbered for the language heard, so a queued packet of the one before is dropped
             if (from == sound) CgFfmpegDemuxer.numberFrom(into, AUDIO_BASE + heard - sound.demuxer.info().audioTrack());
-            else if (abr != null) main.renumber(into);
+            else if (abr != null || switched) main.renumber(into);
             else CgFfmpegDemuxer.numberFrom(into, 0);
             if (into.time() != Long.MIN_VALUE) from.last = into.time();
             return true;

@@ -20,7 +20,8 @@ import java.util.Map;
  * else for (CgHlsPlaylist.Segment s : list.segments()) fetch(s.uri());
  * }</pre>
  */
-public record CgHlsPlaylist(List<Variant> variants, List<Rendition> audio, List<Segment> segments, long sequence,
+public record CgHlsPlaylist(List<Variant> variants, List<Rendition> audio, List<Rendition> subtitles,
+                            List<Segment> segments, long sequence,
                             double targetDuration, boolean ended) {
 
     private static final int MOST_SEGMENTS = 100_000;
@@ -48,7 +49,7 @@ public record CgHlsPlaylist(List<Variant> variants, List<Rendition> audio, List<
      * @param iv   the key's initialisation vector as written, or null for the sequence number
      */
     public record Segment(Range at, double duration, @Nullable Range map, @Nullable String key, @Nullable byte[] iv,
-                          long sequence) {
+                          long sequence, long period) {
     }
 
     public boolean master() {
@@ -70,6 +71,8 @@ public record CgHlsPlaylist(List<Variant> variants, List<Rendition> audio, List<
         if (!text.startsWith("#EXTM3U")) throw new IOException("Not an HLS playlist");
         List<Variant> variants = new ArrayList<>();
         List<Rendition> audio = new ArrayList<>();
+        List<Rendition> subtitles = new ArrayList<>();
+        long period = 0;
         List<Segment> segments = new ArrayList<>();
         long sequence = 0, rangeEnd = 0;
         double target = 0, duration = -1;
@@ -92,7 +95,7 @@ public record CgHlsPlaylist(List<Variant> variants, List<Rendition> audio, List<
                 } else if (duration >= 0) {
                     if (segments.size() == MOST_SEGMENTS) throw new IOException("A playlist of over " + MOST_SEGMENTS);
                     segments.add(new Segment(new Range(line, rangeLength < 0 ? 0 : rangeOffset, rangeLength), duration,
-                            map, key, iv, sequence + segments.size()));
+                            map, key, iv, sequence + segments.size(), period));
                     rangeEnd = rangeLength < 0 ? 0 : rangeOffset + rangeLength;
                     duration = -1;
                     rangeLength = -1;
@@ -109,12 +112,19 @@ public record CgHlsPlaylist(List<Variant> variants, List<Rendition> audio, List<
                         audio.add(new Rendition(a.getOrDefault("GROUP-ID", ""), a.get("URI"),
                                 a.getOrDefault("LANGUAGE", ""), a.getOrDefault("NAME", ""), "YES".equals(a.get("DEFAULT")),
                                 original(a)));
+                    } else if ("SUBTITLES".equals(a.get("TYPE")) && a.containsKey("URI")) {
+                        subtitles.add(new Rendition(a.getOrDefault("GROUP-ID", ""), a.get("URI"),
+                                a.getOrDefault("LANGUAGE", ""), a.getOrDefault("NAME", ""), "YES".equals(a.get("DEFAULT")),
+                                false));
                     }
                 }
                 case "#EXTINF" -> duration = Math.max(0, decimal(value.split(",", 2)[0]));
                 case "#EXT-X-TARGETDURATION" -> target = decimal(value);
                 case "#EXT-X-MEDIA-SEQUENCE" -> sequence = number(value);
                 case "#EXT-X-ENDLIST" -> ended = true;
+                // Timestamps start over: numbered so a live window sliding past the tag keeps the count
+                case "#EXT-X-DISCONTINUITY-SEQUENCE" -> period = number(value);
+                case "#EXT-X-DISCONTINUITY" -> period++;
                 case "#EXT-X-BYTERANGE" -> {
                     String[] part = value.split("@", 2);
                     rangeLength = number(part[0]);
@@ -144,7 +154,7 @@ public record CgHlsPlaylist(List<Variant> variants, List<Rendition> audio, List<
                 }
             }
         }
-        return new CgHlsPlaylist(variants, audio, segments, sequence, target, ended);
+        return new CgHlsPlaylist(variants, audio, subtitles, segments, sequence, target, ended);
     }
 
     private static boolean original(Map<String, String> media) {

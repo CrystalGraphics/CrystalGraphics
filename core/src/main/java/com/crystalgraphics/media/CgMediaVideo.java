@@ -6,6 +6,9 @@ import com.crystalgraphics.media.video.CgVideoFrame;
 import com.crystalgraphics.media.video.CgVideoFrameChooser;
 import com.crystalgraphics.media.video.CgVideoOverlay;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
 import javax.annotation.Nullable;
 import java.io.IOException;
 import java.util.ArrayDeque;
@@ -20,6 +23,8 @@ import java.util.function.Consumer;
  * One decode job at a time; the chooser and the free frames are guarded by this.
  */
 final class CgMediaVideo {
+
+    private static final Logger LOG = LogManager.getLogger("CrystalGraphics");
 
     /** One shown and four ahead; one more each time the decode falls behind, up to the most. */
     private static final int FRAMES = 5, MOST_FRAMES = 12;
@@ -72,10 +77,12 @@ final class CgMediaVideo {
     private long grown;
     /** A GPU draws this: frames are staged for upload as they are decoded. */
     volatile boolean staging;
+    /** A decoder broke: what opens from here is the software one, and the next to break ends the player. */
+    private volatile boolean recovered;
 
-    /** A decoder for the same track, for after a suspension. */
+    /** A decoder for the same track, for after a suspension or a failure. */
     interface Reopen {
-        CgDemuxer.VideoDecoder open() throws IOException;
+        CgDemuxer.VideoDecoder open(boolean software) throws IOException;
     }
 
     CgMediaVideo(CgMediaPlayer player, CgDemuxer.VideoDecoder decoder, Reopen reopen, Executor executor) {
@@ -216,14 +223,22 @@ final class CgMediaVideo {
                 return;
             }
             // Beside the demux thread's reads: opening only reads what the file said of the stream
-            if (decoder == null) decoder = reopen.open();
+            if (decoder == null) decoder = reopen.open(recovered);
             int now = player.videoGeneration();
             if (generation != now) restart(now);
             while (!player.videoStopped() && generation == player.videoGeneration() && step()) {
                 // until there is no room or nothing to decode
             }
         } catch (IOException | RuntimeException e) {
-            player.fail(CgMediaError.Code.DECODE, e.getMessage());
+            if (recovered) {
+                player.fail(CgMediaError.Code.DECODE, e.getMessage());
+            } else {
+                // Damaged packets are skipped below this; what gets here broke the decoder, so another starts
+                recovered = true;
+                LOG.warn("The video decoder failed and is opened again in software: {}", e.getMessage());
+                giveBack();
+                player.recover();
+            }
         } finally {
             running = false;
             player.wake();
@@ -338,23 +353,23 @@ final class CgMediaVideo {
     private void subtitle(CgVideoFrame frame) {
         CgMediaAss ass = player.ass();
         if (ass == null || !ass.ready()) frame.overlay().clear();
-        else ass.draw(frame.time(), canvasWidth(frame), canvasHeight(frame), frame.width(), frame.height(),
+        else ass.draw(frame.time(), canvasWidth(frame), canvasHeight(frame), frame.displayWidth(), frame.displayHeight(),
                 player.subtitleLift(), frame.overlay());
     }
 
     /** Subtitles are drawn at the size the picture is shown where that is larger, else the frame's. */
     private int canvasWidth(CgVideoFrame frame) {
         int width = player.shownWidth(), height = player.shownHeight();
-        return enlarged(frame, width, height) ? Math.round(width * fit(width, height)) : frame.width();
+        return enlarged(frame, width, height) ? Math.round(width * fit(width, height)) : frame.displayWidth();
     }
 
     private int canvasHeight(CgVideoFrame frame) {
         int width = player.shownWidth(), height = player.shownHeight();
-        return enlarged(frame, width, height) ? Math.round(height * fit(width, height)) : frame.height();
+        return enlarged(frame, width, height) ? Math.round(height * fit(width, height)) : frame.displayHeight();
     }
 
     private static boolean enlarged(CgVideoFrame frame, int width, int height) {
-        return width > 0 && height > 0 && (width > frame.width() || height > frame.height());
+        return width > 0 && height > 0 && (width > frame.displayWidth() || height > frame.displayHeight());
     }
 
     /** No larger than 4K, keeping its shape. */

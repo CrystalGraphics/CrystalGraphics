@@ -25,6 +25,7 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
@@ -171,6 +172,8 @@ public final class CgMediaPlayer implements AutoCloseable {
     private CgMediaThumbnails thumbnails;
     /** The audio stream played, or being changed to; {@code decoderStream} is the one {@code decoder} reads. */
     private int audioStream = -1, decoderStream = -1;
+    private boolean soundRecovered;
+    private List<CgMediaTrack> unsupported = Collections.emptyList();
     /** Opened by the demux thread for a change of track, taken at the next restart. */
     @Nullable
     private CgDemuxer.AudioDecoder nextDecoder;
@@ -566,7 +569,7 @@ public final class CgMediaPlayer implements AutoCloseable {
         CgVideoFrame shown = frames == null ? null : frames.copyShown();
         return CgJob.run(() -> {
             if (shown == null) throw new IllegalStateException("no picture has shown yet");
-            int width = shown.width(), height = shown.height();
+            int width = shown.displayWidth(), height = shown.displayHeight();
             return new CgMediaPicture(width, height, CgVideoPixels.rgba(shown, width, height));
         });
     }
@@ -582,6 +585,37 @@ public final class CgMediaPlayer implements AutoCloseable {
         if (released) made.release();
         if (duration() > 0 || released) thumbnails = made;
         return made;
+    }
+
+    /**
+     * What the file holds that will not play, for saying why something is missing: a codec the engine has no decoder
+     * for. The rest of the file plays; where nothing would, the player raises {@code error} instead.
+     *
+     * <pre>{@code
+     * for (CgMediaTrack track : player.unsupportedTracks()) note(track.kind() + " " + track.codec() + " is not played");
+     * }</pre>
+     */
+    public synchronized List<CgMediaTrack> unsupportedTracks() {
+        return unsupported;
+    }
+
+    /** The file's chapters, in order; empty where it has none. */
+    public synchronized List<CgMediaChapter> chapters() {
+        return demuxer == null || released ? Collections.emptyList() : demuxer.chapters();
+    }
+
+    /**
+     * What the file says of itself: {@code title}, {@code artist}, {@code album}, {@code album_artist}, {@code composer},
+     * {@code genre}, {@code date}, {@code track}, {@code disc}, {@code comment}, those it has.
+     */
+    public synchronized Map<String, String> tags() {
+        return demuxer == null || released ? Collections.emptyMap() : demuxer.tags();
+    }
+
+    /** The cover a sound file carries, as the picture file it is (PNG or JPEG); null where it has none. */
+    @Nullable
+    public synchronized byte[] artwork() {
+        return demuxer == null || released ? null : demuxer.artwork();
     }
 
     public synchronized List<CgMediaTrack> audioTracks() {
@@ -910,6 +944,19 @@ public final class CgMediaPlayer implements AutoCloseable {
         return !released && demuxer != null && asked != generation;
     }
 
+    /** Starts again where it is, after a decoder broke: a new generation, for the demux thread to act on. */
+    void recover() {
+        synchronized (this) {
+            // A suspended player has no decoders, and opens them anew when resumed
+            if (released || error != null || suspended) return;
+            // A seek somebody is waiting for is still told when it lands
+            boolean told = seeking && !quietSeek;
+            seekLocked(seeking ? seekTo : currentTime());
+            quietSeek = !told;
+        }
+        wake.run();
+    }
+
     /** Opens the decoder a change of audio track asked for: the demuxer is this thread's. */
     private void changeTrack(CgDemuxer file) {
         int wanted;
@@ -940,7 +987,27 @@ public final class CgMediaPlayer implements AutoCloseable {
 
     private void open() throws IOException {
         Opened opened = opener.open(this::opening, startingLines);
-        CgDemuxer.AudioDecoder sounds = opened.demuxer().audio(RATE, CHANNELS);
+        CgDemuxer.AudioDecoder sounds = null;
+        int playing = -1;
+        IOException refused = null;
+        try {
+            sounds = opened.demuxer().audio(RATE, CHANNELS);
+            playing = opened.demuxer().info().audioTrack();
+        } catch (IOException e) {
+            refused = e;
+            // The file's other sound, or none: the silent clock carries the picture
+            for (CgMediaTrack track : opened.demuxer().tracks()) {
+                if (sounds != null || track.kind() != CgMediaTrack.Kind.AUDIO) continue;
+                if (track.stream() == opened.demuxer().info().audioTrack()) continue;
+                try {
+                    sounds = opened.demuxer().audio(track.stream(), RATE, CHANNELS);
+                    playing = track.stream();
+                } catch (IOException other) {
+                    LOG.warn("Audio track {} will not play: {}", track.stream(), other.getMessage());
+                }
+            }
+            LOG.warn("The sound will not play as chosen: {}", e.getMessage());
+        }
         CgDemuxer.VideoDecoder images = null;
         int threads = 1;
         try {
@@ -952,6 +1019,7 @@ public final class CgMediaPlayer implements AutoCloseable {
             if (sounds == null) throw e;
             LOG.warn("The picture will not play: {}", e.getMessage());
         }
+        if (sounds == null && images == null && refused != null) throw refused;
         synchronized (this) {
             demuxer = opened.demuxer();
             source = opened.source();
@@ -959,11 +1027,12 @@ public final class CgMediaPlayer implements AutoCloseable {
             output.decoder(sounds);
             if (images != null) {
                 int count = threads;
-                video = new CgMediaVideo(this, images, () -> opened.demuxer().video(count, MAX_PIXELS), pictures);
+                video = new CgMediaVideo(this, images, software -> software
+                        ? opened.demuxer().softwareVideo(count, MAX_PIXELS) : opened.demuxer().video(count, MAX_PIXELS), pictures);
             }
             lastSeen = nanos.getAsLong();
             info = demuxer.info();
-            audioStream = decoderStream = info.audioTrack();
+            audioStream = decoderStream = playing;
             List<CgMediaTrack> heard = new ArrayList<>(), seen = new ArrayList<>(1);
             for (CgMediaTrack track : demuxer.tracks()) {
                 if (track.kind() == CgMediaTrack.Kind.AUDIO) heard.add(track);
@@ -971,8 +1040,12 @@ public final class CgMediaPlayer implements AutoCloseable {
                 else if (track.codec().equals("ass")) text.add(track, demuxer.codecData(track.stream()), demuxer::fonts);
                 else text.add(track);
             }
+            unsupported = demuxer.refused();
             pictured = Collections.unmodifiableList(seen);
             audio = Collections.unmodifiableList(heard);
+            for (CgDemuxer.Subtitles beside : demuxer.subtitles()) {
+                addTextTrackOnDemand(beside.file(), beside.language(), beside.label());
+            }
             state = ReadyState.HAVE_METADATA;
             emit(CgMediaEvent.DURATIONCHANGE);
             emit(CgMediaEvent.LOADEDMETADATA);
@@ -1240,7 +1313,16 @@ public final class CgMediaPlayer implements AutoCloseable {
         try {
             return output.pump(info.duration(), video != null) || pumped;
         } catch (IOException e) {
-            fail(CgMediaError.Code.DECODE, e.getMessage());
+            if (soundRecovered) {
+                fail(CgMediaError.Code.DECODE, e.getMessage());
+            } else {
+                soundRecovered = true;
+                LOG.warn("The sound decoder failed and is opened again: {}", e.getMessage());
+                synchronized (this) {
+                    decoderStream = -1;   // opened again by the demux thread's change of track
+                }
+                recover();
+            }
             return false;
         }
     }
