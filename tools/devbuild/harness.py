@@ -33,6 +33,7 @@ ROOT = Path(javac.ROOT)
 LAUNCH = ROOT / "build" / "devbuild" / "launch.json"
 COPIES = ROOT / "build" / "run-copies"
 TABLE = ROOT / ".gradle" / "output-locks.txt"
+SHARED = ROOT / "build" / "devbuild" / "cds"
 
 
 def build(properties):
@@ -215,6 +216,44 @@ def copy(classpath, pack=False):
     return out
 
 
+def libraries(classpath):
+    """The jars no edit here rewrites: everything from outside the checkout."""
+    return [str(path) for path in map(Path, classpath) if ROOT not in path.parents and path.is_file()]
+
+
+def shared_archive(launch, jars):
+    """Where Java's class archive for these libraries belongs: another JDK, jar or JVM option is another file."""
+    seen = [*launch["jvmArgs"]]
+    for path in (launch["java"], *jars):
+        stat = os.stat(path)
+        seen.append(f"{path}|{stat.st_mtime_ns}|{stat.st_size}")
+    return SHARED / ("libraries-" + hashlib.sha1("\n".join(seen).encode()).hexdigest()[:16] + ".jsa")
+
+
+def dump(launch, jars, listed, archive):
+    """Builds `archive` from the class list a run left, of Java's and the libraries' classes alone, so it holds through
+    every edit here. Half a second off each later start. Returns False where this Java cannot."""
+    # A line with a source is a class another loader defined, which the dump refuses
+    rows = [row for row in listed.read_text(encoding="utf-8", errors="replace").splitlines() if "source:" not in row]
+    listed.write_text("\n".join(rows) + "\n", encoding="utf-8")
+    args, part = listed.with_suffix(".args"), listed.with_suffix(".part")
+    joined = os.pathsep.join(jars).replace("\\", "/")
+    args.write_text(f'-cp "{joined}"\n', encoding="utf-8")
+    done = subprocess.run([launch["java"], *launch["jvmArgs"], "-Xshare:dump", f"-XX:SharedClassListFile={listed}",
+                           f"-XX:SharedArchiveFile={part}", "-XX:+AOTClassLinking", "-Xlog:disable", f"@{args}"],
+                          cwd=launch["dir"], capture_output=True)
+    args.unlink(missing_ok=True)
+    if done.returncode or not part.is_file():
+        part.unlink(missing_ok=True)
+        return False
+    os.replace(part, archive)
+    for old in SHARED.glob("libraries-*"):
+        if old.stem.split(".")[0] != archive.stem:
+            with contextlib.suppress(OSError):
+                old.unlink()
+    return True
+
+
 def own_copies(recorded, given):
     """The recorded JVM options, the engines folder among them copied as the classpath is."""
     out = []
@@ -272,9 +311,20 @@ def main():
     held = time.time()
     with reading(launch["classpath"]):
         seen["waited"] = seen.get("waited", 0.0) + time.time() - held
-        entries = copy(launch["classpath"], pack=True)
-        classpath = os.pathsep.join(javac.ahead(str(LAUNCH), launch, packed) + entries).replace("\\", "/")
+        jars = libraries(launch["classpath"])
+        entries = copy([entry for entry in launch["classpath"] if str(Path(entry)) not in jars], pack=True)
+        # The libraries first: Java takes the class archive only where the classpath starts as it did when dumped
+        classpath = os.pathsep.join(jars + javac.ahead(str(LAUNCH), launch, packed) + entries).replace("\\", "/")
         options = own_copies(launch["jvmArgs"], jvm)
+    archive, classes = shared_archive(launch, jars), None
+    # A run naming an archive of its own takes neither
+    if not any("AOT" in a or "Shar" in a or "Xshare" in a for a in [*options, *jvm]):
+        if archive.is_file():
+            options += [f"-XX:SharedArchiveFile={archive}", "-Xlog:cds=off,aot=off"]
+        elif not archive.with_suffix(".failed").exists():
+            SHARED.mkdir(parents=True, exist_ok=True)
+            classes = archive.with_name(f"{archive.stem}.{os.getpid()}.lst")
+            options += [f"-XX:DumpLoadedClassList={classes}"]
     # An argument file: the classpath alone is longer than Windows lets a command be
     with tempfile.NamedTemporaryFile("w", suffix=".args", delete=False, encoding="utf-8") as listed:
         listed.write(f'-cp "{classpath}"\n')
@@ -287,7 +337,13 @@ def main():
         if newer:
             print(f"harness: {os.path.relpath(newer, ROOT)} is newer than the build; --build to include it", flush=True)
         prune()
-        sys.exit(game.wait())
+        code = game.wait()
+        if classes is not None and classes.is_file():
+            if not archive.is_file() and not dump(launch, jars, classes, archive) and code == 0:
+                print("harness: this Java made no class archive; starting without one", flush=True)
+                archive.with_suffix(".failed").touch()
+            classes.unlink(missing_ok=True)
+        sys.exit(code)
     finally:
         os.unlink(listed.name)
 

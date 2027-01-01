@@ -69,6 +69,7 @@ python -I CrystalGraphics/tools/devbuild/harness.py -Dcrystalgraphics.harness.ba
 | Shaders, stylesheets, other assets | **no build**: read from the source `resources` folders and hot reloaded, so save while the window is open |
 | Arguments | `-D`, `-X` and agents go to the JVM; `-P` (`cgExample`, `harness.assetRoots`) to Gradle, and builds; the rest to the scene |
 | Classpath | folders of classes are packed into jars: Java checks every folder ahead of a class on disk, and a dozen of them cost a fifth of the start |
+| Class archive | Java's and the libraries' classes are kept ready in `build/devbuild/cds/`, about half a second a start. The first launch after a dependency or JDK change makes it as the game closes; no edit here stales it. Delete the folder if Java misbehaves at start |
 | Builds beside it | safe: it runs from its own copy and takes Gradle's output locks while copying |
 | Launches and builds at once | a launch never waits for a compile, only for its write. Two builds take turns, and the second compiles only what the first did not |
 | VFX kits | the engine's `gokukit` (with its actor prefabs) and the kit folders: mounted only for a scene whose descriptor says `.playsKits()`; `gokukit` alone with `.usesEngineKit()` |
