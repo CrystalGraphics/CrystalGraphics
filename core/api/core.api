@@ -15031,6 +15031,7 @@ com/crystalgraphics/render/draw/CgChunkBuilder
   method public begin (III)Lcom/crystalgraphics/render/draw/CgChunkBuilder;
   method public bounds (FFFF)Lcom/crystalgraphics/render/draw/CgChunkBuilder;
   method public buffer (Lcom/crystalgraphics/render/shader/CgBindingModel$Slot;Lcom/crystalgraphics/render/draw/CgBufferHandle;)Lcom/crystalgraphics/render/draw/CgChunkBuilder;
+  method public copy (Lcom/crystalgraphics/render/draw/CgDrawChunk;I)Lcom/crystalgraphics/render/draw/CgDrawChunk;
   method public countAt (J)Lcom/crystalgraphics/render/draw/CgChunkBuilder;
   method public data ()[F
   method public draw (Lcom/crystalgraphics/render/draw/CgPipeline;Lcom/crystalgraphics/render/draw/CgMaterialBindings;)Lcom/crystalgraphics/render/draw/CgChunkBuilder;
@@ -15100,6 +15101,7 @@ com/crystalgraphics/render/draw/CgDrawChunk
   method public indirectMode (I)Lcom/crystalgraphics/render/draw/CgIndirect;
   method public indirectOffset (I)J
   method public instances (I)I
+  method public kept ()Lcom/crystalgraphics/render/draw/CgDrawChunk;
   method public kind (I)Lcom/crystalgraphics/render/draw/CgInstanceKind;
   method public mesh (I)Lcom/crystalgraphics/api/mesh/CgMesh;
   method public objects (I)Lcom/crystalgraphics/render/draw/CgBufferHandle;
@@ -15813,6 +15815,7 @@ com/crystalgraphics/render/graph/CgRecording
   method public include (Lcom/crystalgraphics/render/graph/CgFrame;)Lcom/crystalgraphics/render/graph/CgPass$Include;
   method public includeAgain (Lcom/crystalgraphics/render/graph/CgFrame;Z)Lcom/crystalgraphics/render/graph/CgPass$Include;
   method public isSealed ()Z
+  method public lendChunks ()Lcom/crystalgraphics/render/draw/CgChunkBuilder;
   method public operations ()I
   method public pass (I)Lcom/crystalgraphics/render/graph/CgPass;
   method public passCount ()I
@@ -15825,6 +15828,7 @@ com/crystalgraphics/render/graph/CgRecording
   method public release (Lcom/crystalgraphics/render/graph/CgGraphTexture;)V
   method public reset ()V
   method public resize (Lcom/crystalgraphics/render/graph/CgGraphBuffer;Lcom/crystalgraphics/render/graph/CgBufferDesc;)Lcom/crystalgraphics/render/graph/CgGraphBuffer;
+  method public returnChunks (Lcom/crystalgraphics/render/draw/CgChunkBuilder;)V
   method public scratch (Ljava/lang/String;IILcom/crystalgraphics/platform/rhi/format/CgFormat;)Lcom/crystalgraphics/render/graph/CgGraphTexture;
   method public scratch (Ljava/lang/String;JLcom/crystalgraphics/render/graph/CgBufferUsage;)Lcom/crystalgraphics/render/graph/CgGraphBuffer;
   method public seal ()Lcom/crystalgraphics/render/graph/CgRecording;
@@ -18535,6 +18539,7 @@ com/crystalgraphics/render/ui/CgUiRecorder
   method public abandon ()V
   method public add (Lcom/crystalgraphics/render/draw/CgDrawChunk;)V
   method public begin (Lcom/crystalgraphics/render/graph/CgRecording;Lcom/crystalgraphics/render/graph/CgGraphTexture;Lcom/crystalgraphics/render/graph/CgLoad;Lcom/crystalgraphics/camera/CgCamera;)V
+  method public copy (Lcom/crystalgraphics/render/draw/CgDrawChunk;I)Lcom/crystalgraphics/render/draw/CgDrawChunk;
   method public draw (Lcom/crystalgraphics/render/draw/CgInstanceKind;Lcom/crystalgraphics/api/material/CgMaterialInterface;Lcom/crystalgraphics/api/state/CgRenderState;Lcom/crystalgraphics/api/texture/CgTexture;Lcom/crystalgraphics/api/texture/CgSampler;I[FIIFFFF)V
   method public end ()V
   method public land ()V

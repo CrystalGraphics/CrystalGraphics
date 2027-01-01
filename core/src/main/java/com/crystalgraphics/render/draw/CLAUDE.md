@@ -15,7 +15,7 @@ recorder will run on a UI document's own thread (`render-graph` §3.1); GL happe
 | `CgBindlessTextures` | each texture's index in the device's bindless heap: an engine texture's reference, kept while its storage moves (Unreal's texture reference), a graph texture's own storage's index | render thread |
 | `CgExecutedBlocks` | blocks whose indices are known only as their pass executes (a draw's per-frame version, a dispatch's values, the view's textures), written then into a ring of their own (Unreal's render-graph uniform buffer) | render thread; one per encoder |
 | `CgPassConstants` | the pass's view and environment blocks (`CgViewBlock`, `CgEnvironmentBlock`) as a value, one per pass | any |
-| `CgDrawChunk` / `CgChunkBuilder` | a run of draws under one property state (spatial, clip, effect node), with its instance records per kind and bounds per draw — Blink's paint chunk. A recording's own builder (`CgChunkBuilder.pooling`) refills its chunks after the recording's reset; `with` copies one that must outlive it | the builder: one recorder; the chunk: any, once ended |
+| `CgDrawChunk` / `CgChunkBuilder` | a run of draws under one property state (spatial, clip, effect node), with its instance records per kind and bounds per draw — Blink's paint chunk. A recording's own builder (`CgChunkBuilder.pooling`) refills its chunks after the recording's reset; `kept` copies one that must outlive it; `copy` refills one from a kept chunk | the builder: one recorder; the chunk: any, once ended |
 | `CgOrder`, `CgBatcher` | `LOOKBACK` (painter's order, WebRender's lookback, never across a domain) or `SORTED` (by the recorder's key, stable); the batcher groups a pass's draws by pipeline + snapshot + kind + mesh | the frame builder's |
 
 ```java
