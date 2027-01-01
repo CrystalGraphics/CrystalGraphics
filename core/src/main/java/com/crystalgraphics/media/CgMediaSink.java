@@ -17,6 +17,10 @@ interface CgMediaSink {
     int RATE = 48_000;
     int CHANNELS = 2;
 
+    /** Takes back {@link #spatial}: heard everywhere again. */
+    default void unplaced(CgPcmVoice voice) {
+    }
+
     /** How many channels it would have: {@link #CHANNELS}, or 6 or 8 where the output is surround. */
     default int channels() {
         return CHANNELS;
@@ -63,6 +67,11 @@ interface CgMediaSink {
         @Override
         public int channels() {
             return device.channels();
+        }
+
+        @Override
+        public synchronized void unplaced(CgPcmVoice voice) {
+            queue.unplaced(voice);
         }
 
         @Override

@@ -67,6 +67,8 @@ public final class CgMediaQueue {
     private int aheadAt = -1;
     /* The next has been told to start: on the sample, or fading in */
     private boolean handing;
+    /* Files in a row that would not play, so that a queue of none but those stops */
+    private int failed;
 
     public CgMediaQueue(Function<String, CgMediaPlayer> opener) {
         this(opener, CgJobLoop.current()::post, new Random());
@@ -260,9 +262,13 @@ public final class CgMediaQueue {
         if (released || of != current) return;
         int to = following();
         if (of.error() != null) {
-            if (to >= 0 && to != at) ask(of, () -> go(following()));
+            if (to >= 0 && to != at && failed < items.size()) ask(of, () -> {
+                failed++;
+                go(following());
+            });
             return;
         }
+        if (of.currentTime() > 0) failed = 0;
         if (of.ended()) {
             if (to >= 0) ask(of, () -> go(following()));
             else playing = false;

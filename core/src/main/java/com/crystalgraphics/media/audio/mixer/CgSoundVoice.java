@@ -81,7 +81,9 @@ public final class CgSoundVoice implements CgAudioSource {
             }
             float t = (float) (pos - i);
             int a = (int) i * channels, b = a + channels;
-            for (int c = 0; c < outChannels; c++) {
+            // Into a surround buffer, mono and stereo stay at the front
+            int filled = channels >= outChannels ? outChannels : Math.min(2, outChannels);
+            for (int c = 0; c < filled; c++) {
                 int sc = c % channels;
                 out[f * outChannels + c] += (pcm[a + sc] + (pcm[b + sc] - pcm[a + sc]) * t) * scale;
             }

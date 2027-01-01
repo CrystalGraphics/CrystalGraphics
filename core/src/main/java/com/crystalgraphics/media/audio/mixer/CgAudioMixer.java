@@ -193,6 +193,17 @@ public final class CgAudioMixer {
     }
 
     /** Scales {@code source}'s pitch from the next buffer: doppler. */
+    /** Back to playing everywhere, as it did before {@link #spatial}: both channels, unfiltered. */
+    public void unplaced(CgAudioSource source) {
+        for (int i = 0; i < voices.length; i++) {
+            if (voices[i] != source) continue;
+            spatial[i] = false;
+            filtered[i] = 0;
+            lowPass[i] = CgSoundAttenuation.MAX_FILTER_HZ;
+            send[i] = 0;
+        }
+    }
+
     public void pitch(CgAudioSource source, float scale) {
         for (int i = 0; i < voices.length; i++) if (voices[i] == source) source.pitch(scale);
     }

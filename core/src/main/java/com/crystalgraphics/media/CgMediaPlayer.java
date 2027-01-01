@@ -1081,6 +1081,10 @@ public final class CgMediaPlayer implements AutoCloseable {
     }
 
     /* A screen's: where its sound is heard from */
+    synchronized void unplace() {
+        output.unplace();
+    }
+
     synchronized void place(float left, float right, float lowPass, float send) {
         output.place(left, right, lowPass, send);
     }

@@ -8,6 +8,7 @@ import org.junit.Test;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
@@ -56,7 +57,7 @@ public class CgMediaSyncTest {
             long due = nanos * 48 / 1_000_000;
             if (voice == null || due <= rendered) return;
             int frames = (int) Math.min(due - rendered, 512);
-            java.util.Arrays.fill(out, 0);
+            Arrays.fill(out, 0);
             voice.render(out, 0, frames, 2, 48_000, 1);
             for (int i = 0; i < frames; i++) {
                 if (Math.abs(out[i * 2]) < 0.2f) {

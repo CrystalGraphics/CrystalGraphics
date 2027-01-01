@@ -459,7 +459,7 @@ public final class CgRasterPass extends CgPass {
         depth = texture;
         depthNamed = true;
         depthLoad = load;
-        depthAccess = java.util.Objects.requireNonNull(access, "access");
+        depthAccess = Objects.requireNonNull(access, "access");
         this.load = CgLoad.of(colorLoad, depthLoad);
         return this;
     }
@@ -555,7 +555,7 @@ public final class CgRasterPass extends CgPass {
     /** How its draws may be reordered for batching: {@link CgOrder#SORTED} unless set. */
     public CgRasterPass order(CgOrder order) {
         declaring();
-        this.order = java.util.Objects.requireNonNull(order, "order");
+        this.order = Objects.requireNonNull(order, "order");
         return this;
     }
 

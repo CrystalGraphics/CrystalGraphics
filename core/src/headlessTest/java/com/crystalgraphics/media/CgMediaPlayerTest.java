@@ -124,7 +124,7 @@ public class CgMediaPlayerTest {
             screen.speaker(20, 0, 0).hear(ears);
             assertTrue("one each side", sink.left > 0.1f && sink.right > 0.1f);
         }
-        assertEquals("heard everywhere once the screen is gone", 1f, sink.left, 0);
+        assertTrue("heard everywhere once the screen is gone", sink.everywhere);
     }
 
     @Test
@@ -705,6 +705,7 @@ public class CgMediaPlayerTest {
     private static final class Heard implements CgMediaSink {
         private final CgMediaSink under;
         private float left = 1, right = 1;
+        private boolean everywhere;
 
         private Heard(CgMediaSink under) {
             this.under = under;
@@ -729,6 +730,13 @@ public class CgMediaPlayerTest {
         public void spatial(CgPcmVoice voice, float left, float right, float lowPassHz, float reverbSend) {
             this.left = left;
             this.right = right;
+            everywhere = false;
+        }
+
+        @Override
+        public void unplaced(CgPcmVoice voice) {
+            left = right = 1;
+            everywhere = true;
         }
 
         @Override

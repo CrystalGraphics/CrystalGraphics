@@ -93,7 +93,7 @@ public final class CgMediaScreen implements AutoCloseable {
     /** Moves the speakers: call before adding them again. Its sound is heard everywhere until then. */
     public CgMediaScreen clearSpeakers() {
         speakers.clear();
-        player.place(1, 1, CgSoundAttenuation.MAX_FILTER_HZ, 0);
+        player.unplace();
         return this;
     }
 

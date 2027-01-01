@@ -94,12 +94,12 @@ public final class Lwjgl3AudioOutput implements CgAudioOutput {
         private boolean started;
         private int underruns;
         private String lost = "playing";
-        /* The default when this opened, if it is to follow it; asked again about once a second, as Minecraft does */
-        private final String opened;
-        private long writes;
+        /* Asks for the system's default about once a second, as Minecraft does, off the audio thread: it allocates */
+        private final Thread watcher;
+        private volatile boolean moved;
 
         Stream(Format format, long device, long context, boolean disconnect, String opened) {
-            this.opened = opened;
+            watcher = opened == null ? null : watch(opened);
             this.format = format;
             this.device = device;
             this.context = context;
@@ -110,6 +110,20 @@ public final class Lwjgl3AudioOutput implements CgAudioOutput {
             idle = new int[format.buffers()];
             for (int i = 0; i < buffers.length; i++) idle[idleCount++] = buffers[i] = AL10.alGenBuffers();
             pcm = MemoryUtil.memAllocShort(format.frames() * format.channels());
+        }
+
+        private Thread watch(String opened) {
+            Thread thread = new Thread(() -> {
+                try {
+                    while (opened.equals(defaultDevice())) Thread.sleep(1000);
+                    moved = true;
+                } catch (InterruptedException closed) {
+                    // The stream closed
+                }
+            }, "crystalgraphics-audio-device");
+            thread.setDaemon(true);
+            thread.start();
+            return thread;
         }
 
         @Override
@@ -123,8 +137,7 @@ public final class Lwjgl3AudioOutput implements CgAudioOutput {
                 lost = "the device disconnected";
                 return false;
             }
-            if (opened != null && ++writes % (format.sampleRate() / format.frames()) == 0
-                    && !opened.equals(defaultDevice())) {
+            if (moved) {
                 lost = "the system's default output changed";
                 return false;
             }
@@ -164,6 +177,7 @@ public final class Lwjgl3AudioOutput implements CgAudioOutput {
 
         @Override
         public void close() {
+            if (watcher != null) watcher.interrupt();
             AL10.alSourceStop(source);
             AL10.alSourcei(source, AL10.AL_BUFFER, 0);
             AL10.alDeleteSources(source);

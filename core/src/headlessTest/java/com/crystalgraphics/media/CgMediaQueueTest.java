@@ -41,7 +41,7 @@ public class CgMediaQueueTest {
         opened.add(url);
         double seconds = url.startsWith("long") ? 3 : 1;
         CgMediaPlayer player = new CgMediaPlayer(opening -> {
-            CgByteSource source = CgByteSource.of(second(seconds));
+            CgByteSource source = CgByteSource.of(url.startsWith("bad") ? new byte[64] : second(seconds));
             return new CgMediaPlayer.Opened(CgFfmpegDemuxer.open(source), source);
         }, sink, () -> nanos, Runnable::run, () -> { }, Runnable::run);
         players.add(player);
@@ -120,6 +120,15 @@ public class CgMediaQueueTest {
         }
         assertEquals(4, heard.size());
         assertEquals(4, heard.stream().distinct().count());
+        queue.release();
+    }
+
+    @Test
+    public void aQueueOfNothingThatPlaysStops() {
+        CgMediaQueue queue = queue("bad a", "bad b").repeat(CgMediaQueue.Repeat.ALL);
+        queue.play();
+        run(1.0);
+        assertTrue("opened " + opened.size(), opened.size() <= 5);
         queue.release();
     }
 

@@ -35,7 +35,7 @@ public final class CgAudioQueue implements AutoCloseable {
 
     private static final int PLAY = 0, STOP = 1, GAIN = 2, PAUSE = 3, SPATIAL = 4, PITCH = 5;
     private static final int SIZE = 1024;
-    private static final int PLAY_AFTER = 6;
+    private static final int PLAY_AFTER = 6, UNPLACED = 7;
 
     private final CgAudioDevice device;
     /** The mixer's group its voices are in. */
@@ -96,6 +96,10 @@ public final class CgAudioQueue implements AutoCloseable {
         lowPass[i] = lowPassHz;
         sends[i] = reverbSend;
         publish();
+    }
+
+    public void unplaced(CgAudioSource source) {
+        if (write(UNPLACED, source, 0, false) >= 0) publish();
     }
 
     public void pitch(CgAudioSource source, float scale) {
@@ -161,6 +165,7 @@ public final class CgAudioQueue implements AutoCloseable {
                 case GAIN -> mixer.gain(s, values[i]);
                 case SPATIAL -> mixer.spatial(s, values[i], right[i], lowPass[i], sends[i]);
                 case PITCH -> mixer.pitch(s, values[i]);
+                case UNPLACED -> mixer.unplaced(s);
                 case PAUSE -> mixer.paused(group, flags[i]);
                 default -> { }
             }

@@ -141,6 +141,15 @@ final class CgMediaAudio {
         if (started) sink.gain(voice, gain);
     }
 
+    void unplace() {
+        if (!placed) return;
+        placed = false;
+        left = right = 1;
+        lowPass = CgSoundAttenuation.MAX_FILTER_HZ;
+        send = 0;
+        if (started) sink.unplaced(voice);
+    }
+
     void place(float left, float right, float lowPass, float send) {
         if (placed && left == this.left && right == this.right && lowPass == this.lowPass && send == this.send) return;
         placed = true;
