@@ -59,12 +59,14 @@ com/crystalgraphics/platform/CgMediaControls
   field public,static,final STOP I
   method public,static artwork ([B)V
   method public,static clear ()V
+  method public,static keepAwake (Lcom/crystalgraphics/platform/CgMediaControls$Wake;)V
   method public,static poll ()Lcom/crystalgraphics/platform/CgMediaControls$Press;
   method public,static show (Lcom/crystalgraphics/platform/CgMediaControls$Showing;)V
 com/crystalgraphics/platform/CgMediaControls$Host
   access public,abstract,interface
   extends java/lang/Object
   field public,static,final NONE Lcom/crystalgraphics/platform/CgMediaControls$Host;
+  method public keepAwake (Lcom/crystalgraphics/platform/CgMediaControls$Wake;)V
   method public,abstract artwork ([B)V
   method public,abstract clear ()V
   method public,abstract poll ()Lcom/crystalgraphics/platform/CgMediaControls$Press;
@@ -90,6 +92,14 @@ com/crystalgraphics/platform/CgMediaControls$Showing
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/platform/CgMediaControls$Wake
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final DISPLAY Lcom/crystalgraphics/platform/CgMediaControls$Wake;
+  field public,static,final NOT Lcom/crystalgraphics/platform/CgMediaControls$Wake;
+  field public,static,final SYSTEM Lcom/crystalgraphics/platform/CgMediaControls$Wake;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/platform/CgMediaControls$Wake;
+  method public,static values ()[Lcom/crystalgraphics/platform/CgMediaControls$Wake;
 com/crystalgraphics/platform/CgPlatform
   access public,final
   extends java/lang/Object

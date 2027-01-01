@@ -11362,6 +11362,13 @@ com/crystalgraphics/media/CgMedia
   method public,static openFromServer (Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public,static openOnPlay (Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public,static warm ()V
+com/crystalgraphics/media/CgMediaAnalyser
+  access public,final
+  extends java/lang/Object
+  method public <init> (Lcom/crystalgraphics/media/CgMediaPlayer;I)V
+  method public bins ()I
+  method public spectrum ([F)V
+  method public waveform ([F)V
 com/crystalgraphics/media/CgMediaCaps
   access public,final,record
   extends java/lang/Record
@@ -11470,9 +11477,13 @@ com/crystalgraphics/media/CgMediaPlayer
   method public addTextTrackFromServer (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public addTextTrackOnDemand (Ljava/util/concurrent/Callable;Ljava/lang/String;Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public artwork ()[B
+  method public audioDelay ()D
+  method public audioDelay (D)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public audioTrack ()I
   method public audioTrack (I)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public audioTracks ()Ljava/util/List;
+  method public boost ()D
+  method public boost (D)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public buffered ()D
   method public chapters ()Ljava/util/List;
   method public close ()V
@@ -11495,6 +11506,8 @@ com/crystalgraphics/media/CgMediaPlayer
   method public loop (Z)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public muted ()Z
   method public muted (Z)Lcom/crystalgraphics/media/CgMediaPlayer;
+  method public normaliseLoudness (Z)Lcom/crystalgraphics/media/CgMediaPlayer;
+  method public normalisesLoudness ()Z
   method public on (Lcom/crystalgraphics/media/CgMediaEvent;Ljava/lang/Runnable;)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public onEvent (Ljava/util/function/Consumer;)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public pause ()Lcom/crystalgraphics/media/CgMediaPlayer;
@@ -11509,12 +11522,15 @@ com/crystalgraphics/media/CgMediaPlayer
   method public quality (I)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public readyState ()Lcom/crystalgraphics/media/CgMediaPlayer$ReadyState;
   method public release ()V
+  method public repeatBetween (DD)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public seek (D)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public seeking ()Z
   method public seeksAtOnce (D)Z
   method public snapshot ()Lcom/crystalgraphics/job/reply/CgReply;
   method public startingQuality (I)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public step (I)Lcom/crystalgraphics/media/CgMediaPlayer;
+  method public subtitleDelay ()D
+  method public subtitleDelay (D)Lcom/crystalgraphics/media/CgMediaPlayer;
   method public subtitleLift ()F
   method public subtitleLift (F)V
   method public suspend ()Z
@@ -11552,6 +11568,48 @@ com/crystalgraphics/media/CgMediaQuality
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
+com/crystalgraphics/media/CgMediaQueue
+  access public,final
+  extends java/lang/Object
+  method public <init> (Ljava/util/function/Function;)V
+  method public add (Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaQueue;
+  method public clear ()Lcom/crystalgraphics/media/CgMediaQueue;
+  method public crossfade (D)Lcom/crystalgraphics/media/CgMediaQueue;
+  method public hasNext ()Z
+  method public index ()I
+  method public items ()Ljava/util/List;
+  method public jump (I)V
+  method public next ()V
+  method public onChange (Ljava/util/function/Consumer;)Lcom/crystalgraphics/media/CgMediaQueue;
+  method public pause ()Lcom/crystalgraphics/media/CgMediaQueue;
+  method public play ()Lcom/crystalgraphics/media/CgMediaQueue;
+  method public player ()Lcom/crystalgraphics/media/CgMediaPlayer;
+  method public previous ()V
+  method public release ()V
+  method public repeat ()Lcom/crystalgraphics/media/CgMediaQueue$Repeat;
+  method public repeat (Lcom/crystalgraphics/media/CgMediaQueue$Repeat;)Lcom/crystalgraphics/media/CgMediaQueue;
+  method public shuffle (Z)Lcom/crystalgraphics/media/CgMediaQueue;
+  method public shuffled ()Z
+  method public unload ()V
+com/crystalgraphics/media/CgMediaQueue$Repeat
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final ALL Lcom/crystalgraphics/media/CgMediaQueue$Repeat;
+  field public,static,final NONE Lcom/crystalgraphics/media/CgMediaQueue$Repeat;
+  field public,static,final ONE Lcom/crystalgraphics/media/CgMediaQueue$Repeat;
+  method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaQueue$Repeat;
+  method public,static values ()[Lcom/crystalgraphics/media/CgMediaQueue$Repeat;
+com/crystalgraphics/media/CgMediaScreen
+  access public,final
+  extends java/lang/Object
+  implements java/lang/AutoCloseable
+  method public attenuation (Lcom/crystalgraphics/media/audio/sound/CgSoundAttenuation;)Lcom/crystalgraphics/media/CgMediaScreen;
+  method public clearSpeakers ()Lcom/crystalgraphics/media/CgMediaScreen;
+  method public close ()V
+  method public hide (Lcom/crystalgraphics/api/material/CgMaterialInstance;)Lcom/crystalgraphics/media/CgMediaScreen;
+  method public show (Lcom/crystalgraphics/api/material/CgMaterialInstance;Ljava/lang/String;)Lcom/crystalgraphics/media/CgMediaScreen;
+  method public speaker (DDD)Lcom/crystalgraphics/media/CgMediaScreen;
+  method public,static of (Lcom/crystalgraphics/media/CgMediaPlayer;)Lcom/crystalgraphics/media/CgMediaScreen;
 com/crystalgraphics/media/CgMediaThumbnails
   access public,final
   extends java/lang/Object
@@ -11733,8 +11791,10 @@ com/crystalgraphics/media/audio/device/CgAudioDevice
   field public,static,final MAX_VOICES I
   implements java/lang/AutoCloseable
   method public <init> (Lcom/crystalgraphics/platform/audio/CgAudioOutput;)V
+  method public <init> (Lcom/crystalgraphics/platform/audio/CgAudioOutput;I)V
   method public active ()Z
   method public buffers ()J
+  method public channels ()I
   method public close ()V
   method public latency ()D
   method public longestStallMillis ()D
@@ -11756,8 +11816,25 @@ com/crystalgraphics/media/audio/device/CgAudioQueue
   method public paused (Z)V
   method public pitch (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;F)V
   method public play (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;FZJI)V
+  method public playAfter (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;FZI)V
   method public spatial (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;FFFF)V
   method public stop (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;)V
+com/crystalgraphics/media/audio/effect/CgEqualiser
+  access public,final
+  extends java/lang/Object
+  field public,static,final BANDS [F
+  implements com/crystalgraphics/media/audio/effect/CgSubmixEffect
+  method public <init> ()V
+  method public gain (I)F
+  method public gain (IF)Lcom/crystalgraphics/media/audio/effect/CgEqualiser;
+  method public process ([FIII)V
+com/crystalgraphics/media/audio/effect/CgLimiter
+  access public,final
+  extends java/lang/Object
+  implements com/crystalgraphics/media/audio/effect/CgSubmixEffect
+  method public <init> (FF)V
+  method public process ([FIII)V
+  method public process ([FIIII)V
 com/crystalgraphics/media/audio/effect/CgLowPass
   access public,final
   extends java/lang/Object
@@ -11887,6 +11964,7 @@ com/crystalgraphics/media/audio/mixer/CgAudioMixer
   method public start (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;FZJ)Z
   method public start (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;FZJI)Z
   method public start (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;FZJII)Z
+  method public startAfter (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;FZII)Z
   method public stop (Lcom/crystalgraphics/media/audio/mixer/CgAudioSource;)V
   method public submixes ([Lcom/crystalgraphics/media/audio/mixer/CgSubmix;)V
   method public voices ()I
@@ -11894,6 +11972,7 @@ com/crystalgraphics/media/audio/mixer/CgAudioSource
   access public,abstract,interface
   extends java/lang/Object
   method public ended ()V
+  method public endedAt ()I
   method public pitch (F)V
   method public,abstract render ([FIIIIF)Z
 com/crystalgraphics/media/audio/mixer/CgAudioTone
@@ -11924,6 +12003,7 @@ com/crystalgraphics/media/audio/mixer/CgPcmVoice
   method public <init> (Lcom/crystalgraphics/media/audio/mixer/CgPcmRing;IIF)V
   method public done ()Z
   method public ended ()V
+  method public endedAt ()I
   method public hold (Z)V
   method public pitch (F)V
   method public played ()D
@@ -12439,6 +12519,7 @@ com/crystalgraphics/media/gpu/CgVideoTexture
   access public,final
   extends java/lang/Object
   method public <init> ()V
+  method public mipmapped (Z)V
   method public release ()V
   method public releasePlanes ()V
   method public show (Lcom/crystalgraphics/media/video/CgVideoFrame;Lcom/crystalgraphics/render/graph/CgRecording;)V
@@ -12799,6 +12880,49 @@ com/crystalgraphics/media/image/gpu/CgImageTexture
   method public,static clear ()Lcom/crystalgraphics/gpu/resource/CgTexture2DArray;
   method public,static of (Lcom/crystalgraphics/media/image/CgImage;)Lcom/crystalgraphics/media/image/gpu/CgImageTexture;
   method public,static releaseAll ()V
+com/crystalgraphics/media/party/CgWatchParty
+  access public,final
+  extends java/lang/Object
+  field public,static,final CONTROL Lcom/crystalgraphics/net/CgPermission;
+  field public,static,final TYPE Lcom/crystalgraphics/net/object/CgNetType;
+  method public anyone (Z)Lcom/crystalgraphics/media/party/CgWatchParty;
+  method public load (Ljava/lang/String;)Lcom/crystalgraphics/media/party/CgWatchParty;
+  method public next ()Lcom/crystalgraphics/media/party/CgWatchParty;
+  method public object ()Lcom/crystalgraphics/net/object/CgNetObject;
+  method public pause ()Lcom/crystalgraphics/media/party/CgWatchParty;
+  method public play ()Lcom/crystalgraphics/media/party/CgWatchParty;
+  method public playing ()Z
+  method public position ()D
+  method public queue (Ljava/lang/String;)Lcom/crystalgraphics/media/party/CgWatchParty;
+  method public queued ()Ljava/util/List;
+  method public seek (D)Lcom/crystalgraphics/media/party/CgWatchParty;
+  method public speed (F)Lcom/crystalgraphics/media/party/CgWatchParty;
+  method public url ()Ljava/lang/String;
+  method public,static askNext (Lcom/crystalgraphics/net/object/CgNetObject;)V
+  method public,static askPlaying (Lcom/crystalgraphics/net/object/CgNetObject;Z)V
+  method public,static askQueue (Lcom/crystalgraphics/net/object/CgNetObject;Ljava/lang/String;)V
+  method public,static askSeek (Lcom/crystalgraphics/net/object/CgNetObject;D)V
+  method public,static askSpeed (Lcom/crystalgraphics/net/object/CgNetObject;F)V
+  method public,static install ()V
+  method public,static of (Lcom/crystalgraphics/net/object/CgNetObject;)Lcom/crystalgraphics/media/party/CgWatchParty;
+  method public,static onPlayer (Ljava/util/function/BiConsumer;Ljava/util/function/Consumer;)V
+  method public,static playersFrom (Ljava/util/function/Function;)V
+  method public,static spawn (Lcom/crystalgraphics/net/object/CgAnchor;Ljava/lang/Object;)Lcom/crystalgraphics/media/party/CgWatchParty;
+com/crystalgraphics/media/party/CgWatchedPlayer
+  access public,abstract,interface
+  extends java/lang/Object
+  method public media ()Lcom/crystalgraphics/media/CgMediaPlayer;
+  method public,abstract currentTime ()D
+  method public,abstract duration ()D
+  method public,abstract ended ()Z
+  method public,abstract pause ()V
+  method public,abstract paused ()Z
+  method public,abstract play ()V
+  method public,abstract release ()V
+  method public,abstract seek (D)V
+  method public,abstract speed (D)V
+  method public,abstract steady ()Z
+  method public,static of (Lcom/crystalgraphics/media/CgMediaPlayer;)Lcom/crystalgraphics/media/party/CgWatchedPlayer;
 com/crystalgraphics/media/subtitle/CgCueSpan
   access public,final,record
   extends java/lang/Record
