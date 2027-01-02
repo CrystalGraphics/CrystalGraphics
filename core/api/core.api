@@ -2724,6 +2724,10 @@ com/crystalgraphics/api/canvas/CgKeptLayer$Walk
   method public opacity (F)Lcom/crystalgraphics/api/canvas/CgKeptLayer$Walk;
   method public x ()I
   method public y ()I
+com/crystalgraphics/api/canvas/CgNotOnPlane
+  access public,final
+  extends java/lang/RuntimeException
+  method public <init> (Ljava/lang/String;)V
 com/crystalgraphics/api/canvas/CgPaintChunk
   access public,final
   extends java/lang/Object
@@ -15149,6 +15153,7 @@ com/crystalgraphics/render/draw/CgDrawCommands
   method public buffer (Lcom/crystalgraphics/render/shader/CgBindingModel$Slot;Lcom/crystalgraphics/render/draw/CgBufferHandle;)Lcom/crystalgraphics/render/draw/CgDrawCommands;
   method public bufferAt (II)Lcom/crystalgraphics/render/shader/CgBindingModel$Slot;
   method public clear ()V
+  method public dropPainted (I)V
   method public frameRecord (I)Lcom/crystalgraphics/render/draw/CgDrawCommands;
   method public gpuGroup (I)Lcom/crystalgraphics/render/draw/CgDrawCommands;
   method public group (I)I
@@ -16976,6 +16981,7 @@ com/crystalgraphics/render/scene/CgScene
   extends java/lang/Object
   method public <init> ()V
   method public canvas (Lcom/crystalgraphics/render/scene/component/CgCanvasPainter;)Lcom/crystalgraphics/render/scene/component/CgCanvasComponent;
+  method public canvas (Lcom/crystalgraphics/widget/CgUserWidget;FF)Lcom/crystalgraphics/render/scene/component/CgCanvasComponent;
   method public capture ()Lcom/crystalgraphics/render/scene/component/CgSceneCaptureComponent;
   method public clear ()V
   method public clock ()Lcom/crystalgraphics/render/scene/CgSceneClock;
@@ -17172,6 +17178,7 @@ com/crystalgraphics/render/scene/component/CgBoneHide
 com/crystalgraphics/render/scene/component/CgCanvasComponent
   access public,final
   extends com/crystalgraphics/render/scene/component/CgPrimitiveComponent
+  method public backdropFilter (Lcom/crystalgraphics/api/paint/effect/CgBackdropFilter;F)Lcom/crystalgraphics/render/scene/component/CgCanvasComponent;
   method public drawable ()Z
   method public facing ()Lcom/crystalgraphics/render/scene/component/CgQuadComponent$Facing;
   method public facing (Lcom/crystalgraphics/render/scene/component/CgQuadComponent$Facing;)Lcom/crystalgraphics/render/scene/component/CgCanvasComponent;
@@ -17183,6 +17190,8 @@ com/crystalgraphics/render/scene/component/CgCanvasComponent
   method public once ()V
   method public onceFrame ()J
   method public painter ()Lcom/crystalgraphics/render/scene/component/CgCanvasPainter;
+  method public picture (FFF)Lcom/crystalgraphics/api/texture/CgTexture;
+  method public pictured ()Z
   method public pixelsPerBlock ()F
   method public pixelsPerBlock (F)Lcom/crystalgraphics/render/scene/component/CgCanvasComponent;
   method public priority ()I
@@ -17195,6 +17204,7 @@ com/crystalgraphics/render/scene/component/CgCanvasComponent
   method public solid (F)Lcom/crystalgraphics/render/scene/component/CgCanvasComponent;
   method public sortLayer ()Lcom/crystalgraphics/render/scene/sort/CgSortLayer;
   method public toString ()Ljava/lang/String;
+  method public widget (Lcom/crystalgraphics/widget/CgUserWidget;FF)Lcom/crystalgraphics/render/scene/component/CgCanvasComponent;
   method public width ()F
 com/crystalgraphics/render/scene/component/CgCanvasPainter
   access public,abstract,interface
