@@ -17178,6 +17178,8 @@ com/crystalgraphics/render/scene/component/CgBoneHide
 com/crystalgraphics/render/scene/component/CgCanvasComponent
   access public,final
   extends com/crystalgraphics/render/scene/component/CgPrimitiveComponent
+  method public afterPost ()Z
+  method public afterPost (Z)Lcom/crystalgraphics/render/scene/component/CgCanvasComponent;
   method public backdropFilter (Lcom/crystalgraphics/api/paint/effect/CgBackdropFilter;F)Lcom/crystalgraphics/render/scene/component/CgCanvasComponent;
   method public drawable ()Z
   method public facing ()Lcom/crystalgraphics/render/scene/component/CgQuadComponent$Facing;
