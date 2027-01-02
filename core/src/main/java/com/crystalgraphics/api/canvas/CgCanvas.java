@@ -410,6 +410,17 @@ public final class CgCanvas {
     }
 
     /**
+     * Whether later paintings are drawn over everything rather than tested against the scene's depth. Before an item;
+     * after {@link #beginPaintings}.
+     */
+    public CgCanvas paintingsOverAll(boolean over) {
+        recorder.overAll(over);
+        return this;
+    }
+
+    private final Matrix4f planed = new Matrix4f();
+
+    /**
      * Stands later items on a plane in the world until the matching {@link #restore}: {@code toWorld} carries the
      * plane's own units, x right and y down, into the space the camera sees. Every 2D call keeps working in those
      * units, under a transform and a clip stack of their own. Between {@link #save} and {@code restore}.
@@ -427,9 +438,21 @@ public final class CgCanvas {
      * </ul>
      */
     public CgCanvas plane(Matrix4fc toWorld) {
+        return plane(toWorld, 1f);
+    }
+
+    /**
+     * {@link #plane(Matrix4fc)}, rasterised at {@code raster} pixels a plane unit: what paths and pictures are made at,
+     * for a painting that stands larger or smaller on screen than its own units.
+     *
+     * <pre>{@code
+     * canvas.plane(toWorld, 2f);     // twice as fine: a sign seen close
+     * }</pre>
+     */
+    public CgCanvas plane(Matrix4fc toWorld, float raster) {
         if (recording == null) throw new IllegalStateException("a plane on a canvas that records nowhere");
-        int n = CgCanvasTables.of(recording).spatial().addPlane(toWorld);
-        a = d = 1f;
+        int n = CgCanvasTables.of(recording).spatial().addPlane(planed.set(toWorld).scale(1f / raster, 1f / raster, 1f));
+        a = d = raster;
         b = c = tx = ty = 0f;
         base = n;
         nodeStale = true;

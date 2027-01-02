@@ -120,6 +120,16 @@ public final class CgUiRecorder {
     /** Where chunks go instead of a pass; null to record passes. */
     @Nullable private Consumer<CgDrawChunk> paintings;
     private final Map<CgPipeline, CgPipeline> paintingForms = new IdentityHashMap<>();
+    private final Map<CgPipeline, CgPipeline> overForms = new IdentityHashMap<>();
+    private boolean overAll;
+
+    /** Whether paintings are drawn over everything, testing no depth. */
+    public void overAll(boolean over) {
+        if (over == overAll) return;
+        overAll = over;
+        drawOpen = false;
+        material = null;
+    }
 
     /**
      * Hands each finished chunk to {@code into}, opening no pass: what stands on a plane in a scene, depth-tested and
@@ -127,6 +137,7 @@ public final class CgUiRecorder {
      */
     public void paintings(@Nullable Consumer<CgDrawChunk> into) {
         paintings = into;
+        overAll = false;
     }
 
     /** Records later elements into {@code target} in {@code recording}, seen through {@code camera}. */
@@ -339,10 +350,11 @@ public final class CgUiRecorder {
 
     /** {@code pipeline} tested against the scene's depth, which a canvas's own draws never are. */
     private CgPipeline paintingForm(CgPipeline pipeline) {
-        CgPipeline form = paintingForms.get(pipeline);
+        Map<CgPipeline, CgPipeline> forms = overAll ? overForms : paintingForms;
+        CgPipeline form = forms.get(pipeline);
         if (form == null) {
-            form = pipeline.withState(pipeline.state().withDepth(CgDepthState.TEST_ONLY));
-            paintingForms.put(pipeline, form);
+            form = pipeline.withState(pipeline.state().withDepth(overAll ? CgDepthState.NONE : CgDepthState.TEST_ONLY));
+            forms.put(pipeline, form);
         }
         return form;
     }

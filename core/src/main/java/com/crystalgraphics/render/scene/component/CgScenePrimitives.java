@@ -81,6 +81,7 @@ public final class CgScenePrimitives {
     /** Its spawned text components, by slot, null a free one: what its text renderer reads. */
     private final List<CgTextComponent> texts = new ArrayList<>();
     private final List<CgCanvasComponent> canvases = new ArrayList<>();
+    private final List<CgCanvasComponent> onceCanvases = new ArrayList<>();
     private final List<CgCanvasComponent> canvasView = Collections.unmodifiableList(canvases);
     private final List<CgTextComponent> textView = Collections.unmodifiableList(texts);
     private final List<CgLineBatchComponent> lineBatches = new ArrayList<>();
@@ -278,6 +279,19 @@ public final class CgScenePrimitives {
     /** Its spawned canvases by slot, a free slot null: what its renderer paints among the translucent draws. */
     public List<CgCanvasComponent> canvases() {
         return canvasView;
+    }
+
+    /** The canvases asked for in this frame alone ({@link CgCanvasComponent#once}). Frame thread. */
+    public List<CgCanvasComponent> onceCanvases() {
+        long frame = CgFrameRing.frame();
+        for (int i = onceCanvases.size() - 1; i >= 0; i--) {
+            if (onceCanvases.get(i).onceFrame() != frame) onceCanvases.remove(i);
+        }
+        return onceCanvases;
+    }
+
+    void onceCanvas(CgCanvasComponent canvas) {
+        if (!onceCanvases.contains(canvas)) onceCanvases.add(canvas);
     }
 
     int holdCanvas(CgCanvasComponent canvas) {

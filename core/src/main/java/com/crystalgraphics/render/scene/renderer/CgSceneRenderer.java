@@ -507,7 +507,8 @@ public final class CgSceneRenderer {
         if (post) CgPostRenderer.surfaces(firing);
         firing.run(CgRenderStage.SURFACES);
 
-        if ((rows.size() > 0 || !scene.primitives().canvases().isEmpty()) && view.showFlags().translucency()) {
+        boolean painted = !scene.primitives().canvases().isEmpty() || !scene.primitives().onceCanvases().isEmpty();
+        if ((rows.size() > 0 || painted) && view.showFlags().translucency()) {
             try (CgTrace.Zone zp = CgTrace.zone(CgChannels.WORLD, PASSES_ZONE)) {
                 translucentPasses(firing, passes, constants, linear);
             }
@@ -546,8 +547,10 @@ public final class CgSceneRenderer {
         if (distorting > 0) distortion.addApplies(main, passes, rec);
         if (volumes != null) half.addComposite(main, rec, volumes);
         List<CgCanvasComponent> canvases = scene.primitives().canvases();
-        if (!canvases.isEmpty()) paintings.add(firing, view.camera(), main, canvases);
-        if (distorting > 0 || volumes != null || !canvases.isEmpty()) main.sort();
+        List<CgCanvasComponent> once = scene.primitives().onceCanvases();
+        boolean painted = !canvases.isEmpty() || !once.isEmpty();
+        if (painted) paintings.add(firing, view.camera(), main, canvases, once);
+        if (distorting > 0 || volumes != null || painted) main.sort();
         CgRasterPass pass = scenePass(firing, "scene.translucent", constants, TRANSPARENT_STATE, true);
         if (layered && layers.outputSlot() >= 0) pass.colorIfTaken(layers.outputTarget(), CgLoad.load());
         pass.add(main);
