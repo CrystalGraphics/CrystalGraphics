@@ -4,6 +4,7 @@ import java.util.Objects;
 
 import com.crystalgraphics.render.precache.CgPipelineList;
 import com.crystalgraphics.world.placement.CgPlacement;
+import com.crystalgraphics.platform.world.CgLevels;
 
 import javax.annotation.Nullable;
 
@@ -72,6 +73,9 @@ public final class CgWidgetComponent {
     int pixels = 1024;
     boolean backdrop, hidden;
     double reach;
+    /* The level it stands in: gone with it */
+    @Nullable
+    Object world;
     @Nullable
     final CgWorldWidgets.Drawn drawn;
     float drawWidth;
@@ -115,6 +119,7 @@ public final class CgWidgetComponent {
     /** One in world space: {@code content} on a panel standing at {@code placement}, until removed. Render thread. */
     public static CgWidgetComponent world(CgWidgetContent content, CgPlacement placement) {
         CgWidgetComponent made = new CgWidgetComponent(content, placement);
+        made.world = CgLevels.clientLevel();
         CgWorldWidgets.add(made);
         return made;
     }

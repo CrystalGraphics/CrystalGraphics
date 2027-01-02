@@ -19,6 +19,7 @@ import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector4f;
 
+import com.crystalgraphics.platform.world.CgLevels;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -74,6 +75,10 @@ final class CgWorldWidgets {
     private static void draw(CgStageFrame frame) {
         if (ALL.isEmpty() || frame.view() != CgView.main()) return;
         CgCamera eye = frame.camera();
+        Object level = CgLevels.clientLevel();
+        for (int i = ALL.size() - 1; i >= 0; i--) {
+            if (ALL.get(i).world != level) ALL.get(i).remove();
+        }
         CgWidgetInteraction.frame(eye);
         List<CgWidgetComponent> order = new ArrayList<>(ALL);
         order.sort(Comparator.comparingDouble((CgWidgetComponent widget) -> {
