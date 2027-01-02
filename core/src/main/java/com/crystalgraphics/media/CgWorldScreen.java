@@ -10,9 +10,8 @@ import com.crystalgraphics.render.stage.CgRenderStage;
 import com.crystalgraphics.render.stage.CgStageFrame;
 import com.crystalgraphics.render.view.CgView;
 import com.crystalgraphics.world.placement.CgPlacement;
+import com.crystalgraphics.world.placement.client.CgCarried;
 import com.crystalgraphics.world.placement.client.CgEye;
-import com.crystalgraphics.world.placement.client.CgPlacing;
-import com.crystalgraphics.world.placement.follow.CgFollow;
 import com.crystalgraphics.world.placement.session.CgPlaced;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
@@ -45,8 +44,6 @@ public final class CgWorldScreen implements CgPlaced {
 
     private static final List<CgWorldScreen> ALL = new CopyOnWriteArrayList<>();
     private static final double SHOWN_FOR = 3;
-    private static final double HELD_AHEAD = 0.7, HELD_RIGHT = 0.36, HELD_UP = -0.2;
-    private static final float HELD_WIDTH = 0.42f;
     private static boolean ticking;
 
     private final Supplier<CgMediaPlayer> playing;
@@ -61,13 +58,7 @@ public final class CgWorldScreen implements CgPlaced {
     @Nullable
     private CgLineBatchComponent found;
     private double foundUntil;
-    private boolean following;
-    @Nullable
-    private CgFollow follower;
-    private double lastFrame;
-    /* Where it stood before being picked up to hold, and where it goes back to */
-    @Nullable
-    private CgPlacement stood;
+    private final CgCarried carried = new CgCarried();
     @Nullable
     private final Object level = CgLevels.clientLevel();
 
@@ -104,29 +95,22 @@ public final class CgWorldScreen implements CgPlaced {
 
     /** Floats beside the viewer from now on, keeping where it is relative to them; or stays where it is. */
     public void following(boolean follows) {
-        following = follows;
-        follower = null;
+        carried.following(follows);
     }
 
     public boolean following() {
-        return following;
+        return carried.following();
     }
 
     /** Held small at the lower right of the view, or put back where it stood. */
     public void inHand(boolean held) {
-        if (held == (stood != null)) return;
-        if (held) {
-            following(false);
-            stood = at;
-        } else {
-            CgPlacement back = stood;
-            stood = null;
-            place(back);
-        }
+        if (held == carried.held()) return;
+        if (held) carried.hold(at);
+        else place(carried.putBack(at));
     }
 
     public boolean inHand() {
-        return stood != null;
+        return carried.held();
     }
 
     public CgPlacement placement() {
@@ -156,9 +140,7 @@ public final class CgWorldScreen implements CgPlaced {
 
     @Override
     public void move(CgPlacement to) {
-        // Kept anew from where it is put
-        follower = null;
-        stood = null;
+        carried.reset();
         place(to);
     }
 
@@ -190,31 +172,11 @@ public final class CgWorldScreen implements CgPlaced {
             }
             screen.follow();
             if (stage.view() == CgView.main()) {
-                if (screen.stood != null) screen.carry(CgEye.of(stage.camera()));
-                else if (screen.following) screen.trail(CgEye.of(stage.camera()));
+                CgPlacement to = screen.carried.frame(screen.at, CgEye.of(stage.camera()));
+                if (to != screen.at) screen.place(to);
             }
             if (screen.found != null && CgFrameClock.seconds() > screen.foundUntil) screen.unmark();
         }
-    }
-
-    /* Rigid with the view, as a thing in the hand is: no ease, so it never swims */
-    private void carry(CgEye eye) {
-        double yaw = Math.toRadians(eye.yaw()), pitch = Math.toRadians(eye.pitch());
-        double sy = Math.sin(yaw), cy = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch);
-        double x = eye.x() + sy * cp * HELD_AHEAD - cy * HELD_RIGHT + sy * sp * HELD_UP;
-        double y = eye.y() - sp * HELD_AHEAD + cp * HELD_UP;
-        double z = eye.z() + cy * cp * HELD_AHEAD + sy * HELD_RIGHT + cy * sp * HELD_UP;
-        place(new CgPlacement(x, y, z, eye.yaw() + 180, eye.pitch(), HELD_WIDTH, HELD_WIDTH * stood.height() / stood.width()));
-    }
-
-    private void trail(CgEye eye) {
-        double now = CgFrameClock.seconds();
-        if (follower == null) {
-            follower = CgFollow.keep(at, eye.x(), eye.y(), eye.z(), eye.yaw());
-            lastFrame = now;
-        }
-        place(follower.update((float) (now - lastFrame), CgPlacing.world(), eye.x(), eye.y(), eye.z(), eye.yaw()));
-        lastFrame = now;
     }
 
     private void unmark() {

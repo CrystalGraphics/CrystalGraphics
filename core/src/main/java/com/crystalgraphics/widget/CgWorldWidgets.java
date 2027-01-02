@@ -1,5 +1,6 @@
 package com.crystalgraphics.widget;
 
+import com.crystalgraphics.world.placement.client.CgEye;
 import com.crystalgraphics.api.material.CgMaterial;
 import com.crystalgraphics.api.material.CgMaterialInstance;
 import com.crystalgraphics.api.mesh.CgMesh;
@@ -89,6 +90,8 @@ final class CgWorldWidgets {
         for (int i = ALL.size() - 1; i >= 0; i--) {
             if (ALL.get(i).world != level) ALL.get(i).remove();
         }
+        CgEye viewer = CgEye.of(eye);
+        for (CgWidgetComponent widget : ALL) widget.carry(viewer);
         if (allHidden) return;
         CgWidgetInteraction.frame(eye);
         List<CgWidgetComponent> order = new ArrayList<>(ALL);

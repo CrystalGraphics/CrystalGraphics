@@ -1,5 +1,7 @@
 package com.crystalgraphics.widget;
 
+import com.crystalgraphics.world.placement.client.CgEye;
+import com.crystalgraphics.world.placement.client.CgCarried;
 import java.util.Objects;
 
 import com.crystalgraphics.render.precache.CgPipelineList;
@@ -72,6 +74,7 @@ public final class CgWidgetComponent {
     CgPlacement placement;
     int pixels = 1024;
     boolean backdrop, hidden;
+    private final CgCarried carried = new CgCarried();
     double reach;
     /* The level it stands in: gone with it */
     @Nullable
@@ -128,9 +131,49 @@ public final class CgWidgetComponent {
     /** World space: moves the panel. */
     public CgWidgetComponent at(CgPlacement to) {
         requireWorld();
-        placement = Objects.requireNonNull(to, "placement");
-        content.placed(placement);
+        carried.reset();
+        stand(Objects.requireNonNull(to, "placement"));
         return this;
+    }
+
+    /**
+     * World space: floats beside the viewer from now on, keeping where it is relative to them; or stays where it is.
+     *
+     * <pre>{@code
+     * panel.following(true);
+     * }</pre>
+     */
+    public CgWidgetComponent following(boolean follows) {
+        requireWorld();
+        carried.following(follows);
+        return this;
+    }
+
+    public boolean following() {
+        return carried.following();
+    }
+
+    /** World space: held small at the lower right of the view, or put back where it stood. */
+    public CgWidgetComponent inHand(boolean held) {
+        requireWorld();
+        if (held) carried.hold(placement);
+        else if (carried.held()) stand(carried.putBack(placement));
+        return this;
+    }
+
+    public boolean inHand() {
+        return carried.held();
+    }
+
+    /* Moved on by its following or its holding, each frame of the main view */
+    void carry(CgEye eye) {
+        CgPlacement now = carried.frame(placement, eye);
+        if (now != placement) stand(now);
+    }
+
+    private void stand(CgPlacement at) {
+        placement = at;
+        content.placed(at);
     }
 
     /** World space: where the panel stands. */
