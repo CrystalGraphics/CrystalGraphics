@@ -2,11 +2,14 @@ package com.crystalgraphics.world.placement.client;
 
 import com.crystalgraphics.render.scene.component.CgCanvasPainter;
 import com.crystalgraphics.render.scene.component.CgCanvasComponent;
+import com.crystalgraphics.api.canvas.CgCanvas;
 import com.crystalgraphics.api.font.CgFont;
+import com.crystalgraphics.api.vector.CgStrokeCap;
 import com.crystalgraphics.net.CgRequest;
 import com.crystalgraphics.render.scene.CgScene;
 import com.crystalgraphics.render.scene.component.CgLineBatchComponent;
 import com.crystalgraphics.render.scene.component.CgTextComponent;
+import com.crystalgraphics.render.view.CgView;
 import com.crystalgraphics.world.placement.CgPlacement;
 import com.crystalgraphics.world.placement.CgVerdict;
 import com.crystalgraphics.world.placement.server.CgPlacedRequests;
@@ -20,7 +23,7 @@ import java.util.Objects;
 import javax.annotation.Nullable;
 
 /**
- * What a hold looks like in the world: the preview where it would go, its outline in the colour of whether it may,
+ * What a hold looks like in the world: the preview where it would go, a frame round it in the colour of whether it may,
  * guide lines along what it snapped to, and its size or the reason in words above it. A refusal is also crossed
  * through, for eyes that do not tell the colours apart.
  *
@@ -28,6 +31,7 @@ import javax.annotation.Nullable;
  * CgPlacementGhost ghost = new CgPlacementGhost(CgScene.client(), (canvas, w, h) -> drawMyScreen(canvas, w, h), font);
  * // each frame, after session.update
  * ghost.show(session, eyeX, eyeY, eyeZ);
+ * ghost.corners(10f / 1000f);        // frame a window's rounded corners: the radius as a share of its width
  * // when the session ends
  * ghost.remove();
  * }</pre>
@@ -41,9 +45,15 @@ public final class CgPlacementGhost {
     private static final double IN_THE_WAY = 1.05;
     /* How far in front of the preview the lines run, or they share its depth and vanish */
     private static final double PROUD = 0.015;
+    /* The frame's width in screen pixels */
+    private static final float BORDER = 3;
 
-    private final CgCanvasComponent picture;
-    private final CgLineBatchComponent outline, guides;
+    private final CgCanvasComponent picture, frame;
+    private final CgLineBatchComponent guides;
+    private float corners;
+    /* What the frame is painted with */
+    private int colour = MAY;
+    private float frameWidth, frameHeight, framePixels;
     @Nullable
     private final CgTextComponent label;
     private final Quaternionf turn = new Quaternionf();
@@ -61,9 +71,16 @@ public final class CgPlacementGhost {
             canvas.restore();
         }).size(1, 1).spawn();
         // Over everything: what is held shows its whole extent, behind a pillar or another screen too
-        outline = CgLineBatchComponent.of(scene).thickness(3).foreground(true).spawn();
+        frame = scene.canvas(this::paintFrame).foreground(true).afterPost(true).size(1, 1).spawn();
         guides = CgLineBatchComponent.of(scene).thickness(1.5f).spawn();
         label = font == null ? null : scene.text("").font(font).turned(true).spawn();
+    }
+
+    /** The held thing's corner radius as a share of its width, 0 for square: its frame follows it. */
+    public CgPlacementGhost corners(float ofWidth) {
+        corners = Math.max(0, ofWidth);
+        frame.repaint();
+        return this;
     }
 
     /** Shows the hold as seen from the eye at {@code (x, y, z)}: nearly solid, thinner once it would fill the view. */
@@ -82,16 +99,7 @@ public final class CgPlacementGhost {
         at.normal(out).mul(PROUD);
 
         String refusal = session.refusal();
-        int colour = solution.ok() && refusal == null ? MAY : MAY_NOT;
-        outline.clear();
-        edge(outline, at, -0.5, -0.5, 0.5, -0.5, colour);
-        edge(outline, at, 0.5, -0.5, 0.5, 0.5, colour);
-        edge(outline, at, 0.5, 0.5, -0.5, 0.5, colour);
-        edge(outline, at, -0.5, 0.5, -0.5, -0.5, colour);
-        if (colour == MAY_NOT) {
-            edge(outline, at, -0.5, -0.5, 0.5, 0.5, colour);
-            edge(outline, at, -0.5, 0.5, 0.5, -0.5, colour);
-        }
+        frame(at, away, solution.ok() && refusal == null ? MAY : MAY_NOT);
 
         guides.clear();
         if (!Double.isNaN(solution.snapU())) {
@@ -113,6 +121,33 @@ public final class CgPlacementGhost {
         at.point(0, 0.5, a);
         label.height(tall);
         label.at(a.x, a.y + tall, a.z).rotation(turn);
+    }
+
+    /* A painting pixel about a screen pixel, in steps so that walking does not repaint it every frame */
+    private void frame(CgPlacement at, double away, int now) {
+        CgView view = CgView.main();
+        double screen = Math.abs(view.camera().projection().m11()) * Math.max(1, view.outputHeight()) * 0.5;
+        float pixels = (float) Math.pow(2, Math.round(Math.log(screen / Math.max(0.5, away)) / Math.log(2) * 4) / 4.0);
+        float width = at.width() + 2 * BORDER / pixels, height = at.height() + 2 * BORDER / pixels;
+        if (width != frameWidth || height != frameHeight || pixels != framePixels) {
+            frame.pixelsPerBlock(framePixels = pixels).size(frameWidth = width, frameHeight = height);
+        }
+        if (now != colour) {
+            colour = now;
+            frame.repaint();
+        }
+        frame.at(at.x(), at.y(), at.z()).rotation(turn);
+    }
+
+    private void paintFrame(CgCanvas canvas, float width, float height) {
+        float inner = width - 2 * BORDER;
+        canvas.box(0, 0, width, height).fill(0).radius(corners > 0 ? corners * inner + BORDER : 0)
+                .border(BORDER, colour).draw();
+        if (colour != MAY_NOT) return;
+        canvas.spline().line(BORDER, BORDER, width - BORDER, height - BORDER)
+                .width(BORDER).color(colour).cap(CgStrokeCap.ROUND).draw();
+        canvas.spline().line(BORDER, height - BORDER, width - BORDER, BORDER)
+                .width(BORDER).color(colour).cap(CgStrokeCap.ROUND).draw();
     }
 
     private void edge(CgLineBatchComponent into, CgPlacement at, double u0, double v0, double u1, double v1, int argb) {
@@ -150,7 +185,7 @@ public final class CgPlacementGhost {
 
     public void remove() {
         picture.remove();
-        outline.remove();
+        frame.remove();
         guides.remove();
         if (label != null) label.remove();
     }

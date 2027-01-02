@@ -89,6 +89,12 @@ public final class CgPlacing {
         world = Objects.requireNonNull(traced, "traced");
     }
 
+    /** The held thing's corner radius as a share of its width: {@link CgPlacementGhost#corners}. */
+    public CgPlacing corners(float ofWidth) {
+        if (ghost != null) ghost.corners(ofWidth);
+        return this;
+    }
+
     /** Repaints the ghost every frame: a preview that moves, such as a video. */
     public CgPlacing live() {
         live = true;
