@@ -73,6 +73,7 @@ public final class CgSortKey {
 
     /** Nearer is smaller, and a block's difference near the eye outweighs one far away. */
     public static int bucket(float distance) {
-        return (int) Math.min(0xFFFF, Math.log1p(Math.max(0f, distance)) * BUCKETS_PER_LOG);
+        // log(1 + d), not log1p: log is the intrinsic one, and this runs for every sorted row
+        return (int) Math.min(0xFFFF, Math.log(1.0 + Math.max(0f, distance)) * BUCKETS_PER_LOG);
     }
 }
