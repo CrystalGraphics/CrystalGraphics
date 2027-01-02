@@ -84,6 +84,7 @@ public final class CgScenePipelines {
             CgWatchParty.precache(list);
             CgDebugDraw.precache(list);
             list.addPass(CgSceneMedia.LIGHT_SHADER);
+            list.addPass(CgSceneRenderer.DEPTH_UP_SHADER);
         });
         // What the first light, smoke or haze dispatches; their files parsed on a worker first
         CgPipelinePrecache.steps("crystalgraphics:world-kernels").ahead(() -> CgKernel.ahead(CgScenePipelines::precacheKernels))

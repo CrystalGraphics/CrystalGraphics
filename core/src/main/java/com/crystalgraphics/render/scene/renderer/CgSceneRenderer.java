@@ -131,7 +131,7 @@ public final class CgSceneRenderer {
     private static final CgLoad HOST_LIT_CLEAR = CgLoad.clear(256f, 0f, 0f, 0f);
     private static final CgLoad STENCIL_CLEAR = CgLoad.CLEAR_DEPTH.andStencil(0);
     private static final String DEPTH_IN_SHADER = "crystalgraphics:shaders/world/depth_in.shader";
-    private static final String DEPTH_UP_SHADER = "crystalgraphics:shaders/world/depth_up.shader";
+    static final String DEPTH_UP_SHADER = "crystalgraphics:shaders/world/depth_up.shader";
 
     private static final int OPAQUE_ZONE = CgTrace.name("scene.opaque"), TRANSLUCENT_ZONE = CgTrace.name("scene.translucent"),
             LIGHTS_ZONE = CgTrace.name("scene.lights"), MEDIA_ZONE = CgTrace.name("scene.media"),
