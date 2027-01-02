@@ -90,6 +90,14 @@ public final class CgScreens {
             return false;
         }
 
+        /**
+         * Whether something of this screen's is at ({@code x}, {@code y}) in window pixels, so a panel in the world
+         * behind it is left alone. All of it, unless the screen says which parts of it are empty.
+         */
+        default boolean covers(float x, float y) {
+            return true;
+        }
+
         /** The menu slot under its pointer, as a host container screen's hovered slot; -1 for none. */
         default int hoveredSlot() {
             return -1;
@@ -132,6 +140,11 @@ public final class CgScreens {
 
         /** Delivers {@code key} again through the window's input, as though no listener had seen it. */
         void giveBack(CgSystemInput.Keyboard.Event key);
+
+        /** {@link Owner#covers} for the host's own screen in front. */
+        default boolean covers(float x, float y) {
+            return true;
+        }
 
         /** Delivers a wheel of {@code notches} (positive down) again through the window's input, where the pointer is. */
         default void giveBackWheel(float notches) {
@@ -236,6 +249,12 @@ public final class CgScreens {
     /** Whether {@code owner}'s screen is the one in front. */
     public static boolean isOpen(Owner owner) {
         return host().front() == owner;
+    }
+
+    /** {@link Owner#covers} for whatever screen is in front. */
+    public static boolean covers(float x, float y) {
+        Owner front = host().front();
+        return front != null ? front.covers(x, y) : host().covers(x, y);
     }
 
     /** Whether any screen is in front, the host's own or the engine's. */

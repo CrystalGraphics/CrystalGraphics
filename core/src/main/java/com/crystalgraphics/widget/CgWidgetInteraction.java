@@ -23,12 +23,11 @@ import org.joml.Vector3f;
 import javax.annotation.Nullable;
 
 /*
- * Using a panel (the right button on it) focuses it: a see-through screen opens and the mouse and keyboard are the
- * panel's until Escape or a click off it. Unreal's mouse interaction source.
- *
- * The crosshair as a pointer on panels in the world: Unreal's UWidgetInteractionComponent with its centre-screen source.
- * The first panel the ray meets gets the pointer, a solid block before it stops the ray, and a press keeps the pointer
- * on its panel until released.
+ * The pointer and keyboard on panels in the world, Unreal's UWidgetInteractionComponent with two sources. With the
+ * mouse held by the game, the crosshair; with it free, on any screen, the mouse cast into the world, wherever that
+ * screen has nothing of its own under it. The first panel the ray meets gets the pointer, a solid block before it stops
+ * the ray, and a press keeps the pointer on its panel until released. The keyboard is a panel's after a click on it,
+ * until a click elsewhere.
  */
 final class CgWidgetInteraction implements CgInputListener {
 
@@ -36,7 +35,7 @@ final class CgWidgetInteraction implements CgInputListener {
     private static boolean listening;
     /* Frees the mouse for the panel the crosshair is on; not yet a binding a player can change */
     private static final int FREE_MOUSE = CgKeyCodes.KEY_G;
-    private static final Focus FOCUS = new Focus();
+    private static final ScreenPointer SCREEN = new ScreenPointer();
 
     private final CgHit hit = new CgHit();
     @Nullable
@@ -46,9 +45,9 @@ final class CgWidgetInteraction implements CgInputListener {
     private CgWidgetInteraction() {
     }
 
-    /* Whether the pointer is on {@code panel}, by the crosshair or by focus */
+    /* Whether the pointer is on {@code panel}, or it has the keyboard */
     static boolean on(CgWidgetComponent panel) {
-        return POINTER.under == panel || FOCUS.panel == panel;
+        return POINTER.under == panel || SCREEN.typing == panel;
     }
 
     static void listen() {
@@ -56,48 +55,48 @@ final class CgWidgetInteraction implements CgInputListener {
         listening = true;
         // After a hold's controls, which take the click that places
         CgInputStage.WORLD.register(100, POINTER);
-        // Ahead of every other screen's router, and deaf unless focus is ours
-        CgInputStage.SCREEN.register(-1000, FOCUS);
+        // Ahead of every screen's router: it takes only what that screen has nothing under
+        CgInputStage.SCREEN.register(-1000, SCREEN);
     }
 
-    /* Once a frame, before the panels draw: where the crosshair is now */
+    /* Once a frame, before the panels draw: where the pointer is now */
     static void frame(CgCamera camera) {
         if (!listening) return;
-        if (FOCUS.panel == null) {
+        SCREEN.see(camera);
+        if (SCREEN.typing != null && SCREEN.typing.state() == CgWidgetComponent.State.RELEASED) SCREEN.typing = null;
+        if (!CgScreens.anyOpen()) {
+            SCREEN.grabbed();
             POINTER.aim(CgEye.of(camera));
-        } else if (FOCUS.panel.state() == CgWidgetComponent.State.RELEASED) {
-            CgScreens.close(FOCUS);
         } else {
-            FOCUS.see(camera);
+            // A panel or the camera may have moved under a still mouse
+            SCREEN.refollow();
         }
     }
 
     private void aim(CgEye eye) {
         double yaw = Math.toRadians(eye.yaw()), pitch = Math.toRadians(eye.pitch());
         point(eye.x(), eye.y(), eye.z(), Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch),
-                Math.cos(yaw) * Math.cos(pitch), null);
+                Math.cos(yaw) * Math.cos(pitch));
     }
 
-    /* Moves the pointer along a ray: onto {@code only} alone, or the nearest panel that reaches */
-    private void point(double ox, double oy, double oz, double dx, double dy, double dz,
-                       @Nullable CgWidgetComponent only) {
+    /* Moves the pointer along a ray, onto the nearest panel that reaches */
+    private void point(double ox, double oy, double oz, double dx, double dy, double dz) {
         CgWidgetComponent struck = null;
         double nearest = Double.MAX_VALUE;
-        if (held != null && (only == null || only == held)) {
+        if (held != null) {
             // A held button keeps its panel wherever the ray goes: a drag off its edge is a drag on its plane
             struck = held;
             nearest = plane(held.placement, ox, oy, oz, dx, dy, dz);
             if (nearest < 0) return;
         } else for (CgWidgetComponent panel : CgWorldWidgets.all()) {
-            if (CgWorldWidgets.allHidden || panel.hidden || !(panel.reach > 0) || held != null && panel != held
-                    || only != null && panel != only) continue;
+            if (CgWorldWidgets.allHidden || panel.hidden || !(panel.reach > 0)) continue;
             double far = CgPlacements.strikes(panel.placement, ox, oy, oz, dx, dy, dz);
-            if (far >= 0 && far < nearest && (only != null || far <= panel.reach)) {
+            if (far >= 0 && far < nearest && far <= panel.reach) {
                 struck = panel;
                 nearest = far;
             }
         }
-        if (struck != null && held == null && only == null
+        if (struck != null && held == null
                 && CgPlacing.world().ray().at(ox, oy, oz).along(dx, dy, dz, nearest - 0.05)
                 .blocksOnly().first(hit)) {
             struck = null;
@@ -113,6 +112,12 @@ final class CgWidgetInteraction implements CgInputListener {
         x = (int) Math.round(on.dot(across) / across.lengthSquared() * wide);
         y = (int) Math.round(on.dot(down) / down.lengthSquared() * tall);
         send(struck, x, y, CgMouseCodes.NONE, false, 0);
+    }
+
+    /* Takes the pointer off its panel */
+    private void leave() {
+        if (under != null) send(under, -1, -1, CgMouseCodes.NONE, false, 0);
+        under = null;
     }
 
     /* How far along the ray its plane is; negative where the ray runs along it or away */
@@ -134,10 +139,8 @@ final class CgWidgetInteraction implements CgInputListener {
     @Override
     public boolean key(CgSystemInput.Keyboard.Event event) {
         if (event.key() != FREE_MOUSE || !event.pressed() || under == null) return false;
-        FOCUS.panel = under;
-        FOCUS.pressed = 0;
-        FOCUS.see = false;
-        CgScreens.open(FOCUS);
+        SCREEN.typing = under;
+        CgScreens.open(FreeMouse.INSTANCE);
         return true;
     }
 
@@ -166,19 +169,32 @@ final class CgWidgetInteraction implements CgInputListener {
         return true;
     }
 
-    /* The focus screen: the mouse casts the ray, and everything typed is the panel's */
-    private static final class Focus implements CgScreens.Owner, CgInputListener {
+    /* The screen G opens to free the mouse: nothing is on it, and Escape or a click off a panel closes it */
+    private static final class FreeMouse implements CgScreens.Owner {
 
-        @Nullable
-        private CgWidgetComponent panel;
+        private static final FreeMouse INSTANCE = new FreeMouse();
+
+        @Override
+        public boolean covers(float x, float y) {
+            return false;
+        }
+    }
+
+    /* The free mouse, on whatever screen is open */
+    private static final class ScreenPointer implements CgInputListener {
+
         private final Matrix4f toWorld = new Matrix4f();
         private double eyeX, eyeY, eyeZ;
         /* The eye in the space toWorld answers in, which the camera's own matrices decide */
         private final Vector3f from = new Vector3f();
         private int width, height;
-        /* Buttons pressed since it opened: the press that opened it is not the panel's, nor its release */
-        private int pressed;
         private boolean see;
+        /* Where the mouse was last; -1 before it has moved on a screen */
+        private int atX = -1, atY = -1;
+        /* Buttons held that a panel took the press of, and that the screen did, a bit each */
+        private int onPanel, onScreen;
+        @Nullable
+        private CgWidgetComponent typing;
 
         private void see(CgCamera camera) {
             toWorld.set(camera.projection()).mul(camera.view()).invert();
@@ -193,10 +209,26 @@ final class CgWidgetInteraction implements CgInputListener {
             see = true;
         }
 
-        /* The pointer to where the mouse is; false off the panel */
-        private boolean follow(CgSystemInput.Mouse.Event event) {
-            if (panel == null || !see) return false;
-            float nx = 2f * event.x() / width - 1, ny = 1 - 2f * event.y() / height;
+        /* The mouse is the game's again */
+        private void grabbed() {
+            if (atX < 0) return;
+            atX = atY = -1;
+            typing = null;
+            if (onPanel != 0) POINTER.held = null;
+            onPanel = onScreen = 0;
+        }
+
+        private void refollow() {
+            if (atX >= 0) follow(atX, atY);
+        }
+
+        /* The pointer to where the mouse is; false where no panel is under it, or the screen is in front */
+        private boolean follow(int x, int y) {
+            if (!see || POINTER.held == null && (onScreen != 0 || CgScreens.covers(x, y))) {
+                POINTER.leave();
+                return false;
+            }
+            float nx = 2f * x / width - 1, ny = 1 - 2f * y / height;
             // Two depths inside every convention's range; the ray leaves the eye's side
             Vector3f near = toWorld.transformProject(new Vector3f(nx, ny, 0.3f));
             Vector3f far = toWorld.transformProject(new Vector3f(nx, ny, 0.7f));
@@ -206,78 +238,82 @@ final class CgWidgetInteraction implements CgInputListener {
                 far = swap;
             }
             far.sub(near).normalize();
-            POINTER.point(eyeX + near.x, eyeY + near.y, eyeZ + near.z, far.x, far.y, far.z, panel);
-            return POINTER.under == panel;
+            POINTER.point(eyeX + near.x, eyeY + near.y, eyeZ + near.z, far.x, far.y, far.z);
+            return POINTER.under != null;
         }
 
+        /* A host drains its screen's input only while something wants it */
         @Override
         public boolean wants() {
-            return panel != null && CgScreens.isOpen(this);
+            return !CgWorldWidgets.all().isEmpty();
         }
 
         @Override
         public boolean mouseMoved(CgSystemInput.Mouse.Event event) {
-            // The stage asks every listener, wanted or not
-            if (!wants()) return false;
-            follow(event);
-            return true;
+            atX = event.x();
+            atY = event.y();
+            follow(atX, atY);
+            // The screen still hears it, so what it was over hears the mouse leave
+            return false;
         }
 
         @Override
         public boolean mouseButton(CgSystemInput.Mouse.Event event) {
-            if (!wants()) return false;
-            boolean on = follow(event);
+            atX = event.x();
+            atY = event.y();
             int bit = 1 << Math.max(0, event.button());
             if (event.state()) {
-                if (!on && pressed == 0) {
-                    CgScreens.close(this);
+                if (!follow(atX, atY)) {
+                    onScreen |= bit;
+                    typing = null;
+                    if (!CgScreens.isOpen(FreeMouse.INSTANCE)) return false;
+                    CgScreens.close(FreeMouse.INSTANCE);
                     return true;
                 }
-                pressed |= bit;
-                POINTER.held = panel;
-            } else {
-                if ((pressed & bit) == 0) return true;
-                pressed &= ~bit;
-                if (pressed == 0) POINTER.held = null;
+                onPanel |= bit;
+                POINTER.held = typing = POINTER.under;
+                POINTER.send(POINTER.held, POINTER.x, POINTER.y, event.button(), true, 0);
+                return true;
             }
-            POINTER.send(panel, POINTER.x, POINTER.y, event.button(), event.state(), 0);
+            if ((onPanel & bit) == 0) {
+                onScreen &= ~bit;
+                return false;
+            }
+            follow(atX, atY);
+            CgWidgetComponent panel = POINTER.held;
+            onPanel &= ~bit;
+            if (onPanel == 0) POINTER.held = null;
+            if (panel != null) POINTER.send(panel, POINTER.x, POINTER.y, event.button(), false, 0);
             return true;
         }
 
         @Override
         public boolean scrolled(CgSystemInput.Mouse.Event event) {
-            if (!wants()) return false;
-            if (follow(event)) {
-                POINTER.send(panel, POINTER.x, POINTER.y, CgMouseCodes.NONE, false, event.wheelDelta());
-            }
+            if (!follow(event.x(), event.y())) return false;
+            POINTER.send(POINTER.under, POINTER.x, POINTER.y, CgMouseCodes.NONE, false, event.wheelDelta());
             return true;
         }
 
         @Override
         public boolean key(CgSystemInput.Keyboard.Event event) {
-            // Escape is the screen's: the host closes it
-            if (!wants()) return false;
-            boolean used = panel.content.key(event);
-            // Escape is the panel's while it uses it, to close a menu of its own; after that it leaves the panel
-            return used || event.key() != CgKeyCodes.KEY_ESCAPE;
-        }
-
-        @Override
-        public boolean character(CgSystemInput.Keyboard.Event event) {
-            if (!wants()) return false;
-            panel.content.key(event);
+            if (typing == null) return false;
+            if (typing.content.key(event)) return true;
+            if (event.key() != CgKeyCodes.KEY_ESCAPE) return false;
+            // Escape the panel has no use for leaves it, one step before closing the screen; the free mouse is only
+            // for the panel, so there it closes at once
+            if (!event.pressed() || CgScreens.isOpen(FreeMouse.INSTANCE)) return false;
+            typing = null;
             return true;
         }
 
         @Override
-        public boolean composition(String text, int caret) {
-            return wants() && panel.content.composition(text, caret);
+        public boolean character(CgSystemInput.Keyboard.Event event) {
+            return typing != null && typing.content.key(event);
         }
 
         @Override
-        public void hidden() {
-            panel = null;
-            POINTER.held = null;
+        public boolean composition(String text, int caret) {
+            return typing != null && typing.content.composition(text, caret);
         }
     }
 }
