@@ -20,6 +20,12 @@ import org.joml.Vector2i;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
+import com.crystalgraphics.api.font.CgSystemFonts;
+import com.crystalgraphics.api.font.CgSystemFontFace;
+import com.crystalgraphics.api.font.CgGenericFamily;
+import com.crystalgraphics.api.font.CgFontStyle;
+import com.crystalgraphics.api.text.CgText;
+import com.crystalgraphics.render.stage.CgStageFrame;
 import javax.annotation.Nullable;
 
 /*
@@ -37,7 +43,12 @@ final class CgWidgetInteraction implements CgInputListener {
     private static final int FREE_MOUSE = CgKeyCodes.KEY_G;
     private static final ScreenPointer SCREEN = new ScreenPointer();
 
+    private static final int PROMPT_PX = 14;
+
     private final CgHit hit = new CgHit();
+    @Nullable
+    private CgText prompt;
+    private float promptWidth;
     @Nullable
     private CgWidgetComponent under, held;
     private int x, y;
@@ -57,6 +68,22 @@ final class CgWidgetInteraction implements CgInputListener {
         CgInputStage.WORLD.register(100, POINTER);
         // Ahead of every screen's router: it takes only what that screen has nothing under
         CgInputStage.SCREEN.register(-1000, SCREEN);
+        CgRenderStage.HUD.register(CgRenderStage.SCREEN_WIDGETS, POINTER::prompt);
+    }
+
+    /* Under the crosshair while it is on a panel: that it can be used, and how to free the mouse for it */
+    private void prompt(CgStageFrame frame) {
+        if (under == null || CgScreens.anyOpen()) return;
+        if (prompt == null) {
+            CgSystemFonts fonts = CgSystemFonts.get();
+            CgSystemFontFace face = fonts.generic(CgGenericFamily.SANS_SERIF, CgFontStyle.REGULAR);
+            if (face == null) return;
+            prompt = CgText.of("[G] use the mouse").font(fonts.load(face, CgFontStyle.REGULAR, PROMPT_PX));
+            promptWidth = prompt.measure().totalWidth();
+        }
+        float x = Math.round((frame.width() - promptWidth) / 2f), y = Math.round(frame.height() / 2f) + PROMPT_PX * 2;
+        frame.canvas().text(prompt, x + 1, y + 1, 0xC0000000);
+        frame.canvas().text(prompt, x, y, 0xFFFFFFFF);
     }
 
     /* Once a frame, before the panels draw: where the pointer is now */
