@@ -8,7 +8,11 @@ import com.crystalgraphics.render.scene.component.CgLineBatchComponent;
 import com.crystalgraphics.render.scene.component.CgQuadComponent;
 import com.crystalgraphics.render.stage.CgRenderStage;
 import com.crystalgraphics.render.stage.CgStageFrame;
+import com.crystalgraphics.render.view.CgView;
 import com.crystalgraphics.world.placement.CgPlacement;
+import com.crystalgraphics.world.placement.client.CgEye;
+import com.crystalgraphics.world.placement.client.CgPlacing;
+import com.crystalgraphics.world.placement.follow.CgFollow;
 import com.crystalgraphics.world.placement.session.CgPlaced;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
@@ -55,6 +59,10 @@ public final class CgWorldScreen implements CgPlaced {
     @Nullable
     private CgLineBatchComponent found;
     private double foundUntil;
+    private boolean following;
+    @Nullable
+    private CgFollow follower;
+    private double lastFrame;
     @Nullable
     private final Object level = CgLevels.clientLevel();
 
@@ -89,6 +97,16 @@ public final class CgWorldScreen implements CgPlaced {
         return Collections.unmodifiableList(ALL);
     }
 
+    /** Floats beside the viewer from now on, keeping where it is relative to them; or stays where it is. */
+    public void following(boolean follows) {
+        following = follows;
+        follower = null;
+    }
+
+    public boolean following() {
+        return following;
+    }
+
     public CgPlacement placement() {
         return at;
     }
@@ -116,6 +134,12 @@ public final class CgWorldScreen implements CgPlaced {
 
     @Override
     public void move(CgPlacement to) {
+        // Kept anew from where it is put
+        follower = null;
+        place(to);
+    }
+
+    private void place(CgPlacement to) {
         at = to;
         quad.size(to.width(), to.height());
         quad.at(to.x(), to.y(), to.z()).rotation(to.rotation(new Quaternionf()));
@@ -142,8 +166,19 @@ public final class CgWorldScreen implements CgPlaced {
                 continue;
             }
             screen.follow();
+            if (screen.following && stage.view() == CgView.main()) screen.trail(CgEye.of(stage.camera()));
             if (screen.found != null && CgFrameClock.seconds() > screen.foundUntil) screen.unmark();
         }
+    }
+
+    private void trail(CgEye eye) {
+        double now = CgFrameClock.seconds();
+        if (follower == null) {
+            follower = CgFollow.keep(at, eye.x(), eye.y(), eye.z(), eye.yaw());
+            lastFrame = now;
+        }
+        place(follower.update((float) (now - lastFrame), CgPlacing.world(), eye.x(), eye.y(), eye.z(), eye.yaw()));
+        lastFrame = now;
     }
 
     private void unmark() {

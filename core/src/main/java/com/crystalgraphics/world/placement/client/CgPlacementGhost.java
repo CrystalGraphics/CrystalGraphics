@@ -104,7 +104,9 @@ public final class CgPlacementGhost {
 
         if (label == null) return;
         String words = refusal != null ? refused(refusal)
-                : solution.ok() ? String.format("%.1f x %.1f", at.width(), at.height()) : reason(solution.verdict());
+                : solution.ok() ? String.format("%.1f x %.1f%s", at.width(), at.height(),
+                        session.following() ? ", follows you" : "")
+                : reason(solution.verdict());
         if (!words.equals(said)) label.text(said = words);
         float tall = Math.max(0.16f, Math.min(0.5f, at.height() / 12));
         at.point(0, 0.5, a);

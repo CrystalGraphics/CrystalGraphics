@@ -99,6 +99,10 @@ public final class CgPlacementControls implements CgInputListener, AutoCloseable
             if (event.pressed()) session.cancel();
             return true;
         }
+        if (key == CgKeyCodes.KEY_G) {
+            if (event.pressed()) session.toggleFollow();
+            return true;
+        }
         if (key == CgKeyCodes.KEY_R) {
             if (event.pressed()) session.turn(TURN);
             return true;

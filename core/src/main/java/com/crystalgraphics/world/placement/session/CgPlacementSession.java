@@ -62,6 +62,7 @@ public final class CgPlacementSession {
     private float width;
     private double hold = Double.NaN;
     private float turn;
+    private boolean following;
     private boolean free;
     @Nullable
     private CgSolution solution;
@@ -175,6 +176,15 @@ public final class CgPlacementSession {
         CgPlacement at = solution.placement();
         double dx = at.x() - lastEye[0], dy = at.y() - lastEye[1], dz = at.z() - lastEye[2];
         return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    /** Asks for the thing to follow its holder once placed, or no longer: what the target does with it is its own. */
+    public void toggleFollow() {
+        following = !following;
+    }
+
+    public boolean following() {
+        return following;
     }
 
     public void turn(float degrees) {

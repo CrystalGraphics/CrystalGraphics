@@ -17,8 +17,6 @@ import com.crystalgraphics.render.stage.CgStageFrame;
 import com.crystalgraphics.world.CgEntityQueries;
 import com.crystalgraphics.world.CgWorldQueries;
 import com.crystalgraphics.world.placement.session.CgPlacementSession;
-import org.joml.Matrix4f;
-import org.joml.Vector3f;
 
 import java.util.Objects;
 import java.util.function.Supplier;
@@ -93,6 +91,11 @@ public final class CgPlacing {
         return this;
     }
 
+    /** The world aims are traced through now. */
+    public static CgCollisionWorld world() {
+        return world.get();
+    }
+
     public CgPlacementSession session() {
         return session;
     }
@@ -109,16 +112,11 @@ public final class CgPlacing {
         float dt = Double.isNaN(last) ? 0 : (float) (now - last);
         last = now;
         if (ghost == null) return;
-        Matrix4f back = camera.view().invert(new Matrix4f());
-        Vector3f eye = back.getTranslation(new Vector3f());
-        Vector3f behind = camera.view().positiveZ(new Vector3f());
-        double x = camera.x() + eye.x, y = camera.y() + eye.y, z = camera.z() + eye.z;
-        float yaw = (float) Math.toDegrees(Math.atan2(-behind.x, -behind.z));
-        float pitch = (float) Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, behind.y))));
-        session.update(dt, world.get(), x, y, z, yaw, pitch);
+        CgEye eye = CgEye.of(camera);
+        session.update(dt, world.get(), eye.x(), eye.y(), eye.z(), eye.yaw(), eye.pitch());
         if (ghost == null) return;
         if (live) ghost.repaint();
-        ghost.show(session, x, y, z);
+        ghost.show(session, eye.x(), eye.y(), eye.z());
     }
 
     /* Takes the ghost down once the session is over, and lets go of the input once no button is held */
