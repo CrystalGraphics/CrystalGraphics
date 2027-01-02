@@ -35,7 +35,7 @@ import javax.annotation.Nullable;
  *       folder but {@code icon.png}, alphabetically by file.</li>
  *   <li>A name is 2 to 32 letters, digits and {@code _}; spaces and {@code -} become {@code _}.</li>
  *   <li>A picture is PNG, APNG, JPEG, GIF or WebP, still or animated, within Discord's limits: at most 128 pixels a
- *       side and 256 KiB ({@code CgImageCaps.emoji()}). A moving GIF is kept as lossless WebP where that is smaller, and counts as what is kept. One that does
+ *       side and 256 KiB ({@code CgImageCaps.emoji()}). A moving GIF over the size limit is kept as lossless WebP where that fits. One that does
  *       not fit is left out and logged by name.</li>
  *   <li>The icon may be up to {@value #MAX_ICON_SIDE} a side and {@value #MAX_FILE_BYTES} bytes; one over 128 a side
  *       is shrunk.</li>

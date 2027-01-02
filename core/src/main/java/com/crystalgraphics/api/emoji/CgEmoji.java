@@ -10,10 +10,13 @@ import com.crystalgraphics.media.image.codec.CgImageCaps;
 import com.crystalgraphics.media.image.codec.CgImageCodecs;
 import com.crystalgraphics.media.image.codec.CgImageException;
 import com.crystalgraphics.settings.CgGraphicsSettings;
+import com.crystalgraphics.media.image.codec.CgFrameReader;
+import com.crystalgraphics.util.io.CgTextureIO;
 import com.crystalgraphics.util.io.CgTextureIO.CgImageData;
 import org.apache.logging.log4j.LogManager;
 
 import javax.annotation.Nullable;
+import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
 /**
@@ -22,8 +25,11 @@ import java.nio.ByteOrder;
  * <pre>{@code
  * CgEmoji kek = CgEmojiPacks.find("pakacord", "kek");
  * String written = kek.token();                 // "<pakacord:kek>", what goes into a string
- * CgImageData pixels = kek.image();             // RGBA, its first frame where it moves
+ * CgImageData pixels = kek.image();             // RGBA, its first frame where it moves; decoded now, once
  * }</pre>
+ *
+ * <p>Loading a pack reads names, sizes and frame times only. Pixels are decoded when first asked for, which text does
+ * on a worker.</p>
  *
  * <p>An animated one plays in text on its own clock, the same for every place it is drawn, started the first time it
  * is drawn; {@link CgGraphicsSettings#ANIMATE_PICTURES} stills it on its first frame.</p>
@@ -35,19 +41,25 @@ import java.nio.ByteOrder;
  */
 public final class CgEmoji implements CgGlyphPicture {
 
+    private static final CgImageData FAILED = new CgImageData(ByteBuffer.allocate(0), 0, 0, 4);
+
     private final String namespace, name;
-    private final CgImageData image;
-    /** The picture as kept, decoded again for its cells. */
+    private final int width, height;
+    /** Its first frame, once something has asked; {@link #FAILED} where it would not decode. */
+    @Nullable
+    private volatile CgImageData image;
+    /** The picture as kept, decoded for its cells. */
     private final byte[] file;
     @Nullable
     private final CgImageTimeline timeline;
     private final CgImagePlayback playback = new CgImagePlayback();
     private final int serial;
 
-    CgEmoji(String namespace, String name, CgImageData image, byte[] file, @Nullable CgImageTimeline timeline) {
+    CgEmoji(String namespace, String name, int width, int height, byte[] file, @Nullable CgImageTimeline timeline) {
         this.namespace = namespace;
         this.name = name;
-        this.image = image;
+        this.width = width;
+        this.height = height;
         this.file = file;
         this.timeline = timeline;
         this.serial = CgGlyphSerials.take(frames());
@@ -83,14 +95,18 @@ public final class CgEmoji implements CgGlyphPicture {
     }
 
     @Override
+    @Nullable
     public CgImageData pixels(int emPx) {
-        return image;
+        return image();
     }
 
     @Override
     @Nullable
     public CgImageData[] framePixels(int emPx) {
-        if (timeline == null) return new CgImageData[]{image};
+        if (timeline == null) {
+            CgImageData still = image();
+            return still == null ? null : new CgImageData[]{still};
+        }
         CgImageFrames frames;
         try {
             // Checked as it loaded, so only its decode caps apply now
@@ -165,19 +181,47 @@ public final class CgEmoji implements CgGlyphPicture {
     /**
      * The picture's pixels: 4 channels, straight alpha, rows top first, its first frame where it moves. Shared and
      * read-only; read it by index, never by moving its position.
+     *
+     * <p>The first call decodes it, on the calling thread. Null where the file would not decode.</p>
      */
+    @Nullable
     public CgImageData image() {
-        return image;
+        CgImageData first = image;
+        // Two threads asking at once each decode it, and either copy serves
+        if (first == null) image = first = decodeFirst();
+        return first == FAILED ? null : first;
+    }
+
+    private CgImageData decodeFirst() {
+        String problem;
+        try (CgFrameReader frames = CgImageCodecs.open(file, CgDecodeRequest.of(token()).caps(CgImageCaps.strict()))) {
+            if (frames.next()) return kept(frames.pixels(), frames.info().width(), frames.info().height());
+            problem = frames.problem() == null ? "no frames" : frames.problem();
+        } catch (CgImageException e) {
+            problem = e.getMessage();
+        }
+        LogManager.getLogger("CrystalGraphics").warn("[crystalgraphics] emoji: {}: {}", token(), problem);
+        return FAILED;
+    }
+
+    /** A read-only copy of a frame's pixels, shrunk to this emoji's size where the file is larger (an icon). */
+    private CgImageData kept(byte[] rgba, int fileWidth, int fileHeight) {
+        ByteBuffer pixels = ByteBuffer.allocateDirect(fileWidth * fileHeight * 4).order(ByteOrder.nativeOrder());
+        pixels.put(rgba, 0, fileWidth * fileHeight * 4).flip();
+        CgImageData data = new CgImageData(pixels, fileWidth, fileHeight, 4);
+        if (fileWidth != width || fileHeight != height) data = CgTextureIO.resize(data, width, height, false);
+        return new CgImageData(data.pixels().asReadOnlyBuffer().order(ByteOrder.nativeOrder()), data.width(),
+                data.height(), 4);
     }
 
     /** The picture's width in pixels, as kept ({@link CgEmojiPack#KEPT_SIDE}). */
     public int width() {
-        return image.width();
+        return width;
     }
 
     /** The picture's height in pixels, as kept. */
     public int height() {
-        return image.height();
+        return height;
     }
 
     @Override

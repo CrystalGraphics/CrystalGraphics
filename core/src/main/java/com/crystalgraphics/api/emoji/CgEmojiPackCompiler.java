@@ -8,22 +8,17 @@ import com.crystalgraphics.asset.tree.CgAssetException;
 import com.crystalgraphics.media.image.frames.CgImageTimeline;
 import com.crystalgraphics.media.image.cache.CgWebpConversions;
 import com.crystalgraphics.media.image.codec.CgDecodeRequest;
-import com.crystalgraphics.media.image.codec.CgFrameReader;
 import com.crystalgraphics.media.image.codec.CgImageCaps;
 import com.crystalgraphics.media.image.codec.CgImageCodecs;
 import com.crystalgraphics.media.image.codec.CgImageFormat;
 import com.crystalgraphics.media.image.codec.CgImageInfo;
 import com.crystalgraphics.object.validate.CgValidation;
-import com.crystalgraphics.util.io.CgTextureIO;
-import com.crystalgraphics.util.io.CgTextureIO.CgImageData;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import javax.annotation.Nullable;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.FileSystem;
@@ -32,7 +27,6 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -43,7 +37,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 
-/** The {@code emoji_pack} kind's compiler: the manifest and the pictures beside it, decoded, on a worker. */
+/** The {@code emoji_pack} kind's compiler: the manifest and the headers of the pictures beside it, on a worker. */
 final class CgEmojiPackCompiler implements CgAssetCompiler<CgEmojiPack> {
 
     private static final Logger LOGGER = LogManager.getLogger("CrystalGraphics");
@@ -177,7 +171,7 @@ final class CgEmojiPackCompiler implements CgAssetCompiler<CgEmojiPack> {
             if (total[0] > CgEmojiPack.MAX_PACK_BYTES) {
                 throw new CgAssetException(namespace + ": more than " + CgEmojiPack.MAX_PACK_BYTES + " bytes of pictures");
             }
-            return decoded(namespace, name, path, bytes, icon);
+            return described(namespace, name, path, bytes, icon);
         } catch (CgAssetException e) {
             throw e;
         } catch (IOException | RuntimeException e) {
@@ -186,8 +180,8 @@ final class CgEmojiPackCompiler implements CgAssetCompiler<CgEmojiPack> {
         }
     }
 
-    /** Checked against its caps, a moving GIF converted where that is smaller, and every frame read once for its timeline. */
-    private static CgEmoji decoded(String namespace, String name, String path, byte[] bytes, boolean icon)
+    /** Checked against its caps from its headers and frame times; no pixel is decoded ({@link CgEmoji#image}). */
+    private static CgEmoji described(String namespace, String name, String path, byte[] bytes, boolean icon)
             throws IOException {
         CgImageCaps caps = icon ? CgImageCaps.strict().withMaxSide(CgEmojiPack.MAX_ICON_SIDE) : CgImageCaps.emoji();
         CgDecodeRequest request = CgDecodeRequest.of(namespace + ":" + path)
@@ -197,33 +191,24 @@ final class CgEmojiPackCompiler implements CgAssetCompiler<CgEmojiPack> {
                 || info.format() == CgImageFormat.JXL) {
             throw new IOException("a " + info.format().title() + ", not PNG, APNG, JPEG, GIF, WebP or AVIF");
         }
-        if (info.format() == CgImageFormat.GIF && info.frames() > 1) {
-            byte[] webp = CgWebpConversions.of(bytes, request);
-            // Lossless WebP is sometimes the larger, which must not refuse a GIF that was within the cap
-            if (webp.length < bytes.length) bytes = webp;
+        // Converting costs a decode and an encode, so only a GIF too large to keep as it is gets it
+        if (!icon && bytes.length > caps.maxEncodedBytes() && info.format() == CgImageFormat.GIF && info.frames() > 1) {
+            bytes = CgWebpConversions.of(bytes, request);
+            info = CgImageCodecs.info(bytes, request);
         }
         if (!icon && bytes.length > caps.maxEncodedBytes()) {
             throw new IOException(bytes.length + " bytes, over " + caps.maxEncodedBytes());
         }
-        CgImageData first = null;
-        int[] durations = new int[Math.max(1, info.frames())];
-        int count = 0, plays;
-        try (CgFrameReader frames = CgImageCodecs.open(bytes, request)) {
-            plays = frames.info().loopCount();
-            while (count < durations.length && frames.next()) {
-                if (first == null) {
-                    first = kept(frames.pixels(), frames.info().width(), frames.info().height(), icon);
-                }
-                durations[count++] = frames.durationMs();
-            }
-            if (first == null) {
-                String problem = frames.problem();
-                throw new IOException(problem == null ? "no frames" : problem);
-            }
+        CgImageTimeline timeline = info.frames() > 1
+                ? CgImageTimeline.of(CgImageCodecs.durations(bytes, request), info.loopCount()) : null;
+        int width = info.width(), height = info.height();
+        int side = Math.max(width, height);
+        if (icon && side > ICON_SIDE) {
+            float ratio = ICON_SIDE / (float) side;
+            width = Math.max(1, Math.round(width * ratio));
+            height = Math.max(1, Math.round(height * ratio));
         }
-        // A cut file plays the frames that arrived
-        CgImageTimeline timeline = count > 1 ? CgImageTimeline.of(Arrays.copyOf(durations, count), plays) : null;
-        return new CgEmoji(namespace, name, first, bytes, timeline);
+        return new CgEmoji(namespace, name, width, height, bytes, timeline);
     }
 
     /** {@code path}'s bytes, a file inside {@code folder} reached through no link, up to the picture cap. */
@@ -245,20 +230,5 @@ final class CgEmojiPackCompiler implements CgAssetCompiler<CgEmojiPack> {
             }
             return bytes;
         }
-    }
-
-    /** A copy of the first frame's pixels, read-only; an icon over {@value #ICON_SIDE} a side shrunk to it. */
-    private static CgImageData kept(byte[] rgba, int width, int height, boolean icon) {
-        ByteBuffer pixels = ByteBuffer.allocateDirect(width * height * 4).order(ByteOrder.nativeOrder());
-        pixels.put(rgba, 0, width * height * 4).flip();
-        CgImageData image = new CgImageData(pixels, width, height, 4);
-        int side = Math.max(width, height);
-        if (icon && side > ICON_SIDE) {
-            float ratio = ICON_SIDE / (float) side;
-            image = CgTextureIO.resize(image, Math.max(1, Math.round(width * ratio)),
-                    Math.max(1, Math.round(height * ratio)), false);
-        }
-        return new CgImageData(image.pixels().asReadOnlyBuffer().order(ByteOrder.nativeOrder()), image.width(),
-                image.height(), 4);
     }
 }
