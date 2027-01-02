@@ -1331,6 +1331,16 @@ public final class CgCanvas {
         return true;
     }
 
+    /* A box sampling a frame graph texture while a portable chunk is taken: kept as itself */
+    boolean listSampled(CgCanvasBox box) {
+        if (portable == null || portable.quiet > 0) return false;
+        listPause();
+        portable.entries.add(new CgChunkParts.Sampled(listState(), box.copy()));
+        boxes.draw(box);
+        listResume();
+        return true;
+    }
+
     void listRefuse() {
         if (portable != null) portable.refuse(CgPaintChunk.Refusal.KIND);
     }
@@ -1370,6 +1380,11 @@ public final class CgCanvas {
                     layers.next(layers.top());
                 } else if (entry instanceof CgChunkParts.Close) {
                     layers.close(layers.top());
+                    restore();
+                } else if (entry instanceof CgChunkParts.Sampled sampled) {
+                    save();
+                    restoreState(sampled.state, rootOpacity, rootIntensity);
+                    boxes.draw(sampled.box);
                     restore();
                 } else if (entry instanceof CgChunkParts.Path drawn) {
                     save();

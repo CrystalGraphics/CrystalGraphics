@@ -72,6 +72,17 @@ final class CgChunkParts {
         }
     }
 
+    /* A box filled with a texture of the frame graph, drawn again: a copied draw of one reads a stale heap index */
+    static final class Sampled extends Entry {
+        final State state;
+        final CgCanvasBox box;
+
+        Sampled(State state, CgCanvasBox box) {
+            this.state = state;
+            this.box = box;
+        }
+    }
+
     static final class Pane extends Entry {
         final State state;
         final CgCanvasBox box;

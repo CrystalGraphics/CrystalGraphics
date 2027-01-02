@@ -57,6 +57,7 @@ final class CgCanvasBoxes {
                 return;
             }
         }
+        if (box.texture != null && !box.texture.keepsStorage() && cv.listSampled(box)) return;
         cv.pass();
         CgPaint paint = box.paint;
         // A material brush's material is the box's, as one given by material(...) is
