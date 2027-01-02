@@ -378,11 +378,13 @@ public class CgWatchPartyTest {
         rig.close();
         rig = CgNetTestRig.of(2).saveTo(temp.newFolder().toPath());
         party = CgWatchParty.create(rig.at(0, 0, 0)).owner(rig.client(0).id()).control(CgPartyControl.EVERYONE)
-                .persisted().spawn();
+                .range(500).persisted().spawn();
         party.play(film("a"));
         party.queue(film("b"));
         run(30);
         rig.restart();
+        // Past its type's range: seen only because its own came back with it
+        rig.client(1).moveTo(300, 0, 0);
         run(2);
         party = CgWatchParty.all().get(0);
         assertEquals(film("a"), party.current());

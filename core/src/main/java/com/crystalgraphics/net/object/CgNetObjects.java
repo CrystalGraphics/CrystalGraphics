@@ -1535,6 +1535,8 @@ public final class CgNetObjects {
                         .optional("p", CgCodecs.UUID, obj.player, null)
                         .field("a", CgCodecs.LONG, obj.age())
                         .raw("f", encodeFields(ops, obj));
+                // One set on the object, as a large screen's view distance
+                if (obj.range > 0) o.field("r", CgCodecs.DOUBLE, obj.range);
                 if (obj.lifetime > 0) o.field("l", CgCodecs.INT, (int) Math.max(1, obj.lifetime - obj.age()));
                 if (obj.kind == CgAnchor.Kind.CHUNK) o.field("cx", CgCodecs.INT, obj.chunkX).field("cz", CgCodecs.INT, obj.chunkZ);
                 out.add(o.build());
@@ -1553,6 +1555,7 @@ public final class CgNetObjects {
                         o.optional("p", CgCodecs.UUID, null), o.optional("cx", CgCodecs.INT, 0), o.optional("cz", CgCodecs.INT, 0));
                 CgNetObject obj = new CgNetObject(type, anchor);
                 obj.owner = o.optional("o", CgCodecs.UUID, null);
+                obj.range = o.optional("r", CgCodecs.DOUBLE, obj.range);
                 int lifetime = o.optional("l", CgCodecs.INT, -1);
                 decodeFields(ops, o.raw("f"), obj);
                 obj.live(nextId++, tick - o.optional("a", CgCodecs.LONG, 0L));
