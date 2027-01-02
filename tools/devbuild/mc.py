@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import harness  # noqa: E402  the copies and the build locks
 import javac  # noqa: E402
 import mcbuild  # noqa: E402
+import mcwatch  # noqa: E402
 import timings  # noqa: E402
 
 ROOT = Path(javac.ROOT)
@@ -63,7 +64,9 @@ def build_files():
         yield from (path for path in ROOT.glob(pattern) if path.is_file())
     for tree in ("runtime", "CrystalGraphics/runtime", "CrystalGraphics/singlejar-logic", "docs/examples"):
         for base, dirs, files in os.walk(ROOT / tree):
-            dirs[:] = [d for d in dirs if d not in ("build", "versions", "runs", "run") and not d.startswith(".")]
+            # Sources and game assets hold no build script, and are most of the folders
+            dirs[:] = [d for d in dirs if d not in ("build", "versions", "runs", "run", "java", "assets")
+                       and not d.startswith(".")]
             yield from (Path(base, f) for f in files if f.endswith((".kts", ".kt", ".properties")))
 
 
@@ -239,16 +242,36 @@ def temporary(suffix, text, listed):
     return file.name
 
 
+def prepared(launch, found, record, listed):
+    """The run's own copies of everything built: (classpath, JVM options, environment)."""
+    with harness.reading(entries_of(launch)), javac.publishing():
+        CHANGED.update(mcbuild.overrides(found, entries_of(launch), record.stat().st_mtime_ns))
+        classpath = [copied(e) for e in launch["classpath"]]
+        options = [option(a, listed) for a in launch["jvmArgs"]]
+        env = dict(os.environ, **launch["env"])
+        if "MOD_CLASSES" in env:
+            env["MOD_CLASSES"] = mod_folders(env["MOD_CLASSES"])
+    return classpath, options, env
+
+
 def main():
     args = sys.argv[1:]
     if len(args) < 2 or args[0] not in LOADERS:
         sys.exit("usage: mc.py <forge|neoforge|fabric> <version> [client|server] [--build|--check] [--gradle] [-D...] [game arguments]")
     loader, version, args = args[0], args[1], args[2:]
+    prepare, watch = "--prepare" in args, "--watch" in args
+    wanted = "--no-watch" not in args
+    args = [a for a in args if a not in ("--prepare", "--watch", "--no-watch")]
     side = args.pop(0) if args and args[0] in ("client", "server") else "client"
     given, properties = split(args)
     record = record_of(loader, version, side, properties)
     began = time.time()
     seen = {"mode": f"{loader}-{version}-{side}"}
+    again = [loader, version, side, *(a for a in args if a.startswith("-P"))]
+    if watch:
+        return mcwatch.watch(record, again)
+    if prepare and (reason := stale_record(record)):
+        sys.exit(f"mc: nothing to prepare, Gradle has to run first ({reason})")
 
     reason = "asked" if "--gradle" in args else stale_record(record)
     if not reason and ("--build" in args or "--check" in args) and generated(record):
@@ -271,6 +294,19 @@ def main():
     if "--check" in args:
         timings.record("mc", began, check=True, **seen)
         return
+    if prepare:
+        # Everything a launch copies or merges, made now so the launch finds it
+        listed = []
+        harness.COPIES.mkdir(parents=True, exist_ok=True)
+        try:
+            with javac.ceiling():
+                prepared(launch, found, record, listed)
+        finally:
+            for name in listed:
+                os.unlink(name)
+        mcbuild.prune()
+        print(f"mc: prepared in {time.time() - began:.1f}s", flush=True)
+        return
 
     jvm = [a for a in args if a.startswith(("-D", "-X", "-javaagent", "-agentlib"))]
     rest = [a for a in args if a not in ("--gradle", "--build") and a not in jvm and not a.startswith("-P")]
@@ -285,13 +321,7 @@ def main():
     harness.COPIES.mkdir(parents=True, exist_ok=True)
     listed = []
     try:
-        with harness.reading(entries_of(launch)), javac.publishing():
-            CHANGED.update(mcbuild.overrides(found, entries_of(launch), record.stat().st_mtime_ns))
-            classpath = [copied(e) for e in launch["classpath"]]
-            options = [option(a, listed) for a in launch["jvmArgs"]]
-            env = dict(os.environ, **launch["env"])
-            if "MOD_CLASSES" in env:
-                env["MOD_CLASSES"] = mod_folders(env["MOD_CLASSES"])
+        classpath, options, env = prepared(launch, found, record, listed)
         # An argument file: the classpath alone is longer than Windows lets a command be
         joined = os.pathsep.join(classpath).replace("\\", "/")
         cp = temporary(".args", f'-cp "{joined}"\n', listed)
@@ -301,6 +331,8 @@ def main():
         print(f"mc: starting after {time.time() - began:.1f}s, log in {os.path.relpath(run_dir, ROOT)}{os.sep}logs",
               flush=True)
         game = subprocess.Popen(command, cwd=run_dir, env=env)
+        if wanted:
+            mcwatch.start(record, again)
         harness.prune()
         mcbuild.prune()
         sys.exit(game.wait())

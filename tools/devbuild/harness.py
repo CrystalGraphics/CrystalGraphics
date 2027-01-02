@@ -22,6 +22,7 @@ import sys
 import tempfile
 import time
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -32,6 +33,7 @@ import timings  # noqa: E402
 ROOT = Path(javac.ROOT)
 LAUNCH = ROOT / "build" / "devbuild" / "launch.json"
 COPIES = ROOT / "build" / "run-copies"
+POOL = COPIES / "files"  # each copied file once, which the stored folders link to
 TABLE = ROOT / ".gradle" / "output-locks.txt"
 SHARED = ROOT / "build" / "devbuild" / "cds"
 
@@ -126,15 +128,36 @@ def reading(classpath):
             lines[:] = [l for l in lines if not l.startswith(mine)]
 
 
+def linked(source, stat, target):
+    """Puts a copy of `source` at `target`: a hard link to the one copy kept of that file as it is now, so a folder with
+    one file changed costs one copy, not thousands. Nothing writes into a stored folder, so the links are safe."""
+    name = hashlib.sha1(f"{source}|{stat.st_mtime_ns}|{stat.st_size}".encode()).hexdigest()[:20]
+    kept = POOL / name[:2] / name
+    try:
+        os.link(kept, target)
+        return
+    except OSError:  # not kept yet, or a volume without hard links
+        pass
+    try:
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        part = kept.with_name(f"{name}.{os.getpid()}.part")
+        shutil.copy2(source, part)
+        os.replace(part, kept)
+        os.link(kept, target)
+    except OSError:
+        shutil.copy2(source, target)
+
+
 def stored(files):
     """A folder holding exactly these (source, path inside it) files, made once and shared by every run until one of
     them changes: a launch with nothing new copies nothing. A run only reads it.
 
     Directly under run-copies: the engine reads build/run-copies/<folder>/<path> as a copy of <path>, which is how it
     finds the source folders to hot reload."""
-    sizes = []
+    sizes, stats = [], []
     for source, inside in files:
         stat = os.stat(source)
+        stats.append(stat)
         sizes.append(f"{inside}|{stat.st_mtime_ns}|{stat.st_size}")
     target = COPIES / ("store-" + hashlib.sha1("\n".join(sorted(sizes)).encode()).hexdigest()[:16])
     if target.is_dir():
@@ -142,9 +165,10 @@ def stored(files):
             os.utime(target)  # in use: not pruned
         return target
     part = COPIES / f"{target.name}.{os.getpid()}.part"
-    for source, inside in files:
-        (part / inside).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, part / inside)
+    for folder in {(part / inside).parent for _, inside in files}:
+        folder.mkdir(parents=True, exist_ok=True)
+    with ThreadPoolExecutor(8) as pool:  # each link waits on the disk, not on Python
+        list(pool.map(lambda of: linked(of[0][0], of[1], part / of[0][1]), zip(files, stats)))
     try:
         os.replace(part, target)
     except OSError:  # another run made it first
@@ -178,6 +202,7 @@ def packed(files, name="classes.jar"):
 
 def prune():
     """Removes what no launch has used for a day; Windows refuses to move what a run still holds."""
+    removed = False
     for old in [*COPIES.glob("store*"), *COPIES.glob("instant-*")]:
         try:
             if time.time() - old.stat().st_mtime <= 86400:
@@ -187,6 +212,12 @@ def prune():
         except OSError:  # held, or another run removed it first
             continue
         shutil.rmtree(aside, ignore_errors=True)
+        removed = True
+    if removed:  # kept files no folder links to any more
+        for kept in POOL.glob("*/*"):
+            with contextlib.suppress(OSError):
+                if os.stat(kept).st_nlink == 1:
+                    kept.unlink()
 
 
 def files_of(folder, prefix):

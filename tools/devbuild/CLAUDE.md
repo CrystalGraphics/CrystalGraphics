@@ -48,6 +48,7 @@ python -I CrystalGraphics/tools/devbuild/mc.py forge 1.20.1 -Dcrystalgui.autotes
 | Gradle | the first time for a node and side, after a build file changes, and with `--gradle`: it prepares the run and records it in `build/devbuild/mc/` without starting the game (`mc.gradle`) |
 | Goes cold | the record, when a build script or `mc.gradle` changes, a jar it names is gone, or `--gradle` asks; compiled and copied files are redone only where their source changed |
 | Time, cached | about 5 s to the window, 30-40 s to the title screen, most of it the game's own loading. An edit adds about 10 s |
+| Watcher | a launch leaves one running for an hour (`mcwatch.py`): after an edit settles it compiles, downgrades and copies at low priority (`--build --prepare`, which starts no game), so the next launch only starts. `--no-watch` to do without; its log is `build/devbuild/mc/<record>.watch.log` |
 | `-P` | as for `runClient`/`runServer`. `cgJoin`, `cgUser`, `cgClientDir`, `cgGameDir`, `cgJvmArgs`, `cgGraphics`, `cgVulkanValidation`, `cgLiveServer`, `cgAcceptEula` and `cgSmokePort` are applied at launch and cost nothing; any other set (`cgExample`, `cgDevMods`, `cgProbe`) is recorded once on its own |
 | A server | `mc.py fabric 1.20.1 server -PcgLiveServer -PcgAcceptEula -PcgSmokePort=25611`, and clients with `-PcgJoin=localhost:25611 -PcgUser=Alice`, a second with `-PcgClientDir=runs/client-bob` |
 | Stopping | the game is `mc.py`'s child process: stop that, never another session's |

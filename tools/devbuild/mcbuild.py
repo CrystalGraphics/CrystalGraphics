@@ -5,8 +5,10 @@ files than that, so what is newer than Gradle's build is downgraded (jvmdg), and
 resources, into the run's own copy of each entry that holds the module. Gradle's output is never written.
 """
 import contextlib
+import functools
 import glob
 import hashlib
+import json as jsonlib
 import json
 import os
 import re
@@ -79,13 +81,21 @@ def compile_changed(found):
     newest = max(found, key=lambda m: m["release"])
     java = os.path.join(os.path.dirname(newest["javac"]), "java.exe" if os.name == "nt" else "java")
     began = time.time()
-    with javac.locked(), javac.ceiling():
-        waited = time.time() - began
-        count = javac.compile_changed(java, found, lwjgl_first(found))
-        with ThreadPoolExecutor() as pool:
+    with javac.ceiling():
+        with javac.locked():
+            waited = time.time() - began
+            count = javac.compile_changed(java, found, lwjgl_first(found))
+        # Its own lock: a harness build must not wait for what only a game loads
+        with javac.held("lower", "another downgrade"), ThreadPoolExecutor() as pool:
             list(pool.map(lambda module: lower(module, java, found), found))
     print("mc: " + javac.took(count, began, waited), flush=True)
     return count, waited
+
+
+@functools.lru_cache(maxsize=None)
+def names_in(jar, written):
+    """The jar's entry names, read once for each time it was written."""
+    return frozenset(zipfile.ZipFile(jar).namelist())
 
 
 def built_at(module):
@@ -95,7 +105,7 @@ def built_at(module):
     # A bundle is what the run loads, so its time is the one that counts
     lowered = None if module["bundled"] else module["lowered"]
     folders = [] if lowered else [e for e in module["entries"] if os.path.isdir(e)]
-    jars = [(os.stat(e).st_mtime_ns, set(zipfile.ZipFile(e).namelist()))
+    jars = [(os.stat(e).st_mtime_ns, names_in(e, os.stat(e).st_mtime_ns))
             for e in ([lowered["jar"]] if lowered else module["entries"]) if e.endswith(".jar") and os.path.exists(e)]
 
     def at(path):
@@ -116,15 +126,36 @@ def newer_classes(module):
     they were, so one byte for byte what Gradle built them from is not newer."""
     at, mine = built_at(module), javac.view(module)
 
-    def unchanged(path):
-        gradle = os.path.join(module["classes"], path)
-        if not os.path.exists(gradle) or os.stat(gradle).st_mtime_ns > at(path):
-            return False
-        with open(gradle, "rb") as built, open(os.path.join(mine, path), "rb") as now:
-            return built.read() == now.read()
+    gradle = tests.listing(module["classes"])
+    # Pairs already found alike, by when each side was written, so a launch reads only what changed since the last
+    record = os.path.join(MADE, module["key"] + ".same.json")
+    known, found = {}, False
+    with contextlib.suppress(OSError, ValueError), open(record, encoding="utf-8") as f:
+        known = jsonlib.load(f)
 
-    return {path: written for path, (written, _) in tests.listing(mine).items()
-            if path.endswith(".class") and written > at(path) and not unchanged(path)}
+    def unchanged(path, written, size):
+        nonlocal found
+        built = gradle.get(path)
+        if not built or built[0] > at(path) or built[1] != size:
+            return False
+        if known.get(path) == [written, built[0]]:
+            return True
+        with open(os.path.join(module["classes"], path), "rb") as a, open(os.path.join(mine, path), "rb") as b:
+            same = a.read() == b.read()
+        if same:
+            known[path], found = [written, built[0]], True
+        return same
+
+    newer = {path: written for path, (written, size) in tests.listing(mine).items()
+             if path.endswith(".class") and written > at(path) and not unchanged(path, written, size)}
+    if found:
+        os.makedirs(MADE, exist_ok=True)
+        part = "%s.%d.part" % (record, os.getpid())
+        with open(part, "w", encoding="utf-8") as f:
+            jsonlib.dump(known, f)
+        with contextlib.suppress(OSError):
+            os.replace(part, record)
+    return newer
 
 
 def downgrader(found):
@@ -230,9 +261,10 @@ def lower(module, java, found):
     try:
         given, made = os.path.join(work, "changed"), os.path.join(work, "lowered")
         os.makedirs(made)
-        for path in stale:
-            os.makedirs(os.path.dirname(os.path.join(given, path)), exist_ok=True)
-            shutil.copy2(os.path.join(javac.view(module), path), os.path.join(given, path))
+        with javac.publishing():  # a build beside this one writes under it
+            for path in stale:
+                os.makedirs(os.path.dirname(os.path.join(given, path)), exist_ok=True)
+                shutil.copy2(os.path.join(javac.view(module), path), os.path.join(given, path))
         classpath, api, api8 = downgrader(found)
         # Only what this checkout builds and the game: the JDK's command line cannot hold every library
         seen = [javac.view(m) for m in found] + [e for e in module["classpath"]
@@ -334,11 +366,12 @@ def overlay(entry, files, stored):
     else:
         os.makedirs(os.path.dirname(out), exist_ok=True)
         replaced = {p.replace(os.sep, "/"): s for p, s in files.items()}
-        with zipfile.ZipFile(entry) as old, zipfile.ZipFile(out + ".part", "w") as new:
+        part = "%s.%d.part" % (out, os.getpid())
+        with zipfile.ZipFile(entry) as old, zipfile.ZipFile(part, "w") as new:
             for item in old.infolist():
                 if item.filename not in replaced:
                     new.writestr(item, old.read(item.filename), compress_type=zipfile.ZIP_STORED)
             for path, source in replaced.items():
                 new.write(source, path)
-        os.replace(out + ".part", out)
+        os.replace(part, out)
     return out
