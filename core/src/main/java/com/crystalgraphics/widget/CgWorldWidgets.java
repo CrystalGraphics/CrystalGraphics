@@ -40,6 +40,7 @@ final class CgWorldWidgets {
     static volatile long budgetNanos = (long) (Double.parseDouble(
             System.getProperty("crystalgraphics.widget.worldBudgetMs", "3")) * 1_000_000);
     private static boolean registered;
+    static volatile boolean allHidden;
 
     private CgWorldWidgets() {
     }
@@ -88,6 +89,7 @@ final class CgWorldWidgets {
         for (int i = ALL.size() - 1; i >= 0; i--) {
             if (ALL.get(i).world != level) ALL.get(i).remove();
         }
+        if (allHidden) return;
         CgWidgetInteraction.frame(eye);
         List<CgWidgetComponent> order = new ArrayList<>(ALL);
         order.sort(Comparator.comparingDouble((CgWidgetComponent widget) -> {

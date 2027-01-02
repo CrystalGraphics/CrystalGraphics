@@ -185,6 +185,11 @@ public final class CgWidgetComponent {
         CgWorldWidgets.budgetNanos = (long) (millis * 1_000_000);
     }
 
+    /** World space: a viewer's switch, every panel out of sight and out of the crosshair's reach. Render thread. */
+    public static void hideWorld(boolean hidden) {
+        CgWorldWidgets.allHidden = hidden;
+    }
+
     /** Engine side, the world's precache: what panels in the world draw with. */
     public static void precache(CgPipelineList list) {
         CgWorldWidgets.precache(list);

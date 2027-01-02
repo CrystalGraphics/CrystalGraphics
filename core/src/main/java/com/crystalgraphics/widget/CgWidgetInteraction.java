@@ -81,7 +81,7 @@ final class CgWidgetInteraction implements CgInputListener {
         CgWidgetComponent struck = null;
         double nearest = Double.MAX_VALUE;
         for (CgWidgetComponent panel : CgWorldWidgets.all()) {
-            if (panel.hidden || !(panel.reach > 0) || held != null && panel != held
+            if (CgWorldWidgets.allHidden || panel.hidden || !(panel.reach > 0) || held != null && panel != held
                     || only != null && panel != only) continue;
             double far = CgPlacements.strikes(panel.placement, ox, oy, oz, dx, dy, dz);
             if (far >= 0 && far < nearest && (only != null || far <= panel.reach)) {
