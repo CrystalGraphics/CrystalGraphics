@@ -1,5 +1,6 @@
 package com.crystalgraphics.media;
 
+import com.crystalgraphics.render.scene.component.CgCanvasPainter;
 import com.crystalgraphics.api.canvas.CgCanvas;
 import com.crystalgraphics.api.canvas.CgCanvasBox;
 import com.crystalgraphics.api.material.CgMaterialInstance;
@@ -129,7 +130,7 @@ public final class CgMediaScreen implements AutoCloseable {
      * The picture as a painter, for a quad that is not this screen's to repaint, such as a placement's ghost: it paints
      * the frame shown when it is asked, so repaint it as often as it should move.
      */
-    public CgQuadComponent.Painter painter() {
+    public CgCanvasPainter painter() {
         return this::paint;
     }
 
@@ -240,7 +241,7 @@ public final class CgMediaScreen implements AutoCloseable {
         for (CgQuadComponent quad : quads) quad.repaint();
     }
 
-    private void paint(CgCanvas canvas, int width, int height) {
+    private void paint(CgCanvas canvas, float width, float height) {
         CgCanvasBox box = canvas.box(0, 0, width, height);
         if (bound == null || player.isReleased()) box.fill(0xFF000000).draw();
         else box.fill(bound).draw();

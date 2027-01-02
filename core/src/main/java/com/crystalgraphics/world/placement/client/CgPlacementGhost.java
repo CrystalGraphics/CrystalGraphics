@@ -1,10 +1,11 @@
 package com.crystalgraphics.world.placement.client;
 
+import com.crystalgraphics.render.scene.component.CgCanvasPainter;
+import com.crystalgraphics.render.scene.component.CgCanvasComponent;
 import com.crystalgraphics.api.font.CgFont;
 import com.crystalgraphics.net.CgRequest;
 import com.crystalgraphics.render.scene.CgScene;
 import com.crystalgraphics.render.scene.component.CgLineBatchComponent;
-import com.crystalgraphics.render.scene.component.CgQuadComponent;
 import com.crystalgraphics.render.scene.component.CgTextComponent;
 import com.crystalgraphics.world.placement.CgPlacement;
 import com.crystalgraphics.world.placement.CgVerdict;
@@ -41,7 +42,7 @@ public final class CgPlacementGhost {
     /* How far in front of the preview the lines run, or they share its depth and vanish */
     private static final double PROUD = 0.015;
 
-    private final CgQuadComponent picture;
+    private final CgCanvasComponent picture;
     private final CgLineBatchComponent outline, guides;
     @Nullable
     private final CgTextComponent label;
@@ -51,14 +52,14 @@ public final class CgPlacementGhost {
     private String said = "";
     private float solid = SOLID;
 
-    public CgPlacementGhost(CgScene scene, CgQuadComponent.Painter preview, @Nullable CgFont font) {
+    public CgPlacementGhost(CgScene scene, CgCanvasPainter preview, @Nullable CgFont font) {
         Objects.requireNonNull(preview, "preview");
-        picture = scene.quad(1, 1, null).paint((canvas, width, height) -> {
+        picture = scene.canvas((canvas, width, height) -> {
             canvas.save();
             canvas.opacity(solid);
             preview.paint(canvas, width, height);
             canvas.restore();
-        }).spawn();
+        }).size(1, 1).spawn();
         // Over everything: what is held shows its whole extent, behind a pillar or another screen too
         outline = CgLineBatchComponent.of(scene).thickness(3).foreground(true).spawn();
         guides = CgLineBatchComponent.of(scene).thickness(1.5f).spawn();

@@ -1,5 +1,6 @@
 package com.crystalgraphics.world.placement.client;
 
+import com.crystalgraphics.render.scene.component.CgCanvasPainter;
 import com.crystalgraphics.api.font.CgFont;
 import com.crystalgraphics.api.font.CgFontStyle;
 import com.crystalgraphics.api.font.CgGenericFamily;
@@ -10,7 +11,6 @@ import com.crystalgraphics.collision.CgCollisionWorld;
 import com.crystalgraphics.platform.world.CgLevels;
 import com.crystalgraphics.render.CgFrameClock;
 import com.crystalgraphics.render.scene.CgScene;
-import com.crystalgraphics.render.scene.component.CgQuadComponent;
 import com.crystalgraphics.render.view.CgView;
 import com.crystalgraphics.render.stage.CgRenderStage;
 import com.crystalgraphics.render.stage.CgStageFrame;
@@ -56,13 +56,13 @@ public final class CgPlacing {
     @Nullable
     private final Object level = CgLevels.clientLevel();
 
-    private CgPlacing(CgPlacementSession session, CgQuadComponent.Painter preview) {
+    private CgPlacing(CgPlacementSession session, CgCanvasPainter preview) {
         this.session = session;
         controls = CgPlacementControls.attach(session);
         ghost = new CgPlacementGhost(CgScene.client(), preview, font());
     }
 
-    public static CgPlacing hold(CgPlacementSession.Builder what, CgQuadComponent.Painter preview) {
+    public static CgPlacing hold(CgPlacementSession.Builder what, CgCanvasPainter preview) {
         Objects.requireNonNull(preview, "preview");
         if (current != null) current.session.cancel();
         finish();
