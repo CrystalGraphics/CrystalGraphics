@@ -44,6 +44,10 @@ final class CgWorldWidgets {
 
     private static final List<CgWidgetComponent> ALL = new ArrayList<>();
     private static final int MOST_LIVE = 8;
+    /* A panel's first draws are live whatever they cost, and are not what it costs: they load and compile */
+    private static final int SETTLING = 30;
+    /* A panel over budget is still redrawn this often, which is also how its cost is measured again */
+    private static final int STILL_FRAMES = 20;
     static volatile long budgetNanos = (long) (Double.parseDouble(
             System.getProperty("crystalgraphics.widget.worldBudgetMs", "3")) * 1_000_000);
     private static boolean registered;
@@ -80,8 +84,10 @@ final class CgWorldWidgets {
         private CgTexture last;
         private long cost;
         private boolean seen, still;
-        /* How many times its panel's width the picture is drawn at: 1, 2, 4... while it stands close */
-        private int detail = 1;
+        /* Live draws while settling, and frames since the last one */
+        private int settled, waited;
+        /* How many steps of the square root of two its picture is wider than its panel's, while it stands close */
+        private int detail;
         /* The width it was drawn at last, 0 before: what a pointer's place on it counts in */
         int width;
 
@@ -128,6 +134,7 @@ final class CgWorldWidgets {
             Drawn drawn = widget.drawn;
             if (widget.hidden) continue;
             drawn.still = drawn.last != null && live > 0 && !CgWidgetInteraction.on(widget)
+                    && drawn.settled >= SETTLING && drawn.waited < STILL_FRAMES
                     && (live >= MOST_LIVE || spent + drawn.cost > budgetNanos);
             if (!drawn.still && drawn.seen) {
                 live++;
@@ -149,12 +156,13 @@ final class CgWorldWidgets {
         drawn.seen = !outside(clip);
         if (!drawn.seen) return;
         if (drawn.still) {
+            drawn.waited++;
             show(frame, eye, widget, drawn.last, model);
             return;
         }
         float across = across(clip, frame.width(), frame.height());
         drawn.detail = detail(drawn.detail, widget.pixels, density(frame, eye, model, widget.placement.width()));
-        int width = drawn.width = widget.pixels * drawn.detail;
+        int width = drawn.width = width(widget.pixels, drawn.detail);
         int height = Math.max(1, Math.round(width * widget.placement.height() / widget.placement.width()));
         long began = System.nanoTime();
         CgTexture backdrop = null;
@@ -176,10 +184,17 @@ final class CgWorldWidgets {
             backdrop = drawn.behind.texture();
         }
         CgTexture picture = widget.content.draw(frame, width, height, backdrop);
-        drawn.cost = (drawn.cost * 4 + System.nanoTime() - began) / 5;
+        drawn.waited = 0;
+        long took = System.nanoTime() - began;
+        if (drawn.settled < SETTLING) {
+            drawn.settled++;
+            drawn.cost = took;
+        } else {
+            drawn.cost = (drawn.cost * 4 + took) / 5;
+        }
         if (picture == null) return;
         // Drawn well under its picture's size, single pixels would be skipped and text would shimmer: from mips then
-        if (across < width * 0.75f) picture = mipped(frame, drawn, picture, width, height);
+        if (across < width * 0.65f) picture = mipped(frame, drawn, picture, width, height);
         drawn.last = picture;
         show(frame, eye, widget, picture, model);
     }
@@ -195,13 +210,17 @@ final class CgWorldWidgets {
         return blocksWide * frame.height() * 0.5f * Math.abs(eye.projection().m11()) / distance;
     }
 
+    static int width(int pixels, int detail) {
+        return detail == 0 ? pixels : (int) Math.round(pixels * Math.pow(2, detail * 0.5));
+    }
+
     /*
-     * Doubled as the panel nears, halved only once well under, so one at a boundary does not repaint at two sizes in
-     * turn.
+     * The picture holds between one and about 1.4 times the screen's pixels across the panel, and is narrowed only past
+     * 1.5, so one at a boundary does not repaint at two sizes in turn.
      */
     static int detail(int now, int pixels, float across) {
-        while (across > pixels * now * 1.1f && pixels * now * 2 <= MOST_PIXELS) now *= 2;
-        while (now > 1 && across < pixels * now * 0.45f) now /= 2;
+        while (across > width(pixels, now) * 1.02f && width(pixels, now + 1) <= MOST_PIXELS) now++;
+        while (now > 0 && across < width(pixels, now) / 1.5f) now--;
         return now;
     }
 
