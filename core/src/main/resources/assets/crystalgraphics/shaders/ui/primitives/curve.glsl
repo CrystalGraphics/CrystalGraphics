@@ -30,6 +30,39 @@
 // under CG_STROKE_FLAG_GRADIENT.
 #define CG_CURVE_GRADIENT cg_curve_gradient(CG_CURVE_NODE, CURVE_DATA(CG_INSTANCE_ID).gradient)
 
+// A world stroke (CgCurveRecords.FLAG_WORLD): p0 and p2 are points the pass's camera sees, its width stays in target
+// pixels, and its quad carries their depth. FLAG_LINEAR: it writes linear light.
+bool cg_curve_is_world(float flags) {
+    return (int(flags + 0.5) & 32768) != 0;
+}
+bool cg_curve_is_linear(float flags) {
+    return (int(flags + 0.5) & 65536) != 0;
+}
+
+#if defined(CG_VERTEX_STAGE)
+// The quad along the projected segment, `pad` pixels past it each way; `ends` and `point` in target pixels.
+vec4 cg_curve_world_vertex(mat4 camera, vec3 p0, vec3 p1, float pad, vec2 corner, out vec4 ends, out vec2 point) {
+    // Toward the eye by 0.025% of the distance, as vanilla layers its block outline: a line on a face would else tie
+    vec4 a = camera * vec4(p0 * 0.99975, 1.0), b = camera * vec4(p1 * 0.99975, 1.0);
+    ends = vec4(0.0);
+    point = vec2(0.0);
+    // Cut at the eye: behind it there is no point on the screen
+    const float NEAR = 1e-3;
+    if (a.w < NEAR && b.w < NEAR) return vec4(0.0, 0.0, 0.0, 1.0);
+    if (a.w < NEAR) a = mix(a, b, (NEAR - a.w) / (b.w - a.w));
+    if (b.w < NEAR) b = mix(b, a, (NEAR - b.w) / (a.w - b.w));
+    vec2 pa = (a.xy / a.w * 0.5 + 0.5) * cg_Resolution, pb = (b.xy / b.w * 0.5 + 0.5) * cg_Resolution;
+    float len = length(pb - pa);
+    vec2 along = len > 1e-4 ? (pb - pa) / len : vec2(1.0, 0.0);
+    float s = mix(-pad, len + pad, corner.x);
+    ends = vec4(pa, pb);
+    point = pa + along * s + vec2(-along.y, along.x) * (corner.y * 2.0 - 1.0) * pad;
+    // Depth over w is linear across the screen, so the ends' own give every pixel's
+    float depth = mix(a.z / a.w, b.z / b.w, len > 1e-4 ? s / len : 0.0);
+    return vec4(point / cg_Resolution * 2.0 - 1.0, depth, 1.0);
+}
+#endif
+
 // A cell (CgCurveRecords.FLAG_CELL, 256) keeps its fourth corner in widths: a point, not a length.
 bool cg_curve_is_cell(float flags) {
     return (int(flags + 0.5) & 256) != 0;

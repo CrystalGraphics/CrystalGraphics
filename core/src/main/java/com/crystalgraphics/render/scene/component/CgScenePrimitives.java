@@ -81,6 +81,8 @@ public final class CgScenePrimitives {
     /** Its spawned text components, by slot, null a free one: what its text renderer reads. */
     private final List<CgTextComponent> texts = new ArrayList<>();
     private final List<CgTextComponent> textView = Collections.unmodifiableList(texts);
+    private final List<CgLineBatchComponent> lineBatches = new ArrayList<>();
+    private final List<CgLineBatchComponent> lineView = Collections.unmodifiableList(lineBatches);
     /** Its spawned quads with a picture, and the canvas they are painted through. */
     final List<CgQuadComponent> pictures = new ArrayList<>();
     /** Its spawned primitives Minecraft draws, in spawn order: what the host's world draw point walks. */
@@ -279,6 +281,19 @@ public final class CgScenePrimitives {
     /** Its spawned text components by slot, a free slot null: what its text renderer draws ahead of the frame's. */
     public List<CgTextComponent> texts() {
         return textView;
+    }
+
+    /** The spawned line batches, which the renderer paints. */
+    public List<CgLineBatchComponent> lineBatches() {
+        return lineView;
+    }
+
+    void holdLines(CgLineBatchComponent lines) {
+        lineBatches.add(lines);
+    }
+
+    void dropLines(CgLineBatchComponent lines) {
+        lineBatches.remove(lines);
     }
 
     /** {@code text} in the first free slot; the slot. */

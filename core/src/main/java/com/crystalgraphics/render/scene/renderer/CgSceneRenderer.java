@@ -1,5 +1,8 @@
 package com.crystalgraphics.render.scene.renderer;
 
+import java.util.List;
+import com.crystalgraphics.render.scene.component.CgLineBatchComponent;
+import com.crystalgraphics.api.canvas.CgCanvas;
 import com.crystalgraphics.api.material.CgMaterialInterface;
 import com.crystalgraphics.api.material.CgParameterCollection;
 import com.crystalgraphics.api.material.CgMaterial;
@@ -163,6 +166,8 @@ public final class CgSceneRenderer {
     private final CgDistortion distortion = new CgDistortion(this);
     private final CgOverdraw overdraw = new CgOverdraw();
     private final CgSceneTextRenderer texts = new CgSceneTextRenderer("scene.text");
+    /* Made by the first line: a dedicated server's scene paints nothing */
+    @Nullable private CgCanvas lineCanvas;
     private long frame = Long.MIN_VALUE, textsFrame = Long.MIN_VALUE;
     private boolean textDepthDrawn;
 
@@ -508,6 +513,7 @@ public final class CgSceneRenderer {
         if (layered) layers.record(firing, passes, constants);
         if (textures.subjectRequested()) glows.recordSubject(firing, passes, textures.subjectKey());
         if (view.showFlags().overdraw() && rows.size() > 0) overdraw.record(firing, passes);
+        recordLines(firing);
         if (showTexts) recordTexts(firing);
     }
 
@@ -833,6 +839,36 @@ public final class CgSceneRenderer {
         }
         textDepthDrawn = false;
         textPass(firing, false);
+    }
+
+    // ── Lines ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    /** The scene's line batches, painted as 3D strokes: those behind things first, then those over everything. */
+    private void recordLines(CgStageFiring firing) {
+        List<CgLineBatchComponent> batches = scene.primitives().lineBatches();
+        if (batches.isEmpty() || scene.renderer() != this) return;
+        paintLines(firing, batches, false);
+        paintLines(firing, batches, true);
+    }
+
+    private void paintLines(CgStageFiring firing, List<CgLineBatchComponent> batches, boolean foreground) {
+        CgView view = firing.view();
+        CgCamera camera = view.camera();
+        boolean painting = false;
+        for (int i = 0, n = batches.size(); i < n; i++) {
+            CgLineBatchComponent each = batches.get(i);
+            if (each.isForeground() != foreground || each.lines() == 0 || !each.visible() || !view.sees(each)) continue;
+            if (!painting) {
+                painting = true;
+                if (lineCanvas == null) lineCanvas = new CgCanvas();
+                lineCanvas.begin(firing.recording(), firing.target(), CgLoad.load(), camera, 1f);
+                if (foreground) lineCanvas.constants(firing.constants());
+                else lineCanvas.depth(firing.depth(), firing.constants());
+                if (linear) lineCanvas.linearTarget();
+            }
+            each.paint(lineCanvas, camera.x(), camera.y(), camera.z());
+        }
+        if (painting) lineCanvas.end();
     }
 
     private void textPass(CgStageFiring firing, boolean depth) {

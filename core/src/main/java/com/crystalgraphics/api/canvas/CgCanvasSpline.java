@@ -29,7 +29,8 @@ public final class CgCanvasSpline {
     private final CgCanvas canvas;
 
     float x0, y0, cx, cy, x1, y1, c1x, c1y, c2x, c2y;
-    boolean cubic, set;
+    boolean cubic, set, world;
+    float z0, z1;
     float widthStart, widthEnd;
     int argbStart, argbEnd;
     float feather;
@@ -42,7 +43,7 @@ public final class CgCanvasSpline {
     }
 
     CgCanvasSpline reset() {
-        cubic = set = arrow = false;
+        cubic = set = arrow = world = false;
         widthStart = widthEnd = 1f;
         argbStart = argbEnd = 0xFFFFFFFF;
         feather = -1f;
@@ -56,6 +57,25 @@ public final class CgCanvasSpline {
     }
 
     /** The start point of a quadratic. */
+    /**
+     * A straight stroke between two points in 3D, seen through the canvas's camera: its {@link #width} stays in target
+     * pixels at any distance, and over {@link CgCanvas#depth a depth} it is hidden by what is nearer.
+     *
+     * <pre>{@code
+     * canvas.begin(recording, target, CgLoad.load(), eye, 1f).depth(sceneDepth);
+     * canvas.spline().line(-1f, 0f, -5f, 1f, 0f, -5f).width(2f).color(0xFFFFFFFF).draw();
+     * }</pre>
+     *
+     * <p>The canvas's transform and clip do not apply to it.
+     */
+    public CgCanvasSpline line(float x0, float y0, float z0, float x1, float y1, float z1) {
+        line(x0, y0, x1, y1);
+        this.z0 = z0;
+        this.z1 = z1;
+        world = true;
+        return this;
+    }
+
     public CgCanvasSpline from(float x, float y) {
         x0 = x;
         y0 = y;

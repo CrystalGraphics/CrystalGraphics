@@ -1,5 +1,6 @@
 package com.crystalgraphics.api.canvas;
 
+import com.crystalgraphics.render.draw.CgPassConstants;
 import com.crystalgraphics.media.clock.CgMediaTimeline;
 import org.joml.Matrix3fc;
 import com.crystalgraphics.api.paint.effect.CgEffect;
@@ -107,6 +108,7 @@ public final class CgCanvas {
     final float[] record = new float[CgUiElements.FLOATS];
     private final CgCanvasBox box = new CgCanvasBox(this);
     private final Matrix4f pose = new Matrix4f();
+    boolean linearTarget;
     /** Draws from the path atlas so far: a chunk holding one keeps the atlas's resets it was taken at. */
     long pathDraws;
     private final float[] bounds = new float[4], rect = new float[4], origin = new float[2];
@@ -210,6 +212,8 @@ public final class CgCanvas {
         d = scale;
         b = c = tx = ty = 0f;
         opacity = intensity = 1f;
+        linearTarget = false;
+        recorder.scene(null, null);
         snap = true;
         glyphTravel(1f, 0f, 0f, 1f, 0f, 0f);
         resetClip();
@@ -236,6 +240,34 @@ public final class CgCanvas {
      * boolean complete = canvas.picturesPending() == 0;
      * }</pre>
      */
+    /**
+     * What is drawn from here is tested against {@code depth} and never writes it: for 3D strokes
+     * ({@link CgCanvasSpline#line(float, float, float, float, float, float)}) over a scene. Before the first draw.
+     *
+     * @param constants the pass's camera and time where a stage firing's own are wanted, else null for the canvas's
+     */
+    public CgCanvas depth(CgGraphTexture depth, @Nullable CgPassConstants constants) {
+        recorder.scene(Objects.requireNonNull(depth, "depth"), constants);
+        return this;
+    }
+
+    /** As {@link #depth(CgGraphTexture, CgPassConstants)}, under the canvas's camera. */
+    public CgCanvas depth(CgGraphTexture depth) {
+        return depth(depth, null);
+    }
+
+    /** The pass's constants without a depth: a firing's own camera, for 3D strokes drawn over everything. */
+    public CgCanvas constants(CgPassConstants constants) {
+        recorder.scene(null, Objects.requireNonNull(constants, "constants"));
+        return this;
+    }
+
+    /** The target holds linear light: 3D strokes write their colours so. */
+    public CgCanvas linearTarget() {
+        linearTarget = true;
+        return this;
+    }
+
     public int picturesPending() {
         return picturesPending;
     }

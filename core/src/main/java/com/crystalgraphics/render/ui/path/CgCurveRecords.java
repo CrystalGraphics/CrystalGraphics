@@ -40,6 +40,9 @@ public final class CgCurveRecords {
             CELL_EDGE_SHIFT = 9, FLAG_JOINT_START = 1 << 13, FLAG_JOINT_END = 1 << 14;
 
     /** The macro the {@code curve} token binds the records under; {@code curve.glsl}'s macros name it. */
+    /** A world stroke ({@link #writeWorld}); and one writing linear light. */
+    public static final int FLAG_WORLD = 1 << 15, FLAG_LINEAR = 1 << 16;
+
     public static final String MACRO_NAME = "CURVE_DATA";
     /** Where its shaders read the records, and where a draw names its own. */
     public static final CgBindingModel.Slot SLOT = CgBindingModel.token("curve");
@@ -117,6 +120,17 @@ public final class CgCurveRecords {
     }
 
     /** A triangle's flags: whether it ramps, and its one antialiased edge ({@code EDGE_*}), the others hard seams. */
+    /** A straight stroke between two points the pass's camera sees, its width in target pixels. */
+    public static void writeWorld(float[] r, int at, float ax, float ay, float az, float bx, float by, float bz,
+                                  float halfStart, float halfEnd, int argbStart, int argbEnd, float feather, int flags,
+                                  float node, float fade) {
+        write(r, at, ax, ay, ax, ay, bx, by, halfStart, halfEnd, argbStart, argbEnd, feather, flags | FLAG_WORLD, 0,
+                node, fade);
+        r[at + P0 + 2] = az;
+        r[at + P1 + 2] = az;
+        r[at + P2 + 2] = bz;
+    }
+
     public static int triangleFlags(boolean ramps, int edge) {
         return (ramps ? FLAG_FILL | FLAG_GRADIENT : FLAG_FILL) | (edge << FILL_EDGE_SHIFT);
     }

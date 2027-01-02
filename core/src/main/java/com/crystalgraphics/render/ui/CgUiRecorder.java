@@ -1,5 +1,7 @@
 package com.crystalgraphics.render.ui;
 
+import com.crystalgraphics.render.draw.CgPassConstants;
+import com.crystalgraphics.render.graph.CgDepthAccess;
 import com.crystalgraphics.platform.gl.driver.GLC;
 
 import com.crystalgraphics.api.state.CgBlendState;
@@ -97,6 +99,14 @@ public final class CgUiRecorder {
     /** Who draws now, which a pass opened from here is timed as; null for nobody. */
     @Nullable
     public String traceOwner;
+    /** A scene's depth the pass tests against, and the constants it draws under; null for neither. */
+    @Nullable private CgGraphTexture sceneDepth;
+    @Nullable private CgPassConstants sceneConstants;
+
+    public void scene(@Nullable CgGraphTexture depth, @Nullable CgPassConstants constants) {
+        sceneDepth = depth;
+        sceneConstants = constants;
+    }
 
     /**
      * Run before a chunk joins its pass, and as the pass ends: for a pass whose picture the chunk samples, which has to
@@ -349,6 +359,8 @@ public final class CgUiRecorder {
         if (pass != null) return;
         pass = recording.raster("ui").color(target, load).camera(camera).order(CgOrder.LOOKBACK);
         if (traceOwner != null) pass.owner(traceOwner);
+        if (sceneDepth != null) pass.depth(sceneDepth, CgLoad.load(), CgDepthAccess.READ);
+        if (sceneConstants != null) pass.constants(sceneConstants);
         if (once) pass.once();
         if (viewOwner != 0 || viewX != 0f || viewY != 0f) pass.view(viewOwner, viewX, viewY);
         passCopies = false;

@@ -1,19 +1,14 @@
 package com.crystalgraphics.render.scene.component;
 
+import org.joml.Vector3d;
+import com.crystalgraphics.api.canvas.CgCanvas;
+import com.crystalgraphics.api.vector.CgStrokeCap;
 import java.util.Arrays;
 
 import javax.annotation.Nullable;
 
 import org.joml.Matrix4dc;
-import org.joml.Matrix4f;
 
-import com.crystalgraphics.api.material.CgMaterial;
-import com.crystalgraphics.api.material.CgMaterialInterface;
-import com.crystalgraphics.api.mesh.CgMesh;
-import com.crystalgraphics.api.mesh.CgMeshTopology;
-import com.crystalgraphics.api.mesh.CgMeshWriter;
-import com.crystalgraphics.api.vertex.CgVertexFormat;
-import com.crystalgraphics.render.precache.CgPipelineList;
 import com.crystalgraphics.camera.CgCamera;
 import com.crystalgraphics.render.scene.CgScene;
 import com.crystalgraphics.render.scene.batch.CgMeshBatches;
@@ -42,29 +37,19 @@ import com.crystalgraphics.shape.bounds.CgAABBc;
  *       over everything (Unreal's {@code SDPG_Foreground}).</li>
  *   <li>Unlit, translucent by their colour's alpha. Kept until {@link #clear}: unlike {@code CgDebugDraw}, nothing
  *       expires.</li>
- *   <li>Changed on any thread; the mesh is written again on the frame after a change.</li>
+ *   <li>Painted by the canvas as 3D strokes, anti-aliased with round ends, after the scene's translucent draws.</li>
+ *   <li>Changed on any thread.</li>
  * </ul>
  */
 public final class CgLineBatchComponent extends CgPrimitiveComponent<CgLineBatchComponent> {
-
-    static final String SHADER = "crystalgraphics:shaders/materials/line_batch.shader";
-    static final String FOREGROUND_SHADER = "crystalgraphics:shaders/materials/line_batch_foreground.shader";
 
     // Segments in its own space, six floats each, and a colour each
     private float[] points = new float[6 * 16];
     private int[] colours = new int[16];
     private int count;
     private float thickness = 1f;
-    private boolean foreground, dirty;
-    @Nullable private CgMesh mesh;
-    @Nullable private CgMaterialInterface material;
-    private final CgMeshCollector collector = new CgMeshCollector();
-    private final Matrix4f basis = new Matrix4f();
-    // Written by the mesh writer from a snapshot taken under the lock
-    private float[] writing = new float[0];
-    private int[] writingColours = new int[0];
-    private int writingCount;
-    private float writingThickness;
+    private boolean foreground;
+    private final Vector3d a = new Vector3d(), b = new Vector3d();
 
     private CgLineBatchComponent(CgScene scene) {
         super(scene.primitives());
@@ -79,13 +64,11 @@ public final class CgLineBatchComponent extends CgPrimitiveComponent<CgLineBatch
     public synchronized CgLineBatchComponent thickness(float pixels) {
         if (!(pixels > 0f)) throw new IllegalArgumentException("a line's thickness is positive, not " + pixels);
         thickness = pixels;
-        dirty = true;
         return this;
     }
 
     /** Over everything, the scene's depth ignored, where {@code on}; depth-tested by default. */
     public synchronized CgLineBatchComponent foreground(boolean on) {
-        if (foreground != on) material = null;
         foreground = on;
         return this;
     }
@@ -104,7 +87,6 @@ public final class CgLineBatchComponent extends CgPrimitiveComponent<CgLineBatch
         points[at + 4] = (float) by;
         points[at + 5] = (float) bz;
         colours[count++] = argb;
-        dirty = true;
         boundsChanged();
         return this;
     }
@@ -129,7 +111,6 @@ public final class CgLineBatchComponent extends CgPrimitiveComponent<CgLineBatch
     /** Every line gone. */
     public synchronized CgLineBatchComponent clear() {
         count = 0;
-        dirty = true;
         boundsChanged();
         return this;
     }
@@ -139,15 +120,29 @@ public final class CgLineBatchComponent extends CgPrimitiveComponent<CgLineBatch
         return count;
     }
 
-    // ── Engine side ──────────────────────────────────────────────────────────────
+    // ── Engine side ─────────────────────────────────────────────────────────────────────────────────────────
 
-    /** Engine side, the world's precache: both layers' materials. */
-    public static void precache(CgPipelineList list) {
-        list.add(CgMaterial.load(SHADER), false);
-        list.add(CgMaterial.load(FOREGROUND_SHADER), false);
+    public boolean isForeground() {
+        return foreground;
     }
 
-    /** Its rows are built per view from a mesh written again only on a change. */
+    /**
+     * Its segments as the canvas's 3D strokes, about the eye at {@code (x, y, z)}. A thickness is the whole width, as
+     * the line batcher's; round ends join the corners.
+     */
+    public synchronized void paint(CgCanvas canvas, double x, double y, double z) {
+        Matrix4dc at = worldTransform();
+        for (int i = 0; i < count; i++) {
+            int o = i * 6;
+            at.transformPosition(a.set(points[o], points[o + 1], points[o + 2]));
+            at.transformPosition(b.set(points[o + 3], points[o + 4], points[o + 5]));
+            canvas.spline()
+                    .line((float) (a.x - x), (float) (a.y - y), (float) (a.z - z),
+                            (float) (b.x - x), (float) (b.y - y), (float) (b.z - z))
+                    .width(thickness).color(colours[i]).cap(CgStrokeCap.ROUND).draw();
+        }
+    }
+
     @Override
     boolean keepsCommands() {
         return false;
@@ -160,12 +155,12 @@ public final class CgLineBatchComponent extends CgPrimitiveComponent<CgLineBatch
 
     @Override
     void onSpawn() {
+        scene.holdLines(this);
     }
 
     @Override
     void onRemove() {
-        if (mesh != null) mesh.release();
-        mesh = null;
+        scene.dropLines(this);
     }
 
     @Override
@@ -193,54 +188,8 @@ public final class CgLineBatchComponent extends CgPrimitiveComponent<CgLineBatch
         return true;
     }
 
+    // Painted by the scene renderer (paint), not drawn as rows
     @Override
     void gather(CgView view, CgCamera camera, CgMeshBatches out, CgSceneGather gather) {
-        CgMaterialInterface m;
-        synchronized (this) {
-            if (count == 0) return;
-            if (dirty) {
-                dirty = false;
-                writing = Arrays.copyOf(points, count * 6);
-                writingColours = Arrays.copyOf(colours, count);
-                writingCount = count;
-                writingThickness = thickness;
-                if (mesh == null) mesh = CgMesh.build(CgVertexFormat.SPATIAL, CgMesh.Usage.DYNAMIC, w -> write(w, this));
-                else mesh.edit(this, CgLineBatchComponent::write);
-            }
-            if (material == null) material = CgMaterial.load(foreground ? FOREGROUND_SHADER : SHADER);
-            m = material;
-        }
-        Matrix4dc t = worldTransform();
-        basis.set(t);
-        basis.setTranslation(0f, 0f, 0f);
-        collector.begin(out, this, camera, gather);
-        collector.mesh(mesh, m).at(t.m30(), t.m31(), t.m32()).transform(basis).add();
-    }
-
-    // Each segment a quad of two triangles: its ends, each pushed either way across it by half the width
-    private static void write(CgMeshWriter w, CgLineBatchComponent b) {
-        w.topology(CgMeshTopology.TRIANGLES);
-        float half = b.writingThickness * 0.5f;
-        float[] p = b.writing;
-        for (int i = 0; i < b.writingCount; i++) {
-            int at = i * 6, argb = b.writingColours[i];
-            float r = (argb >>> 16 & 0xFF) / 255f, g = (argb >>> 8 & 0xFF) / 255f, bl = (argb & 0xFF) / 255f;
-            float a = (argb >>> 24) / 255f;
-            float ax = p[at], ay = p[at + 1], az = p[at + 2], bx = p[at + 3], by = p[at + 4], bz = p[at + 5];
-            float dx = bx - ax, dy = by - ay, dz = bz - az;
-            // a0 a1 b1, a0 b1 b0: the tangent always points along the segment, the side's sign is the corner's
-            corner(w, ax, ay, az, dx, dy, dz, -half, r, g, bl, a);
-            corner(w, ax, ay, az, dx, dy, dz, half, r, g, bl, a);
-            corner(w, bx, by, bz, dx, dy, dz, half, r, g, bl, a);
-            corner(w, ax, ay, az, dx, dy, dz, -half, r, g, bl, a);
-            corner(w, bx, by, bz, dx, dy, dz, half, r, g, bl, a);
-            corner(w, bx, by, bz, dx, dy, dz, -half, r, g, bl, a);
-        }
-    }
-
-    // The colour rides in the normal, its alpha and the signed half-width in uv, the segment's direction in the tangent
-    private static void corner(CgMeshWriter w, float x, float y, float z, float dx, float dy, float dz, float side,
-                               float r, float g, float b, float a) {
-        w.vertex().position(x, y, z).uv(a, side).normal(r, g, b).tangent(dx, dy, dz, 1f).end();
     }
 }

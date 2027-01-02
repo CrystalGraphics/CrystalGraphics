@@ -29,6 +29,10 @@ final class CgCanvasCurves {
         if (!s.set) throw new IllegalStateException("a spline with no geometry: line(), to() or cubic() first");
         if (cv.opacity <= 0f) return;
         cv.pass();
+        if (s.world) {
+            world(s);
+            return;
+        }
         int at = cv.spatial();
         float k = at == cv.base ? cv.linearScale() : 1f;
         float feather = s.feather < 0f ? CgCurveRecords.ANTIALIAS : s.feather * k;
@@ -52,6 +56,19 @@ final class CgCanvasCurves {
                     CgCurveRecords.lerp(s.argbStart, s.argbEnd, t0), CgCurveRecords.lerp(s.argbStart, s.argbEnd, t1),
                     feather, flags, node, fade);
         }
+    }
+
+    private void world(CgCanvasSpline s) {
+        CgCanvas cv = canvas;
+        float feather = s.feather < 0f ? CgCurveRecords.ANTIALIAS : s.feather;
+        int flags = CgCurveRecords.flags(s.capStart.ordinal(), s.arrow ? CgCurveRecords.CAP_ARROW : s.capEnd.ordinal(),
+                false, false);
+        if (cv.linearTarget) flags |= CgCurveRecords.FLAG_LINEAR;
+        CgCurveRecords.writeWorld(record, 0, s.x0, s.y0, s.z0, s.x1, s.y1, s.z1, s.widthStart * 0.5f, s.widthEnd * 0.5f,
+                s.argbStart, s.argbEnd, feather, flags, CgPalette.pack(cv.base, cv.effect), 1f - cv.opacity);
+        // Where it lands is the camera's business: it bounds the whole target
+        cv.recorder.draw(CgInstanceKind.CURVE, CgCanvasPrimitives.curve(), null, null, null, cv.base, record, 0, 1,
+                0f, 0f, cv.camera.width(), cv.camera.height());
     }
 
     void draw(CgCanvasTriangle t) {
