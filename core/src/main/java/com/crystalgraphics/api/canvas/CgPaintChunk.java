@@ -5,6 +5,8 @@ import com.crystalgraphics.render.ui.effect.CgEffectPaintQuads;
 import com.crystalgraphics.render.ui.CgCanvasTables;
 import com.crystalgraphics.render.ui.path.CgCurveRecords;
 import java.util.Arrays;
+import java.util.List;
+import java.util.TreeSet;
 
 import javax.annotation.Nullable;
 
@@ -44,6 +46,7 @@ import com.crystalgraphics.render.ui.property.CgSpatialTree;
  *       what the chunk drew is recorded as it was, against the clip and node current at replay.</li>
  *   <li>A chunk is refused, with its reason, when the drawing opened another pass, stamped a clip or a node from
  *       outside itself, or bound a texture that lives one frame.</li>
+ *   <li>One to draw elsewhere, layers and glass included, is taken with {@code canvas.beginPortableChunk()}.</li>
  *   <li>One holding an animated picture that is paused or switched off replays until its playback changes; replay then
  *       answers false, so draw it.</li>
  *   <li>{@link #differs} is the check mode: a fresh paint captured into a second chunk must match the kept one.</li>
@@ -87,6 +90,8 @@ public final class CgPaintChunk {
     private CgDrawChunk[] chunks = new CgDrawChunk[2];
     private int chunkCount;
     private boolean kept;
+    /* A portable chunk's runs, layers and panes, in place of the draws and tables below */
+    @Nullable CgChunkParts parts;
     private Refusal refusal = Refusal.NONE;
     private int baseClip, baseNode, baseEffect;
     /** The node and effect node the last replay (or the capture) put its base at. */
@@ -120,6 +125,8 @@ public final class CgPaintChunk {
     private long effects;
     /** For a chunk drawing cached paths: the path atlas's resets then; else -1. */
     private int pathResets = -1;
+    /** Whether its text was drawn as distance fields throughout: taken inside a portable chunk. */
+    boolean fields;
 
     /** Whether a stretch is kept. */
     public boolean kept() {
@@ -148,9 +155,26 @@ public final class CgPaintChunk {
         return y1;
     }
 
+    /** Whether a portable chunk holds something that draws otherwise next frame: a moving material, a loading glyph. */
+    public boolean stillChanging() {
+        return parts != null && parts.changing;
+    }
+
+    /* Takes a portable chunk's parts, or the reason there are none */
+    Refusal keep(CgChunkParts taken) {
+        clear();
+        refusal = taken.refusal == null ? Refusal.NONE : taken.refusal;
+        if (refusal == Refusal.NONE) {
+            parts = taken;
+            kept = true;
+        }
+        return refusal;
+    }
+
     /** Drops what is kept. */
     public void clear() {
         kept = false;
+        parts = null;
         Arrays.fill(chunks, 0, chunkCount, null);
         chunkCount = 0;
         Arrays.fill(gradients, 0, gradientCount, null);
@@ -270,31 +294,146 @@ public final class CgPaintChunk {
     }
 
     /**
+     * Keeps {@code drawn} with every clip, node and effect node it names down to the base ones, wherever in the recording
+     * they were made, and those of {@code named} ({clip, node, effect}) besides: a display list's segment, split from its
+     * neighbours at a layer.
+     */
+    Refusal captureClosed(List<CgDrawChunk> drawn, CgRecording recording, int baseClip, int baseNode, int baseEffect,
+                          @Nullable int[] named) {
+        clear();
+        CgClipTree clipTable = CgCanvasTables.of(recording).clips();
+        CgSpatialTree tree = CgCanvasTables.of(recording).spatial();
+        CgEffectTree effectTable = CgCanvasTables.of(recording).effects();
+        CgGradientTable gradientTable = CgCanvasTables.of(recording).gradients();
+        TreeSet<Integer> wantClips = new TreeSet<>(), wantNodes = new TreeSet<>(), wantEffects = new TreeSet<>();
+        if (named != null) {
+            wantClips.add(named[0]);
+            wantNodes.add(named[1]);
+            wantEffects.add(named[2]);
+        }
+        for (CgDrawChunk chunk : drawn) {
+            wantNodes.add(chunk.spatial());
+            for (int d = 0; d < chunk.draws(); d++) {
+                CgInstanceKind kind = chunk.kind(d);
+                if (kind != ELEMENT && kind != QUAD && kind != CURVE) return refuse(Refusal.KIND);
+                CgMaterialBindings bindings = chunk.binding(d);
+                for (int t = 0; t < bindings.textures(); t++) {
+                    if (!CgGraphTexture.outlivesFrame(bindings.texture(t))) return refuse(Refusal.FRAME_TEXTURE);
+                }
+                float[] data = chunk.data(kind);
+                int stride = floats(kind), clipAt = clipField(kind), nodeAt = nodeField(kind);
+                for (int r = chunk.first(d), end = r + chunk.instances(d); r < end; r++) {
+                    int o = r * stride;
+                    wantClips.add(clipOf(kind, data[o + clipAt]));
+                    wantNodes.add(CgPalette.spatialOf(data[o + nodeAt]));
+                    wantEffects.add(CgPalette.effectOf(data[o + nodeAt]));
+                    if (kind == ELEMENT && CgUiElements.kind(data, o) == CgUiElements.FILL_GRADIENT) {
+                        keepGradient(gradientTable, Float.floatToRawIntBits(data[o + CgUiElements.PAINT]));
+                    }
+                }
+            }
+        }
+        // Up each chain to its base, 0 being no clip and the root
+        for (int e : wantClips.toArray(new Integer[0])) {
+            for (int at = e; at != baseClip && at > 0; at = clipTable.parent(at)) {
+                wantClips.add(at);
+                wantNodes.add(clipTable.node(at));
+            }
+        }
+        for (int n : wantNodes.toArray(new Integer[0])) {
+            for (int at = n; at != baseNode && at > 0; at = tree.parent(at)) wantNodes.add(at);
+        }
+        for (int e : wantEffects.toArray(new Integer[0])) {
+            for (int at = e; at != baseEffect && at > 0; at = effectTable.parent(at)) wantEffects.add(at);
+        }
+        wantClips.remove(baseClip);
+        wantClips.remove(0);
+        wantNodes.remove(baseNode);
+        wantNodes.remove(0);
+        wantEffects.remove(baseEffect);
+        wantEffects.remove(0);
+
+        // Ascending, so a parent is copied before its children
+        ensureNodes(wantNodes.size());
+        for (int n : wantNodes) {
+            for (int i = 0; i < 6; i++) nodes[nodeCount * 6 + i] = tree.local(n, i);
+            nodeMovable[nodeCount] = tree.movable(n);
+            nodeParents[nodeCount] = indexOf(nodeIndices, nodeCount, tree.parent(n));
+            nodeIndices[nodeCount++] = n;
+        }
+        ensureEffects(wantEffects.size());
+        for (int e : wantEffects) {
+            effectOpacities[effectCount] = effectTable.opacity(e);
+            effectParents[effectCount] = indexOf(effectIndices, effectCount, effectTable.parent(e));
+            effectIndices[effectCount++] = e;
+        }
+        ensureClips(wantClips.size());
+        for (int e : wantClips) {
+            clipTable.read(e, clips, clipCount * CgClipTree.ENTRY_FLOATS);
+            clipParents[clipCount] = indexOf(clipIndices, clipCount, clipTable.parent(e));
+            clipNodes[clipCount] = clipTable.node(e);
+            clipIndices[clipCount++] = e;
+        }
+        for (CgDrawChunk chunk : drawn) {
+            if (chunkCount == chunks.length) chunks = Arrays.copyOf(chunks, chunkCount * 2);
+            chunks[chunkCount++] = chunk.kept();
+        }
+        this.baseClip = baseClip;
+        this.baseNode = baseNode;
+        this.baseEffect = baseEffect;
+        replayNode = baseNode;
+        replayEffect = baseEffect;
+        System.arraycopy(nodeIndices, 0, newNodes, 0, nodeCount);
+        System.arraycopy(effectIndices, 0, newEffects, 0, effectCount);
+        effects = CgEffectPaintQuads.generation();
+        kept = true;
+        return refusal = Refusal.NONE;
+    }
+
+    /** What the capture guards against going stale, which a closed segment takes from its list. */
+    void guard(@Nullable CgTextGamma textGamma, boolean paths, int pictureEpoch) {
+        this.textGamma = textGamma;
+        if (textGamma != null) evictions = CgFontRegistry.get().getAtlasEvictionGeneration();
+        pathResets = paths ? CgPathCache.SHARED.resets() : -1;
+        this.pictureEpoch = pictureEpoch;
+    }
+
+    /* Whether replaying would draw what has gone, dropping it if so */
+    boolean stale(CgTextGamma gamma) {
+        if (!kept) return true;
+        Refusal why = pictureEpoch >= 0 && pictureEpoch != CgMediaTimeline.epoch() ? Refusal.STALE_PICTURES
+                : textGamma != null && (!textGamma.equals(gamma)
+                        || CgFontRegistry.get().getAtlasEvictionGeneration() != evictions) ? Refusal.STALE_TEXT
+                : effects != CgEffectPaintQuads.generation() ? Refusal.STALE_EFFECTS
+                : pathResets >= 0 && CgPathCache.SHARED.resets() != pathResets ? Refusal.STALE_PATHS : null;
+        if (why == null) return false;
+        clear();
+        refusal = why;
+        return true;
+    }
+
+    /** Clip entry {@code recorded} as the last replay numbered it. */
+    int replayedClip(int recorded, int base) {
+        int place = clipPlace(recorded);
+        return place < 0 ? recorded == 0 ? 0 : base : newClips[place];
+    }
+
+    private Refusal refuse(Refusal why) {
+        clear();
+        return refusal = why;
+    }
+
+    private static int indexOf(int[] ids, int count, int id) {
+        int at = Arrays.binarySearch(ids, 0, count, id);
+        return at < 0 ? -1 : at;
+    }
+
+    /**
      * Adds what is kept to {@code canvas}'s recording under the clip and node current there, renumbered. False, with
      * nothing added, when nothing is kept or a clip would nest too deep.
      */
     boolean replay(CgCanvas canvas, CgRecording recording, int clip, int node, int effect, CgTextGamma gamma) {
-        if (!kept) return false;
-        if (pictureEpoch >= 0 && pictureEpoch != CgMediaTimeline.epoch()) {
-            clear();
-            refusal = Refusal.STALE_PICTURES;
-            return false;
-        }
-        if (textGamma != null && (!textGamma.equals(gamma) || CgFontRegistry.get().getAtlasEvictionGeneration() != evictions)) {
-            clear();
-            refusal = Refusal.STALE_TEXT;
-            return false;
-        }
-        if (effects != CgEffectPaintQuads.generation()) {
-            clear();
-            refusal = Refusal.STALE_EFFECTS;
-            return false;
-        }
-        if (pathResets >= 0 && CgPathCache.SHARED.resets() != pathResets) {
-            clear();
-            refusal = Refusal.STALE_PATHS;
-            return false;
-        }
+        if (stale(gamma)) return false;
         boolean same = clip == baseClip && node == baseNode && effect == baseEffect;
         replayNode = node;
         replayEffect = effect;

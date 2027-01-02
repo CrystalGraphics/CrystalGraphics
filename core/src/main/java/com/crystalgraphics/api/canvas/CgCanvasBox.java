@@ -72,6 +72,42 @@ public final class CgCanvasBox {
         this.canvas = canvas;
     }
 
+    /* The box as it is now, apart from the canvas's one */
+    CgCanvasBox copy() {
+        CgCanvasBox c = new CgCanvasBox(canvas);
+        c.x = x;
+        c.y = y;
+        c.w = w;
+        c.h = h;
+        c.argb = argb;
+        c.paint = paint;
+        c.texture = texture;
+        c.image = image;
+        c.mask = mask;
+        c.premultiplied = premultiplied;
+        c.u0 = u0;
+        c.v0 = v0;
+        c.u1 = u1;
+        c.v1 = v1;
+        c.radii = radii;
+        c.borderTop = borderTop;
+        c.borderRight = borderRight;
+        c.borderBottom = borderBottom;
+        c.borderLeft = borderLeft;
+        c.borderTopColor = borderTopColor;
+        c.borderRightColor = borderRightColor;
+        c.borderBottomColor = borderBottomColor;
+        c.borderLeftColor = borderLeftColor;
+        c.shadow = shadow;
+        c.shadows = shadows;
+        c.covered = covered;
+        c.material = material;
+        c.blend = blend;
+        c.backdrop = backdrop;
+        c.filled = filled;
+        return c;
+    }
+
     CgCanvasBox reset(float x, float y, float w, float h) {
         this.x = x;
         this.y = y;

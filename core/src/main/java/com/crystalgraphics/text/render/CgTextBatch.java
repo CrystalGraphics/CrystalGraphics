@@ -158,6 +158,7 @@ public final class CgTextBatch {
     private final Map<CgTextLayout, CgTextRasterMotion> motions = new IdentityHashMap<>();
     /** Whether this draw is under a perspective camera: world text. */
     private boolean world;
+    private boolean fields;
 
     /** A canvas-less batch's camera, from {@link #camera}. */
     private final Matrix4f ownProjection = new Matrix4f(), ownView = new Matrix4f();
@@ -280,6 +281,12 @@ public final class CgTextBatch {
     }
 
     /** The camera of a batch with no canvas: what its captures are culled and tiered under. */
+    /** Draws every glyph as a distance field whatever its size, as world text is: for drawing kept and seen at others. */
+    public CgTextBatch fields(boolean fields) {
+        this.fields = fields;
+        return this;
+    }
+
     public CgTextBatch camera(Matrix4fc projection, Matrix4fc view, float width, float height) {
         ownProjection.set(projection);
         ownView.set(view);
@@ -578,7 +585,7 @@ public final class CgTextBatch {
         }
 
         // The style's request over the size's pick; world text is always a field.
-        boolean wantMsdf = world || switch (draw.style.raster()) {
+        boolean wantMsdf = world || fields || switch (draw.style.raster()) {
             case MSDF -> true;
             case BITMAP -> false;
             case AUTO -> sizeWantsMsdf;

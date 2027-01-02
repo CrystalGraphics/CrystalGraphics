@@ -2465,6 +2465,7 @@ com/crystalgraphics/api/canvas/CgCanvas
   method public beginChunk ()Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public beginNow (II)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public beginPaintings (Lcom/crystalgraphics/render/graph/CgRecording;Lcom/crystalgraphics/render/graph/CgGraphTexture;Lcom/crystalgraphics/camera/CgCamera;Ljava/util/function/Consumer;)Lcom/crystalgraphics/api/canvas/CgCanvas;
+  method public beginPortableChunk ()Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public box (FFFF)Lcom/crystalgraphics/api/canvas/CgCanvasBox;
   method public chunking ()Z
   method public clip (FFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;
@@ -2739,6 +2740,7 @@ com/crystalgraphics/api/canvas/CgPaintChunk
   method public kept ()Z
   method public node (I)I
   method public refusal ()Lcom/crystalgraphics/api/canvas/CgPaintChunk$Refusal;
+  method public stillChanging ()Z
   method public x0 ()F
   method public x1 ()F
   method public y0 ()F
@@ -18612,6 +18614,7 @@ com/crystalgraphics/render/ui/CgUiRecorder
   method public end ()V
   method public land ()V
   method public layered (Z)V
+  method public listing (Ljava/util/function/Consumer;)V
   method public once ()V
   method public openPass ()V
   method public overAll (Z)V
@@ -24639,6 +24642,7 @@ com/crystalgraphics/text/render/CgTextBatch
   method public draw (Lcom/crystalgraphics/api/text/CgText;FFILorg/joml/Matrix4f;IIILcom/crystalgraphics/text/render/CgTextGamma;FF)Z
   method public draw (Lcom/crystalgraphics/text/render/CgTextDraw;)Z
   method public draw (Lorg/joml/Matrix4f;IIIF)Lcom/crystalgraphics/text/render/CgTextDraw;
+  method public fields (Z)Lcom/crystalgraphics/text/render/CgTextBatch;
   method public incompleteDraws ()J
   method public materialDraws ()J
   method public playbackDraws ()J

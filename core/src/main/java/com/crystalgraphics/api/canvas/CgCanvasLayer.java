@@ -92,6 +92,8 @@ public final class CgCanvasLayer implements AutoCloseable {
     float ownerX, ownerY;
 
     boolean opened, live, evenIfEmpty;
+    /* Its entry in the portable chunk that keeps it, or null */
+    @Nullable CgChunkParts.Open listed;
     /** Opened under {@link CgCanvas#uncull}: its picture is not cut to what shows. */
     boolean whole;
     /** Its picture's region in the outer base's space, whole pixels. */
@@ -149,6 +151,55 @@ public final class CgCanvasLayer implements AutoCloseable {
         change = null;
         from = null;
         switched = false;
+        listed = null;
+    }
+
+    /* The settings of {@code s}, a layer a portable chunk kept */
+    void take(CgCanvasLayer s) {
+        if (!s.filter.isNone()) filter(s.filter);
+        opacity = s.opacity;
+        blend = s.blend;
+        maskPath = s.maskPath;
+        maskPaint = s.maskPaint;
+        maskStroke = s.maskStroke;
+        ma = s.ma;
+        mb = s.mb;
+        mc = s.mc;
+        md = s.md;
+        mtx = s.mtx;
+        mty = s.mty;
+        clips = s.clips;
+        change = s.change;
+        progress = s.progress;
+        evenIfEmpty = s.evenIfEmpty;
+        if (change != null) canvas.layers.changing(this);
+    }
+
+    /* This layer's settings, kept apart from it: its slot is used again */
+    CgCanvasLayer settings() {
+        CgCanvasLayer s = new CgCanvasLayer(canvas);
+        s.reset();
+        s.rectX = rectX;
+        s.rectY = rectY;
+        s.rectW = rectW;
+        s.rectH = rectH;
+        s.opacity = opacity;
+        s.filter = filter;
+        s.blend = blend;
+        s.maskPath = maskPath;
+        s.maskPaint = maskPaint;
+        s.maskStroke = maskStroke;
+        s.ma = ma;
+        s.mb = mb;
+        s.mc = mc;
+        s.md = md;
+        s.mtx = mtx;
+        s.mty = mty;
+        s.clips = clips;
+        s.change = change;
+        s.progress = progress;
+        s.evenIfEmpty = evenIfEmpty;
+        return s;
     }
 
     /** Fades the picture as a whole by {@code f}, 0..1: what CSS's {@code opacity} on a group is. */

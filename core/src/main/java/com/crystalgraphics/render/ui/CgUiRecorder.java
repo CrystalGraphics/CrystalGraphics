@@ -121,6 +121,14 @@ public final class CgUiRecorder {
         material = null;
     }
 
+    /** Told of every chunk landed while set, beside the tape: a display list being recorded. */
+    @Nullable private Consumer<CgDrawChunk> listing;
+
+    public void listing(@Nullable Consumer<CgDrawChunk> into) {
+        land();
+        listing = into;
+    }
+
     /**
      * Run before a chunk joins its pass, and as the pass ends: for a pass whose picture the chunk samples, which has to
      * have ended by then. Null for none.
@@ -433,6 +441,7 @@ public final class CgUiRecorder {
     }
 
     private void keep(CgDrawChunk sealed) {
+        if (listing != null) listing.accept(sealed);
         if (!taping) return;
         if (taped == tape.length) tape = Arrays.copyOf(tape, taped * 2);
         tape[taped++] = sealed;

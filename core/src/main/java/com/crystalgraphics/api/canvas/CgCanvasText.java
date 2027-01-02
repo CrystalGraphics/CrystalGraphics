@@ -37,6 +37,8 @@ final class CgCanvasText {
     CgTextGamma gamma = CgTextGamma.initial();
     /** Text items drawn so far: a chunk holding one keeps the glyph epoch it was taken in. */
     long draws;
+    /* Every glyph a distance field, for a display list drawn again at another size */
+    boolean fields;
 
     CgCanvasText(CgCanvas canvas) {
         this.canvas = canvas;
@@ -123,7 +125,11 @@ final class CgCanvasText {
     private CgTextBatch batch() {
         CgTextBatch t = batch;
         if (t == null) batch = t = new CgTextBatch(target);
-        return t;
+        return t.fields(fields);
+    }
+
+    void fields(boolean on) {
+        fields = on;
     }
 
     /** The canvas as its text batch sees it; glyph quads land as the canvas's own records do. */

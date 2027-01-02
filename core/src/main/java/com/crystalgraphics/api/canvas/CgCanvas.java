@@ -7,6 +7,7 @@ import com.crystalgraphics.media.clock.CgMediaTimeline;
 import org.joml.Matrix3fc;
 import com.crystalgraphics.api.paint.effect.CgEffect;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 import java.util.logging.Logger;
 import java.util.function.Consumer;
@@ -1044,6 +1045,7 @@ public final class CgCanvas {
      * its device size changed since the last walk, else held and nothing recorded for it. @see CgKeptLayer
      */
     public CgKeptLayer.Walk kept(CgKeptLayer kept, float x, float y, float w, float h, long revision) {
+        listRefuse();
         return keptLayers.walk(kept, x, y, w, h, revision);
     }
 
@@ -1068,6 +1070,7 @@ public final class CgCanvas {
      */
     @Nullable
     public CgKeptLayer.Walk kept(CgKeptLayer kept, float x, float y, float w, float h, Matrix3fc placement, long revision) {
+        listRefuse();
         return keptLayers.walk(kept, x, y, w, h, placement, revision);
     }
 
@@ -1091,6 +1094,7 @@ public final class CgCanvas {
      * }</pre>
      */
     public CgCanvas picture(CgKeptLayer kept, float sx, float sy, float sw, float sh, float x, float y, float w, float h) {
+        listRefuse();
         keptLayers.picture(kept, sx, sy, sw, sh, x, y, w, h);
         return this;
     }
@@ -1123,16 +1127,19 @@ public final class CgCanvas {
         CgPicture.Image image = picture.image(pw, ph, scale);
         if (image == null) {
             picturesPending++;
+            listRefuse();
             keptLayers.pictured(picture, x, y, w, h, pw, ph, scale);
             return this;
         }
         if (image == CgPicture.Image.MISSING) {
+            listRefuse();
             keptLayers.pictured(picture, x, y, w, h, pw, ph, scale);
             return fill(x, y, w, h, CgGrid.checker(MISSING_MAGENTA, 0xFF000000).cell(w * 0.5f, h * 0.5f));
         }
         // What it draws past its rect (count text, a tooltip's frame) widens the quad and what a kept layer damages
         float bx = x - image.left * w, by = y - image.top * h;
         float bw = w * (1f + image.left + image.right), bh = h * (1f + image.top + image.bottom);
+        listRefuse();
         keptLayers.pictured(picture, bx, by, bw, bh, pw, ph, scale);
         CgCanvasBox box = box(bx, by, bw, bh).fill(image.texture).premultiplied().region(image.u0, image.v0, image.u1, image.v1);
         if (image.matte != null) box.material(image.matte);
@@ -1178,8 +1185,227 @@ public final class CgCanvas {
     /** As {@link #thumbnail(CgKeptLayer, float, float, float, float)}, of part of the picture as {@link #picture} takes it. */
     public CgCanvas thumbnail(CgKeptLayer kept, float sx, float sy, float sw, float sh, float x, float y, float w,
                               float h) {
+        listRefuse();
         keptLayers.thumbnail(kept, sx, sy, sw, sh, x, y, w, h);
         return this;
+    }
+
+    // ── Portable chunks ────────────────────────────────────────────────
+
+    /* The portable chunk being taken, or null */
+    @Nullable private CgChunkParts portable;
+
+    /**
+     * Starts a chunk that can be drawn anywhere later: under another transform, on a plane, in another recording. It keeps
+     * layers and glass, its text is drawn as distance fields, and moving materials are kept
+     * ({@link CgPaintChunk#stillChanging}). Ended by {@link #endChunk}; ordinary chunks may be taken inside it.
+     *
+     * <pre>{@code
+     * canvas.beginPortableChunk();
+     * paintWindow(canvas);                    // drawn as usual, and kept
+     * canvas.endChunk(window);
+     *
+     * // any later frame, on any canvas
+     * canvas.plane(toWorld);
+     * if (!canvas.replay(window)) showThePicture();      // nothing was drawn
+     * }</pre>
+     *
+     * <ul>
+     *   <li>Take it at an identity transform: what it drew is replayed under the transform then.</li>
+     *   <li>Replaying makes its layers and glass again.</li>
+     *   <li>Not kept: CSS 3D and {@code flatLayer}, kept layers.</li>
+     * </ul>
+     */
+    public CgCanvas beginPortableChunk() {
+        if (portable != null || chunking) throw new IllegalStateException("beginPortableChunk() inside a chunk");
+        pass();
+        CgChunkParts parts = new CgChunkParts();
+        portable = parts;
+        recorder.listing(parts::landed);
+        parts.base(clip, base, effect);
+        parts.passes = recorder.passes();
+        parts.live = liveDraws();
+        parts.degraded = degradedDraws();
+        parts.playback = playbackDraws();
+        text.fields(true);
+        return this;
+    }
+
+    private CgPaintChunk.Refusal endPortable(CgPaintChunk into) {
+        CgChunkParts parts = portable;
+        recorder.listing(null);
+        parts.cut(recording, this, recorder.passes());
+        parts.taken();
+        portable = null;
+        text.fields(false);
+        parts.changing = liveDraws() != parts.live || degradedDraws() != parts.degraded
+                || playbackDraws() != parts.playback;
+        return into.keep(parts);
+    }
+
+    /* What a segment just cut would go stale by: replayed chunks in it drew text and paths the counts miss */
+    void guard(CgPaintChunk chunk) {
+        chunk.guard(text.gamma, true, playbackDraws() != portable.playback ? CgMediaTimeline.epoch() : -1);
+    }
+
+    /* Ends the segment in progress; what lands until listResume is not kept */
+    private void listPause() {
+        recorder.land();
+        portable.cut(recording, this, recorder.passes());
+        portable.quiet++;
+    }
+
+    private void listResume() {
+        recorder.land();
+        portable.quiet--;
+        portable.base(clip, base, effect);
+        portable.passes = recorder.passes();
+    }
+
+    /* The state a layer or a pane is made under, to make it again */
+    private CgChunkParts.State listState() {
+        CgChunkParts.State s = new CgChunkParts.State();
+        s.names.captureClosed(List.of(), recording, portable.baseClip(), portable.baseNode(), portable.baseEffect(),
+                new int[] {clip, base, effect});
+        s.clip = clip;
+        s.a = a;
+        s.b = b;
+        s.c = c;
+        s.d = d;
+        s.tx = tx;
+        s.ty = ty;
+        s.opacity = opacity;
+        s.intensity = intensity;
+        s.clipX0 = clipX0;
+        s.clipY0 = clipY0;
+        s.clipX1 = clipX1;
+        s.clipY1 = clipY1;
+        s.cullX0 = cullX0;
+        s.cullY0 = cullY0;
+        s.cullX1 = cullX1;
+        s.cullY1 = cullY1;
+        s.clipIsRect = clipIsRect;
+        return s;
+    }
+
+    /* A layer opened: its entry, or null when no list keeps it */
+    @Nullable
+    CgChunkParts.Open listOpening() {
+        if (portable == null || portable.quiet > 0) return null;
+        listPause();
+        CgChunkParts.Open open = new CgChunkParts.Open(listState());
+        portable.entries.add(open);
+        return open;
+    }
+
+    void listOpened() {
+        listResume();
+    }
+
+    /* Before a layer composites or turns to its second picture; listOpened() after */
+    void listClosing(CgChunkParts.Entry entry) {
+        listPause();
+        portable.entries.add(entry);
+    }
+
+    void listPane(CgCanvasBox box) {
+        if (portable == null || portable.quiet > 0) {
+            backdrop.pane(box);
+            return;
+        }
+        listPause();
+        portable.entries.add(new CgChunkParts.Pane(listState(), box.copy()));
+        backdrop.pane(box);
+        listResume();
+    }
+
+    boolean listing() {
+        return portable != null;
+    }
+
+    void listRefuse() {
+        if (portable != null) portable.refuse(CgPaintChunk.Refusal.KIND);
+    }
+
+    /* A portable chunk under the transform, clip and opacity here; false, with nothing drawn, when what it names has gone */
+    private boolean replayParts(CgChunkParts list) {
+        for (CgChunkParts.Entry entry : list.entries) {
+            if (entry instanceof CgChunkParts.Segment segment && segment.chunk.stale(text.gamma)) return false;
+        }
+        save();
+        int outerBase = this.base, outerClipBase = clipBase;
+        planedBefore.set(planed);
+        // Everything recorded is drawn under one node carrying the transform here, in the units it was recorded in
+        int moved = CgCanvasTables.of(recording).spatial().add(base, a, b, c, d, tx, ty, false);
+        planed.mul(onto.set(a, b, 0f, 0f, c, d, 0f, 0f, 0f, 0f, 1f, 0f, tx, ty, 0f, 1f));
+        this.base = moved;
+        clipBase = clip;
+        a = d = 1f;
+        b = c = tx = ty = 0f;
+        nodeStale = true;
+        float rootOpacity = opacity, rootIntensity = intensity;
+        clipX0 = clipY0 = cullX0 = cullY0 = -Float.MAX_VALUE;
+        clipX1 = clipY1 = cullX1 = cullY1 = Float.MAX_VALUE;
+        clipNode = moved;
+        int open = layers.count;
+        try {
+            for (CgChunkParts.Entry entry : list.entries) {
+                if (entry instanceof CgChunkParts.Segment segment) {
+                    pass();
+                    segment.chunk.replay(this, recording, clip, this.base, effect, text.gamma);
+                } else if (entry instanceof CgChunkParts.Open opening) {
+                    save();
+                    restoreState(opening.state, rootOpacity, rootIntensity);
+                    CgCanvasLayer s = opening.settings;
+                    layers.open(s.rectX, s.rectY, s.rectW, s.rectH).take(s);
+                } else if (entry instanceof CgChunkParts.Next) {
+                    layers.next(layers.top());
+                } else if (entry instanceof CgChunkParts.Close) {
+                    layers.close(layers.top());
+                    restore();
+                } else {
+                    CgChunkParts.Pane pane = (CgChunkParts.Pane) entry;
+                    save();
+                    restoreState(pane.state, rootOpacity, rootIntensity);
+                    backdrop.pane(pane.box);
+                    restore();
+                }
+            }
+        } finally {
+            while (layers.count > open) layers.close(layers.top());
+            this.base = outerBase;
+            clipBase = outerClipBase;
+            planed.set(planedBefore);
+            restore();
+            nodeStale = true;
+        }
+        return true;
+    }
+
+    private final Matrix4f planedBefore = new Matrix4f(), onto = new Matrix4f();
+
+    private void restoreState(CgChunkParts.State s, float rootOpacity, float rootIntensity) {
+        s.names.replay(this, recording, clip, base, effect, text.gamma);
+        clip = s.names.replayedClip(s.clip, clip);
+        a = s.a;
+        b = s.b;
+        c = s.c;
+        d = s.d;
+        tx = s.tx;
+        ty = s.ty;
+        opacity = s.opacity * rootOpacity;
+        intensity = s.intensity * rootIntensity;
+        clipX0 = s.clipX0;
+        clipY0 = s.clipY0;
+        clipX1 = s.clipX1;
+        clipY1 = s.clipY1;
+        cullX0 = s.cullX0;
+        cullY0 = s.cullY0;
+        cullX1 = s.cullX1;
+        cullY1 = s.cullY1;
+        clipIsRect = s.clipIsRect;
+        clipNode = base;
+        nodeStale = true;
     }
 
     // ── Paint chunks ───────────────────────────────────────────────────
@@ -1214,9 +1440,11 @@ public final class CgCanvas {
      * {@link CgPaintChunk.Refusal#NONE}, or why it kept nothing.
      */
     public CgPaintChunk.Refusal endChunk(CgPaintChunk into) {
+        if (!chunking && portable != null) return endPortable(into);
         if (!chunking) throw new IllegalStateException("endChunk() without beginChunk()");
         chunking = false;
         int count = recorder.untape();
+        into.fields = text.fields;
         return into.capture(this, count, recording, chunkClips, chunkNodes, chunkEffects, chunkClip, chunkNode, chunkEffect,
                 recorder.passes() == chunkPasses, degradedDraws() != chunkDegraded, liveDraws() != chunkLive,
                 playbackDraws() != chunkPlayback ? chunkEpoch : -1,
@@ -1231,6 +1459,8 @@ public final class CgCanvas {
     public boolean replay(CgPaintChunk chunk) {
         if (recording == null) throw new IllegalStateException("replaying on a canvas that records nowhere");
         pass();
+        if (chunk.parts != null) return replayParts(chunk.parts);
+        if (chunk.kept() && chunk.fields != text.fields) return false;
         return chunk.replay(this, recording, clip, spatial(), effect, text.gamma);
     }
 

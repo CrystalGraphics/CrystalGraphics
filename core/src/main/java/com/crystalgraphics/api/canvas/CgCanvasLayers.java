@@ -110,6 +110,7 @@ final class CgCanvasLayers {
         CgCanvas cv = canvas;
         float sx = (float) Math.hypot(cv.a, cv.b), sy = (float) Math.hypot(cv.c, cv.d);
         if (cv.axisAligned() || !(sx > 1e-6f && sy > 1e-6f)) return open(x, y, w, h);
+        cv.listRefuse();
         float a = cv.a, b = cv.b, c = cv.c, d = cv.d, tx = cv.tx, ty = cv.ty;
         cv.save();
         cv.setTransform(sx, 0f, 0f, sy, 0f, 0f);
@@ -134,6 +135,7 @@ final class CgCanvasLayers {
     /** {@link CgCanvas#projectedLayer}: the picture flat at one density, the transform and placement left for later. */
     CgCanvasLayer openProjected(float x, float y, float w, float h, Matrix3fc placement) {
         enterPlane(x, y, w, h, placement, MAX_SIDE);
+        canvas.listRefuse();
         CgCanvasLayer l = open(planeX, planeY, planeW, planeH);
         l.flat = true;
         l.projected = true;
@@ -194,6 +196,7 @@ final class CgCanvasLayers {
     CgCanvasLayer open(float x, float y, float w, float h) {
         CgCanvas cv = canvas;
         if (cv.recording == null) throw new IllegalStateException("a layer on a canvas that records nowhere: begin() first");
+        CgChunkParts.Open listed = cv.listOpening();
         cv.recorder.end();
         opens++;
         if (count == stack.length) stack = Arrays.copyOf(stack, count * 2);
@@ -245,6 +248,10 @@ final class CgCanvasLayers {
         l.node = CgCanvasTables.of(cv.recording).spatial().add(l.outerBase, 1f, 0f, 0f, 1f, 0f, 0f, false);
         cv.enterLayer(l.node);
         count++;
+        if (listed != null) {
+            l.listed = listed;
+            cv.listOpened();
+        }
         return l;
     }
 
@@ -296,11 +303,13 @@ final class CgCanvasLayers {
         }
         if (top() != l) throw new IllegalStateException("a layer inside it is still open");
         readable(l);
+        if (l.listed != null) canvas.listClosing(new CgChunkParts.Next());
         canvas.recorder.end();
         l.from = l.texture;
         l.texture = layerTexture(l.w, l.h);
         l.load = CgLoad.CLEAR;
         l.switched = true;
+        if (l.listed != null) canvas.listOpened();
     }
 
     /** Where the outer base sits in the root as recorded: a layer's picture is placed there. */
@@ -494,6 +503,19 @@ final class CgCanvasLayers {
         }
         CgCanvas cv = canvas;
         while (cv.depth > l.saveDepth) cv.restore();
+        boolean listed = l.listed != null && cv.listing();
+        if (listed) {
+            l.listed.settings = l.settings();
+            cv.listClosing(new CgChunkParts.Close());
+        }
+        try {
+            composited(l, cv);
+        } finally {
+            if (listed) cv.listOpened();
+        }
+    }
+
+    private void composited(CgCanvasLayer l, CgCanvas cv) {
         // Empty, these still keep nothing under them, so they need their picture
         if (l.evenIfEmpty || l.blend == CgBlendMode.MASK || l.blend == CgBlendMode.SOURCE_IN || l.blend == CgBlendMode.SOURCE_OUT) {
             readable(l);
