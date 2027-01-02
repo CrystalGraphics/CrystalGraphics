@@ -39,6 +39,16 @@ public interface CgWidgetContent {
         return false;
     }
 
+    /** A key or a typed character, while the panel has focus. True where it was used. */
+    default boolean key(CgSystemInput.Keyboard.Event event) {
+        return false;
+    }
+
+    /** An input method's text so far, while the panel has focus. */
+    default boolean composition(String text, int caret) {
+        return false;
+    }
+
     /** Releases what it holds: its component was removed. */
     default void close() {
     }
