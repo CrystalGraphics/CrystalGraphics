@@ -190,6 +190,9 @@ public final class PlatformServiceLegacy implements CgPlatformService {
         ScreenInputLegacy screenInput = new ScreenInputLegacy();
         MinecraftForge.EVENT_BUS.register(screenInput);
         FMLCommonHandler.instance().bus().register(screenInput);
+        WorldInputLegacy worldInput = new WorldInputLegacy();
+        MinecraftForge.EVENT_BUS.register(worldInput);
+        FMLCommonHandler.instance().bus().register(worldInput);
         MinecraftForge.EVENT_BUS.register(new LoadingScreenLegacy());
         CgVanillaPoses.hosted();   // VanillaPoseHook
         // The graphics start's GL-free work, begun behind mod loading rather than at the first frame

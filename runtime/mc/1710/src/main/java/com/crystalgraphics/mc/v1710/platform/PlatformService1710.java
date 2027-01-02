@@ -195,6 +195,9 @@ public final class PlatformService1710 implements CgPlatformService {
             MinecraftForge.EVENT_BUS.register(new Actors1710.Joins());
             // The render tick is on FML's bus; the mixin hook (MixinGuiScreen) takes the tick-time drain.
             FMLCommonHandler.instance().bus().register(new ScreenInput1710());
+            WorldInput1710 worldInput = new WorldInput1710();
+            MinecraftForge.EVENT_BUS.register(worldInput);
+            FMLCommonHandler.instance().bus().register(worldInput);
             MinecraftForge.EVENT_BUS.register(new LoadingScreen1710());
             CgVanillaPoses.hosted();   // VanillaPoseHook
             // The graphics start's GL-free work, begun behind mod loading rather than at the first frame

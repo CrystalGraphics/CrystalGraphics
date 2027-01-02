@@ -284,6 +284,7 @@ public final class LifecycleModern {
                 drawLoadingScreen();
             }
             FrameHooks.endFrame();
+            WorldInputModern.frame();
         }
         // Outside the check: an engine that stood down hid the screen, and the first menu must still open
         CgLoadingScreen.runHeld();

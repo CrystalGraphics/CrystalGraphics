@@ -44,6 +44,29 @@ public final class ScreenInputModern {
 
     private ScreenInputModern() {}
 
+    /** These methods, for {@link InputCallbacksModern}. */
+    public static final InputCallbacksModern.Sink SINK = new InputCallbacksModern.Sink() {
+        @Override
+        public boolean mouseButton(int hostButton, boolean pressed) {
+            return ScreenInputModern.mouseButton(hostButton, pressed);
+        }
+
+        @Override
+        public boolean key(int hostKey, boolean pressed) {
+            return ScreenInputModern.key(hostKey, pressed);
+        }
+
+        @Override
+        public boolean character(int codepoint) {
+            return ScreenInputModern.character(codepoint);
+        }
+
+        @Override
+        public boolean scrolled(double delta) {
+            return ScreenInputModern.scrolled(delta);
+        }
+    };
+
     /** A button went down or up. @return whether a listener consumed it, and the screen must not see it */
     public static boolean mouseButton(int hostButton, boolean pressed) {
         if (noScreen()) return false;
