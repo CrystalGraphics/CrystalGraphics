@@ -1,5 +1,6 @@
 package com.crystalgraphics.widget;
 
+import com.crystalgraphics.world.placement.CgPlacement;
 import com.crystalgraphics.api.texture.CgTexture;
 import com.crystalgraphics.platform.input.CgSystemInput;
 import com.crystalgraphics.render.stage.CgStageFrame;
@@ -47,6 +48,10 @@ public interface CgWidgetContent {
     /** An input method's text so far, while the panel has focus. */
     default boolean composition(String text, int caret) {
         return false;
+    }
+
+    /** Where its panel stands, as it is spawned and each time it moves: for what comes from it, such as sound. */
+    default void placed(CgPlacement at) {
     }
 
     /** Releases what it holds: its component was removed. */

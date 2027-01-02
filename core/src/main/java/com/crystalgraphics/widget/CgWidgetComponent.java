@@ -120,6 +120,7 @@ public final class CgWidgetComponent {
     public static CgWidgetComponent world(CgWidgetContent content, CgPlacement placement) {
         CgWidgetComponent made = new CgWidgetComponent(content, placement);
         made.world = CgLevels.clientLevel();
+        content.placed(placement);
         CgWorldWidgets.add(made);
         return made;
     }
@@ -128,6 +129,7 @@ public final class CgWidgetComponent {
     public CgWidgetComponent at(CgPlacement to) {
         requireWorld();
         placement = Objects.requireNonNull(to, "placement");
+        content.placed(placement);
         return this;
     }
 
