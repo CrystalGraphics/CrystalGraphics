@@ -1,5 +1,6 @@
 package com.crystalgraphics.api.canvas;
 
+import org.joml.Vector4f;
 import org.joml.Matrix4fc;
 import com.crystalgraphics.render.draw.CgPassConstants;
 import com.crystalgraphics.media.clock.CgMediaTimeline;
@@ -448,6 +449,8 @@ public final class CgCanvas {
      *
      * <ul>
      *   <li>Clips from before it do not reach it, and nothing on it snaps to pixels.</li>
+     *   <li>A layer on it is a flat picture at the plane's raster, its composite tilted; one with no rect needs a
+     *       clip rect to bound it.</li>
      * </ul>
      */
     public CgCanvas plane(Matrix4fc toWorld) {
@@ -483,7 +486,30 @@ public final class CgCanvas {
 
     /** Refuses what a plane has no form for: the painting is made as a picture instead. */
     void requireFlat(String what) {
-        if (base != 0 && CgCanvasTables.of(recording).spatial().plane(base) != 0) throw new CgNotOnPlane(what);
+        if (onPlane()) throw new CgNotOnPlane(what);
+    }
+
+    /** Whether items now stand on a plane in the world. */
+    boolean onPlane() {
+        return base != 0 && CgCanvasTables.of(recording).spatial().plane(base) != 0;
+    }
+
+    /* Where a point of the plane now stood on shows in a target of width x height, y down; false behind the eye */
+    boolean onScreen(float x, float y, int width, int height, float[] out) {
+        shows.set(x, y, 0f, 1f).mul(planed);
+        camera.view().transform(shows);
+        camera.projection().transform(shows);
+        if (shows.w <= 1e-4f) return false;
+        out[0] = (shows.x / shows.w * 0.5f + 0.5f) * width;
+        out[1] = (0.5f - shows.y / shows.w * 0.5f) * height;
+        return true;
+    }
+
+    private final Vector4f shows = new Vector4f();
+
+    /* A painting has one pass it does not own: no layer of it can be composited there */
+    private void requirePass(String what) {
+        if (recorder.painting()) requireFlat(what);
     }
 
     /** Pushes the transform, opacity, intensity, clip, pixel snapping and glyph shift; {@link #restore} pops them. */
@@ -953,14 +979,14 @@ public final class CgCanvas {
      * Set it up (opacity, filter, mask) before drawing in it. @see CgCanvasLayer
      */
     public CgCanvasLayer layer() {
-        requireFlat("a layer");
+        requirePass("a layer");
         return layers.open(Float.NaN, 0f, 0f, 0f);
     }
 
     /** As {@link #layer()}, its picture bounded by a rect in the units now, grown by its filter's reach. */
     public CgCanvasLayer layer(float x, float y, float w, float h) {
         if (!(w >= 0f && h >= 0f)) throw new IllegalArgumentException("a layer of " + w + " x " + h);
-        requireFlat("a layer");
+        requirePass("a layer");
         return layers.open(x, y, w, h);
     }
 

@@ -1,6 +1,7 @@
 package com.crystalgraphics.widget;
 
 import com.crystalgraphics.world.placement.CgPlacement;
+import com.crystalgraphics.api.canvas.CgCanvas;
 import com.crystalgraphics.api.texture.CgTexture;
 import com.crystalgraphics.platform.input.CgSystemInput;
 import com.crystalgraphics.render.stage.CgStageFrame;
@@ -31,6 +32,27 @@ public interface CgWidgetContent {
      */
     @Nullable
     CgTexture draw(CgStageFrame frame, int width, int height, @Nullable CgTexture backdrop);
+
+    /**
+     * Draws this frame straight onto its panel in the world: {@code canvas} stands on the panel's plane, clipped to its
+     * shape, x and y in the picture's pixels, so text and boxes are exact however near it is seen. False, drawing
+     * nothing, to be shown as a picture ({@link #draw}), which is also what a far panel is.
+     *
+     * <pre>{@code
+     * public boolean paint(CgStageFrame frame, CgCanvas canvas, int width, int height) {
+     *     canvas.box(0, 0, width, height).fill(0xC0101418).draw();
+     *     return true;
+     * }
+     * }</pre>
+     *
+     * <ul>
+     *   <li>What has no form on a plane throws {@link com.crystalgraphics.api.canvas.CgNotOnPlane}: let it pass, and the
+     *       panel is a picture from then on.</li>
+     * </ul>
+     */
+    default boolean paint(CgStageFrame frame, CgCanvas canvas, int width, int height) {
+        return false;
+    }
 
     /**
      * The pointer on it: its place, button or wheel, {@code x} and {@code y} in its picture's pixels from the top left.

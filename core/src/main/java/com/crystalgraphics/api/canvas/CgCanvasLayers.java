@@ -210,12 +210,20 @@ final class CgCanvasLayers {
         l.td = cv.d;
         l.tx = cv.tx;
         l.ty = cv.ty;
+        l.planar = cv.onPlane();
         if (!Float.isNaN(x)) {
             float[] bounds = cv.affineBounds(x, y, x + w, y + h, cv.a, cv.b, cv.c, cv.d, cv.tx, cv.ty);
             l.boundX0 = bounds[0];
             l.boundY0 = bounds[1];
             l.boundX1 = bounds[2];
             l.boundY1 = bounds[3];
+        } else if (l.planar) {
+            // A plane has no target to bound a picture by
+            if (cv.clipX0 == -Float.MAX_VALUE) throw new CgNotOnPlane("a layer with no bounds");
+            l.boundX0 = cv.clipX0;
+            l.boundY0 = cv.clipY0;
+            l.boundX1 = cv.clipX1;
+            l.boundY1 = cv.clipY1;
         }
         l.clipX0 = cv.clipX0;
         l.clipY0 = cv.clipY0;
@@ -225,7 +233,8 @@ final class CgCanvasLayers {
         l.cullY0 = cv.cullY0;
         l.cullX1 = cv.cullX1;
         l.cullY1 = cv.cullY1;
-        l.outerBase = cv.base;
+        // Flat under the root on a plane: its contents are not tilted, only its composite
+        l.outerBase = l.planar ? 0 : cv.base;
         l.whole = cv.unculled >= 0;
         owner(l);
         cv.save();
@@ -233,7 +242,7 @@ final class CgCanvasLayers {
         if (!Float.isNaN(x)) cv.cull(l.boundX0, l.boundY0, l.boundX1, l.boundY1);
         // Its items under a node of their own: clips made inside evaluate through the palette, which the pass's view
         // origin moves to the picture's corner. The clip outside applies when it composites.
-        l.node = CgCanvasTables.of(cv.recording).spatial().add(cv.base, 1f, 0f, 0f, 1f, 0f, 0f, false);
+        l.node = CgCanvasTables.of(cv.recording).spatial().add(l.outerBase, 1f, 0f, 0f, 1f, 0f, 0f, false);
         cv.enterLayer(l.node);
         count++;
         return l;
@@ -344,7 +353,7 @@ final class CgCanvasLayers {
                 shown[1] = o.ownerY + o.y0;
                 shown[2] = shown[0] + o.w;
                 shown[3] = shown[1] + o.h;
-            } else if (o.flat) {
+            } else if (o.flat || o.planar) {
                 // Its picture's space is not the target's: all of its rect can show
                 shown[0] = o.ownerX + o.boundX0 - o.reach[0];
                 shown[1] = o.ownerY + o.boundY0 - o.reach[1];
@@ -371,8 +380,8 @@ final class CgCanvasLayers {
             l.opened = true;
             return;
         }
-        if (l.flat) {
-            // The whole rect and its reach: what shows of it is only known turned
+        if (l.flat || l.planar) {
+            // The whole rect and its reach: what shows of it is only known turned or tilted
             l.x0 = (int) Math.floor(l.boundX0 - l.reach[0]);
             l.y0 = (int) Math.floor(l.boundY0 - l.reach[1]);
             int block = block(l.filter, l.fa, l.fb, l.fc, l.fd);

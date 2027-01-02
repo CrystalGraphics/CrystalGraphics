@@ -1,5 +1,9 @@
 package com.crystalgraphics.widget;
 
+import org.apache.logging.log4j.Logger;
+import org.apache.logging.log4j.LogManager;
+import com.crystalgraphics.api.vector.CgCornerRadii;
+import com.crystalgraphics.api.canvas.CgNotOnPlane;
 import com.crystalgraphics.world.placement.client.CgEye;
 import com.crystalgraphics.api.canvas.CgCanvas;
 import com.crystalgraphics.api.material.CgMaterial;
@@ -41,6 +45,8 @@ final class CgWorldWidgets {
     private static final int MOST_PIXELS = 4096;
     /* Paints each panel's picture onto its plane, one at a time */
     private static final CgCanvas SHOW = new CgCanvas();
+    private static final Logger LOG = LogManager.getLogger("CrystalGraphics");
+    private static final boolean DIRECT = Boolean.getBoolean("crystalgraphics.world.direct");
 
     private static final List<CgWidgetComponent> ALL = new ArrayList<>();
     private static final int MOST_LIVE = 8;
@@ -84,6 +90,8 @@ final class CgWorldWidgets {
         private CgTexture last;
         private long cost;
         private boolean seen, still;
+        /* Something in it has no form on a plane */
+        private boolean pictured;
         /* Live draws while settling, and frames since the last one */
         private int settled, waited;
         /* How many steps of the square root of two its picture is wider than its panel's, while it stands close */
@@ -165,8 +173,11 @@ final class CgWorldWidgets {
         int width = drawn.width = width(widget.pixels, drawn.detail);
         int height = Math.max(1, Math.round(width * widget.placement.height() / widget.placement.width()));
         long began = System.nanoTime();
+        // Near, straight onto its plane; far, a picture and its mips: direct text drawn under its layout's size shimmers
+        boolean direct = DIRECT && !drawn.pictured && across >= widget.pixels * 0.75f
+                && paint(frame, eye, widget, model, width, height);
         CgTexture backdrop = null;
-        if (widget.backdrop) {
+        if (!direct && widget.backdrop) {
             if (drawn.behind == null || drawn.behind.width() != width || drawn.behind.height() != height) {
                 drawn.release();
                 drawn.behind = CgRenderTarget.create("widget_backdrop", width, height, CgRenderTarget.Format.RGBA16F);
@@ -183,7 +194,7 @@ final class CgWorldWidgets {
             drawn.behind.drawn();
             backdrop = drawn.behind.texture();
         }
-        CgTexture picture = widget.content.draw(frame, width, height, backdrop);
+        CgTexture picture = direct ? null : widget.content.draw(frame, width, height, backdrop);
         drawn.waited = 0;
         long took = System.nanoTime() - began;
         if (drawn.settled < SETTLING) {
@@ -191,6 +202,10 @@ final class CgWorldWidgets {
             drawn.cost = took;
         } else {
             drawn.cost = (drawn.cost * 4 + took) / 5;
+        }
+        if (direct) {
+            drawn.last = null;
+            return;
         }
         if (picture == null) return;
         // Drawn well under its picture's size, single pixels would be skipped and text would shimmer: from mips then
@@ -208,6 +223,29 @@ final class CgWorldWidgets {
         near.set(Math.max(-0.5f, Math.min(0.5f, near.x)), Math.max(-0.5f, Math.min(0.5f, near.y)), 0f);
         float distance = Math.max(0.05f, model.transformPosition(near).length());
         return blocksWide * frame.height() * 0.5f * Math.abs(eye.projection().m11()) / distance;
+    }
+
+    /* Its content drawn onto its plane; false where it is a picture this frame */
+    private static boolean paint(CgStageFrame frame, CgCamera eye, CgWidgetComponent widget, Matrix4f model, int width,
+                                 int height) {
+        SHOW.begin(frame.recording(), frame.target(), CgLoad.load(), eye, 1f)
+                .depth(frame.depth(), frame.constants()).writesDepth();
+        boolean painted = false;
+        try {
+            SHOW.save();
+            SHOW.plane(new Matrix4f(model).translate(-0.5f, 0.5f, 0f).scale(1f / width, -1f / height, 1f));
+            float radius = widget.radius * width;
+            SHOW.clip(0f, 0f, width, height, radius > 0f ? CgCornerRadii.of(radius) : null);
+            painted = widget.content.paint(frame, SHOW, width, height);
+            SHOW.restore();
+            SHOW.end();
+        } catch (CgNotOnPlane e) {
+            widget.drawn.pictured = true;
+            LOG.info("A world panel is drawn as a picture: " + e.getMessage());
+            SHOW.abandon();
+            return false;
+        }
+        return painted;
     }
 
     static int width(int pixels, int detail) {

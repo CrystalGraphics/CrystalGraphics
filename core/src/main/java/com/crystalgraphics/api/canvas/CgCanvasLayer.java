@@ -121,12 +121,15 @@ public final class CgCanvasLayer implements AutoCloseable {
     float placeA, placeB, placeC, placeD, placeX, placeY;
     /** A {@link CgCanvas#projectedLayer}: its flat picture, {@code density} texels a unit, shown on the device by {@code placement}. */
     boolean projected;
+    /** Opened on a plane: its picture is flat, in the plane's units, and its composite lands on the plane. */
+    boolean planar;
     float density;
     final Matrix3f placement = new Matrix3f();
 
     void reset() {
         flat = false;
         projected = false;
+        planar = false;
         opacity = 1f;
         filter = CgFilter.NONE;
         Arrays.fill(reach, 0f);

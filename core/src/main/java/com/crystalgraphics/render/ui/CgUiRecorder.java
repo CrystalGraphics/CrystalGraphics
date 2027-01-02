@@ -136,6 +136,11 @@ public final class CgUiRecorder {
     private boolean writesDepth;
     private boolean overAll;
 
+    /** Whether chunks go to a painting's consumer rather than a pass of its own. */
+    public boolean painting() {
+        return paintings != null;
+    }
+
     /** Whether paintings are drawn over everything, testing no depth. */
     public void overAll(boolean over) {
         if (over == overAll) return;
@@ -412,7 +417,7 @@ public final class CgUiRecorder {
         if (sceneDepth != null && !layered) {
             pass.depth(sceneDepth, CgLoad.load(), writesDepth ? CgDepthAccess.WRITE : CgDepthAccess.READ);
         }
-        if (sceneConstants != null) pass.constants(sceneConstants);
+        if (sceneConstants != null && !layered) pass.constants(sceneConstants);
         if (once) pass.once();
         if (viewOwner != 0 || viewX != 0f || viewY != 0f) pass.view(viewOwner, viewX, viewY);
         passCopies = false;

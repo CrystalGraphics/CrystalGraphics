@@ -146,6 +146,34 @@ final class CgCanvasBackdrop {
             return;
         }
         int w = Math.max(1, Math.round(cv.camera.width())), h = Math.max(1, Math.round(cv.camera.height()));
+        // On a plane the pane is where it shows on screen, which is where the glass samples
+        if (cv.onPlane()) {
+            if (chained || material != null || cv.layers.count > 0) throw new CgNotOnPlane("this backdrop filter");
+            w = cv.target.getWidth();
+            h = cv.target.getHeight();
+            float[] at = new float[2];
+            float x0 = Float.MAX_VALUE, y0 = Float.MAX_VALUE, x1 = -Float.MAX_VALUE, y1 = -Float.MAX_VALUE;
+            for (int i = 0; i < 4; i++) {
+                float sx = ox + ((i & 1) == 0 ? 0f : rx) + ((i & 2) == 0 ? 0f : ux);
+                float sy = oy + ((i & 1) == 0 ? 0f : ry) + ((i & 2) == 0 ? 0f : uy);
+                if (!cv.onScreen(sx, sy, w, h, at)) {
+                    x0 = y0 = 0f;
+                    x1 = w;
+                    y1 = h;
+                    break;
+                }
+                x0 = Math.min(x0, at[0]);
+                y0 = Math.min(y0, at[1]);
+                x1 = Math.max(x1, at[0]);
+                y1 = Math.max(y1, at[1]);
+            }
+            px0 = x0;
+            py0 = y0;
+            px1 = x1;
+            py1 = y1;
+            shiftX = shiftY = 0f;
+            pad = 3f * blurs + reads * Math.max(px1 - px0, py1 - py0) / local + 4f;
+        }
         int cx0 = Math.max(0, (int) Math.floor(px0 - pad)), cx1 = Math.min(w, (int) Math.ceil(px1 + pad));
         int cy0 = Math.max(0, (int) Math.floor(h - py1 - pad)), cy1 = Math.min(h, (int) Math.ceil(h - py0 + pad));
         if (cx1 <= cx0 || cy1 <= cy0) return;

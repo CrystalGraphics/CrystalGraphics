@@ -18615,6 +18615,7 @@ com/crystalgraphics/render/ui/CgUiRecorder
   method public once ()V
   method public openPass ()V
   method public overAll (Z)V
+  method public painting ()Z
   method public paintings (Ljava/util/function/Consumer;)V
   method public passes ()J
   method public recording ()Z
@@ -30747,6 +30748,16 @@ com/crystalgraphics/widget/CgWidgetComponent$State
   field public,static,final RELEASED Lcom/crystalgraphics/widget/CgWidgetComponent$State;
   method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/widget/CgWidgetComponent$State;
   method public,static values ()[Lcom/crystalgraphics/widget/CgWidgetComponent$State;
+com/crystalgraphics/widget/CgWidgetContent
+  access public,abstract,interface
+  extends java/lang/Object
+  method public close ()V
+  method public composition (Ljava/lang/String;I)Z
+  method public key (Lcom/crystalgraphics/platform/input/CgSystemInput$Keyboard$Event;)Z
+  method public mouse (Lcom/crystalgraphics/platform/input/CgSystemInput$Mouse$Event;)Z
+  method public paint (Lcom/crystalgraphics/render/stage/CgStageFrame;Lcom/crystalgraphics/api/canvas/CgCanvas;II)Z
+  method public placed (Lcom/crystalgraphics/world/placement/CgPlacement;)V
+  method public,abstract draw (Lcom/crystalgraphics/render/stage/CgStageFrame;IILcom/crystalgraphics/api/texture/CgTexture;)Lcom/crystalgraphics/api/texture/CgTexture;
 com/crystalgraphics/widget/CgWidgetPreparer
   access public,final
   extends java/lang/Object
