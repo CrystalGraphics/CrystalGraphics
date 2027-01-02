@@ -50,6 +50,7 @@ final class CgCanvasBoxes {
         float w = box.w, h = box.h;
         if (!(w > 0f && h > 0f) || cv.opacity <= 0f) return;
         if (box.backdrop != null) {
+            cv.requireFlat("a backdrop filter");
             cv.backdrop.pane(box);
             // Over the glass, the box's own paint only where it was given one
             if (!box.filled && box.shadow == null && box.shadows == null

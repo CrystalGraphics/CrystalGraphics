@@ -269,6 +269,11 @@ public final class CgScenePrimitives {
             if (c.due()) c.capture();
         }
         for (int i = 0; i < pictures.size(); i++) pictures.get(i).updatePicture(pictureCanvas);
+        for (int i = 0; i < canvases.size(); i++) {
+            CgCanvasComponent c = canvases.get(i);
+            if (c != null) c.updatePicture(pictureCanvas);
+        }
+        for (int i = 0; i < onceCanvases.size(); i++) onceCanvases.get(i).updatePicture(pictureCanvas);
     }
 
     /** A painting showing what {@code painter} draws. */

@@ -128,6 +128,17 @@ public final class CgDrawCommands {
         return this;
     }
 
+    /** Drops the commands added after the first {@code keep}, all painted ones: a painting given up on. Before sorting. */
+    public void dropPainted(int keep) {
+        while (size > keep) {
+            int c = --size;
+            if (painted[c] == null) throw new IllegalStateException("command " + c + " is not a painted one");
+            painted[c] = null;
+            bindings[c] = null;
+            meshes[c] = null;
+        }
+    }
+
     /** Command {@code c}'s chunk where it is painted, else null. */
     @Nullable
     public CgDrawChunk paintedChunk(int c) {

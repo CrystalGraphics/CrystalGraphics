@@ -4,8 +4,10 @@ import java.util.List;
 import java.util.function.Consumer;
 
 import com.crystalgraphics.api.canvas.CgCanvas;
+import com.crystalgraphics.api.canvas.CgNotOnPlane;
 import com.crystalgraphics.api.canvas.CgPaintChunk;
 import com.crystalgraphics.api.material.CgRenderQueue;
+import com.crystalgraphics.api.texture.CgTexture;
 import com.crystalgraphics.camera.CgCamera;
 import com.crystalgraphics.render.draw.CgDrawChunk;
 import com.crystalgraphics.render.draw.CgDrawCommands;
@@ -171,7 +173,12 @@ final class CgScenePaintings implements Consumer<CgDrawChunk> {
 
     private void paint(CgCanvasComponent c, float w, float h, float raster) {
         canvas.paintingsOverAll(c.foreground());
+        if (c.pictured()) {
+            picture(c, w, h, raster);
+            return;
+        }
         CgPaintChunk kept = c.kept(raster);
+        int before = into.size();
         try {
             canvas.save();
             canvas.plane(plane, raster);
@@ -181,13 +188,32 @@ final class CgScenePaintings implements Consumer<CgDrawChunk> {
                 canvas.endChunk(kept);
             }
             canvas.restore();
+        } catch (CgNotOnPlane e) {
+            restart(before);
+            c.picture(w, h, raster);   // painted before the next frame's views
         } catch (RuntimeException e) {
+            restart(before);
             log.warning(c + " draws nothing until repaint(): its painter threw " + e);
             c.failed();
-            // Whatever it left open goes with the turn
-            canvas.abandon();
-            canvas.beginPaintings(firing.recording(), firing.target(), camera, this);
         }
+    }
+
+    /** The picture route: what {@link CgCanvasComponent} painted into a texture, on the plane. */
+    private void picture(CgCanvasComponent c, float w, float h, float raster) {
+        CgTexture picture = c.picture(w, h, raster);
+        if (picture == null) return;
+        canvas.save();
+        canvas.plane(plane, raster);
+        // A render target's row 0 is its bottom
+        canvas.box(0f, 0f, w, h).fill(picture).premultiplied().region(0f, 1f, 1f, 0f).draw();
+        canvas.restore();
+    }
+
+    /** Gives up on what a painting had drawn, and on whatever it left open. */
+    private void restart(int keep) {
+        canvas.abandon();
+        into.dropPainted(keep);
+        canvas.beginPaintings(firing.recording(), firing.target(), camera, this);
     }
 
     @Override

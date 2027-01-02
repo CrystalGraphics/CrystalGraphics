@@ -468,6 +468,11 @@ public final class CgCanvas {
         return this;
     }
 
+    /** Refuses what a plane has no form for: the painting is made as a picture instead. */
+    void requireFlat(String what) {
+        if (base != 0 && CgCanvasTables.of(recording).spatial().plane(base) != 0) throw new CgNotOnPlane(what);
+    }
+
     /** Pushes the transform, opacity, intensity, clip, pixel snapping and glyph shift; {@link #restore} pops them. */
     public CgCanvas save() {
         if ((depth + 1) * SAVED > stack.length) stack = Arrays.copyOf(stack, stack.length * 2);
@@ -935,12 +940,14 @@ public final class CgCanvas {
      * Set it up (opacity, filter, mask) before drawing in it. @see CgCanvasLayer
      */
     public CgCanvasLayer layer() {
+        requireFlat("a layer");
         return layers.open(Float.NaN, 0f, 0f, 0f);
     }
 
     /** As {@link #layer()}, its picture bounded by a rect in the units now, grown by its filter's reach. */
     public CgCanvasLayer layer(float x, float y, float w, float h) {
         if (!(w >= 0f && h >= 0f)) throw new IllegalArgumentException("a layer of " + w + " x " + h);
+        requireFlat("a layer");
         return layers.open(x, y, w, h);
     }
 

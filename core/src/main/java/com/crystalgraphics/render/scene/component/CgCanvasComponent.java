@@ -2,15 +2,26 @@ package com.crystalgraphics.render.scene.component;
 
 import java.util.Objects;
 
+import javax.annotation.Nullable;
+
+import com.crystalgraphics.api.canvas.CgCanvas;
 import com.crystalgraphics.api.canvas.CgPaintChunk;
 import com.crystalgraphics.api.material.CgMaterial;
 import com.crystalgraphics.api.material.CgMaterialInstance;
+import com.crystalgraphics.api.paint.effect.CgBackdropFilter;
+import com.crystalgraphics.api.texture.CgTexture;
 import com.crystalgraphics.camera.CgCamera;
+import com.crystalgraphics.media.clock.CgMediaTimeline;
 import com.crystalgraphics.gpu.resource.CgFrameRing;
+import com.crystalgraphics.render.graph.CgExecutor;
 import com.crystalgraphics.render.scene.batch.CgMeshBatches;
 import com.crystalgraphics.render.scene.sort.CgSortLayer;
+import com.crystalgraphics.render.target.CgRenderTarget;
 import com.crystalgraphics.render.view.CgView;
 import com.crystalgraphics.shape.bounds.CgAABB;
+import com.crystalgraphics.widget.CgUserWidget;
+
+import lombok.extern.java.Log;
 
 import org.joml.Matrix3f;
 import org.joml.Matrix4d;
@@ -39,16 +50,34 @@ import org.joml.Vector3f;
  *   <li>It stands about its position. {@link #size} is in blocks, painted at {@link #pixelsPerBlock}, 100 unless said.</li>
  *   <li>The painting is kept: the painter runs again only after {@link #repaint}, where what it drew cannot be kept (an
  *       animating material), or where it comes to stand much larger or smaller on screen.</li>
- *   <li>Layers, backdrop filters and blend modes have no form on a plane. A painter that throws is logged once and its
- *       component draws nothing until {@link #repaint}.</li>
+ *   <li>A painter that opens a layer, filters a backdrop or blends by a mode is painted into a picture instead, and that
+ *       shown: sharp at the size it stands, a frame late the first time. Its backdrop is the painting itself; for the
+ *       scene behind, {@link #backdropFilter}.</li>
+ *   <li>A painter that throws is logged once and its component draws nothing until {@link #repaint}.</li>
  *   <li>Render thread, as its scene.</li>
  * </ul>
  */
+@Log
 public final class CgCanvasComponent extends CgPrimitiveComponent<CgCanvasComponent> {
 
     static final String SOLID_SHADER = "crystalgraphics:shaders/materials/surface/solid_backing.shader";
 
-    private final CgCanvasPainter painter;
+    private CgCanvasPainter painter;
+    @Nullable
+    private CgUserWidget widget;
+    private long widgetChanges;
+    /** Its picture route: painted into a texture of its own, where a layer, backdrop filter or blend mode asked. */
+    private boolean pictured;
+    @Nullable
+    private CgRenderTarget picture;
+    /** The painting size and raster its last view asked its picture for, and the epoch of an animated one in it. */
+    private float paintWidth, paintHeight, paintRaster = 1f;
+    private int paintedEpoch = -1;
+    @Nullable
+    private CgBackdropFilter glassFilter;
+    private float glassRadius, glassUnit = Float.NaN;
+    @Nullable
+    private CgMaterialInstance glass;
     private final CgMeshCollector collector = new CgMeshCollector();
     private final Quaternionf turn = new Quaternionf();
     private final Matrix3f basis = new Matrix3f();
@@ -103,6 +132,44 @@ public final class CgCanvasComponent extends CgPrimitiveComponent<CgCanvasCompon
     public CgCanvasComponent foreground(boolean over) {
         if (over == foreground) return this;
         foreground = over;
+        return repaint();
+    }
+
+    /**
+     * Glass behind the painting: the scene through {@code filter}, its lengths and {@code radius} in painting pixels,
+     * its blur in screen pixels. Paint over it what should show on the pane.
+     *
+     * <pre>{@code
+     * scene.canvas(card).backdropFilter(CgBackdropFilter.FROSTED, 16f).size(2f, 1f).at(x, y, z).spawn();
+     * }</pre>
+     *
+     * <p>Spawned components alone, not {@link #once}, and none in the foreground.</p>
+     */
+    public CgCanvasComponent backdropFilter(CgBackdropFilter filter, float radius) {
+        glassFilter = Objects.requireNonNull(filter, "filter");
+        glassRadius = Math.max(0f, radius);
+        glassUnit = Float.NaN;
+        return this;
+    }
+
+    /**
+     * Shows {@code widget}, laid out at {@code designWidth} by {@code designHeight} widget units over the whole painting,
+     * and painted again whenever anything it shows changes. Render thread, as the widget.
+     */
+    public CgCanvasComponent widget(CgUserWidget widget, float designWidth, float designHeight) {
+        Objects.requireNonNull(widget, "widget");
+        if (!(designWidth > 0f && designHeight > 0f)) {
+            throw new IllegalArgumentException("design size " + designWidth + " x " + designHeight + ": both above 0");
+        }
+        widget.allot(designWidth, designHeight);
+        this.widget = widget;
+        widgetChanges = widget.changes();
+        painter = (canvas, w, h) -> {
+            canvas.save().scale(w / designWidth, h / designHeight);
+            widget.paint(canvas);
+            canvas.restore();
+        };
+        pictured = false;
         return repaint();
     }
 
@@ -196,12 +263,72 @@ public final class CgCanvasComponent extends CgPrimitiveComponent<CgCanvasCompon
      * asked or the raster changed.
      */
     public CgPaintChunk kept(float raster) {
+        widgetChanged();
         if (stale || raster != this.raster) {
             kept.clear();
             stale = false;
             this.raster = raster;
         }
         return kept;
+    }
+
+    /** Whether it draws a picture of its painting rather than the painting itself. */
+    public boolean pictured() {
+        return pictured;
+    }
+
+    /**
+     * Its picture route, asked by a view drawing it {@code width} by {@code height} painting pixels at {@code raster}
+     * screen pixels each: the picture to show, or null before its first is painted.
+     */
+    @Nullable
+    public CgTexture picture(float width, float height, float raster) {
+        pictured = true;
+        paintWidth = width;
+        paintHeight = height;
+        paintRaster = raster;
+        return picture != null ? picture.texture() : null;
+    }
+
+    /** Engine side, before the frame's first view: paints its picture where it changed. Render thread, outside a recording. */
+    void updatePicture(CgCanvas canvas) {
+        if (!pictured || failed || !(paintWidth > 0f)) return;
+        widgetChanged();
+        int wide = Math.max(1, Math.round(paintWidth * paintRaster)), high = Math.max(1, Math.round(paintHeight * paintRaster));
+        boolean resized = picture == null || picture.width() != wide || picture.height() != high;
+        if (!resized && !stale && (paintedEpoch < 0 || paintedEpoch == CgMediaTimeline.epoch())) return;
+        if (resized) {
+            if (picture != null) picture.release();
+            picture = CgRenderTarget.create("canvas_picture", wide, high, CgRenderTarget.Format.RGBA16F)
+                    .clearColor(0f, 0f, 0f, 0f);
+        }
+        boolean again;
+        try (CgExecutor.Into ignored = CgExecutor.into(picture.beginDraw(false))) {
+            canvas.beginNow(wide, high);
+            long degraded = canvas.degradedDraws(), live = canvas.liveDraws(), playback = canvas.playbackDraws();
+            int epoch = CgMediaTimeline.epoch();
+            canvas.save().scale(wide / paintWidth, high / paintHeight);
+            painter.paint(canvas, paintWidth, paintHeight);
+            canvas.restore();
+            again = canvas.degradedDraws() != degraded || canvas.liveDraws() != live;
+            paintedEpoch = canvas.playbackDraws() != playback ? epoch : -1;
+            canvas.end();
+        } catch (RuntimeException e) {
+            canvas.abandon();
+            log.warning(this + " draws nothing until repaint(): its painter threw " + e);
+            failed();
+            return;
+        }
+        picture.drawn();
+        // Again next frame where keeping it would freeze it: what was still loading, and a material's draw
+        stale = again;
+    }
+
+    private void widgetChanged() {
+        if (widget != null && widget.changes() != widgetChanges) {
+            widgetChanges = widget.changes();
+            stale = true;
+        }
     }
 
     /** Its painter threw: drawn no more until {@link #repaint}. */
@@ -224,6 +351,10 @@ public final class CgCanvasComponent extends CgPrimitiveComponent<CgCanvasCompon
         scene.dropCanvas(slot);
         slot = -1;
         kept.clear();
+        if (picture != null) {
+            picture.release();
+            picture = null;
+        }
     }
 
     @Override
@@ -241,33 +372,48 @@ public final class CgCanvasComponent extends CgPrimitiveComponent<CgCanvasCompon
 
     @Override
     void gather(CgView view, CgCamera camera, CgMeshBatches out, CgSceneGather gather) {
-        if (solidRadius < 0f || failed || foreground) return;
+        if (failed || foreground || solidRadius < 0f && glassFilter == null) return;
         Matrix4d w = world();
-        float wide, high, boxWide, boxHigh;
+        // A painting pixel in blocks, and the size in painting pixels, as the painting itself is sized
+        float unit, boxWide, boxHigh;
         if (screenWidth > 0f) {
-            // As the painting is sized: a screen pixel at the middle's depth, in the output's pixels
             float depth = -camera.view().transformPosition(eyeSpace.set((float) (w.m30() - camera.x()),
                     (float) (w.m31() - camera.y()), (float) (w.m32() - camera.z()))).z;
             if (depth <= 1e-3f) return;
-            float unit = depth / (Math.abs(camera.projection().m11()) * Math.max(1, view.outputHeight()) * 0.5f);
-            wide = screenWidth * unit;
-            high = screenHeight * unit;
+            unit = depth / (Math.abs(camera.projection().m11()) * Math.max(1, view.outputHeight()) * 0.5f);
             boxWide = screenWidth;
             boxHigh = screenHeight;
         } else {
-            wide = width;
-            high = height;
+            unit = 1f / pixelsPerBlock;
             boxWide = width * pixelsPerBlock;
             boxHigh = height * pixelsPerBlock;
         }
-        if (backing == null) backing = CgMaterial.load(SOLID_SHADER).instance();
-        if (boxWide != backingWidth || boxHigh != backingHeight || solidRadius != backingRadius) {
-            backing.vec2("_BoxSize", backingWidth = boxWide, backingHeight = boxHigh);
-            backing.set1f("_CornerRadius", backingRadius = solidRadius);
-        }
         orient(w, camera, screenWidth > 0f ? CgQuadComponent.Facing.CAMERA : facing);
         collector.begin(out, this, camera, gather);
-        collector.mesh(CgQuadComponent.QUAD, backing).at(w.m30(), w.m31(), w.m32()).rotation(turn)
+        if (solidRadius >= 0f) {
+            if (backing == null) backing = CgMaterial.load(SOLID_SHADER).instance();
+            if (boxWide != backingWidth || boxHigh != backingHeight || solidRadius != backingRadius) {
+                backing.vec2("_BoxSize", backingWidth = boxWide, backingHeight = boxHigh);
+                backing.set1f("_CornerRadius", backingRadius = solidRadius);
+            }
+            row(w, backing, boxWide * unit, boxHigh * unit);
+        }
+        if (glassFilter != null) {
+            if (glass == null) glass = CgMaterial.load(CgQuadComponent.GLASS_SHADER).instance();
+            if (unit != glassUnit) {
+                glassUnit = unit;
+                glass.set1f("_Blur", glassFilter.blur());
+                glassFilter.scaled(unit).writeTo(glass);
+                float r = glassRadius * unit;
+                glass.vec4("_CornerRadius", r, r, r, r);
+            }
+            glass.vec2("_BoxSize", boxWide * unit, boxHigh * unit);
+            row(w, glass, boxWide * unit, boxHigh * unit);
+        }
+    }
+
+    private void row(Matrix4d w, CgMaterialInstance material, float wide, float high) {
+        collector.mesh(CgQuadComponent.QUAD, material).at(w.m30(), w.m31(), w.m32()).rotation(turn)
                 .scale(wide, high, 1f).add();
     }
 

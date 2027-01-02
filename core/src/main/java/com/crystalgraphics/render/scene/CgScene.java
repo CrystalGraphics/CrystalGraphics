@@ -16,6 +16,7 @@ import com.crystalgraphics.frame.CgWorldSubsystem;
 import com.crystalgraphics.render.scene.component.CgDecalComponent;
 import com.crystalgraphics.render.scene.component.CgDynamicComponent;
 import com.crystalgraphics.render.scene.component.CgTextComponent;
+import com.crystalgraphics.widget.CgUserWidget;
 import com.crystalgraphics.render.scene.component.CgCanvasComponent;
 import com.crystalgraphics.render.scene.component.CgCanvasPainter;
 import com.crystalgraphics.render.scene.component.CgQuadComponent;
@@ -213,6 +214,17 @@ public final class CgScene {
      */
     public CgCanvasComponent canvas(CgCanvasPainter painter) {
         return primitives.canvas(painter);
+    }
+
+    /**
+     * A widget standing in the world, painted straight into the scene and again whenever it changes.
+     *
+     * <pre>{@code
+     * scene.canvas(board, 500f, 300f).size(2f, 1.2f).at(x, y, z).spawn();   // board laid out at 500 x 300
+     * }</pre>
+     */
+    public CgCanvasComponent canvas(CgUserWidget widget, float designWidth, float designHeight) {
+        return primitives.canvas((canvas, width, height) -> {}).widget(widget, designWidth, designHeight);
     }
 
     /**

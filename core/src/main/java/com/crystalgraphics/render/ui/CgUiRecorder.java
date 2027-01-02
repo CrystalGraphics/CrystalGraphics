@@ -17,6 +17,7 @@ import java.util.Objects;
 
 import javax.annotation.Nullable;
 
+import com.crystalgraphics.api.canvas.CgNotOnPlane;
 import com.crystalgraphics.api.material.CgBlendMode;
 import com.crystalgraphics.api.material.CgMaterialInterface;
 import com.crystalgraphics.api.state.CgRenderState;
@@ -285,7 +286,7 @@ public final class CgUiRecorder {
 
     /** Declares that the open pass's draws may sample a copy of what it has drawn: before the draws that do. */
     private void copyBehind() {
-        if (paintings != null) throw new IllegalStateException("a blend mode has no form on a plane");
+        if (paintings != null) throw new CgNotOnPlane("a blend mode");
         if (passCopies) return;
         pass.readsColor(target);
         passCopies = true;
