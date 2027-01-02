@@ -258,6 +258,19 @@ public final class CgCanvas {
         return depth(depth, null);
     }
 
+    /**
+     * What is drawn from here writes the scene's depth as it is tested: it blocks what is drawn behind it later, as a
+     * solid surface does. After {@link #depth}.
+     *
+     * <pre>{@code
+     * canvas.begin(recording, frame.target(), CgLoad.load(), camera, 1f).depth(frame.depth()).writesDepth();
+     * }</pre>
+     */
+    public CgCanvas writesDepth() {
+        recorder.writesDepth(true);
+        return this;
+    }
+
     /** The pass's constants without a depth: a firing's own camera, for 3D strokes drawn over everything. */
     public CgCanvas constants(CgPassConstants constants) {
         recorder.scene(null, Objects.requireNonNull(constants, "constants"));

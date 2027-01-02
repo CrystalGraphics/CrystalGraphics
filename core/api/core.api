@@ -2560,6 +2560,7 @@ com/crystalgraphics/api/canvas/CgCanvas
   method public uncull ()Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public untimedLiveDraws ()J
   method public view (Lcom/crystalgraphics/render/view/CgView;FFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;
+  method public writesDepth ()Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public,static precache (Lcom/crystalgraphics/render/precache/CgPipelineList;)V
   method public,static releaseAll ()V
 com/crystalgraphics/api/canvas/CgCanvasBox
@@ -18624,6 +18625,7 @@ com/crystalgraphics/render/ui/CgUiRecorder
   method public taped (I)Lcom/crystalgraphics/render/draw/CgDrawChunk;
   method public untape ()I
   method public view (IFF)V
+  method public writesDepth (Z)V
 com/crystalgraphics/render/ui/backdrop/CgBackdrop
   access public
   extends java/lang/Object

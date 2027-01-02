@@ -109,6 +109,16 @@ public final class CgUiRecorder {
     public void scene(@Nullable CgGraphTexture depth, @Nullable CgPassConstants constants) {
         sceneDepth = depth;
         sceneConstants = constants;
+        writesDepth = false;
+        drawOpen = false;
+        material = null;
+    }
+
+    /** Draws tested against the scene's depth write it too: they block what is recorded behind them later. */
+    public void writesDepth(boolean writes) {
+        writesDepth = writes;
+        drawOpen = false;
+        material = null;
     }
 
     /**
@@ -122,6 +132,8 @@ public final class CgUiRecorder {
     @Nullable private Consumer<CgDrawChunk> paintings;
     private final Map<CgPipeline, CgPipeline> paintingForms = new IdentityHashMap<>();
     private final Map<CgPipeline, CgPipeline> overForms = new IdentityHashMap<>();
+    private final Map<CgPipeline, CgPipeline> writingForms = new IdentityHashMap<>();
+    private boolean writesDepth;
     private boolean overAll;
 
     /** Whether paintings are drawn over everything, testing no depth. */
@@ -341,7 +353,8 @@ public final class CgUiRecorder {
         if (pipeline != null && layered && material.material().state().blend() != CgBlendMode.PLUS) {
             pipeline = layerForm(pipeline);
         }
-        if (pipeline != null && paintings != null) pipeline = paintingForm(pipeline);
+        // A layer's own picture has no depth to test: its composite is tested, as one element
+        if (pipeline != null && (paintings != null || sceneDepth != null && !layered)) pipeline = testedForm(pipeline);
         CgMaterialBindings drawn = proxy.bindings();
         // An element's array is the primitive's second texture; text's atlas, an array, is its first
         int slot = kind == CgInstanceKind.ELEMENT && texture != null && texture.isArray() ? CgUiElements.ARRAY_SLOT
@@ -350,11 +363,12 @@ public final class CgUiRecorder {
     }
 
     /** {@code pipeline} tested against the scene's depth, which a canvas's own draws never are. */
-    private CgPipeline paintingForm(CgPipeline pipeline) {
-        Map<CgPipeline, CgPipeline> forms = overAll ? overForms : paintingForms;
+    private CgPipeline testedForm(CgPipeline pipeline) {
+        Map<CgPipeline, CgPipeline> forms = overAll ? overForms : writesDepth ? writingForms : paintingForms;
         CgPipeline form = forms.get(pipeline);
         if (form == null) {
-            form = pipeline.withState(pipeline.state().withDepth(overAll ? CgDepthState.NONE : CgDepthState.TEST_ONLY));
+            form = pipeline.withState(pipeline.state().withDepth(overAll ? CgDepthState.NONE
+                    : writesDepth ? CgDepthState.TEST_WRITE : CgDepthState.TEST_ONLY));
             forms.put(pipeline, form);
         }
         return form;
@@ -395,7 +409,9 @@ public final class CgUiRecorder {
         if (pass != null || paintings != null) return;
         pass = recording.raster("ui").color(target, load).camera(camera).order(CgOrder.LOOKBACK);
         if (traceOwner != null) pass.owner(traceOwner);
-        if (sceneDepth != null) pass.depth(sceneDepth, CgLoad.load(), CgDepthAccess.READ);
+        if (sceneDepth != null && !layered) {
+            pass.depth(sceneDepth, CgLoad.load(), writesDepth ? CgDepthAccess.WRITE : CgDepthAccess.READ);
+        }
         if (sceneConstants != null) pass.constants(sceneConstants);
         if (once) pass.once();
         if (viewOwner != 0 || viewX != 0f || viewY != 0f) pass.view(viewOwner, viewX, viewY);

@@ -227,7 +227,7 @@ final class CgWorldWidgets {
     private static void show(CgStageFrame frame, CgCamera eye, CgWidgetComponent widget, CgTexture picture,
                              Matrix4f model) {
         int width = picture.getWidth(), height = picture.getHeight();
-        SHOW.begin(frame.recording(), frame.target(), CgLoad.load(), eye, 1f).depth(frame.depth());
+        SHOW.begin(frame.recording(), frame.target(), CgLoad.load(), eye, 1f).depth(frame.depth(), frame.constants()).writesDepth();
         SHOW.save();
         // The unit quad's top-left corner and axes, in the picture's pixels
         SHOW.plane(new Matrix4f(model).translate(-0.5f, 0.5f, 0f).scale(1f / width, -1f / height, 1f));
