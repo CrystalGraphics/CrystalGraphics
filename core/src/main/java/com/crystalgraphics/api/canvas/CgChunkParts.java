@@ -1,5 +1,9 @@
 package com.crystalgraphics.api.canvas;
 
+import com.crystalgraphics.api.material.CgMaterialInterface;
+import com.crystalgraphics.api.paint.CgPaint;
+import com.crystalgraphics.api.vector.CgStroke;
+import com.crystalgraphics.api.vector.CgVectorPath;
 import com.crystalgraphics.render.draw.CgDrawChunk;
 import com.crystalgraphics.render.graph.CgRecording;
 
@@ -50,6 +54,24 @@ final class CgChunkParts {
     static final class Close extends Entry {
     }
 
+    /* Redrawn rather than kept: its mask may be drawn for one frame, and is sharper rasterised where it is shown */
+    static final class Path extends Entry {
+        final State state;
+        final CgVectorPath path;
+        @Nullable
+        final CgStroke stroke;
+        final CgPaint paint;
+        final CgMaterialInterface material;
+
+        Path(State state, CgVectorPath path, @Nullable CgStroke stroke, CgPaint paint, CgMaterialInterface material) {
+            this.state = state;
+            this.path = path;
+            this.stroke = stroke;
+            this.paint = paint;
+            this.material = material;
+        }
+    }
+
     static final class Pane extends Entry {
         final State state;
         final CgCanvasBox box;
@@ -67,8 +89,8 @@ final class CgChunkParts {
     CgPaintChunk.Refusal refusal;
     /* Whether something in it draws otherwise next frame */
     boolean changing;
-    /* The recorder's passes when the segment in progress began, and the canvas's counts at the take's start */
-    long passes, live, degraded, playback;
+    /* The canvas's counts at the take's start */
+    long live, degraded, playback;
 
     // While taking: what landed since the last cut, and the state the segment began under
     private final List<CgDrawChunk> drawn = new ArrayList<>();
@@ -97,10 +119,8 @@ final class CgChunkParts {
     }
 
     /* Ends the segment in progress, if anything was drawn in it */
-    void cut(CgRecording recording, CgCanvas canvas, long passesNow) {
+    void cut(CgRecording recording, CgCanvas canvas) {
         if (drawn.isEmpty()) return;
-        // A layer opens its one pass lazily; a second is something a part does not hold
-        if (passesNow - passes > 1) refuse(CgPaintChunk.Refusal.PASS);
         CgPaintChunk chunk = new CgPaintChunk();
         CgPaintChunk.Refusal why = chunk.captureClosed(drawn, recording, baseClip, baseNode, baseEffect, null);
         drawn.clear();

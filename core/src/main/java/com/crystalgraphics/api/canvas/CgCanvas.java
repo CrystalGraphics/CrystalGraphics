@@ -1223,7 +1223,6 @@ public final class CgCanvas {
         portable = parts;
         recorder.listing(parts::landed);
         parts.base(clip, base, effect);
-        parts.passes = recorder.passes();
         parts.live = liveDraws();
         parts.degraded = degradedDraws();
         parts.playback = playbackDraws();
@@ -1234,7 +1233,7 @@ public final class CgCanvas {
     private CgPaintChunk.Refusal endPortable(CgPaintChunk into) {
         CgChunkParts parts = portable;
         recorder.listing(null);
-        parts.cut(recording, this, recorder.passes());
+        parts.cut(recording, this);
         parts.taken();
         portable = null;
         text.fields(false);
@@ -1251,7 +1250,7 @@ public final class CgCanvas {
     /* Ends the segment in progress; what lands until listResume is not kept */
     private void listPause() {
         recorder.land();
-        portable.cut(recording, this, recorder.passes());
+        portable.cut(recording, this);
         portable.quiet++;
     }
 
@@ -1259,7 +1258,6 @@ public final class CgCanvas {
         recorder.land();
         portable.quiet--;
         portable.base(clip, base, effect);
-        portable.passes = recorder.passes();
     }
 
     /* The state a layer or a pane is made under, to make it again */
@@ -1323,6 +1321,16 @@ public final class CgCanvas {
         return portable != null;
     }
 
+    /* A path drawn while a portable chunk is taken: kept as itself. False when none keeps it here */
+    boolean listPath(CgVectorPath path, @Nullable CgStroke stroke, CgPaint paint, CgMaterialInterface material) {
+        if (portable == null || portable.quiet > 0) return false;
+        listPause();
+        portable.entries.add(new CgChunkParts.Path(listState(), path, stroke, paint, material));
+        paths.draw(path, stroke, paint, material);
+        listResume();
+        return true;
+    }
+
     void listRefuse() {
         if (portable != null) portable.refuse(CgPaintChunk.Refusal.KIND);
     }
@@ -1362,6 +1370,11 @@ public final class CgCanvas {
                     layers.next(layers.top());
                 } else if (entry instanceof CgChunkParts.Close) {
                     layers.close(layers.top());
+                    restore();
+                } else if (entry instanceof CgChunkParts.Path drawn) {
+                    save();
+                    restoreState(drawn.state, rootOpacity, rootIntensity);
+                    paths.draw(drawn.path, drawn.stroke, drawn.paint, drawn.material);
                     restore();
                 } else {
                     CgChunkParts.Pane pane = (CgChunkParts.Pane) entry;

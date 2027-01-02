@@ -190,6 +190,7 @@ final class CgCanvasPaths {
             return;
         }
         if (path.isEmpty() || cv.opacity <= 0f) return;
+        if (cv.listPath(path, stroke, paint, material)) return;
         float a = cv.a, b = cv.b, c = cv.c, d = cv.d, tx = cv.tx, ty = cv.ty;
         float scale = (float) Math.sqrt(Math.max(a * a + b * b, c * c + d * d));
         if (!(scale > 0f)) return;

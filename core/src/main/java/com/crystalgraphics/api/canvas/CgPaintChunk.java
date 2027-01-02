@@ -171,6 +171,7 @@ public final class CgPaintChunk {
         return refusal;
     }
 
+
     /** Drops what is kept. */
     public void clear() {
         kept = false;
@@ -605,7 +606,8 @@ public final class CgPaintChunk {
     }
 
     private int renumberNode(int n, int node) {
-        if (n == baseNode) return node;
+        // Root is the base too: a run between layers can sit there while the take began under a node
+        if (n == baseNode || n == 0) return node;
         for (int k = 0; k < nodeCount; k++) if (nodeIndices[k] == n) return newNodes[k];
         return n;
     }
