@@ -9,6 +9,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiFunction;
+import javax.annotation.Nullable;
+import com.crystalgraphics.media.CgMediaPlayer;
+import java.util.function.Supplier;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
@@ -31,6 +34,10 @@ public final class CgWatchParties {
     private static final List<Consumer<CgPartyView>> LEFT = new CopyOnWriteArrayList<>();
 
     static LongSupplier clientMillis = () -> System.nanoTime() / 1_000_000;
+    @Nullable
+    private static CgMediaRef offered;
+    @Nullable
+    private static Supplier<CgMediaPlayer> offer;
     static BiFunction<CgMediaRef, String, CgWatchedPlayer> players = CgWatchParties::open;
 
     private CgWatchParties() {
@@ -65,6 +72,30 @@ public final class CgWatchParties {
         players = source;
     }
 
+    /**
+     * Offers a player already showing {@code ref}, so that the next party to open it here takes it over rather than
+     * loading it again. {@code take} is asked once and gives it up, or answers null where it no longer has one; an
+     * offer of a null {@code ref} takes the last one back.
+     *
+     * <pre>{@code
+     * CgWatchParties.offer(ref, myPlayback::give);
+     * CgScreenRequests.place(at, ref, List.of(), player.currentTime(), true)
+     *         .onError(e -> CgWatchParties.offer(null, null));
+     * }</pre>
+     */
+    public static synchronized void offer(@Nullable CgMediaRef ref, @Nullable Supplier<CgMediaPlayer> take) {
+        offered = ref;
+        offer = take;
+    }
+
+    @Nullable
+    private static synchronized CgMediaPlayer taken(CgMediaRef ref) {
+        if (offer == null || !ref.equals(offered)) return null;
+        Supplier<CgMediaPlayer> take = offer;
+        offer(null, null);
+        return take.get();
+    }
+
     static void joined(CgPartyView view) {
         VIEWS.add(view);
         for (Consumer<CgPartyView> listener : JOINED) listener.accept(view);
@@ -85,9 +116,12 @@ public final class CgWatchParties {
     static void reset() {
         clocks(() -> System.nanoTime() / 1_000_000, () -> System.nanoTime() / 1_000_000);
         players = CgWatchParties::open;
+        offer(null, null);
     }
 
     private static CgWatchedPlayer open(CgMediaRef ref, String url) {
+        CgMediaPlayer had = taken(ref);
+        if (had != null) return CgWatchedPlayer.of(had);
         int lines = (int) CgGraphicsSettings.MEDIA_QUALITY.get();
         return CgWatchedPlayer.of(switch (ref.kind()) {
             case ASSET -> CgMedia.open(url);

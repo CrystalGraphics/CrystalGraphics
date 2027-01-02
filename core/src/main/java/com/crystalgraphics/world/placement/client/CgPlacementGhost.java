@@ -1,12 +1,14 @@
 package com.crystalgraphics.world.placement.client;
 
 import com.crystalgraphics.api.font.CgFont;
+import com.crystalgraphics.net.CgRequest;
 import com.crystalgraphics.render.scene.CgScene;
 import com.crystalgraphics.render.scene.component.CgLineBatchComponent;
 import com.crystalgraphics.render.scene.component.CgQuadComponent;
 import com.crystalgraphics.render.scene.component.CgTextComponent;
 import com.crystalgraphics.world.placement.CgPlacement;
 import com.crystalgraphics.world.placement.CgVerdict;
+import com.crystalgraphics.world.placement.server.CgPlacedRequests;
 import com.crystalgraphics.world.placement.session.CgPlacementSession;
 import com.crystalgraphics.world.placement.solve.CgSolution;
 import org.joml.Quaternionf;
@@ -101,7 +103,7 @@ public final class CgPlacementGhost {
         }
 
         if (label == null) return;
-        String words = refusal != null ? "Refused: " + refusal
+        String words = refusal != null ? refused(refusal)
                 : solution.ok() ? String.format("%.1f x %.1f", at.width(), at.height()) : reason(solution.verdict());
         if (!words.equals(said)) label.text(said = words);
         float tall = Math.max(0.16f, Math.min(0.5f, at.height() / 12));
@@ -130,6 +132,17 @@ public final class CgPlacementGhost {
     /** Paints the preview again: for one that moves. */
     public void repaint() {
         picture.repaint();
+    }
+
+    private static String refused(String code) {
+        return switch (code) {
+            case CgPlacedRequests.PERMISSION -> "You may not place screens here";
+            case CgPlacedRequests.LIMIT -> "You have too many already";
+            case CgPlacedRequests.BUSY -> "Too fast: try again";
+            case CgPlacedRequests.REFUSED -> "The server will not have it there";
+            case CgRequest.UNSUPPORTED -> "This server cannot do that";
+            default -> "Refused: " + code;
+        };
     }
 
     public void remove() {
