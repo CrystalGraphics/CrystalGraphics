@@ -160,11 +160,17 @@ CgHeightFogComponent fog = scene.heightFog().at(0, 64, 0).density(0.2f).heightFa
 // The engine's base surface material, for a model with no shader of its own: a texture and Unreal's base properties
 CgMaterial cloth = CgSurfaceMaterial.of("mymod:cloth", "mymod:textures/cloth.png").blend(CgBlendMode.ALPHA).twoSided().build();
 
-// UI in the world: quads drawn with a material, painted by the 2D canvas, glass, a widget; text kept until removed
-scene.quad(2f, 1f, signMaterial).at(x, y, z).rotation(facing).spawn();                 // turned: a plane
-scene.quad(0.6f, 0.6f, null).fill(CgBrush.svg(icon)).facing(CgQuadComponent.Facing.CAMERA).at(x, y, z).spawn();
-scene.quad(2f, 1f, null).radii(0.2f).backdropFilter(CgBackdropFilter.FROSTED.scaled(1 / 32f)).at(x, y, z).spawn();
-scene.quad(2f, 1.2f, null).widget(board, 500f, 300f).at(x, y, z).spawn();             // a CgUserWidget
+// UI in the world: paintings of the 2D canvas, glass, a widget; quads drawn with a material; text kept until removed
+CgCanvasComponent sign = scene.canvas((canvas, w, h) -> {                              // pixels, 100 a block
+    canvas.box(0, 0, w, h).fill(0xC0101418).radius(12).draw();
+    canvas.textDraw().text(title).font(font).at(16, 16).submit();
+}).size(2f, 1f).at(x, y, z).rotation(facing).spawn();
+sign.repaint();                                                                        // what it shows changed
+scene.canvas(plate).facing(CgQuadComponent.Facing.CAMERA).size(1.2f, 0.3f).at(x, y, z).spawn();   // turns with the view
+scene.canvas(marker).screenSize(96f, 24f).afterPost(true).at(x, y, z).spawn();         // the HUD's pixels and colours
+scene.canvas(card).backdropFilter(CgBackdropFilter.FROSTED, 16f).size(2f, 1f).at(x, y, z).spawn();   // glass
+scene.canvas(board, 500f, 300f).size(2f, 1.2f).solid().at(x, y, z).spawn();            // a CgUserWidget, as a screen
+scene.quad(2f, 1f, signMaterial).at(x, y, z).rotation(facing).spawn();                 // a material: a mesh
 CgTextComponent tag = scene.text("Spawn").font(font).height(0.5f).at(x, y + 2, z).spawn();
 tag.text("Spawn (3)");                                                                   // captured again next frame
 
@@ -174,9 +180,26 @@ scene.textOnce("12").at(x, y + 2, z).height(0.5f).font(font).style(LABEL).submit
 CgDebugDraw.box(minX, minY, minZ, maxX, maxY, maxZ, 0xFF40FF60, 2f);                   // any thread, two seconds
 ```
 
-A quad's picture (`fill`, `paint`, `widget`) is painted by the canvas into a texture of its own before the frame's
-first view, at the height it stands on screen rounded up to a power of two, and again only when that steps or what it
-shows changes; a widget's `changes()` includes the moves and fades its replays pose. Glass reads the scene behind it
+**A canvas component** (`CgCanvasComponent`) draws its painting straight into the scene, on a plane, in painting
+pixels: boxes, text, paths and clips stay sharp at any distance. The painter runs when it spawns, on `repaint()` and,
+for a widget, when its `changes()` move; the drawing is kept and replayed each frame.
+
+| Call | What it does |
+|---|---|
+| `size(w, h)`, `pixelsPerBlock(n)` | its size in blocks, and how many pixels the painter gets a block |
+| `screenSize(w, h)` | the same pixels on screen at any distance, facing the view |
+| `facing(CAMERA \| UPRIGHT)` | turns with each view |
+| `foreground(true)` | over everything |
+| `once()` | this frame only, in place of `spawn()` |
+| `solid(radius)` | writes depth, so glows and translucents behind it are hidden: a screen, a board |
+| `afterPost(true)` | drawn after post and temporal anti-aliasing: exact colours, no ghosting; still hidden by solids, but not sorted with translucents, bloomed or fogged |
+| `backdropFilter(filter, radius)` | glass of the scene behind it |
+
+A painter that opens a layer, filters a backdrop or blends by a mode is painted into a texture instead, and that is
+shown (blank for its first frame). Text that moves under temporal anti-aliasing ghosts unless drawn `afterPost`.
+A painter that throws is logged once and draws nothing until `repaint()`.
+
+Glass reads the scene behind it
 from a colour copy with its mip chain (`CG_SCENE_COLOR_BLURRED` in any surface material): a pane re-copies where
 something drew within its reach since the last copy, so the panes behind it, drawn first in the back-to-front pass,
 show through it. A text component's glyphs are kept on the GPU, a matrix a frame while only it moves.
@@ -1071,7 +1094,7 @@ mine.end();
 ```
 
 - Paints are values (`PAINT.md`): colours, gradients, brushes and sprite sheets, grids, glass looks.
-- A world stage has no canvas: what stands in the world is a scene component (`scene.quad(...)`, `scene.text(...)`).
+- A world stage has no canvas: what stands in the world is a scene component (`scene.canvas(...)`, `scene.text(...)`).
 - The whole guide, for consumers: **[`UI.md`](UI.md)**. Package guides: `api/canvas`, `render/ui/CLAUDE.md`.
 
 ### Font/Text System

@@ -59,7 +59,7 @@ CgCanvas scaled = frame.scaled();      // the host's GUI pixels: Minecraft's GUI
 - **One canvas a turn.** `scaled()` after `canvas()` changes the unit for what you draw next; the order is kept.
 - `frame.host().guiScale()` is that scale (1 in the harness), for converting a size by hand.
 - A world stage (`OPAQUE`, `SURFACES`, `TRANSLUCENT`, `OVERLAY`) has no canvas: asking throws. Draw there with the
-  scene's components.
+  scene's components: a painting stands in the world with `scene.canvas(painter)` (`ENGINE_API.md`).
 
 **The order you register at is the layer you draw in:**
 
@@ -513,8 +513,9 @@ The looks (`ACRYLIC`, `MICA`, `LIQUID`, `FROSTED` and the rest) and how to make 
 - **Inside a kept layer (§ 12)** a pane sees what that layer's picture holds under it, never what is behind the layer.
   Where the picture holds nothing it is its `fallback` colour, or see-through if you call `seeThrough(true)`.
 - `CgBackdrop` is the capture and blur alone, for a drawer composing its own effect.
-- **In the world** a pane is a quad: `scene.quad(w, h, null).radii(r).backdropFilter(f.scaled(1 / 32f))`, the look
-  the same with its lens in blocks. It sees the scene and the panes behind it.
+- **In the world** a pane is a canvas component:
+  `scene.canvas(painter).backdropFilter(f, radiusInPixels).size(2f, 1f).at(x, y, z).spawn()`, the look in the
+  painting's pixels. It sees the scene and the panes behind it.
 
 ---
 
