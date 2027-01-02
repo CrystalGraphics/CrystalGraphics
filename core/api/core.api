@@ -30715,13 +30715,28 @@ com/crystalgraphics/widget/CgWidgetCodec
 com/crystalgraphics/widget/CgWidgetComponent
   access public,final
   extends java/lang/Object
+  method public at (Lcom/crystalgraphics/world/placement/CgPlacement;)Lcom/crystalgraphics/widget/CgWidgetComponent;
+  method public backdrop (Z)Lcom/crystalgraphics/widget/CgWidgetComponent;
   method public drawSize (FF)Lcom/crystalgraphics/widget/CgWidgetComponent;
+  method public following ()Z
+  method public following (Z)Lcom/crystalgraphics/widget/CgWidgetComponent;
+  method public inHand ()Z
+  method public inHand (Z)Lcom/crystalgraphics/widget/CgWidgetComponent;
+  method public interactive (D)Lcom/crystalgraphics/widget/CgWidgetComponent;
   method public pivot (FF)Lcom/crystalgraphics/widget/CgWidgetComponent;
+  method public pixels (I)Lcom/crystalgraphics/widget/CgWidgetComponent;
+  method public placement ()Lcom/crystalgraphics/world/placement/CgPlacement;
   method public play (Lcom/crystalgraphics/sequence/definition/CgSequenceDefinition;)Lcom/crystalgraphics/widget/CgWidgetComponent;
   method public player ()Lcom/crystalgraphics/sequence/CgSequencePlayer;
+  method public radius (F)Lcom/crystalgraphics/widget/CgWidgetComponent;
   method public remove ()V
   method public state ()Lcom/crystalgraphics/widget/CgWidgetComponent$State;
+  method public visible (Z)Lcom/crystalgraphics/widget/CgWidgetComponent;
   method public widget ()Lcom/crystalgraphics/widget/CgUserWidget;
+  method public,static hideWorld (Z)V
+  method public,static precache (Lcom/crystalgraphics/render/precache/CgPipelineList;)V
+  method public,static world (Lcom/crystalgraphics/widget/CgWidgetContent;Lcom/crystalgraphics/world/placement/CgPlacement;)Lcom/crystalgraphics/widget/CgWidgetComponent;
+  method public,static worldBudget (D)V
 com/crystalgraphics/widget/CgWidgetComponent$State
   access public,final,enum
   extends java/lang/Enum
