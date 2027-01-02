@@ -69,6 +69,7 @@ crystalgraphics:world: PASS (31 passed, 0 failed, 4 skipped)
 | `crystalgraphics:web-route` | client, with a dedicated server | A link the server sends arrives through it as animated WebP, a link it never sent is refused, and the client opens no web connection of its own. The server runs with `-Dcrystalgraphics.web.probe=<a GIF's URL>`, and `-Dcrystalgraphics.web.route.local=true` for one on its own machine (`storage.web.CgWebRouteProbe`) |
 | `crystalgraphics:player-saves` | client | A type on the player with a persisted field of every kind (and one plain, one local) filled on the server and written to the player's file: every persisted field there, the others not; the log's `saves.file` is its path and `saves.text` its contents (`net.object.CgPlayerSavesProbe`, `docs/NETWORKING.md` §13) |
 | `crystalgraphics:entity-saves` | client | A mob summoned 3000 blocks out, its persisted fields set, the player moved away until its chunk saves and unloads, then back: the saved fields return, the unsaved one does not. Moves the player in creative: a test world (`net.object.CgEntitySavesProbe`, `docs/NETWORKING.md` §13) |
+| `crystalgraphics:placing` | client, with someone at the mouse | A screen picked up in a world is placed by real input through the host: scroll, then G, then a click (`probe.CgPlacingProbe`) |
 | `crystalgraphics:server` | dedicated server | The server-side stack is up and no client class loaded (`probe.CgServerSmoke`) |
 
 `crystalgraphics:server` watches the classes every mod declares on a `client` line of its

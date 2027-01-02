@@ -75,7 +75,7 @@ public class CgPlacementControlsTest {
         assertTrue(scroll(1));
         frame();
         assertEquals(4 * 1.08, session.solution().placement().width(), 1e-4);
-        assertFalse("Alt is still the game's", key(CgKeyCodes.KEY_LMENU, true));
+        assertTrue("Alt never reaches the desktop's key", key(CgKeyCodes.KEY_LMENU, true));
         assertTrue(scroll(2));
         frame();
         // A notch is a notch, however far the wheel says it went

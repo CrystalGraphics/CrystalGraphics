@@ -32,6 +32,7 @@ import com.crystalgraphics.platform.service.CgServers;
 import com.crystalgraphics.probe.CgActorProbe;
 import com.crystalgraphics.probe.CgCollisionProbe;
 import com.crystalgraphics.probe.CgContainersProbe;
+import com.crystalgraphics.probe.CgPlacingProbe;
 import com.crystalgraphics.probe.CgPicturesProbe;
 import com.crystalgraphics.probe.CgValuesProbe;
 import com.crystalgraphics.probe.CgCostProbe;
@@ -120,6 +121,7 @@ public final class CgGauntlet {
         register("crystalgraphics:world", CgWorldProbe::test);
         register("crystalgraphics:collision", CgCollisionProbe::test);
         register("crystalgraphics:containers", CgContainersProbe::test);
+        register("crystalgraphics:placing", CgPlacingProbe::new);
         register("crystalgraphics:actors", CgActorProbe::test);
         register("crystalgraphics:pictures", CgPicturesProbe::test);
         register("crystalgraphics:values", CgValuesProbe::test);

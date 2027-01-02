@@ -93,7 +93,8 @@ public final class CgPlacementControls implements CgInputListener, AutoCloseable
         if (key == CgKeyCodes.KEY_LMENU || key == CgKeyCodes.KEY_RMENU) {
             alt = event.pressed();
             session.free(alt);
-            return false;
+            // Kept from the game: Alt is the desktop's key
+            return true;
         }
         if (key == CgKeyCodes.KEY_ESCAPE) {
             if (event.pressed()) session.cancel();
