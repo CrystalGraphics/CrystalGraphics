@@ -7,6 +7,7 @@ import com.crystalgraphics.api.font.CgSystemFontFace;
 import com.crystalgraphics.api.font.CgSystemFonts;
 import com.crystalgraphics.camera.CgCamera;
 import com.crystalgraphics.collision.CgCollisionWorld;
+import com.crystalgraphics.platform.world.CgLevels;
 import com.crystalgraphics.render.CgFrameClock;
 import com.crystalgraphics.render.scene.CgScene;
 import com.crystalgraphics.render.scene.component.CgQuadComponent;
@@ -54,6 +55,8 @@ public final class CgPlacing {
     private CgPlacementGhost ghost;
     private double last = Double.NaN;
     private boolean live;
+    @Nullable
+    private final Object level = CgLevels.clientLevel();
 
     private CgPlacing(CgPlacementSession session, CgQuadComponent.Painter preview) {
         this.session = session;
@@ -95,7 +98,8 @@ public final class CgPlacing {
     }
 
     private static void tick(CgStageFrame frame) {
-        if (current != null && frame.view() == CgView.main()) current.aim(frame.camera());
+        if (current != null && current.level != CgLevels.clientLevel()) current.session.cancel();
+        else if (current != null && frame.view() == CgView.main()) current.aim(frame.camera());
         finish();
     }
 

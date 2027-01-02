@@ -1,6 +1,7 @@
 package com.crystalgraphics.media;
 
 import com.crystalgraphics.platform.CgPlatform;
+import com.crystalgraphics.platform.world.CgLevels;
 import com.crystalgraphics.render.CgFrameClock;
 import com.crystalgraphics.render.scene.CgScene;
 import com.crystalgraphics.render.scene.component.CgLineBatchComponent;
@@ -32,6 +33,7 @@ import javax.annotation.Nullable;
  *
  * <ul>
  *   <li>The player is the owner's to release: a screen never releases one.</li>
+ *   <li>It comes down by itself when the client leaves the level it stands in.</li>
  *   <li>Render thread; {@link #all} may be read from any.</li>
  * </ul>
  */
@@ -53,6 +55,8 @@ public final class CgWorldScreen implements CgPlaced {
     @Nullable
     private CgLineBatchComponent found;
     private double foundUntil;
+    @Nullable
+    private final Object level = CgLevels.clientLevel();
 
     private CgWorldScreen(Supplier<CgMediaPlayer> playing, CgPlacement at, Runnable removed) {
         this.playing = playing;
@@ -131,7 +135,12 @@ public final class CgWorldScreen implements CgPlaced {
     }
 
     private static void tick(CgStageFrame stage) {
+        Object now = CgLevels.clientLevel();
         for (CgWorldScreen screen : ALL) {
+            if (screen.level != now) {
+                screen.remove();
+                continue;
+            }
             screen.follow();
             if (screen.found != null && CgFrameClock.seconds() > screen.foundUntil) screen.unmark();
         }
