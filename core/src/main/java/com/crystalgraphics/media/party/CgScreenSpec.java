@@ -21,10 +21,11 @@ import java.util.List;
  *
  * @param x     the middle of the screen, from the anchor
  * @param yaw   degrees it is turned from facing south, toward east
+ * @param pitch degrees its face is tipped down; 0 stands upright
  * @param width in blocks; {@code height} keeps the video's shape only where you give the two in its ratio
  */
-public record CgScreenSpec(float x, float y, float z, float yaw, float width, float height, boolean worldLit,
-                           List<Speaker> speakers) {
+public record CgScreenSpec(float x, float y, float z, float yaw, float pitch, float width, float height,
+                           boolean worldLit, List<Speaker> speakers) {
 
     public enum Facing {
         SOUTH(0), EAST(90), NORTH(180), WEST(-90);
@@ -52,6 +53,7 @@ public record CgScreenSpec(float x, float y, float z, float yaw, float width, fl
             CgCodecs.field("y", CgCodecs.FLOAT, CgScreenSpec::y),
             CgCodecs.field("z", CgCodecs.FLOAT, CgScreenSpec::z),
             CgCodecs.field("r", CgCodecs.FLOAT, CgScreenSpec::yaw),
+            CgCodecs.field("p", CgCodecs.FLOAT, CgScreenSpec::pitch),
             CgCodecs.field("w", CgCodecs.FLOAT, CgScreenSpec::width),
             CgCodecs.field("h", CgCodecs.FLOAT, CgScreenSpec::height),
             CgCodecs.field("l", CgCodecs.BOOL, CgScreenSpec::worldLit),
@@ -68,24 +70,29 @@ public record CgScreenSpec(float x, float y, float z, float yaw, float width, fl
 
     /** A screen facing {@code facing}, standing on the anchor. */
     public static CgScreenSpec wall(Facing facing, float width, float height) {
-        return new CgScreenSpec(0, height / 2, 0, facing.yaw, width, height, false, List.of());
+        return new CgScreenSpec(0, height / 2, 0, facing.yaw, 0, width, height, false, List.of());
     }
 
     public CgScreenSpec at(float x, float y, float z) {
-        return new CgScreenSpec(x, y, z, yaw, width, height, worldLit, speakers);
+        return new CgScreenSpec(x, y, z, yaw, pitch, width, height, worldLit, speakers);
     }
 
     public CgScreenSpec turned(float degrees) {
-        return new CgScreenSpec(x, y, z, degrees, width, height, worldLit, speakers);
+        return new CgScreenSpec(x, y, z, degrees, pitch, width, height, worldLit, speakers);
+    }
+
+    /** Its face tipped down by {@code degrees}: 90 lies on its back looking down, negative looks up. */
+    public CgScreenSpec tilted(float degrees) {
+        return new CgScreenSpec(x, y, z, yaw, degrees, width, height, worldLit, speakers);
     }
 
     public CgScreenSpec lit() {
-        return new CgScreenSpec(x, y, z, yaw, width, height, true, speakers);
+        return new CgScreenSpec(x, y, z, yaw, pitch, width, height, true, speakers);
     }
 
     public CgScreenSpec speaker(float x, float y, float z) {
         List<Speaker> more = new ArrayList<>(speakers);
         more.add(new Speaker(x, y, z));
-        return new CgScreenSpec(this.x, this.y, this.z, yaw, width, height, worldLit, more);
+        return new CgScreenSpec(this.x, this.y, this.z, yaw, pitch, width, height, worldLit, more);
     }
 }

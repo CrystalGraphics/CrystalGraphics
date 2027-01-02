@@ -169,7 +169,8 @@ public final class CgWatchParty {
     private static CgNetType.Builder<CgNetObject> type(String name) {
         return CgNetType.define(name)
                 .fields(SCREENS, TIMELINE, QUEUE, MODE, TOGETHER, RESUME)
-                .commands(DRIVE, PLAY, ADD, CUE, EDIT, REPORT).calls(TIME, OPEN).range(96);
+                .commands(DRIVE, PLAY, ADD, CUE, EDIT, REPORT)
+                .calls(TIME, OPEN).range(96);
     }
 
     // ── Install ──────────────────────────────────────────────────────────────
@@ -179,6 +180,7 @@ public final class CgWatchParty {
         if (installed) return;
         installed = true;
         CgMediaHosting.install();
+        CgScreenRequests.install();
         handlers(TYPE);
         handlers(SAVED);
     }
@@ -536,7 +538,7 @@ public final class CgWatchParty {
         }
     }
 
-    private void asked(CgPeer sender, @Nullable String text, CgNetCommand<String> asked) {
+    void asked(CgPeer sender, @Nullable String text, CgNetCommand<String> asked) {
         if (text == null || text.length() > CgMediaRef.MAX_LENGTH + 16 || !mayDrive(sender)) return;
         CgMediaRef ref;
         try {

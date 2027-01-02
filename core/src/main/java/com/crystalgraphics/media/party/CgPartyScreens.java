@@ -69,7 +69,8 @@ final class CgPartyScreens {
             for (CgScreenSpec spec : specs) {
                 double x = at.x() + spec.x(), y = at.y() + spec.y(), z = at.z() + spec.z();
                 float turn = (float) Math.toRadians(spec.yaw());
-                Quaternionf facing = new Quaternionf().rotationY(turn);
+                float tip = (float) Math.toRadians(spec.pitch());
+                Quaternionf facing = new Quaternionf().rotationY(turn).rotateX(-tip);
                 CgQuadComponent quad;
                 if (spec.worldLit()) {
                     CgMaterialInstance material = CgMaterial.load(LIT).instance();
@@ -85,7 +86,9 @@ final class CgPartyScreens {
                 if (face == null) continue;
                 // Just in front, or the two fight for the same depth
                 labels.add(scene.text("").font(face).height(spec.height() / 14).turned(true)
-                        .at(x + Math.sin(turn) * 0.02, y, z + Math.cos(turn) * 0.02).rotation(facing).spawn());
+                        .at(x + Math.sin(turn) * Math.cos(tip) * 0.02, y - Math.sin(tip) * 0.02,
+                                z + Math.cos(turn) * Math.cos(tip) * 0.02)
+                        .rotation(facing).spawn());
             }
         }
 
