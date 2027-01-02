@@ -114,7 +114,7 @@ public final class CgQuadComponent extends CgPrimitiveComponent<CgQuadComponent>
     }
 
     /** Shared by every quad: a unit square, so its scale is its size; v from its top, as an image's rows run. */
-    private static final CgMesh QUAD = CgMesh.build(CgVertexFormat.SPATIAL, m -> {
+    static final CgMesh QUAD = CgMesh.build(CgVertexFormat.SPATIAL, m -> {
         int a = m.vertex().position(-0.5f, -0.5f, 0f).uv(0f, 1f).normal(0f, 0f, 1f).color(0xFFFFFFFF).end();
         int b = m.vertex().position(0.5f, -0.5f, 0f).uv(1f, 1f).normal(0f, 0f, 1f).color(0xFFFFFFFF).end();
         int c = m.vertex().position(0.5f, 0.5f, 0f).uv(1f, 0f).normal(0f, 0f, 1f).color(0xFFFFFFFF).end();
@@ -381,6 +381,7 @@ public final class CgQuadComponent extends CgPrimitiveComponent<CgQuadComponent>
     public static void precache(CgPipelineList list) {
         list.add(CgMaterial.load(PICTURE_SHADER), false);
         list.add(CgMaterial.load(SOLID_PICTURE_SHADER), false);
+        list.add(CgMaterial.load(CgCanvasComponent.SOLID_SHADER), false);
         list.add(CgMaterial.load(GLASS_SHADER), false);
         CgWidgetComponent.precache(list);
     }

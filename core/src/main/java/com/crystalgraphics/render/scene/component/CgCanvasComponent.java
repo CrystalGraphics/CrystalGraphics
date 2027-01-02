@@ -2,15 +2,21 @@ package com.crystalgraphics.render.scene.component;
 
 import java.util.Objects;
 
-import javax.annotation.Nullable;
-
 import com.crystalgraphics.api.canvas.CgPaintChunk;
+import com.crystalgraphics.api.material.CgMaterial;
+import com.crystalgraphics.api.material.CgMaterialInstance;
 import com.crystalgraphics.camera.CgCamera;
 import com.crystalgraphics.gpu.resource.CgFrameRing;
 import com.crystalgraphics.render.scene.batch.CgMeshBatches;
 import com.crystalgraphics.render.scene.sort.CgSortLayer;
 import com.crystalgraphics.render.view.CgView;
 import com.crystalgraphics.shape.bounds.CgAABB;
+
+import org.joml.Matrix3f;
+import org.joml.Matrix4d;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * A painting standing in the world, drawn by the 2D canvas straight into the scene: a sign, a plate, a readout, a
@@ -40,7 +46,17 @@ import com.crystalgraphics.shape.bounds.CgAABB;
  */
 public final class CgCanvasComponent extends CgPrimitiveComponent<CgCanvasComponent> {
 
+    static final String SOLID_SHADER = "crystalgraphics:shaders/materials/surface/solid_backing.shader";
+
     private final CgCanvasPainter painter;
+    private final CgMeshCollector collector = new CgMeshCollector();
+    private final Quaternionf turn = new Quaternionf();
+    private final Matrix3f basis = new Matrix3f();
+    private final Vector3f eyeSpace = new Vector3f();
+    /** The backing's corner radius in painting pixels, -1 for none. */
+    private float solidRadius = -1f;
+    private CgMaterialInstance backing;
+    private float backingWidth = Float.NaN, backingHeight = Float.NaN, backingRadius = Float.NaN;
     private final CgPaintChunk kept = new CgPaintChunk();
     private float width = 1f, height = 1f, pixelsPerBlock = 100f, screenWidth, screenHeight, raster;
     private CgQuadComponent.Facing facing = CgQuadComponent.Facing.NONE;
@@ -88,6 +104,30 @@ public final class CgCanvasComponent extends CgPrimitiveComponent<CgCanvasCompon
         if (over == foreground) return this;
         foreground = over;
         return repaint();
+    }
+
+    /**
+     * Hides what is behind it from everything drawn after the solid scene, as a screen does: depth is written over its
+     * rect, corners of {@code radius} painting pixels left out, whatever the painter leaves clear. Without it a painting
+     * is a translucent draw, and a glow behind it shows through.
+     *
+     * <pre>{@code
+     * scene.canvas(screen).size(4f, 2.25f).solid(12f).at(x, y, z).spawn();
+     * }</pre>
+     *
+     * <ul>
+     *   <li>Paint its whole face: a clear part shows what was drawn before it, with glows behind it cut away.</li>
+     *   <li>Spawned components alone, not {@link #once}.</li>
+     * </ul>
+     */
+    public CgCanvasComponent solid(float radius) {
+        solidRadius = Math.max(0f, radius);
+        return this;
+    }
+
+    /** {@link #solid(float)} with square corners. */
+    public CgCanvasComponent solid() {
+        return solid(0f);
     }
 
     /** What it shows changed: painted again at its next draw. */
@@ -201,6 +241,59 @@ public final class CgCanvasComponent extends CgPrimitiveComponent<CgCanvasCompon
 
     @Override
     void gather(CgView view, CgCamera camera, CgMeshBatches out, CgSceneGather gather) {
+        if (solidRadius < 0f || failed || foreground) return;
+        Matrix4d w = world();
+        float wide, high, boxWide, boxHigh;
+        if (screenWidth > 0f) {
+            // As the painting is sized: a screen pixel at the middle's depth, in the output's pixels
+            float depth = -camera.view().transformPosition(eyeSpace.set((float) (w.m30() - camera.x()),
+                    (float) (w.m31() - camera.y()), (float) (w.m32() - camera.z()))).z;
+            if (depth <= 1e-3f) return;
+            float unit = depth / (Math.abs(camera.projection().m11()) * Math.max(1, view.outputHeight()) * 0.5f);
+            wide = screenWidth * unit;
+            high = screenHeight * unit;
+            boxWide = screenWidth;
+            boxHigh = screenHeight;
+        } else {
+            wide = width;
+            high = height;
+            boxWide = width * pixelsPerBlock;
+            boxHigh = height * pixelsPerBlock;
+        }
+        if (backing == null) backing = CgMaterial.load(SOLID_SHADER).instance();
+        if (boxWide != backingWidth || boxHigh != backingHeight || solidRadius != backingRadius) {
+            backing.vec2("_BoxSize", backingWidth = boxWide, backingHeight = boxHigh);
+            backing.set1f("_CornerRadius", backingRadius = solidRadius);
+        }
+        orient(w, camera, screenWidth > 0f ? CgQuadComponent.Facing.CAMERA : facing);
+        collector.begin(out, this, camera, gather);
+        collector.mesh(CgQuadComponent.QUAD, backing).at(w.m30(), w.m31(), w.m32()).rotation(turn)
+                .scale(wide, high, 1f).add();
+    }
+
+    /** {@link #turn}: how it faces under {@code camera}. */
+    private void orient(Matrix4d w, CgCamera camera, CgQuadComponent.Facing facing) {
+        if (facing == CgQuadComponent.Facing.NONE) {
+            w.getNormalizedRotation(turn);
+            return;
+        }
+        Matrix4f v = camera.view();
+        float rx = v.m00(), ry = v.m10(), rz = v.m20();
+        float ux = v.m01(), uy = v.m11(), uz = v.m21();
+        float bx = v.m02(), by = v.m12(), bz = v.m22();
+        if (facing == CgQuadComponent.Facing.UPRIGHT) {
+            float len = (float) Math.sqrt(bx * bx + bz * bz);
+            bx = len < 1e-6f ? 0f : bx / len;
+            bz = len < 1e-6f ? 1f : bz / len;
+            by = 0f;
+            ux = 0f;
+            uy = 1f;
+            uz = 0f;
+            rx = bz;
+            ry = 0f;
+            rz = -bx;
+        }
+        turn.setFromNormalized(basis.set(rx, ry, rz, ux, uy, uz, bx, by, bz));
     }
 
     @Override
