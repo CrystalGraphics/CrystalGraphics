@@ -18,7 +18,6 @@ import org.junit.rules.TemporaryFolder;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
-import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -28,7 +27,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
-import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -110,7 +108,6 @@ public class CgEmojiPackTest {
         write(emoji.resolve("wide.png"), picture(129, 1, "png"));
         write(emoji.resolve("bitmap.png"), picture(8, 8, "bmp"));
         write(emoji.resolve("broken.png"), new byte[]{1, 2, 3});
-        write(emoji.resolve("heavy.png"), padded(picture(8, 8, "png"), 256 * 1024));
         write(emoji.resolve("huge.png"), new byte[CgEmojiPack.MAX_FILE_BYTES + 1]);
         write(emoji.resolve("déjà.png"), picture(8, 8, "png"));
         registry.scan("shop", ns, CgAssetSource.DEV);
@@ -241,25 +238,6 @@ public class CgEmojiPackTest {
     private static byte[] picture(int width, int height, String format) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         assertTrue(ImageIO.write(new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB), format, out));
-        return out.toByteArray();
-    }
-
-    /** {@code png} grown past {@code bytes} by a comment chunk it still reads with. */
-    private static byte[] padded(byte[] png, int bytes) throws IOException {
-        byte[] body = new byte[bytes];
-        body[0] = 'c';
-        CRC32 crc = new CRC32();
-        crc.update("tEXt".getBytes(StandardCharsets.US_ASCII));
-        crc.update(body);
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        int end = png.length - 12;                       // before IEND
-        out.write(png, 0, end);
-        DataOutputStream chunk = new DataOutputStream(out);
-        chunk.writeInt(body.length);
-        chunk.writeBytes("tEXt");
-        chunk.write(body);
-        chunk.writeInt((int) crc.getValue());
-        out.write(png, end, 12);
         return out.toByteArray();
     }
 

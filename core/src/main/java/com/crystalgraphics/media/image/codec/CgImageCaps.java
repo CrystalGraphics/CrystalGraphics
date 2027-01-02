@@ -14,7 +14,7 @@ import com.crystalgraphics.variable.CgVar;
  * CgImageCaps own = CgImageCaps.local();             // this app's and this computer's files: as large as Chrome draws
  * CgImageCaps strict = CgImageCaps.strict();         // bytes from anyone else
  * CgImageCaps web = CgImageCaps.web();               // strict, with fewer encoded bytes
- * CgImageCaps emoji = CgImageCaps.emoji();           // Discord's: 128 a side, 256 KiB
+ * CgImageCaps emoji = CgImageCaps.emoji();           // 128 a side, as Discord's
  * CgImageCaps gpu = caps.withMaxSide(device.maxTextureSize());    // a picture that must become a texture
  * }</pre>
  *
@@ -29,7 +29,7 @@ import com.crystalgraphics.variable.CgVar;
  * <p>{@code maxDecodedBytes} counts what is held at once: every frame of a whole decode, one frame of a streamed one.
  * The strict limits come from the {@code crystalgraphics.image.maxSide}, {@code .maxDecodedBytes},
  * {@code .maxFrameMillis} variables; {@code .maxFrames} and {@code .maxEncodedBytes} hold for every file,
- * {@code .maxWebBytes}, {@code .emojiSide} and {@code .emojiBytes} for what they name.</p>
+ * {@code .maxWebBytes} and {@code .emojiSide} for what they name.</p>
  *
  * @param maxFrameMillis how long one frame may take to decode
  */
@@ -45,7 +45,6 @@ public record CgImageCaps(int maxSide, long maxDecodedBytes, int maxFrames, int 
     private static final CgVar.Int MAX_FRAME_MILLIS = var("maxFrameMillis", 5000,
             "The longest one frame from a server or the web may take to decode, in milliseconds.");
     private static final CgVar.Int EMOJI_SIDE = var("emojiSide", 128, "The most pixels a side of an emoji may have.");
-    private static final CgVar.Int EMOJI_BYTES = var("emojiBytes", 256 << 10, "The largest emoji picture kept.");
 
     private static CgVar.Int var(String name, int fallback, String description) {
         return CgVar.integer("crystalgraphics.image." + name, fallback, 1, Integer.MAX_VALUE, description);
@@ -63,9 +62,9 @@ public record CgImageCaps(int maxSide, long maxDecodedBytes, int maxFrames, int 
                 MAX_FRAME_MILLIS.get());
     }
 
-    /** A pack's emoji, Discord's limits: its side and its size as kept (a GIF's is its WebP's). */
+    /** A pack's emoji: {@link #strict} with Discord's side. */
     public static CgImageCaps emoji() {
-        return strict().withMaxSide(EMOJI_SIDE.get()).withMaxEncodedBytes(EMOJI_BYTES.get());
+        return strict().withMaxSide(EMOJI_SIDE.get());
     }
 
     /** A file from the web. */

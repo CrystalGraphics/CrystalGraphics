@@ -35,7 +35,6 @@ import javax.imageio.ImageIO;
 import javax.imageio.ImageWriter;
 import javax.imageio.stream.ImageOutputStream;
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -107,12 +106,8 @@ public class CgEmojiAnimationTest {
     }
 
     @Test
-    public void onlyAGifOverTheLimitIsKeptAsWebp() throws Exception {
-        CgEmojiPack pack = pack();
-
-        assertEquals('G', pack.find("gif").file()[0]);
-        assertEquals('R', pack.find("heavy").file()[0]);   // RIFF: the WebP drops the padding
-        assertEquals(30, pack.find("heavy").frames());
+    public void aMovingGifIsKeptAsItIs() throws Exception {
+        assertEquals('G', pack().find("gif").file()[0]);
     }
 
     @Test
@@ -258,28 +253,11 @@ public class CgEmojiAnimationTest {
         write(emoji.resolve("jpg.jpeg"), "jpg");
         write(emoji.resolve("still.gif"), "gif");
         tinyGif(emoji.resolve("tiny.gif"));
-        padded(emoji.resolve("gif.gif"), emoji.resolve("heavy.gif"), 256 * 1024);
         registry.scan("shop", ns, CgAssetSource.DEV);
         CgAssetRef<CgEmojiPack> ref = assets.declare(CgLookKinds.EMOJI_PACK, "shop:pack");
         assets.load(Collections.singletonList(ref), CgLoadPriority.PREFETCH);
         until(() -> ref.loaded() != null);
         return ref.loaded();
-    }
-
-    /** {@code gif} grown past {@code bytes} by a comment it still plays with. */
-    private static void padded(Path gif, Path into, int bytes) throws IOException {
-        byte[] file = Files.readAllBytes(gif);
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        out.write(file, 0, file.length - 1);               // before the trailer
-        out.write(0x21);
-        out.write(0xFE);
-        for (int written = 0; written < bytes; written += 255) {
-            out.write(255);
-            out.write(new byte[255]);
-        }
-        out.write(0);
-        out.write(0x3B);
-        Files.write(into, out.toByteArray());
     }
 
     /** Two 2x2 frames, black then white. */

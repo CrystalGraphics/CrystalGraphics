@@ -6,7 +6,6 @@ import com.crystalgraphics.asset.load.CgAssetCompiler;
 import com.crystalgraphics.asset.tree.CgAssetData;
 import com.crystalgraphics.asset.tree.CgAssetException;
 import com.crystalgraphics.media.image.frames.CgImageTimeline;
-import com.crystalgraphics.media.image.cache.CgWebpConversions;
 import com.crystalgraphics.media.image.codec.CgDecodeRequest;
 import com.crystalgraphics.media.image.codec.CgImageCaps;
 import com.crystalgraphics.media.image.codec.CgImageCodecs;
@@ -190,14 +189,6 @@ final class CgEmojiPackCompiler implements CgAssetCompiler<CgEmojiPack> {
         if (info.format() == CgImageFormat.BMP || info.format() == CgImageFormat.ICO
                 || info.format() == CgImageFormat.JXL) {
             throw new IOException("a " + info.format().title() + ", not PNG, APNG, JPEG, GIF, WebP or AVIF");
-        }
-        // Converting costs a decode and an encode, so only a GIF too large to keep as it is gets it
-        if (!icon && bytes.length > caps.maxEncodedBytes() && info.format() == CgImageFormat.GIF && info.frames() > 1) {
-            bytes = CgWebpConversions.of(bytes, request);
-            info = CgImageCodecs.info(bytes, request);
-        }
-        if (!icon && bytes.length > caps.maxEncodedBytes()) {
-            throw new IOException(bytes.length + " bytes, over " + caps.maxEncodedBytes());
         }
         CgImageTimeline timeline = info.frames() > 1
                 ? CgImageTimeline.of(CgImageCodecs.durations(bytes, request), info.loopCount()) : null;

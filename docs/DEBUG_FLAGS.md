@@ -196,7 +196,6 @@ The 1.7.10 hotswap plugin and integration test run before CrystalGraphics' class
 | Variable | Takes | Default | |
 |---|---|---|---|
 | `crystalgraphics.image.backBytes` | 0 to 2147483647 | `33554432` | The most a streamed animation holds while it is sought back and forth. |
-| `crystalgraphics.image.emojiBytes` | 1 to 2147483647 | `262144` | The largest emoji picture kept. |
 | `crystalgraphics.image.emojiSide` | 1 to 2147483647 | `128` | The most pixels a side of an emoji may have. |
 | `crystalgraphics.image.maxDecodedBytes` | 1 to 2147483647 | `268435456` | The most bytes of decoded pixels a picture from a server or the web may hold at once. |
 | `crystalgraphics.image.maxEncodedBytes` | 1 to 2147483647 | `67108864` | The largest picture file read. |
