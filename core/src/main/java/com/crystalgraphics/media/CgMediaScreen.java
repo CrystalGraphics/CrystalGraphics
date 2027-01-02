@@ -86,7 +86,9 @@ public final class CgMediaScreen implements AutoCloseable {
     private final CgMediaPlayer player;
     private final List<Shown> materials = new ArrayList<>();
     private final List<CgCanvasComponent> canvases = new ArrayList<>();
-    private final List<double[]> speakers = new ArrayList<>();
+    /* Moved by whoever places the screen, read as the frame hears it */
+    private final List<double[]> speakers = new CopyOnWriteArrayList<>();
+    private boolean soundOnly;
     private CgSoundAttenuation attenuation = new CgSoundAttenuation().inner(4).falloff(32);
     @Nullable
     private CgTexture bound;
@@ -153,6 +155,18 @@ public final class CgMediaScreen implements AutoCloseable {
         return this;
     }
 
+    /**
+     * Places the sound and draws nothing: for a picture something else draws, such as a video widget on a panel.
+     *
+     * <pre>{@code
+     * CgMediaScreen voice = CgMediaScreen.of(player).soundOnly().speaker(x, y, z);
+     * }</pre>
+     */
+    public CgMediaScreen soundOnly() {
+        soundOnly = true;
+        return this;
+    }
+
     /** Somewhere its sound comes from, in the world's blocks. */
     public CgMediaScreen speaker(double x, double y, double z) {
         speakers.add(new double[] {x, y, z});
@@ -206,7 +220,7 @@ public final class CgMediaScreen implements AutoCloseable {
     private static void frame(CgStageFrame stage) {
         CgAudioEngine audio = CgAudioEngine.active(CgWorld.client());
         for (CgMediaScreen screen : OPEN) {
-            screen.show(stage);
+            if (!screen.soundOnly) screen.show(stage);
             if (audio != null) screen.hear(audio.listener());
         }
     }
