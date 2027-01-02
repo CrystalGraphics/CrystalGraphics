@@ -144,7 +144,7 @@ final class CgCanvasText {
         public boolean visible(@Nullable Matrix4fc at, float x0, float y0, float x1, float y1) {
             CgCanvas cv = canvas;
             // Asked at the base node alone: the rect's device bounds against the clip and the target
-            if (at == null || cv.base != 0) return true;
+            if (at == null || cv.base != 0 || cv.unculled >= 0) return true;
             float ax = at.m00(), bx = at.m01(), cx = at.m10(), dx = at.m11(), ox = at.m30(), oy = at.m31();
             if (cv.travels) {
                 float a = ax, b = bx, c = cx, d = dx, x = ox, y = oy;
