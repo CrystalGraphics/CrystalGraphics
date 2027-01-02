@@ -1,6 +1,7 @@
 package com.crystalgraphics.widget;
 
 import com.crystalgraphics.api.texture.CgTexture;
+import com.crystalgraphics.platform.input.CgSystemInput;
 import com.crystalgraphics.render.stage.CgStageFrame;
 
 import javax.annotation.Nullable;
@@ -29,6 +30,14 @@ public interface CgWidgetContent {
      */
     @Nullable
     CgTexture draw(CgStageFrame frame, int width, int height, @Nullable CgTexture backdrop);
+
+    /**
+     * The pointer on it: its place, button or wheel, {@code x} and {@code y} in its picture's pixels from the top left.
+     * A move is an event with no button and no wheel. True where it was used.
+     */
+    default boolean mouse(CgSystemInput.Mouse.Event event) {
+        return false;
+    }
 
     /** Releases what it holds: its component was removed. */
     default void close() {

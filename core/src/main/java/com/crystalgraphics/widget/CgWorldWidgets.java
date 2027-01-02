@@ -52,6 +52,10 @@ final class CgWorldWidgets {
         ALL.remove(widget);
     }
 
+    static List<CgWidgetComponent> all() {
+        return ALL;
+    }
+
     static void precache(CgPipelineList list) {
         list.add(CgMaterial.load(BACKDROP), false);
     }
@@ -70,6 +74,7 @@ final class CgWorldWidgets {
     private static void draw(CgStageFrame frame) {
         if (ALL.isEmpty() || frame.view() != CgView.main()) return;
         CgCamera eye = frame.camera();
+        CgWidgetInteraction.frame(eye);
         List<CgWidgetComponent> order = new ArrayList<>(ALL);
         order.sort(Comparator.comparingDouble((CgWidgetComponent widget) -> {
             double dx = widget.placement.x() - eye.x(), dy = widget.placement.y() - eye.y();

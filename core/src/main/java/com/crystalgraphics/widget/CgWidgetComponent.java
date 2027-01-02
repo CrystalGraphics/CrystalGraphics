@@ -71,6 +71,7 @@ public final class CgWidgetComponent {
     CgPlacement placement;
     int pixels = 1024;
     boolean backdrop, hidden;
+    double reach;
     @Nullable
     final CgWorldWidgets.Drawn drawn;
     float drawWidth;
@@ -150,6 +151,17 @@ public final class CgWidgetComponent {
     public CgWidgetComponent visible(boolean shown) {
         requireWorld();
         hidden = !shown;
+        return this;
+    }
+
+    /**
+     * World space: lets the crosshair hover, click and scroll it from within {@code blocks}, with no screen open, unless
+     * something solid is in the way.
+     */
+    public CgWidgetComponent interactive(double blocks) {
+        requireWorld();
+        reach = blocks;
+        CgWidgetInteraction.listen();
         return this;
     }
 
