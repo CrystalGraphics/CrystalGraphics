@@ -15342,6 +15342,7 @@ com/crystalgraphics/render/draw/CgPassConstants
   method public origin (DDD)Lcom/crystalgraphics/render/draw/CgPassConstants;
   method public previousTime (D)Lcom/crystalgraphics/render/draw/CgPassConstants;
   method public read ([FI)Lcom/crystalgraphics/render/draw/CgPassConstants;
+  method public reset ()Lcom/crystalgraphics/render/draw/CgPassConstants;
   method public resolution (FF)Lcom/crystalgraphics/render/draw/CgPassConstants;
   method public scene ()Lcom/crystalgraphics/render/scene/gpu/CgGpuScene;
   method public scene (Lcom/crystalgraphics/render/scene/gpu/CgGpuScene;)Lcom/crystalgraphics/render/draw/CgPassConstants;
