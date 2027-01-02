@@ -21,6 +21,7 @@ import com.crystalgraphics.api.texture.CgSampler;
 import com.crystalgraphics.render.graph.CgExecutor;
 import com.crystalgraphics.render.target.CgRenderTarget;
 import com.crystalgraphics.widget.CgUserWidget;
+import com.crystalgraphics.widget.CgWidgetComponent;
 import com.crystalgraphics.api.mesh.CgMesh;
 import com.crystalgraphics.api.vertex.CgVertexFormat;
 import com.crystalgraphics.camera.CgCamera;
@@ -381,6 +382,7 @@ public final class CgQuadComponent extends CgPrimitiveComponent<CgQuadComponent>
         list.add(CgMaterial.load(PICTURE_SHADER), false);
         list.add(CgMaterial.load(SOLID_PICTURE_SHADER), false);
         list.add(CgMaterial.load(GLASS_SHADER), false);
+        CgWidgetComponent.precache(list);
     }
 
     /** {@code px} rounded up to a power of two in the picture's range. */

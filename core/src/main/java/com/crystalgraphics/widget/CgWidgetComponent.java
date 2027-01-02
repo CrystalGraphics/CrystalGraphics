@@ -2,6 +2,9 @@ package com.crystalgraphics.widget;
 
 import java.util.Objects;
 
+import com.crystalgraphics.render.precache.CgPipelineList;
+import com.crystalgraphics.world.placement.CgPlacement;
+
 import javax.annotation.Nullable;
 
 import com.crystalgraphics.sequence.CgSequencePlayer;
@@ -9,8 +12,15 @@ import com.crystalgraphics.sequence.definition.CgSequenceDefinition;
 import com.crystalgraphics.world.CgAttachment;
 
 /**
- * A widget that follows a point in the world, drawn over the HUD at that point as it is on screen: UMG's
- * {@code UWidgetComponent} in screen space. Made by its {@link CgWorldWidgetLayer}, which places, orders and draws it.
+ * UMG's {@code UWidgetComponent}, in its two spaces. In screen space, a widget that follows a point in the world, drawn
+ * over the HUD at that point: made by its {@link CgWorldWidgetLayer}, which places, orders and draws it. In world space,
+ * {@link #world a panel standing there}, showing a {@link CgWidgetContent}, hidden by what is in front of it.
+ *
+ * <pre>{@code
+ * CgWidgetComponent panel = CgWidgetComponent.world(content, placement).pixels(1280).backdrop(true);
+ * panel.at(elsewhere);
+ * panel.remove();
+ * }</pre>
  *
  * <pre>{@code
  * CgWidgetComponent pop = NUMBERS.add(POP.loaded(), CgEntityAttachments.of(targetId));
@@ -48,9 +58,21 @@ public final class CgWidgetComponent {
         RELEASED
     }
 
+    /* The screen space's: null for one in the world, which has a content and a placement instead */
+    @Nullable
     final CgWorldWidgetLayer layer;
+    @Nullable
     final CgUserWidget widget;
+    @Nullable
     final CgAttachment attachment;
+    @Nullable
+    final CgWidgetContent content;
+    @Nullable
+    CgPlacement placement;
+    int pixels = 1024;
+    boolean backdrop;
+    @Nullable
+    final CgWorldWidgets.Drawn drawn;
     float drawWidth;
     float drawHeight;
     float pivotX = 0.5f;
@@ -75,10 +97,67 @@ public final class CgWidgetComponent {
         this.layer = layer;
         this.widget = widget;
         this.attachment = Objects.requireNonNull(attachment, "attachment");
+        this.content = null;
+        this.drawn = null;
+    }
+
+    private CgWidgetComponent(CgWidgetContent content, CgPlacement placement) {
+        this.layer = null;
+        this.widget = null;
+        this.attachment = null;
+        this.content = Objects.requireNonNull(content, "content");
+        this.placement = Objects.requireNonNull(placement, "placement");
+        this.drawn = new CgWorldWidgets.Drawn();
+        this.state = State.LIVE;
+    }
+
+    /** One in world space: {@code content} on a panel standing at {@code placement}, until removed. Render thread. */
+    public static CgWidgetComponent world(CgWidgetContent content, CgPlacement placement) {
+        CgWidgetComponent made = new CgWidgetComponent(content, placement);
+        CgWorldWidgets.add(made);
+        return made;
+    }
+
+    /** World space: moves the panel. */
+    public CgWidgetComponent at(CgPlacement to) {
+        requireWorld();
+        placement = Objects.requireNonNull(to, "placement");
+        return this;
+    }
+
+    /** World space: where the panel stands. */
+    public CgPlacement placement() {
+        requireWorld();
+        return placement;
+    }
+
+    /** World space: its picture's width in pixels, 1024 unless set; its height follows the panel's shape. */
+    public CgWidgetComponent pixels(int width) {
+        requireWorld();
+        if (width < 1) throw new IllegalArgumentException("a picture has a width, not " + width);
+        pixels = width;
+        return this;
+    }
+
+    /** World space: hands its content what is behind it, for glass and blends. */
+    public CgWidgetComponent backdrop(boolean wanted) {
+        requireWorld();
+        backdrop = wanted;
+        return this;
+    }
+
+    private void requireWorld() {
+        if (content == null) throw new IllegalStateException("this component is in screen space");
+    }
+
+    /** Engine side, the world's precache: what panels in the world draw with. */
+    public static void precache(CgPipelineList list) {
+        CgWorldWidgets.precache(list);
     }
 
     /** Its widget, at its designer's values when added. */
     public CgUserWidget widget() {
+        if (widget == null) throw new IllegalStateException("a component in the world shows a content, not a widget");
         return widget;
     }
 
@@ -123,7 +202,14 @@ public final class CgWidgetComponent {
 
     /** Releases it now: dropped from the queue, or taken off the screen. Nothing once released. */
     public void remove() {
-        layer.release(this);
+        if (layer != null) {
+            layer.release(this);
+        } else if (state != State.RELEASED) {
+            state = State.RELEASED;
+            CgWorldWidgets.remove(this);
+            drawn.release();
+            content.close();
+        }
     }
 
     /** Starts it: its layer's tick. */
