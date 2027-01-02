@@ -294,6 +294,27 @@ public final class CgPassConstants {
         return this;
     }
 
+    /**
+     * Everything but the matrices, time, size and camera as a new object has it: for one kept and filled again, before
+     * {@link #seenThrough}, which leaves what it is not given.
+     */
+    public CgPassConstants reset() {
+        linearScene = encodedTarget = historyValid = netherLighting = fog = false;
+        sceneGlow = 1f;
+        materialMipBias = 0f;
+        sunX = SUN_X;
+        sunY = SUN_Y;
+        sunZ = SUN_Z;
+        daylight = 1f;
+        sunShare = SUN_SHARE;
+        fogRed = fogGreen = fogBlue = fogStart = fogEnd = 0f;
+        frameIndex = 0;
+        previousTime = Float.NaN;
+        previous.identity();
+        scene = null;
+        return this;
+    }
+
     /** No fog. */
     public CgPassConstants noFog() {
         fog = false;

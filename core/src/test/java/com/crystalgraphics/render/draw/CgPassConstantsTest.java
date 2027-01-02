@@ -3,6 +3,7 @@ package com.crystalgraphics.render.draw;
 import com.crystalgraphics.gpu.staging.CgBufferWriter;
 import com.crystalgraphics.gpu.staging.CgStagingBuffer;
 import org.joml.Matrix4f;
+import org.junit.Assert;
 import org.junit.Test;
 
 import static org.junit.Assert.*;
@@ -55,5 +56,14 @@ public class CgPassConstantsTest {
         float[] again = new float[CgPassConstants.FLOATS];
         new CgPassConstants().read(ours, 0).write(again, 0);
         assertArrayEquals(ours, again, 0f);
+    }
+
+    /* A pooled pass is filled again for a picture's camera, which says nothing of the world */
+    @Test
+    public void aResetPassKeepsNothingOfAViewsCamera() {
+        float[] fresh = new float[CgPassConstants.FLOATS], used = new float[CgPassConstants.FLOATS];
+        new CgPassConstants().write(fresh, 0);
+        new CgPassConstants().linearScene(true).previousTime(5).reset().write(used, 0);
+        Assert.assertArrayEquals(fresh, used, 0f);
     }
 }

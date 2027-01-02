@@ -269,7 +269,8 @@ public final class CgRasterPass extends CgPass {
             height = Math.max(1, sized.desc().height() >> level);
         }
         if (cameraConstants == null) cameraConstants = new CgPassConstants();
-        cameraConstants.seenThrough(camera, width, height);
+        // Pooled with the pass: a view's camera leaves the linear scene on, and a picture drawn after it would decode
+        cameraConstants.reset().seenThrough(camera, width, height);
         return constants(cameraConstants);
     }
 
