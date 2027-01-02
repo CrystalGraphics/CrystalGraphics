@@ -15,6 +15,11 @@ public final class CgPick {
     CgPick() {
     }
 
+    /** Whether anything has answered. */
+    public boolean found() {
+        return kind != Kind.NONE;
+    }
+
     /** The point is this surface's own. */
     public void here() {
         kind = Kind.HERE;

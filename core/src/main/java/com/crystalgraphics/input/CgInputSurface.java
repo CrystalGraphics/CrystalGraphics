@@ -83,6 +83,11 @@ public interface CgInputSurface {
     default void focus(boolean held) {
     }
 
+    /** Whether a press on it takes the keyboard; false leaves the keyboard to the surface holding it. */
+    default boolean focusable() {
+        return true;
+    }
+
     /** Whether the crosshair reaches it, which only a surface in the world does. */
     default boolean aimable() {
         return false;

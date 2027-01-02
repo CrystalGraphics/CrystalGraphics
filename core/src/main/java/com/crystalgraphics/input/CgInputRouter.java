@@ -155,7 +155,9 @@ public final class CgInputRouter {
             // The crosshair clicks and never types
             if (source == CgPointerSource.MOUSE) {
                 lastFocusPath = path;
-                focus(path.get(path.size() - 1).surface);
+                int taker = path.size() - 1;
+                while (taker > 0 && !path.get(taker).surface.focusable()) taker--;
+                focus(path.get(taker).surface);
             }
         }
         pointer.down |= bit;
@@ -208,7 +210,10 @@ public final class CgInputRouter {
         List<Step> was = pointer.over;
         int same = 0;
         while (same < was.size() && same < path.size() && was.get(same).surface == path.get(same).surface) same++;
-        for (int i = was.size() - 1; i >= same; i--) was.get(i).surface.pointerLeft(source);
+        for (int i = was.size() - 1; i >= same; i--) {
+            // One reached by another way in is still under the pointer
+            if (!has(path, was.get(i).surface)) was.get(i).surface.pointerLeft(source);
+        }
         pointer.over = path;
         if (same == path.size()) return;
         float[] at = {pointer.x, pointer.y};
@@ -260,17 +265,23 @@ public final class CgInputRouter {
     public void frame() {
         for (Map.Entry<CgPointerSource, Pointer> entry : pointers.entrySet()) {
             Pointer pointer = entry.getValue();
-            if (!pointer.known || pointer.elsewhere != 0) continue;
-            CgSystemInput.Mouse.Event move = new CgSystemInput.Mouse.Event((int) pointer.x, (int) pointer.y, 0, 0,
-                    CgMouseCodes.NONE, false, 0f, -1L);
-            if (pointer.held != null) {
-                send(entry.getKey(), pointer.held, pointer, move);
-            } else {
-                List<Step> path = path(entry.getKey(), pointer.x, pointer.y);
-                hover(entry.getKey(), pointer, path);
-                if (!path.isEmpty()) send(entry.getKey(), path, pointer, move);
+            if (!pointer.known || pointer.held != null || pointer.elsewhere != 0) continue;
+            List<Step> path = path(entry.getKey(), pointer.x, pointer.y);
+            if (same(pointer.over, path)) continue;
+            hover(entry.getKey(), pointer, path);
+            if (!path.isEmpty()) {
+                send(entry.getKey(), path, pointer, new CgSystemInput.Mouse.Event((int) pointer.x, (int) pointer.y, 0, 0,
+                        CgMouseCodes.NONE, false, 0f, -1L));
             }
         }
+    }
+
+    private static boolean same(List<Step> a, List<Step> b) {
+        if (a.size() != b.size()) return false;
+        for (int i = 0; i < a.size(); i++) {
+            if (a.get(i).surface != b.get(i).surface) return false;
+        }
+        return true;
     }
 
     /** {@code source} points nowhere: it went back to the game, or ceased. Anything held is cancelled, not released. */
