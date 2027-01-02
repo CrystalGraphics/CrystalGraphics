@@ -176,6 +176,15 @@ public final class CgWidgetComponent {
         if (content == null) throw new IllegalStateException("this component is in screen space");
     }
 
+    /**
+     * World space: the CPU time a frame's panels may take to redraw, 3 ms unless set (also
+     * {@code -Dcrystalgraphics.widget.worldBudgetMs}). Over it, and past eight panels in view, the furthest show the
+     * picture they last drew.
+     */
+    public static void worldBudget(double millis) {
+        CgWorldWidgets.budgetNanos = (long) (millis * 1_000_000);
+    }
+
     /** Engine side, the world's precache: what panels in the world draw with. */
     public static void precache(CgPipelineList list) {
         CgWorldWidgets.precache(list);

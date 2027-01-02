@@ -36,6 +36,9 @@ final class CgWorldWidgets {
     private static final int ORDER = 1000;
 
     private static final List<CgWidgetComponent> ALL = new ArrayList<>();
+    private static final int MOST_LIVE = 8;
+    static volatile long budgetNanos = (long) (Double.parseDouble(
+            System.getProperty("crystalgraphics.widget.worldBudgetMs", "3")) * 1_000_000);
     private static boolean registered;
 
     private CgWorldWidgets() {
@@ -65,11 +68,16 @@ final class CgWorldWidgets {
     static final class Drawn {
         private CgRenderTarget behind, small;
         private CgMaterialInstance map, shown, copy;
+        /* What it drew last, what drawing it costs, and whether it was in view then */
+        private CgTexture last;
+        private long cost;
+        private boolean seen, still;
 
         void release() {
             if (behind != null) behind.release();
             if (small != null) small.release();
             behind = small = null;
+            last = null;
         }
     }
 
@@ -87,8 +95,29 @@ final class CgWorldWidgets {
             double dz = widget.placement.z() - eye.z();
             return dx * dx + dy * dy + dz * dz;
         }).reversed());
+        budget(order);
         for (CgWidgetComponent widget : order) {
             if (!widget.hidden) draw(frame, eye, widget);
+        }
+    }
+
+    /*
+     * Nearest first, panels are live until their cost passes the frame's budget or there are too many: the rest keep
+     * the picture they have. The nearest, and the one pointed at, are always live.
+     */
+    private static void budget(List<CgWidgetComponent> furthestFirst) {
+        long spent = 0;
+        int live = 0;
+        for (int i = furthestFirst.size() - 1; i >= 0; i--) {
+            CgWidgetComponent widget = furthestFirst.get(i);
+            Drawn drawn = widget.drawn;
+            if (widget.hidden) continue;
+            drawn.still = drawn.last != null && live > 0 && !CgWidgetInteraction.on(widget)
+                    && (live >= MOST_LIVE || spent + drawn.cost > budgetNanos);
+            if (!drawn.still && drawn.seen) {
+                live++;
+                spent += drawn.cost;
+            }
         }
     }
 
@@ -104,7 +133,13 @@ final class CgWorldWidgets {
         CgMesh quad = CgMeshShapes.quad();
         Matrix4f clip = new Matrix4f(eye.projection()).mul(eye.view()).mul(model);
         // Out of view, its content is neither asked nor painted: Unreal's redraw-when-recently-rendered
-        if (outside(clip)) return;
+        drawn.seen = !outside(clip);
+        if (!drawn.seen) return;
+        if (drawn.still) {
+            show(frame, eye, drawn, drawn.last, model);
+            return;
+        }
+        long began = System.nanoTime();
         CgTexture backdrop = null;
         if (widget.backdrop) {
             if (drawn.behind == null || drawn.behind.width() != width || drawn.behind.height() != height) {
@@ -124,15 +159,21 @@ final class CgWorldWidgets {
             backdrop = drawn.behind.texture();
         }
         CgTexture picture = widget.content.draw(frame, width, height, backdrop);
+        drawn.cost = (drawn.cost * 4 + System.nanoTime() - began) / 5;
         if (picture == null) return;
         // Drawn well under its picture's size, single pixels would be skipped and text would shimmer: from mips then
         if (across(clip, frame.width(), frame.height()) < width * 0.75f) picture = mipped(frame, drawn, picture, width, height);
+        drawn.last = picture;
+        show(frame, eye, drawn, picture, model);
+    }
+
+    private static void show(CgStageFrame frame, CgCamera eye, Drawn drawn, CgTexture picture, Matrix4f model) {
         if (drawn.shown == null) drawn.shown = CgMaterial.load(PICTURE).instance();
         drawn.shown.sampler("_Picture", 0, picture);
         CgRasterPass pass = frame.recording().raster("widget.world").color(frame.target(), CgLoad.load())
                 .depth(frame.depth(), CgLoad.load(), CgDepthAccess.WRITE).camera(eye);
         // A canvas target's rows run up where an image's run down, and the picture shader reads an image
-        pass.draw(quad, drawn.shown).transform(model.scale(1, -1, 1));
+        pass.draw(CgMeshShapes.quad(), drawn.shown).transform(model.scale(1, -1, 1));
         pass.end();
     }
 

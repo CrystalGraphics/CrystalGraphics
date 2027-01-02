@@ -43,6 +43,11 @@ final class CgWidgetInteraction implements CgInputListener {
     private CgWidgetInteraction() {
     }
 
+    /* Whether the pointer is on {@code panel}, by the crosshair or by focus */
+    static boolean on(CgWidgetComponent panel) {
+        return POINTER.under == panel || FOCUS.panel == panel;
+    }
+
     static void listen() {
         if (listening) return;
         listening = true;
