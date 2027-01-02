@@ -54,7 +54,7 @@ final class CgScenePaintings implements Consumer<CgDrawChunk> {
     private long key;
 
     void add(CgStageFiring firing, CgCamera camera, CgDrawCommands commands, List<CgCanvasComponent> spawned,
-             List<CgCanvasComponent> once) {
+             List<CgCanvasComponent> once, boolean afterPost) {
         this.firing = firing;
         this.camera = camera;
         this.into = commands;
@@ -67,11 +67,12 @@ final class CgScenePaintings implements Consumer<CgDrawChunk> {
         canvas.beginPaintings(firing.recording(), firing.target(), camera, this);
         for (int i = 0; i < spawned.size(); i++) {
             CgCanvasComponent c = spawned.get(i);
-            if (c != null && c.drawnFrom(camera.x(), camera.y(), camera.z()) && firing.view().sees(c)) draw(c);
+            if (c != null && c.afterPost() == afterPost && c.drawnFrom(camera.x(), camera.y(), camera.z())
+                    && firing.view().sees(c)) draw(c);
         }
         for (int i = 0; i < once.size(); i++) {
             CgCanvasComponent c = once.get(i);
-            if (c.drawnFrom(camera.x(), camera.y(), camera.z())) draw(c);
+            if (c.afterPost() == afterPost && c.drawnFrom(camera.x(), camera.y(), camera.z())) draw(c);
         }
         canvas.end();
         this.firing = null;

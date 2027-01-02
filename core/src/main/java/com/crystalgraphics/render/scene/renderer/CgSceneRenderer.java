@@ -131,6 +131,7 @@ public final class CgSceneRenderer {
     private static final CgLoad HOST_LIT_CLEAR = CgLoad.clear(256f, 0f, 0f, 0f);
     private static final CgLoad STENCIL_CLEAR = CgLoad.CLEAR_DEPTH.andStencil(0);
     private static final String DEPTH_IN_SHADER = "crystalgraphics:shaders/world/depth_in.shader";
+    private static final String DEPTH_UP_SHADER = "crystalgraphics:shaders/world/depth_up.shader";
 
     private static final int OPAQUE_ZONE = CgTrace.name("scene.opaque"), TRANSLUCENT_ZONE = CgTrace.name("scene.translucent"),
             LIGHTS_ZONE = CgTrace.name("scene.lights"), MEDIA_ZONE = CgTrace.name("scene.media"),
@@ -168,6 +169,11 @@ public final class CgSceneRenderer {
     private final CgOverdraw overdraw = new CgOverdraw();
     private final CgSceneTextRenderer texts = new CgSceneTextRenderer("scene.text");
     private final CgScenePaintings paintings = new CgScenePaintings();
+    private CgDrawCommands afterPost;
+    private CgMaterialInterface depthUp;
+    /** The depth {@code afterPost} tests against where the view drew below its output's size. */
+    private CgGraphTexture afterPostDepth;
+    private int afterPostWidth, afterPostHeight;
     /* Made by the first line: a dedicated server's scene paints nothing */
     @Nullable private CgCanvas lineCanvas;
     private long frame = Long.MIN_VALUE, textsFrame = Long.MIN_VALUE;
@@ -320,6 +326,8 @@ public final class CgSceneRenderer {
         texts.release();
         customDataStates.clear();
         depthIn = null;
+        depthUp = null;
+        afterPostDepth = null;
         customDataTarget = customDataDepth = customDepthTarget = null;
     }
 
@@ -447,9 +455,56 @@ public final class CgSceneRenderer {
             recordTranslucent(firing, view);
         }
         firing.run(CgRenderStage.TRANSLUCENT);
+        // The depth the scene ended with, before a scaled view's post goes on in the host's target
+        CgGraphTexture sceneDepth = firing.depth();
         if (view.showFlags().post()) CgPostRenderer.record(firing);
         CgPostRenderer.present(firing);
+        recordAfterPost(firing, view, sceneDepth);
         firing.run(CgRenderStage.OVERLAY);
+    }
+
+    /** The {@code afterPost} paintings, over the finished picture and tested against the depth it ended with. */
+    private void recordAfterPost(CgStageFiring firing, CgView view, CgGraphTexture sceneDepth) {
+        List<CgCanvasComponent> canvases = scene.primitives().canvases();
+        List<CgCanvasComponent> once = scene.primitives().onceCanvases();
+        if (!any(canvases) && !any(once)) return;
+        CgRecording rec = firing.recording();
+        if (afterPost == null || afterPost.table() != rec.primitives()) afterPost = new CgDrawCommands(rec.primitives());
+        else afterPost.clear();
+        paintings.add(firing, view.camera(), afterPost, canvases, once, true);
+        if (afterPost.size() == 0) return;
+        afterPost.sort();
+        CgGraphTexture depth = firing.scaled() ? upscaledDepth(firing, view, sceneDepth) : firing.depth();
+        CgRasterPass pass = rec.raster("scene.paintingsAfterPost").color(firing.target(), CgLoad.load())
+                .constants(firing.constants()).state(TRANSPARENT_STATE);
+        if (depth != null) pass.depth(depth, CgLoad.load(), CgDepthAccess.READ);
+        pass.add(afterPost).end();
+    }
+
+    /** {@code from} at the view's output size, or null where it cannot be made. */
+    private CgGraphTexture upscaledDepth(CgStageFiring firing, CgView view, CgGraphTexture from) {
+        CgFormat format = firing.host().depthFormat();
+        if (from == null || format == null) return null;
+        int w = Math.max(1, view.outputWidth()), h = Math.max(1, view.outputHeight());
+        if (afterPostDepth == null || afterPostWidth != w || afterPostHeight != h) {
+            afterPostDepth = CgGraphTexture.transientTexture("cg_after_post_depth",
+                    CgTextureDesc.of(afterPostWidth = w, afterPostHeight = h, format));
+        }
+        if (depthUp == null) depthUp = CgMaterial.load(DEPTH_UP_SHADER).instance();
+        CgRasterPass pass = firing.recording().raster("scene.afterPostDepth")
+                .depth(afterPostDepth, CgLoad.clearDepth(1.0), CgDepthAccess.WRITE).constants(firing.constants());
+        pass.readsDepth(from);
+        pass.draw(CgSceneColour.FULLSCREEN, depthUp);
+        pass.end();
+        return afterPostDepth;
+    }
+
+    private static boolean any(List<CgCanvasComponent> canvases) {
+        for (int i = 0; i < canvases.size(); i++) {
+            CgCanvasComponent c = canvases.get(i);
+            if (c != null && c.afterPost()) return true;
+        }
+        return false;
     }
 
     private void recordTranslucent(CgStageFiring firing, CgView view) {
@@ -549,7 +604,7 @@ public final class CgSceneRenderer {
         List<CgCanvasComponent> canvases = scene.primitives().canvases();
         List<CgCanvasComponent> once = scene.primitives().onceCanvases();
         boolean painted = !canvases.isEmpty() || !once.isEmpty();
-        if (painted) paintings.add(firing, view.camera(), main, canvases, once);
+        if (painted) paintings.add(firing, view.camera(), main, canvases, once, false);
         if (distorting > 0 || volumes != null || painted) main.sort();
         CgRasterPass pass = scenePass(firing, "scene.translucent", constants, TRANSPARENT_STATE, true);
         if (layered && layers.outputSlot() >= 0) pass.colorIfTaken(layers.outputTarget(), CgLoad.load());

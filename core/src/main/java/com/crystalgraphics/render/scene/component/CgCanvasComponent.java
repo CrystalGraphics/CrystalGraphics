@@ -63,6 +63,7 @@ public final class CgCanvasComponent extends CgPrimitiveComponent<CgCanvasCompon
     static final String SOLID_SHADER = "crystalgraphics:shaders/materials/surface/solid_backing.shader";
 
     private CgCanvasPainter painter;
+    private boolean afterPost;
     @Nullable
     private CgUserWidget widget;
     private long widgetChanges;
@@ -133,6 +134,24 @@ public final class CgCanvasComponent extends CgPrimitiveComponent<CgCanvasCompon
         if (over == foreground) return this;
         foreground = over;
         return repaint();
+    }
+
+    /**
+     * Drawn over the finished picture, after post-processing and temporal anti-aliasing: the HUD's colours exactly, and
+     * no ghosting where it moves. Still hidden by solid geometry in front, but not sorted among translucents, not bloomed
+     * or fogged, and edges against that geometry may shimmer under temporal anti-aliasing.
+     *
+     * <pre>{@code
+     * scene.canvas(nameplate).facing(CgQuadComponent.Facing.CAMERA).afterPost(true).at(x, y, z).spawn();
+     * }</pre>
+     */
+    public CgCanvasComponent afterPost(boolean afterPost) {
+        this.afterPost = afterPost;
+        return this;
+    }
+
+    public boolean afterPost() {
+        return afterPost;
     }
 
     /**
