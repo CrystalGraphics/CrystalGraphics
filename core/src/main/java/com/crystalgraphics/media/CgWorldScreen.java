@@ -2,10 +2,11 @@ package com.crystalgraphics.media;
 
 import com.crystalgraphics.platform.CgPlatform;
 import com.crystalgraphics.platform.world.CgLevels;
+import com.crystalgraphics.api.canvas.CgCanvas;
 import com.crystalgraphics.render.CgFrameClock;
 import com.crystalgraphics.render.scene.CgScene;
+import com.crystalgraphics.render.scene.component.CgCanvasComponent;
 import com.crystalgraphics.render.scene.component.CgLineBatchComponent;
-import com.crystalgraphics.render.scene.component.CgQuadComponent;
 import com.crystalgraphics.render.stage.CgRenderStage;
 import com.crystalgraphics.render.stage.CgStageFrame;
 import com.crystalgraphics.render.view.CgView;
@@ -48,7 +49,7 @@ public final class CgWorldScreen implements CgPlaced {
 
     private final Supplier<CgMediaPlayer> playing;
     private final Runnable removed;
-    private final CgQuadComponent quad;
+    private final CgCanvasComponent face;
     @Nullable
     private CgMediaPlayer player;
     @Nullable
@@ -66,8 +67,7 @@ public final class CgWorldScreen implements CgPlaced {
         this.playing = playing;
         this.removed = removed;
         this.at = at;
-        quad = CgScene.client().quad(at.width(), at.height(), null).solid()
-                .paint((canvas, w, h) -> canvas.box(0, 0, w, h).fill(0xFF000000).draw()).spawn();
+        face = CgScene.client().canvas(this::paint).size(at.width(), at.height()).solid().spawn();
         move(at);
     }
 
@@ -119,7 +119,7 @@ public final class CgWorldScreen implements CgPlaced {
 
     /** Hidden while it is being carried somewhere else. */
     public void visible(boolean shown) {
-        quad.visible(shown);
+        face.visible(shown);
     }
 
     /** Outlines it through walls for a few seconds, for finding it. */
@@ -146,8 +146,8 @@ public final class CgWorldScreen implements CgPlaced {
 
     private void place(CgPlacement to) {
         at = to;
-        quad.size(to.width(), to.height());
-        quad.at(to.x(), to.y(), to.z()).rotation(to.rotation(new Quaternionf()));
+        face.size(to.width(), to.height());
+        face.at(to.x(), to.y(), to.z()).rotation(to.rotation(new Quaternionf()));
         if (film != null) film.speakerAt(to.x(), to.y(), to.z());
     }
 
@@ -159,7 +159,7 @@ public final class CgWorldScreen implements CgPlaced {
         if (film != null) film.close();
         film = null;
         unmark();
-        quad.remove();
+        face.remove();
         removed.run();
     }
 
@@ -191,12 +191,17 @@ public final class CgWorldScreen implements CgPlaced {
         film = null;
         player = now;
         if (now == null) {
-            quad.paint((canvas, w, h) -> canvas.box(0, 0, w, h).fill(0xFF000000).draw());
+            face.repaint();
             return;
         }
         film = CgMediaScreen.of(now);
         CgMediaScreen.Picture drawn = CgPlatform.get(CgScreenPictures.SERVICE).open(now);
         if (drawn != null) film.picture(drawn);
-        film.show(quad).speaker(at.x(), at.y(), at.z());
+        film.show(face).speaker(at.x(), at.y(), at.z());
+    }
+
+    private void paint(CgCanvas canvas, float width, float height) {
+        if (film != null) film.painter().paint(canvas, width, height);
+        else canvas.box(0, 0, width, height).fill(0xFF000000).draw();
     }
 }

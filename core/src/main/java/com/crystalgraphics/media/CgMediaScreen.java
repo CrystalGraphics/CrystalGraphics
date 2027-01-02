@@ -9,7 +9,7 @@ import com.crystalgraphics.frame.CgWorld;
 import com.crystalgraphics.media.audio.CgAudioEngine;
 import com.crystalgraphics.media.audio.active.CgAudioListener;
 import com.crystalgraphics.media.audio.sound.CgSoundAttenuation;
-import com.crystalgraphics.render.scene.component.CgQuadComponent;
+import com.crystalgraphics.render.scene.component.CgCanvasComponent;
 import com.crystalgraphics.render.stage.CgRenderStage;
 import com.crystalgraphics.render.stage.CgStageFrame;
 
@@ -20,12 +20,12 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import javax.annotation.Nullable;
 
 /**
- * A film in the world: one player's picture on quads and materials, and its sound from where its speakers stand.
+ * A film in the world: one player's picture on paintings and materials, and its sound from where its speakers stand.
  *
  * <pre>{@code
- * CgQuadComponent wall = scene.quad(8f, 4.5f, null).radii(0.15f).at(124, 68, 40).spawn();
- * CgMediaScreen screen = CgMediaScreen.of(player)
- *         .show(wall)                            // painted by the canvas: anti-aliased edges
+ * CgMediaScreen screen = CgMediaScreen.of(player);
+ * CgCanvasComponent wall = scene.canvas(screen.painter()).size(8f, 4.5f).solid().at(124, 68, 40).spawn();
+ * screen.show(wall)                              // painted by the canvas: sharp, anti-aliased edges
  *         .speaker(120, 66, 40)                  // in blocks
  *         .speaker(128, 66, 40);
  * player.play();
@@ -41,7 +41,7 @@ import javax.annotation.Nullable;
  * }</pre>
  *
  * <ul>
- *   <li>A quad is black until the first picture, and is painted again only when the picture changes.</li>
+ *   <li>A painting is black until the first picture, and is painted again only when the picture changes.</li>
  *   <li>The picture is decoded and converted once a frame however many meshes draw it, and holds a mip chain.</li>
  *   <li>A material shows nothing of the film before its first picture: give it a texture of its own until then.</li>
  *   <li>A {@link Picture} replaces the film's own picture, and leaves its sound.</li>
@@ -85,7 +85,7 @@ public final class CgMediaScreen implements AutoCloseable {
 
     private final CgMediaPlayer player;
     private final List<Shown> materials = new ArrayList<>();
-    private final List<CgQuadComponent> quads = new ArrayList<>();
+    private final List<CgCanvasComponent> canvases = new ArrayList<>();
     private final List<double[]> speakers = new ArrayList<>();
     private CgSoundAttenuation attenuation = new CgSoundAttenuation().inner(4).falloff(32);
     @Nullable
@@ -116,19 +116,18 @@ public final class CgMediaScreen implements AutoCloseable {
     }
 
     /**
-     * Paints the picture on {@code quad} through the canvas, in place of whatever painted it, and makes it
-     * {@link CgQuadComponent#solid solid}; its corners are the quad's {@code radii}. A quad shows one film at
-     * a time, and keeps its last picture after {@link #close} until it is painted again or removed.
+     * Repaints {@code canvas} with each new picture. It has to be made with this screen's {@link #painter}, or one that
+     * calls it: that is what draws the picture.
      */
-    public CgMediaScreen show(CgQuadComponent quad) {
-        quads.add(quad);
-        quad.solid().paint(this::paint);
+    public CgMediaScreen show(CgCanvasComponent canvas) {
+        canvases.add(canvas);
+        canvas.repaint();
         return this;
     }
 
     /**
-     * The picture as a painter, for a quad that is not this screen's to repaint, such as a placement's ghost: it paints
-     * the frame shown when it is asked, so repaint it as often as it should move.
+     * The picture, stretched over what it is given and black before the first. A painting not given to {@link #show},
+     * such as a placement's ghost, is repainted by its owner as often as it should move.
      */
     public CgCanvasPainter painter() {
         return this::paint;
@@ -196,7 +195,7 @@ public final class CgMediaScreen implements AutoCloseable {
             }
         }
         materials.clear();
-        quads.clear();
+        canvases.clear();
         clearSpeakers();
         if (picture != null) picture.close();
         if (copy != null) copy.release();
@@ -238,7 +237,7 @@ public final class CgMediaScreen implements AutoCloseable {
             return;
         }
         painted = version;
-        for (CgQuadComponent quad : quads) quad.repaint();
+        for (CgCanvasComponent canvas : canvases) canvas.repaint();
     }
 
     private void paint(CgCanvas canvas, float width, float height) {

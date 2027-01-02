@@ -8,6 +8,7 @@ import com.crystalgraphics.api.font.CgSystemFontFace;
 import com.crystalgraphics.api.font.CgSystemFonts;
 import com.crystalgraphics.api.material.CgMaterial;
 import com.crystalgraphics.api.material.CgMaterialInstance;
+import com.crystalgraphics.api.vector.CgCornerRadii;
 import com.crystalgraphics.camera.CgCamera;
 import com.crystalgraphics.media.CgMediaPlayer;
 import com.crystalgraphics.media.CgMediaResolvers;
@@ -19,6 +20,7 @@ import com.crystalgraphics.media.image.CgImages;
 import com.crystalgraphics.net.object.CgNetObject;
 import com.crystalgraphics.platform.CgPlatform;
 import com.crystalgraphics.render.scene.CgScene;
+import com.crystalgraphics.render.scene.component.CgCanvasComponent;
 import com.crystalgraphics.render.scene.component.CgQuadComponent;
 import com.crystalgraphics.render.scene.component.CgTextComponent;
 import com.crystalgraphics.render.view.CgView;
@@ -43,9 +45,9 @@ final class CgPartyScreens {
 
     private static final class Shown {
         final List<CgScreenSpec> specs;
-        final List<CgQuadComponent> quads = new ArrayList<>();
-        /* Those the film paints itself; the rest are lit, and take it as a texture */
-        final List<CgQuadComponent> glowing = new ArrayList<>();
+        /* Those that give their own light, painted by the canvas; the rest are lit, and take the film as a texture */
+        final List<CgCanvasComponent> glowing = new ArrayList<>();
+        final List<CgQuadComponent> lit = new ArrayList<>();
         final List<CgTextComponent> labels = new ArrayList<>();
         final List<CgMaterialInstance> materials = new ArrayList<>();
         @Nullable
@@ -71,17 +73,16 @@ final class CgPartyScreens {
                 float turn = (float) Math.toRadians(spec.yaw());
                 float tip = (float) Math.toRadians(spec.pitch());
                 Quaternionf facing = new Quaternionf().rotationY(turn).rotateX(-tip);
-                CgQuadComponent quad;
                 if (spec.worldLit()) {
                     CgMaterialInstance material = CgMaterial.load(LIT).instance();
                     materials.add(material);
-                    quad = scene.quad(spec.width(), spec.height(), material);
+                    lit.add(scene.quad(spec.width(), spec.height(), material).at(x, y, z).rotation(facing).spawn());
                 } else {
-                    quad = scene.quad(spec.width(), spec.height(), null).radii(spec.height() * 0.03f).solid()
-                            .paint(CgPartyScreens::blank);
-                    glowing.add(quad);
+                    // In painting pixels, 100 a block
+                    float corner = spec.height() * 0.03f * 100f;
+                    glowing.add(scene.canvas((canvas, width, height) -> paint(canvas, width, height, corner))
+                            .size(spec.width(), spec.height()).solid(corner).at(x, y, z).rotation(facing).spawn());
                 }
-                quads.add(quad.at(x, y, z).rotation(facing).spawn());
                 CgFont face = font();
                 if (face == null) continue;
                 // Just in front, or the two fight for the same depth
@@ -105,7 +106,7 @@ final class CgPartyScreens {
             player = now;
             if (now == null) {
                 still();
-                for (CgQuadComponent quad : glowing) quad.paint(CgPartyScreens::blank);
+                repaint();
                 return;
             }
             film = CgMediaScreen.of(now);
@@ -133,7 +134,7 @@ final class CgPartyScreens {
                 if (player == null) return;
                 rolling = true;
                 still();
-                for (CgQuadComponent quad : glowing) film.show(quad);
+                for (CgCanvasComponent screen : glowing) film.show(screen);
                 return;
             }
             if (!wanted.equals(art)) {
@@ -149,8 +150,21 @@ final class CgPartyScreens {
             }
             if (posterVersion == poster.version()) return;
             posterVersion = poster.version();
-            CgImage shown = poster;
-            for (CgQuadComponent quad : glowing) quad.paint((canvas, width, height) -> cover(canvas, shown, width, height));
+            repaint();
+        }
+
+        private void repaint() {
+            for (CgCanvasComponent screen : glowing) screen.repaint();
+        }
+
+        /* The film once it rolls, its poster before, black with neither */
+        private void paint(CgCanvas canvas, float width, float height, float corner) {
+            canvas.save();
+            canvas.clip(0, 0, width, height, CgCornerRadii.of(corner));
+            if (rolling && film != null) film.painter().paint(canvas, width, height);
+            else if (poster != null) cover(canvas, poster, width, height);
+            else blank(canvas, width, height);
+            canvas.restore();
         }
 
         private void still() {
@@ -169,23 +183,24 @@ final class CgPartyScreens {
         void remove() {
             still();
             if (film != null) film.close();
-            for (CgQuadComponent quad : quads) quad.remove();
+            for (CgCanvasComponent screen : glowing) screen.remove();
+            for (CgQuadComponent quad : lit) quad.remove();
             for (CgTextComponent label : labels) label.remove();
             for (CgMaterialInstance material : materials) material.delete();
         }
     }
 
     /* Over black, filling the screen and cut where its shape differs */
-    private static void cover(CgCanvas canvas, CgImage picture, int width, int height) {
+    private static void cover(CgCanvas canvas, CgImage picture, float width, float height) {
         blank(canvas, width, height);
         if (!picture.ready() || picture.width() <= 0 || picture.height() <= 0) return;
-        float scale = Math.max((float) width / picture.width(), (float) height / picture.height());
+        float scale = Math.max(width / picture.width(), height / picture.height());
         float w = picture.width() * scale, h = picture.height() * scale;
         canvas.image(picture, (width - w) / 2, (height - h) / 2, w, h);
     }
 
     /* A screen with no film: black */
-    private static void blank(CgCanvas canvas, int width, int height) {
+    private static void blank(CgCanvas canvas, float width, float height) {
         canvas.box(0, 0, width, height).fill(0xFF000000).draw();
     }
 

@@ -934,12 +934,13 @@ Put a `CgLimiter` after it where you boost.
 
 ### A screen
 
-`CgMediaScreen` puts one player on quads and materials, decoded once, and sounds it from where its speakers stand:
+`CgMediaScreen` puts one player on paintings and materials, decoded once, and sounds it from where its speakers stand:
 
 ```java
-CgQuadComponent wall = CgScene.client().quad(8f, 4.5f, null).at(124, 68, 40).spawn();
-CgMediaScreen screen = CgMediaScreen.of(player)
-        .show(wall)                          // painted by the canvas: anti-aliased edges
+CgMediaScreen screen = CgMediaScreen.of(player);
+CgCanvasComponent wall = CgScene.client().canvas(screen.painter())
+        .size(8f, 4.5f).solid().at(124, 68, 40).spawn();
+screen.show(wall)                            // painted by the canvas: sharp, anti-aliased edges
         .speaker(120, 66, 40)                // blocks
         .speaker(128, 66, 40);
 player.play();
@@ -947,8 +948,8 @@ player.play();
 screen.close();                              // the player is still yours to release
 ```
 
-- **Use `show(quad)` for a flat screen.** The quad is black until the first picture, and repainted only when the
-  picture changes.
+- **Use a canvas painting for a flat screen.** Make it with `screen.painter()`, then `show` it: it is black until the
+  first picture, and repainted only when the picture changes. `solid()` keeps glows behind it from showing through.
 - The picture holds a mip chain, so a far screen does not shimmer.
 - With no speaker the sound is heard everywhere. With several, each ear takes the loudest.
 - `attenuation(...)` changes how distance takes it down; unset, it is full within 4 blocks and gone by 36.
