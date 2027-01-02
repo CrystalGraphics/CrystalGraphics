@@ -44,6 +44,13 @@ public final class CgInputStage {
     /** The screen in front, offered each event before it acts. */
     public static final CgInputStage SCREEN = define("crystalgraphics:screen");
 
+    /**
+     * The game with no screen in front, offered each button, scroll and key before the game acts on it: what taking
+     * the controls for a while, as placing something does, listens on. Movement is read as held keys, so a listener
+     * that consumes nothing of theirs leaves the player free to walk.
+     */
+    public static final CgInputStage WORLD = define("crystalgraphics:world");
+
     /** Defines a stage of your own. An id is {@code namespace:path}, defined once; a second definition throws. */
     public static CgInputStage define(String id) {
         synchronized (DEFINED) {

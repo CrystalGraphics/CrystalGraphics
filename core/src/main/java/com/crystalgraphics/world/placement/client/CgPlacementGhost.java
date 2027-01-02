@@ -1,0 +1,136 @@
+package com.crystalgraphics.world.placement.client;
+
+import com.crystalgraphics.api.font.CgFont;
+import com.crystalgraphics.render.scene.CgScene;
+import com.crystalgraphics.render.scene.component.CgLineBatchComponent;
+import com.crystalgraphics.render.scene.component.CgQuadComponent;
+import com.crystalgraphics.render.scene.component.CgTextComponent;
+import com.crystalgraphics.world.placement.CgPlacement;
+import com.crystalgraphics.world.placement.CgVerdict;
+import com.crystalgraphics.world.placement.session.CgPlacementSession;
+import com.crystalgraphics.world.placement.solve.CgSolution;
+import org.joml.Quaternionf;
+import org.joml.Vector3d;
+
+import java.util.Objects;
+
+import javax.annotation.Nullable;
+
+/**
+ * What a hold looks like in the world: the preview where it would go, its outline in the colour of whether it may,
+ * guide lines along what it snapped to, and its size or the reason in words above it. A refusal is also crossed
+ * through, for eyes that do not tell the colours apart.
+ *
+ * <pre>{@code
+ * CgPlacementGhost ghost = new CgPlacementGhost(CgScene.client(), (canvas, w, h) -> drawMyScreen(canvas, w, h), font);
+ * // each frame, after session.update
+ * ghost.show(session, eyeX, eyeY, eyeZ);
+ * // when the session ends
+ * ghost.remove();
+ * }</pre>
+ */
+public final class CgPlacementGhost {
+
+    private static final int MAY = 0xFF4DA3FF, MAY_NOT = 0xFFFF5A5A, GUIDE = 0x90FFFFFF;
+    /* How solid the preview is, and how solid once it is big enough in the view to be in the way */
+    private static final float SOLID = 0.85f, THIN = 0.35f;
+    /* Width over distance past which it is in the way: about three quarters of a 70 degree view */
+    private static final double IN_THE_WAY = 1.05;
+    /* How far in front of the preview the lines run, or they share its depth and vanish */
+    private static final double PROUD = 0.015;
+
+    private final CgQuadComponent picture;
+    private final CgLineBatchComponent outline, guides;
+    @Nullable
+    private final CgTextComponent label;
+    private final Quaternionf turn = new Quaternionf();
+    private final Vector3d a = new Vector3d(), b = new Vector3d();
+    private final Vector3d out = new Vector3d();
+    private String said = "";
+    private float solid = SOLID;
+
+    public CgPlacementGhost(CgScene scene, CgQuadComponent.Painter preview, @Nullable CgFont font) {
+        Objects.requireNonNull(preview, "preview");
+        picture = scene.quad(1, 1, null).paint((canvas, width, height) -> {
+            canvas.save();
+            canvas.opacity(solid);
+            preview.paint(canvas, width, height);
+            canvas.restore();
+        }).spawn();
+        // Over everything: what is held shows its whole extent, behind a pillar or another screen too
+        outline = CgLineBatchComponent.of(scene).thickness(3).foreground(true).spawn();
+        guides = CgLineBatchComponent.of(scene).thickness(1.5f).spawn();
+        label = font == null ? null : scene.text("").font(font).turned(true).spawn();
+    }
+
+    /** Shows the hold as seen from the eye at {@code (x, y, z)}: nearly solid, thinner once it would fill the view. */
+    public void show(CgPlacementSession session, double x, double y, double z) {
+        CgPlacement at = session.shown();
+        CgSolution solution = session.solution();
+        if (at == null || solution == null) return;
+        picture.size(at.width(), at.height());
+        picture.at(at.x(), at.y(), at.z()).rotation(at.rotation(turn));
+        double away = Math.sqrt((at.x() - x) * (at.x() - x) + (at.y() - y) * (at.y() - y) + (at.z() - z) * (at.z() - z));
+        float wanted = Math.max(at.width(), at.height() * 16 / 9) > away * IN_THE_WAY ? THIN : SOLID;
+        if (wanted != solid) {
+            solid = wanted;
+            picture.repaint();
+        }
+        at.normal(out).mul(PROUD);
+
+        String refusal = session.refusal();
+        int colour = solution.ok() && refusal == null ? MAY : MAY_NOT;
+        outline.clear();
+        edge(outline, at, -0.5, -0.5, 0.5, -0.5, colour);
+        edge(outline, at, 0.5, -0.5, 0.5, 0.5, colour);
+        edge(outline, at, 0.5, 0.5, -0.5, 0.5, colour);
+        edge(outline, at, -0.5, 0.5, -0.5, -0.5, colour);
+        if (colour == MAY_NOT) {
+            edge(outline, at, -0.5, -0.5, 0.5, 0.5, colour);
+            edge(outline, at, -0.5, 0.5, 0.5, -0.5, colour);
+        }
+
+        guides.clear();
+        if (!Double.isNaN(solution.snapU())) {
+            edge(guides, at, -0.5, -1, -0.5, 1, GUIDE);
+            edge(guides, at, 0.5, -1, 0.5, 1, GUIDE);
+        }
+        if (!Double.isNaN(solution.snapV())) {
+            edge(guides, at, -0.8, -0.5, 0.8, -0.5, GUIDE);
+            edge(guides, at, -0.8, 0.5, 0.8, 0.5, GUIDE);
+        }
+
+        if (label == null) return;
+        String words = refusal != null ? "Refused: " + refusal
+                : solution.ok() ? String.format("%.1f x %.1f", at.width(), at.height()) : reason(solution.verdict());
+        if (!words.equals(said)) label.text(said = words);
+        float tall = Math.max(0.16f, Math.min(0.5f, at.height() / 12));
+        at.point(0, 0.5, a);
+        label.height(tall);
+        label.at(a.x, a.y + tall, a.z).rotation(turn);
+    }
+
+    private void edge(CgLineBatchComponent into, CgPlacement at, double u0, double v0, double u1, double v1, int argb) {
+        at.point(u0, v0, a).add(out);
+        at.point(u1, v1, b).add(out);
+        into.line(a.x, a.y, a.z, b.x, b.y, b.z, argb);
+    }
+
+    private static String reason(CgVerdict verdict) {
+        return switch (verdict) {
+            case OK -> "";
+            case BLOCKED -> "Blocked";
+            case TOO_FAR -> "Too far";
+            case BAD_SIZE -> "Wrong size";
+            case UNSUPPORTED -> "Not here";
+            case FORBIDDEN -> "Not allowed";
+        };
+    }
+
+    public void remove() {
+        picture.remove();
+        outline.remove();
+        guides.remove();
+        if (label != null) label.remove();
+    }
+}

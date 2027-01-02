@@ -9,6 +9,7 @@ import com.crystalgraphics.world.placement.CgPlacementRules;
 import com.crystalgraphics.world.placement.CgSupport;
 import com.crystalgraphics.world.placement.CgVerdict;
 import org.joml.Quaternionf;
+import org.joml.Vector3d;
 
 import java.util.List;
 
@@ -66,6 +67,7 @@ public final class CgPlacements {
         }
         CgVerdict verdict = !rules.allowed().contains(solved.support()) ? CgVerdict.UNSUPPORTED
                 : judge(solved.placement(), world, rules, aim.x(), aim.y(), aim.z());
+        if (verdict == CgVerdict.OK && covers(neighbours, solved.placement())) verdict = CgVerdict.BLOCKED;
         return new CgSolution(solved.placement(), solved.support(), verdict, solved.snapU(), solved.snapV(),
                 solved.snapTurn());
     }
@@ -80,6 +82,43 @@ public final class CgPlacements {
             return CgVerdict.BAD_SIZE;
         }
         return judge(placement, world, rules, x, y, z);
+    }
+
+    /**
+     * How far along a ray from {@code (x, y, z)} toward the unit {@code (dx, dy, dz)} it meets {@code placement}'s
+     * front, or NaN: which placed thing an eye is on.
+     */
+    public static double strikes(CgPlacement placement, double x, double y, double z, double dx, double dy, double dz) {
+        Vector3d normal = placement.normal(new Vector3d());
+        double into = dx * normal.x + dy * normal.y + dz * normal.z;
+        if (into > -1e-6) return Double.NaN;
+        double away = ((placement.x() - x) * normal.x + (placement.y() - y) * normal.y
+                + (placement.z() - z) * normal.z) / into;
+        if (away < 0) return Double.NaN;
+        Vector3d right = placement.point(1, 0, new Vector3d()).sub(placement.x(), placement.y(), placement.z());
+        Vector3d up = placement.point(0, 1, new Vector3d()).sub(placement.x(), placement.y(), placement.z());
+        Vector3d on = new Vector3d(x + dx * away - placement.x(), y + dy * away - placement.y(),
+                z + dz * away - placement.z());
+        boolean inside = Math.abs(on.dot(right)) <= right.lengthSquared() / 2
+                && Math.abs(on.dot(up)) <= up.lengthSquared() / 2;
+        return inside ? away : Double.NaN;
+    }
+
+    /* Whether it lies over any of them: the same way round, in the same plane, their faces sharing area */
+    private static boolean covers(List<CgPlacement> others, CgPlacement at) {
+        Vector3d normal = at.normal(new Vector3d()), right = new Vector3d(), up = new Vector3d(), apart = new Vector3d();
+        at.point(1, 0, right).sub(at.x(), at.y(), at.z()).normalize();
+        at.point(0, 1, up).sub(at.x(), at.y(), at.z()).normalize();
+        for (CgPlacement other : others) {
+            if (Math.abs(wrap(other.yaw() - at.yaw())) > 1 || Math.abs(other.pitch() - at.pitch()) > 1) continue;
+            apart.set(other.x() - at.x(), other.y() - at.y(), other.z() - at.z());
+            if (Math.abs(apart.dot(normal)) < 0.1
+                    && Math.abs(apart.dot(right)) < (other.width() + at.width()) / 2 - EDGE
+                    && Math.abs(apart.dot(up)) < (other.height() + at.height()) / 2 - EDGE) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static CgVerdict judge(CgPlacement at, CgCollisionWorld world, CgPlacementRules rules,
@@ -130,12 +169,42 @@ public final class CgPlacements {
         }
 
         CgPlacement at = new CgPlacement(nx * out + rx * u, v, nz * out + rz * u, yaw, 0, width, height);
+        if (covers(neighbours, at)) {
+            CgPlacement beside = pushed(at, neighbours, rx, rz);
+            if (beside != at) {
+                snapU = Math.abs(beside.y() - at.y()) < 1e-9 ? beside.x() * rx + beside.z() * rz : snapU;
+                snapV = Math.abs(beside.y() - at.y()) < 1e-9 ? snapV : beside.y();
+                at = beside;
+            }
+        }
         if (blocked(world, at)) {
             CgPlacement clear = slid(world, at);
             if (clear != at) snapV = Double.NaN;
             at = clear;
         }
         return new CgSolution(at, CgSupport.WALL, CgVerdict.OK, snapU, snapV, Float.NaN);
+    }
+
+    /* Flush against whichever side of a neighbour is nearest and free, if that is within half its own size */
+    private static CgPlacement pushed(CgPlacement at, List<CgPlacement> others, double rx, double rz) {
+        CgPlacement best = at;
+        double nearest = Double.MAX_VALUE;
+        double u = at.x() * rx + at.z() * rz;
+        for (CgPlacement other : others) {
+            double theirs = other.x() * rx + other.z() * rz;
+            double across = (other.width() + at.width()) / 2, over = (other.height() + at.height()) / 2;
+            for (int side = 0; side < 4; side++) {
+                double du = side == 0 ? theirs - across - u : side == 1 ? theirs + across - u : 0;
+                double dv = side == 2 ? other.y() - over - at.y() : side == 3 ? other.y() + over - at.y() : 0;
+                double far = Math.abs(du) + Math.abs(dv);
+                if (far >= nearest || Math.abs(du) > at.width() / 2 || Math.abs(dv) > at.height() / 2) continue;
+                CgPlacement moved = at.moved(at.x() + rx * du, at.y() + dv, at.z() + rz * du);
+                if (covers(others, moved)) continue;
+                best = moved;
+                nearest = far;
+            }
+        }
+        return best;
     }
 
     /* The nearest height, up to half its own away, where its top or bottom meets a half block and nothing is in it */

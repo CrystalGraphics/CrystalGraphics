@@ -159,6 +159,18 @@ public class CgPlacementTest {
         assertEquals("level with it", 3.4, s.placement().y(), 1e-6);
     }
 
+    @Test
+    public void itDoesNotLieOverAnother() {
+        CgPlacement there = new CgPlacement(0, 3.5, 0.03, 0, 0, 4, 2);
+        // A little onto its right edge: pushed flush beside it
+        CgSolution beside = CgPlacements.solve(at(3.4, 3.5, 4), world, rules, feel, List.of(there), null);
+        assertEquals(CgVerdict.OK, beside.verdict());
+        assertEquals(4, beside.placement().x(), 1e-6);
+        // Right on top of it: refused
+        assertEquals(CgVerdict.BLOCKED,
+                CgPlacements.solve(at(0.1, 3.5, 4), world, rules, feel, List.of(there), null).verdict());
+    }
+
     // ── The session ──────────────────────────────────────────────────────────
 
     private final List<CgPlacement> asked = new ArrayList<>();

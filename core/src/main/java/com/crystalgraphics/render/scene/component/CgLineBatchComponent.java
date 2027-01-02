@@ -105,6 +105,7 @@ public final class CgLineBatchComponent extends CgPrimitiveComponent<CgLineBatch
         points[at + 5] = (float) bz;
         colours[count++] = argb;
         dirty = true;
+        boundsChanged();
         return this;
     }
 
@@ -129,6 +130,7 @@ public final class CgLineBatchComponent extends CgPrimitiveComponent<CgLineBatch
     public synchronized CgLineBatchComponent clear() {
         count = 0;
         dirty = true;
+        boundsChanged();
         return this;
     }
 
