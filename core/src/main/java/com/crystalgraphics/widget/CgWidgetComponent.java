@@ -70,7 +70,7 @@ public final class CgWidgetComponent {
     @Nullable
     CgPlacement placement;
     int pixels = 1024;
-    boolean backdrop;
+    boolean backdrop, hidden;
     @Nullable
     final CgWorldWidgets.Drawn drawn;
     float drawWidth;
@@ -143,6 +143,13 @@ public final class CgWidgetComponent {
     public CgWidgetComponent backdrop(boolean wanted) {
         requireWorld();
         backdrop = wanted;
+        return this;
+    }
+
+    /** World space: whether it is drawn; it is kept either way. */
+    public CgWidgetComponent visible(boolean shown) {
+        requireWorld();
+        hidden = !shown;
         return this;
     }
 

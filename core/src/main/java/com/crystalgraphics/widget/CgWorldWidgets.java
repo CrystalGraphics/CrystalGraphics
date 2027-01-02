@@ -76,7 +76,9 @@ final class CgWorldWidgets {
             double dz = widget.placement.z() - eye.z();
             return dx * dx + dy * dy + dz * dz;
         }).reversed());
-        for (CgWidgetComponent widget : order) draw(frame, eye, widget);
+        for (CgWidgetComponent widget : order) {
+            if (!widget.hidden) draw(frame, eye, widget);
+        }
     }
 
     private static void draw(CgStageFrame frame, CgCamera eye, CgWidgetComponent widget) {
