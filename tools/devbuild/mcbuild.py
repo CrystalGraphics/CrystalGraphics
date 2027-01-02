@@ -11,17 +11,19 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import tempfile
 import time
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import javac
 import tests  # javac put its folder on the path
 
 ROOT = javac.ROOT
-MADE = os.path.join(javac.FAST, "mc")  # downgraded classes and merged jars, kept between runs
+MADE = os.path.join(javac.FAST, "mc2")  # downgraded classes and merged jars, kept between runs
 
 
 def norm(path):
@@ -80,8 +82,8 @@ def compile_changed(found):
     with javac.locked(), javac.ceiling():
         waited = time.time() - began
         count = javac.compile_changed(java, found, lwjgl_first(found))
-        for module in found:
-            lower(module, java, found)
+        with ThreadPoolExecutor() as pool:
+            list(pool.map(lambda module: lower(module, java, found), found))
     print("mc: " + javac.took(count, began, waited), flush=True)
     return count, waited
 
@@ -110,10 +112,19 @@ def built_at(module):
 
 
 def newer_classes(module):
-    """The classes in the module's folder that the run's own entries are behind on."""
+    """The classes in the module's folder that the run's own entries are behind on. javac rewrites classes it leaves as
+    they were, so one byte for byte what Gradle built them from is not newer."""
     at, mine = built_at(module), javac.view(module)
+
+    def unchanged(path):
+        gradle = os.path.join(module["classes"], path)
+        if not os.path.exists(gradle) or os.stat(gradle).st_mtime_ns > at(path):
+            return False
+        with open(gradle, "rb") as built, open(os.path.join(mine, path), "rb") as now:
+            return built.read() == now.read()
+
     return {path: written for path, (written, _) in tests.listing(mine).items()
-            if path.endswith(".class") and written > at(path)}
+            if path.endswith(".class") and written > at(path) and not unchanged(path)}
 
 
 def downgrader(found):
@@ -129,6 +140,81 @@ def prefix(module):
     its last build needed."""
     lowered = module["lowered"]
     return (lowered["shade"] if lowered else "cgfast/" + module["key"].replace("-", "_").replace(".", "_")) + "/fast"
+
+
+def parse(data):
+    """A class file's UTF8 constants as (offset, length), and the offset its constant pool ends at."""
+    texts, count, at, index = {}, struct.unpack_from(">H", data, 8)[0], 10, 1
+    while index < count:
+        tag = data[at]
+        if tag == 1:
+            length = struct.unpack_from(">H", data, at + 1)[0]
+            texts[index] = (at + 3, length)
+            at += 3 + length
+        else:
+            at += {7: 3, 8: 3, 16: 3, 19: 3, 20: 3, 15: 4, 5: 9, 6: 9}.get(tag, 5)
+            index += tag in (5, 6)
+        index += 1
+    return texts, at
+
+
+def members(data, fast, base):
+    """The fields and methods a class declares, as (name, descriptor), with stub names as Gradle's build spells them."""
+    texts, at = parse(data)
+    text = lambda i: data[texts[i][0]:sum(texts[i])].replace(fast, base)
+    at += 8 + 2 * struct.unpack_from(">H", data, at + 6)[0]
+    declared = set()
+    for _ in range(2):  # fields, then methods
+        count, at = struct.unpack_from(">H", data, at)[0], at + 2
+        for _ in range(count):
+            name, descriptor, attributes = struct.unpack_from(">HHH", data, at + 2)
+            declared.add((text(name), text(descriptor)))
+            at += 8
+            for _ in range(attributes):
+                at += 6 + struct.unpack_from(">I", data, at + 2)[0]
+    return declared
+
+
+def renamed(data, names):
+    """The class with each of `names` replaced inside its constants."""
+    texts, _ = parse(data)
+    out, done = [], 0
+    for start, length in texts.values():
+        text = data[start:start + length]
+        for old, new in names.items():
+            text = re.sub(re.escape(old) + rb"(?![\w$])", lambda _: new, text)
+        if text != data[start:start + length]:
+            out += [data[done:start - 2], struct.pack(">H", len(text)), text]
+            done = start + length
+    return b"".join(out) + data[done:] if out else data
+
+
+def adopt_stubs(files, jar, shade):
+    """Points what was downgraded at the stubs the module's jar already has, dropping the copies of those from `files`.
+
+    A stub that stands for a type, as J_L_Record does for Record, has to be one class for old and new classes alike, or
+    the verifier refuses them. A copy that lacks a member the new classes need keeps its own package."""
+    fast, base = shade + "/fast/", shade + "/"
+    names = {}
+    with zipfile.ZipFile(jar) as built:
+        have = set(built.namelist())
+        for path, file in files.items():
+            name = path.replace(os.sep, "/")
+            if not name.startswith(fast) or not name.endswith(".class"):
+                continue
+            kept = base + name[len(fast):]
+            if kept in have:
+                with open(file, "rb") as f:
+                    if members(f.read(), fast.encode(), base.encode()) <= members(built.read(kept), b"", b""):
+                        names[name[:-6].encode()] = kept[:-6].encode()
+    for path in list(files):
+        if path.replace(os.sep, "/")[:-6].encode() in names:
+            del files[path]
+        elif names and path.endswith(".class"):
+            with open(files[path], "rb") as f:
+                data = f.read()
+            with open(files[path], "wb") as f:
+                f.write(renamed(data, names))
 
 
 def lower(module, java, found):
@@ -151,7 +237,8 @@ def lower(module, java, found):
         # Only what this checkout builds and the game: the JDK's command line cannot hold every library
         seen = [javac.view(m) for m in found] + [e for e in module["classpath"]
                                                  if os.path.exists(e) and (norm(e).startswith(norm(ROOT)) or "neoform" in e)]
-        done = subprocess.run([java, "-cp", os.pathsep.join(classpath), "xyz.wagyourtail.jvmdg.cli.Main", "-q",
+        done = subprocess.run([java, "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", "-cp", os.pathsep.join(classpath),
+                               "xyz.wagyourtail.jvmdg.cli.Main", "-q",
                                "-a", api, "-c", str(target + 44),
                                "downgrade", "-t", given, "-", "-cp", os.pathsep.join(seen),
                                "shade", "-p", prefix(module), "-d", api8, "-t", "-", made], capture_output=True, text=True)
@@ -159,16 +246,20 @@ def lower(module, java, found):
             raise javac.Failed("the downgrade failed:\n" + done.stdout + done.stderr)
         written = newer_classes(module)
         results = set(tests.listing(made))
+        files = {}
+        for path in results:
+            # A stub only some Javas need comes out under META-INF/versions, which nothing here reads: Gradle's jar has
+            # it at its plain path
+            plain = re.sub(r"^META-INF.versions.\d+.", "", path)
+            if plain == path or plain not in results:
+                files[plain] = os.path.join(made, path)
+        if lowered:
+            adopt_stubs(files, lowered["jar"], lowered["shade"])
         with javac.publishing():
-            for path in results:
-                # A stub only some Javas need comes out under META-INF/versions, which nothing here reads: Gradle's jar
-                # has it at its plain path
-                plain = re.sub(r"^META-INF.versions.\d+.", "", path)
-                if plain != path and plain in results:
-                    continue
+            for plain, source in files.items():
                 target_file = os.path.join(out, plain)
                 os.makedirs(os.path.dirname(target_file), exist_ok=True)
-                shutil.copy2(os.path.join(made, path), target_file)
+                shutil.copy2(source, target_file)
                 if plain in written:  # dated as its source, so an unchanged class is not downgraded again
                     os.utime(target_file, ns=(written[plain], written[plain]))
     finally:
