@@ -1,5 +1,7 @@
 package com.crystalgraphics.world.placement.client;
 
+import com.crystalgraphics.world.placement.CgPlacement;
+import java.util.function.Consumer;
 import com.crystalgraphics.render.scene.component.CgCanvasPainter;
 import com.crystalgraphics.api.font.CgFont;
 import com.crystalgraphics.api.font.CgFontStyle;
@@ -54,6 +56,8 @@ public final class CgPlacing {
     private double last = Double.NaN;
     private boolean live;
     @Nullable
+    private Consumer<CgPlacement> shows;
+    @Nullable
     private final Object level = CgLevels.clientLevel();
 
     private CgPlacing(CgPlacementSession session, CgCanvasPainter preview) {
@@ -92,6 +96,19 @@ public final class CgPlacing {
     }
 
     /** The world aims are traced through now. */
+    /**
+     * Hands {@code each} where the held thing is shown, every frame: for showing the thing itself there, not a picture
+     * of it. Render thread.
+     *
+     * <pre>{@code
+     * CgPlacing.hold(what, (canvas, w, h) -> {}).shows(panel::at);
+     * }</pre>
+     */
+    public CgPlacing shows(Consumer<CgPlacement> each) {
+        shows = Objects.requireNonNull(each, "each");
+        return this;
+    }
+
     public static CgCollisionWorld world() {
         return world.get();
     }
@@ -115,6 +132,8 @@ public final class CgPlacing {
         CgEye eye = CgEye.of(camera);
         session.update(dt, world.get(), eye.x(), eye.y(), eye.z(), eye.yaw(), eye.pitch());
         if (ghost == null) return;
+        CgPlacement at = session.shown();
+        if (shows != null && at != null) shows.accept(at);
         if (live) ghost.repaint();
         ghost.show(session, eye.x(), eye.y(), eye.z());
     }
