@@ -1,5 +1,6 @@
 package com.crystalgraphics.world.placement.client;
 
+import com.crystalgraphics.platform.input.CgInput;
 import com.crystalgraphics.platform.input.CgInputListener;
 import com.crystalgraphics.platform.input.CgInputStage;
 import com.crystalgraphics.platform.input.CgKeyCodes;
@@ -46,7 +47,12 @@ public final class CgPlacementControls implements CgInputListener, AutoCloseable
     }
 
     public void update() {
-        if (over() && held == 0) close();
+        if (!over()) return;
+        // A screen opened on the press takes the release, so ask whether the button is still down
+        for (int button = PLACE; button <= CANCEL; button++) {
+            if ((held & 1 << button) != 0 && !CgInput.isMouseDown(button)) held &= ~(1 << button);
+        }
+        if (held == 0) close();
     }
 
     /** True once it listens to nothing. */

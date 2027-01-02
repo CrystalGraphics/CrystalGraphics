@@ -2,6 +2,8 @@ package com.crystalgraphics.world.placement;
 
 import com.crystalgraphics.collision.CgCollisionWorld;
 import com.crystalgraphics.job.reply.CgReply;
+import com.crystalgraphics.platform.CgPlatform;
+import com.crystalgraphics.platform.input.CgInput;
 import com.crystalgraphics.platform.input.CgInputStage;
 import com.crystalgraphics.platform.input.CgKeyCodes;
 import com.crystalgraphics.platform.input.CgSystemInput;
@@ -11,7 +13,12 @@ import com.crystalgraphics.world.placement.client.CgPlacementControls;
 import com.crystalgraphics.world.placement.session.CgPlaced;
 import com.crystalgraphics.world.placement.session.CgPlacementSession;
 import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
+
+import java.lang.reflect.Proxy;
+import java.util.HashSet;
+import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -34,9 +41,20 @@ public class CgPlacementControlsTest {
 
     private final CgPlacementControls controls = CgPlacementControls.attach(session);
 
+    private static final Set<Integer> DOWN = new HashSet<>();
+
+    @Before
+    public void mouse() {
+        DOWN.clear();
+        CgPlatform.provide(CgInput.HOST, (CgInput.Host) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[] {CgInput.Host.class}, (proxy, method, args) -> method.getName().equals("isMouseDown")
+                        ? (Object) DOWN.contains((Integer) args[0]) : method.invoke(CgInput.Host.NONE, args)));
+    }
+
     @After
     public void detach() {
         controls.close();
+        CgPlatform.provide(CgInput.HOST, CgInput.Host.NONE);
     }
 
     private void frame() {
@@ -45,6 +63,8 @@ public class CgPlacementControlsTest {
     }
 
     private static boolean button(int button, boolean down) {
+        if (down) DOWN.add(button);
+        else DOWN.remove(button);
         return CgInputStage.WORLD.mouseButton(new CgSystemInput.Mouse.Event(0, 0, 0, 0, button, down, 0, 0));
     }
 
@@ -88,6 +108,17 @@ public class CgPlacementControlsTest {
         assertTrue(key(CgKeyCodes.KEY_ESCAPE, true));
         assertEquals(CgPlacementSession.State.CANCELLED, session.state());
         assertEquals(0, placed);
+        controls.update();
+        assertTrue(controls.closed());
+    }
+
+    @Test
+    public void aReleaseAScreenTookStillLetsGo() {
+        frame();
+        assertTrue(button(1, true));
+        controls.update();
+        assertFalse("the button is still down", controls.closed());
+        DOWN.clear();   // released over the screen that opened, which hears it instead
         controls.update();
         assertTrue(controls.closed());
     }
