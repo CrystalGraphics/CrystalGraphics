@@ -16,6 +16,8 @@ import com.crystalgraphics.frame.CgWorldSubsystem;
 import com.crystalgraphics.render.scene.component.CgDecalComponent;
 import com.crystalgraphics.render.scene.component.CgDynamicComponent;
 import com.crystalgraphics.render.scene.component.CgTextComponent;
+import com.crystalgraphics.render.scene.component.CgCanvasComponent;
+import com.crystalgraphics.render.scene.component.CgCanvasPainter;
 import com.crystalgraphics.render.scene.component.CgQuadComponent;
 import com.crystalgraphics.render.scene.component.CgHazeComponent;
 import com.crystalgraphics.render.scene.component.CgPostVolume;
@@ -199,6 +201,18 @@ public final class CgScene {
      */
     public CgTextComponent text(String text) {
         return primitives.text(text);
+    }
+
+    /**
+     * A painting standing in the world until removed, drawn by the 2D canvas straight into the scene: a sign, a plate.
+     *
+     * <pre>{@code
+     * scene.canvas((canvas, w, h) -> canvas.box(0, 0, w, h).fill(0xC0101418).radius(12).draw())
+     *         .size(2f, 1f).at(x, y, z).rotation(facing).spawn();
+     * }</pre>
+     */
+    public CgCanvasComponent canvas(CgCanvasPainter painter) {
+        return primitives.canvas(painter);
     }
 
     /**

@@ -571,6 +571,16 @@ public final class CgFrameBuilder {
             int last = -1;
             for (int i = 0; i < list.size(); i++) {
                 int c = list.at(i);
+                CgDrawChunk chunk = list.paintedChunk(c);
+                if (chunk != null) {
+                    // Painted draws in a row under one pipeline and bindings are one instanced draw: order holds
+                    int d = list.paintedDraw(c);
+                    if (b < 0 || !packPainted(frame, packed, b, chunk, d, true)) {
+                        packPainted(frame, packed, ++b, chunk, d, false);
+                    }
+                    last = -1;
+                    continue;
+                }
                 if (last >= 0 && list.merges(last, c)) {
                     packIds(frame, packed, b, list, c, base);
                     continue;
@@ -624,6 +634,43 @@ public final class CgFrameBuilder {
             packed.draws += list.size();
         }
         packed.count = b + 1;
+    }
+
+    /**
+     * Draw {@code d} of a painting's chunk as batch {@code b}: begun there, or ({@code join}) appended to it where the
+     * batch draws the same way and ends where these records begin. Answers whether it did.
+     */
+    private static boolean packPainted(CgFrame frame, CgFrame.Raster packed, int b, CgDrawChunk chunk, int d, boolean join) {
+        CgInstanceKind k = chunk.kind(d);
+        int ki = k.ordinal(), floats = k.floats();
+        int binding = frame.bindings.add(chunk.binding(d));
+        if (join) {
+            if (packed.pipeline[b] != chunk.pipeline(d) || packed.binding[b] != binding || packed.kind[b] != ki
+                    || packed.mesh[b] != chunk.mesh(d) || packed.submesh[b] != chunk.rangeSubmesh(d)
+                    || packed.rangeFirst[b] != chunk.rangeFirst(d) || packed.rangeCount[b] != chunk.rangeCount(d)
+                    || (packed.first[b] + packed.instances[b]) * floats != frame.instanceFloats[ki]) {
+                return false;
+            }
+        } else {
+            packed.pipeline[b] = chunk.pipeline(d);
+            packed.binding[b] = binding;
+            packed.kind[b] = ki;
+            packed.reads |= CgPipeline.byId(chunk.pipeline(d)).engineBuffers();
+            packed.mesh[b] = chunk.mesh(d);
+            packed.submesh[b] = chunk.rangeSubmesh(d);
+            packed.rangeFirst[b] = chunk.rangeFirst(d);
+            packed.rangeCount[b] = chunk.rangeCount(d);
+            packed.scissor[b] = CgRasterPass.INHERIT;
+            packed.group[b] = -1;
+            packed.first[b] = frame.instanceFloats[ki] / floats;
+        }
+        int length = chunk.instances(d) * floats;
+        frame.reserve(ki, length);
+        System.arraycopy(chunk.data(k), chunk.first(d) * floats, frame.instances[ki], frame.instanceFloats[ki], length);
+        frame.instanceFloats[ki] += length;
+        packed.kinds |= 1 << ki;
+        packed.instances[b] += chunk.instances(d);
+        return true;
     }
 
     /** Command {@code c}'s ids into the frame's id stream as batch {@code b}'s next instances, each with its material's slot. */

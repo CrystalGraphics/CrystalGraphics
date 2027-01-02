@@ -1,5 +1,6 @@
 package com.crystalgraphics.render.scene.renderer;
 
+import com.crystalgraphics.render.ui.property.CgPalette;
 import com.crystalgraphics.render.ui.CgCanvasTables;
 import com.crystalgraphics.render.ui.element.CgQuadRecord;
 
@@ -470,7 +471,7 @@ public final class CgSceneTextRenderer {
         /** Copies {@code n} records to {@code at}, each naming label {@code label}. */
         void write(int at, float[] records, int n, int label) {
             System.arraycopy(records, 0, mirror, at * RECORD, n * RECORD);
-            float node = label;
+            float node = CgPalette.pack(label, 0);
             for (int o = at * RECORD + NODE, end = (at + n) * RECORD; o < end; o += RECORD) mirror[o] = node;
             dirty(at, at + n);
         }

@@ -97,7 +97,7 @@ public enum CgInstanceKind {
                 // The clip-table entry this quad is drawn under, 0 for none -- in the same padding. @see CgClipTree
                 .float_("clip")
                 // Its spatial and effect nodes, CgPalette.pack'd -- the last of that padding. @see CgPalette
-                .float_("node")
+                .uint("node")
                 // -- per-instance CUSTOM slots, whatever a consumer needs them to mean --------------
                 // The same shape CgObjectData gives the render pipeline (custom0..custom3, read through
                 // CG_OBJECT_CUSTOM*), for the same reason: a material that needs per-instance parameters
@@ -131,7 +131,7 @@ public enum CgInstanceKind {
                 .builder("UiElement", CgBufferLayout.MemoryLayout.STD430)
                 .vec4("rect").vec4("uv").uvec4("radii").uvec4("borderColor")
                 .uint("widthsTR").uint("widthsBL").uint("color").uint("flags")
-                .float_("node").uint("clip").uint("fadeBoost").uint("paint")
+                .uint("node").uint("clip").uint("fadeBoost").uint("paint")
                 .build();
     }
 
@@ -156,7 +156,7 @@ public enum CgInstanceKind {
                 // The CgClipTree entry the primitive is drawn under, 0 for none.
                 .float_("clip")
                 // Its spatial and effect nodes, CgPalette.pack'd. @see CgPalette
-                .float_("node")
+                .uint("node")
                 .build();
     }
 }

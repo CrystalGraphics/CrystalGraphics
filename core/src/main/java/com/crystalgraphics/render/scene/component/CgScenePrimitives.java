@@ -80,6 +80,8 @@ public final class CgScenePrimitives {
     final List<CgSceneCaptureComponent> captures = new ArrayList<>();
     /** Its spawned text components, by slot, null a free one: what its text renderer reads. */
     private final List<CgTextComponent> texts = new ArrayList<>();
+    private final List<CgCanvasComponent> canvases = new ArrayList<>();
+    private final List<CgCanvasComponent> canvasView = Collections.unmodifiableList(canvases);
     private final List<CgTextComponent> textView = Collections.unmodifiableList(texts);
     private final List<CgLineBatchComponent> lineBatches = new ArrayList<>();
     private final List<CgLineBatchComponent> lineView = Collections.unmodifiableList(lineBatches);
@@ -266,6 +268,31 @@ public final class CgScenePrimitives {
             if (c.due()) c.capture();
         }
         for (int i = 0; i < pictures.size(); i++) pictures.get(i).updatePicture(pictureCanvas);
+    }
+
+    /** A painting showing what {@code painter} draws. */
+    public CgCanvasComponent canvas(CgCanvasPainter painter) {
+        return new CgCanvasComponent(this, painter);
+    }
+
+    /** Its spawned canvases by slot, a free slot null: what its renderer paints among the translucent draws. */
+    public List<CgCanvasComponent> canvases() {
+        return canvasView;
+    }
+
+    int holdCanvas(CgCanvasComponent canvas) {
+        int free = canvases.indexOf(null);
+        if (free >= 0) {
+            canvases.set(free, canvas);
+            return free;
+        }
+        canvases.add(canvas);
+        return canvases.size() - 1;
+    }
+
+    void dropCanvas(int slot) {
+        canvases.set(slot, null);
+        while (!canvases.isEmpty() && canvases.get(canvases.size() - 1) == null) canvases.remove(canvases.size() - 1);
     }
 
     /** A text component reading {@code text}, in its default font. */

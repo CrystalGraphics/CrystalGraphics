@@ -30,8 +30,8 @@ import com.crystalgraphics.render.shader.CgBindingModel;
  *   <li>Node worlds are in the recording's root space. A pass into a layer names its view ({@code CgRasterPass.view}):
  *       the layer's origin in root space and the node it moves with, so a moved window carries its layer's
  *       composite and leaves what is inside the layer where it was drawn.</li>
- *   <li>A record names both of its nodes in one float, {@link #pack}: spatial plus
- *       {@value CgSpatialTree#MAX_NODES} times effect.</li>
+ *   <li>A record names both of its nodes in one {@code uint}, {@link #pack}: spatial in the low 16 bits, effect
+ *       above.</li>
  *   <li>Node 0 is the pass's own space at opacity 1, and a shader never reads its entry: the root costs nothing.</li>
  *   <li>A built frame keeps its own copy of the trees, through its frozen {@code CgCanvasTables} ({@link #copyFrom}), so the recording may be reset once built.</li>
  * </ul>
@@ -52,6 +52,12 @@ public final class CgPalette {
             .vec4("fromRoot0").vec4("fromRoot1")
             .vec4("effect")
             .build();
+    /** Where a node's plane is read: {@code PaletteEntry.toRoot0.w} names it, 1-based. */
+    public static final String PLANE_MACRO_NAME = "PALETTE_PLANE_DATA";
+    public static final CgBindingModel.Slot PLANE_SLOT = CgBindingModel.token("palette_plane");
+    private static final CgBufferLayout PLANE_FORMAT = CgBufferLayout.builder("PalettePlane", CgBufferLayout.MemoryLayout.STD430)
+            .vec4("u").vec4("v").vec4("origin")
+            .build();
     private static final CgBufferLayout PASS_FORMAT = CgBufferLayout.builder("PalettePass", CgBufferLayout.MemoryLayout.STD430)
             .vec4("toTarget0").vec4("toTarget1")
             .vec4("fromFragment0").vec4("fromFragment1")
@@ -59,6 +65,11 @@ public final class CgPalette {
 
     private static CgShaderBuffer buffer;
     private static CgShaderBuffer passBuffer;
+    private static CgShaderBuffer planeBuffer;
+    @Nullable
+    private static CgPalette planesUploaded;
+    private static int planesStamp = -1;
+    private static long planesFrame = -1;
     /** What the buffers hold now: a palette at which stamp this frame; a pass view this frame. */
     @Nullable
     private static CgPalette uploaded;
@@ -107,19 +118,55 @@ public final class CgPalette {
         return passBuffer;
     }
 
-    /** A record's {@code node} field: both of its nodes in one float, exact for every node a tree allows. */
+    /** The buffer holding the planes nodes stand on. */
+    public static CgShaderBuffer planeBuffer() {
+        if (planeBuffer == null) {
+            planeBuffer = CgShaderBufferRegistry.get()
+                    .getOrCreateInternal("CgPalettePlane", PLANE_FORMAT, PLANE_SLOT, CgBufferLifetime.FRAME);
+        }
+        return planeBuffer;
+    }
+
+    /** Uploads its planes unless the buffer already holds them this frame, answering the buffer a pass states. */
+    public CgShaderBuffer preparePlanes() {
+        CgShaderBuffer target = planeBuffer();
+        long frame = CgFrameRing.frame();
+        if (planesUploaded != this || planesStamp != stamp || planesFrame != frame) {
+            int planes = Math.max(1, spatial.planeCount());
+            CgBufferWriter w = target.beginWrite(planes);
+            for (int p = 1; p <= planes; p++) {
+                boolean held = p <= spatial.planeCount();
+                w.beginRecord()
+                        .vec4("u", held ? spatial.planeValue(p, 0) : 0f, held ? spatial.planeValue(p, 1) : 0f,
+                                held ? spatial.planeValue(p, 2) : 0f, 0f)
+                        .vec4("v", held ? spatial.planeValue(p, 3) : 0f, held ? spatial.planeValue(p, 4) : 0f,
+                                held ? spatial.planeValue(p, 5) : 0f, 0f)
+                        .vec4("origin", held ? spatial.planeValue(p, 6) : 0f, held ? spatial.planeValue(p, 7) : 0f,
+                                held ? spatial.planeValue(p, 8) : 0f, 0f);
+                target.endRecord();
+            }
+            target.endWrite();
+            planesUploaded = this;
+            planesStamp = stamp;
+            planesFrame = frame;
+        }
+        target.flush();
+        return target;
+    }
+
+    /** A record's {@code node} field: both of its nodes as one {@code uint}'s bits, carried in a float. */
     public static float pack(int spatial, int effect) {
-        return spatial + effect * (float) CgSpatialTree.MAX_NODES;
+        return Float.intBitsToFloat(spatial | effect << 16);
     }
 
     /** The spatial node of a record's {@code node} field: the inverse of {@link #pack}'s first half. */
     public static int spatialOf(float node) {
-        return (int) node % CgSpatialTree.MAX_NODES;
+        return Float.floatToRawIntBits(node) & 0xFFFF;
     }
 
     /** The effect node of a record's {@code node} field: the inverse of {@link #pack}'s second half. */
     public static int effectOf(float node) {
-        return (int) node / CgSpatialTree.MAX_NODES;
+        return Float.floatToRawIntBits(node) >>> 16;
     }
 
     /** Makes this the palette of a recording with these trees, changed by {@code values} (null for none). */
@@ -134,8 +181,15 @@ public final class CgPalette {
         identity(recorded, 0);
         for (int n = 1; n < nodes; n++) {
             for (int i = 0; i < 6; i++) local[i] = spatial.local(n, i);
-            compose(recorded, spatial.parent(n) * 6, local, 0, recorded, n * 6);
+            place(recorded, n);
         }
+    }
+
+    /** Node {@code n}'s affine into its root from {@link #local}: a plane's own node is a root. */
+    private void place(float[] into, int n) {
+        int parent = spatial.parent(n);
+        if (spatial.plane(n) != spatial.plane(parent)) System.arraycopy(local, 0, into, n * 6, 6);
+        else compose(into, parent * 6, local, 0, into, n * 6);
     }
 
     public CgSpatialTree spatial() {
@@ -234,7 +288,7 @@ public final class CgPalette {
             for (int n = 1; n < nodes; n++) {
                 for (int i = 0; i < 6; i++) local[i] = spatial.local(n, i);
                 values.apply(n, local, 0, local, 0);
-                compose(world, spatial.parent(n) * 6, local, 0, world, n * 6);
+                place(world, n);
             }
         }
         int groups = effects.count();
@@ -259,7 +313,7 @@ public final class CgPalette {
             // A singular node maps everything to nothing on the way back: zeros, as a clip under it cuts all
             if (!invert(m, 0, inv, 0)) Arrays.fill(inv, 0, 6, 0f);
             w.beginRecord()
-                    .vec4("toRoot0", m[0], m[2], m[4], 0f)
+                    .vec4("toRoot0", m[0], m[2], m[4], n < spatial.count() ? spatial.plane(n) : 0f)
                     .vec4("toRoot1", m[1], m[3], m[5], 0f)
                     .vec4("fromRoot0", inv[0], inv[2], inv[4], 0f)
                     .vec4("fromRoot1", inv[1], inv[3], inv[5], 0f)

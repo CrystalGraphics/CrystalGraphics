@@ -1,6 +1,6 @@
 // Curve: the canvas's strokes, triangles and cells (CgCurveRecords), one instance each, its unit quad grown to the
 // control hull's bounds. Each fragment's point is from gl_FragCoord under the 2D camera, so a tessellated fill's cells
-// agree. The colour runs along the stroke (t); premultiplied out, as every ui material.
+// agree; on a plane it is the quad's varying, and everything is measured in the pixels the plane covers there. The colour runs along the stroke (t); premultiplied out, as every ui material.
 Primitive { Queue Transparent }
 EngineBuffers { curve clip }
 
@@ -26,12 +26,22 @@ void vertex(out v2f o) {
         return;
     }
     o.ends = vec4(0.0);
-    o.point = vec2(0.0);
-    gl_Position = cg_ProjMatrix * cg_ViewMatrix * vec4(CG_CURVE_WORLD_POS, 1.0);
+    vec3 root = CG_CURVE_WORLD_POS;
+    o.point = root.xy;
+    if (cg_node_plane(CG_CURVE_NODE) != 0) {
+        // The quad's pad is a pixel of the target; on a plane a pixel is more or fewer units
+        float pixels = cg_spatial_pixels(CG_CURVE_NODE, (CG_CURVE_P0.xy + CG_CURVE_P2.xy) * 0.5,
+                cg_ProjMatrix * cg_ViewMatrix, cg_Resolution);
+        root.xy += (CG_VERTEX_CORNER * 2.0 - 1.0) * CG_CURVE_PAD * max(1.0 / pixels - 1.0, 0.0);
+        o.point = root.xy;
+    }
+    gl_Position = cg_ProjMatrix * cg_ViewMatrix * vec4(cg_spatial_lift(CG_CURVE_NODE, root), 1.0);
 }
 
 void fragment(in v2f i, out vec4 fragColor) {
     // Before any discard: it takes derivatives
+    cg_plane_fragment(CG_CURVE_NODE, i.point);
+    float _cg_plane = cg_PlanePoint.z > 0.5 ? 1.0 / max(length(fwidth(i.point)) * 0.70710678, 1e-4) : 1.0;
     float _cg_clip = CG_CLIP_CURVE_COVERAGE;
     mat4 _cg_camera = cg_ProjMatrix * cg_ViewMatrix;
     vec2 _cg_ndc = gl_FragCoord.xy / cg_Resolution * 2.0 - 1.0;
@@ -44,9 +54,14 @@ void fragment(in v2f i, out vec4 fragColor) {
         _cg_a = i.ends.xy;
         _cg_c = i.ends.zw;
         _cg_b = (_cg_a + _cg_c) * 0.5;
+    } else if (cg_PlanePoint.z > 0.5) {
+        _cg_p = i.point;
     }
-    float _cg_cover = curve_instance_coverage(_cg_p, _cg_a, _cg_b, _cg_c,
-            CG_CURVE_WIDTHS, CG_CURVE_FEATHER, int(CG_CURVE_FLAGS + 0.5), CG_CURVE_GRADIENT, _cg_t);
+    // A cell's widths are a point and a stroke's are lengths: both scale with the rest
+    vec4 _cg_gradient = CG_CURVE_GRADIENT;
+    float _cg_cover = curve_instance_coverage(_cg_p * _cg_plane, _cg_a * _cg_plane, _cg_b * _cg_plane,
+            _cg_c * _cg_plane, CG_CURVE_WIDTHS * _cg_plane, CG_CURVE_FEATHER * _cg_plane, int(CG_CURVE_FLAGS + 0.5),
+            vec4(_cg_gradient.xy * _cg_plane, _cg_gradient.zw / _cg_plane), _cg_t);
     CgUiInput _cg_ui;
     _cg_ui.param = vec2(_cg_t, 0.0);
     _cg_ui.uv = _cg_ui.param;

@@ -14,9 +14,12 @@ import java.util.Arrays;
  * }</pre>
  *
  * <p>A material opts in: {@code CG_QUAD_OPACITY} or {@code CG_CURVE_OPACITY} is the record's group opacity, and one
- * that does not read it draws at full opacity. At most {@link CgSpatialTree#MAX_NODES}; one thread at a time.</p>
+ * that does not read it draws at full opacity. At most {@link #MAX_NODES}; one thread at a time.</p>
  */
 public final class CgEffectTree {
+
+    /** Effect nodes a recording may have: {@code CgPalette.pack} holds no more without its bits reading as a NaN. */
+    public static final int MAX_NODES = 16384;
 
     private int count = 1;
     private int[] parents = new int[16];
@@ -29,8 +32,8 @@ public final class CgEffectTree {
     /** A group under {@code parent} drawn at {@code opacity}. */
     public int add(int parent, float opacity) {
         if (parent < 0 || parent >= count) throw new IllegalArgumentException("no effect node " + parent);
-        if (count == CgSpatialTree.MAX_NODES) {
-            throw new IllegalStateException("a recording has at most " + CgSpatialTree.MAX_NODES + " effect nodes");
+        if (count == MAX_NODES) {
+            throw new IllegalStateException("a recording has at most " + MAX_NODES + " effect nodes");
         }
         if (count == parents.length) {
             parents = Arrays.copyOf(parents, count * 2);

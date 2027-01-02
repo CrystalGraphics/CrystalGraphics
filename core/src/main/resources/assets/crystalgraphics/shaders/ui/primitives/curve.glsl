@@ -16,9 +16,10 @@
 // The points are in the record's spatial node's space, read in the pass's target through the palette (palette.glsl);
 // a width grows with the node's scale.
 #define CG_CURVE_NODE (CURVE_DATA(CG_INSTANCE_ID).node)
-#define CG_CURVE_P0 cg_spatial_point(CG_CURVE_NODE, CURVE_DATA(CG_INSTANCE_ID).p0)
-#define CG_CURVE_P1 cg_spatial_point(CG_CURVE_NODE, CURVE_DATA(CG_INSTANCE_ID).p1)
-#define CG_CURVE_P2 cg_spatial_point(CG_CURVE_NODE, CURVE_DATA(CG_INSTANCE_ID).p2)
+// In the node's root space (cg_spatial_root): the target's pixels, or a plane's units. A world stroke is never on a plane.
+#define CG_CURVE_P0 cg_curve_point(CG_CURVE_NODE, CURVE_DATA(CG_INSTANCE_ID).p0)
+#define CG_CURVE_P1 cg_curve_point(CG_CURVE_NODE, CURVE_DATA(CG_INSTANCE_ID).p1)
+#define CG_CURVE_P2 cg_curve_point(CG_CURVE_NODE, CURVE_DATA(CG_INSTANCE_ID).p2)
 #define CG_CURVE_COLOR0 (CURVE_DATA(CG_INSTANCE_ID).color0)
 #define CG_CURVE_COLOR1 (CURVE_DATA(CG_INSTANCE_ID).color1)
 #define CG_CURVE_WIDTHS cg_curve_widths(CG_CURVE_NODE, CURVE_DATA(CG_INSTANCE_ID).widths, CURVE_DATA(CG_INSTANCE_ID).flags)
@@ -63,16 +64,20 @@ vec4 cg_curve_world_vertex(mat4 camera, vec3 p0, vec3 p1, float pad, vec2 corner
 }
 #endif
 
+vec3 cg_curve_point(uint node, vec3 p) {
+    return vec3(cg_spatial_root(node, p.xy), p.z);
+}
+
 // A cell (CgCurveRecords.FLAG_CELL, 256) keeps its fourth corner in widths: a point, not a length.
 bool cg_curve_is_cell(float flags) {
     return (int(flags + 0.5) & 256) != 0;
 }
-vec2 cg_curve_widths(float node, vec2 widths, float flags) {
-    if (cg_curve_is_cell(flags)) return cg_spatial_point(node, vec3(widths, 0.0)).xy;
+vec2 cg_curve_widths(uint node, vec2 widths, float flags) {
+    if (cg_curve_is_cell(flags)) return cg_spatial_root(node, widths);
     return widths * cg_spatial_scale(node);
 }
-vec4 cg_curve_gradient(float node, vec4 gradient) {
-    return vec4(cg_spatial_point(node, vec3(gradient.xy, 0.0)).xy, cg_spatial_covector(node, gradient.zw));
+vec4 cg_curve_gradient(uint node, vec4 gradient) {
+    return vec4(cg_spatial_root(node, gradient.xy), cg_spatial_covector(node, gradient.zw));
 }
 // How far the stroke reaches past the hull. sqrt(2): a square cap's corner on a diagonal stroke reaches that far along
 // one axis of this axis-aligned box. An arrow cap (3, either end) reaches 6 half-widths, CG_STROKE_ARROW_LENGTH: a

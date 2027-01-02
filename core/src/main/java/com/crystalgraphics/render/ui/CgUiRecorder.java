@@ -1,5 +1,7 @@
 package com.crystalgraphics.render.ui;
 
+import java.util.function.Consumer;
+import com.crystalgraphics.api.state.CgDepthState;
 import com.crystalgraphics.render.draw.CgPassConstants;
 import com.crystalgraphics.render.graph.CgDepthAccess;
 import com.crystalgraphics.platform.gl.driver.GLC;
@@ -114,6 +116,18 @@ public final class CgUiRecorder {
      */
     @Nullable
     public Runnable beforeLand;
+
+    /** Where chunks go instead of a pass; null to record passes. */
+    @Nullable private Consumer<CgDrawChunk> paintings;
+    private final Map<CgPipeline, CgPipeline> paintingForms = new IdentityHashMap<>();
+
+    /**
+     * Hands each finished chunk to {@code into}, opening no pass: what stands on a plane in a scene, depth-tested and
+     * never writing depth. Kept across {@link #begin} and {@link #end}; null records passes again.
+     */
+    public void paintings(@Nullable Consumer<CgDrawChunk> into) {
+        paintings = into;
+    }
 
     /** Records later elements into {@code target} in {@code recording}, seen through {@code camera}. */
     public void begin(CgRecording recording, CgGraphTexture target, CgLoad load, CgCamera camera) {
@@ -243,8 +257,7 @@ public final class CgUiRecorder {
                 break;
             }
         }
-        pass.add(sealed);
-        keep(sealed);
+        landed(sealed);
     }
 
     /** A copy of {@code source} in {@code spatial}, to rewrite and {@link #add}: {@link CgChunkBuilder#copy}. */
@@ -261,6 +274,7 @@ public final class CgUiRecorder {
 
     /** Declares that the open pass's draws may sample a copy of what it has drawn: before the draws that do. */
     private void copyBehind() {
+        if (paintings != null) throw new IllegalStateException("a blend mode has no form on a plane");
         if (passCopies) return;
         pass.readsColor(target);
         passCopies = true;
@@ -315,11 +329,22 @@ public final class CgUiRecorder {
         if (pipeline != null && layered && material.material().state().blend() != CgBlendMode.PLUS) {
             pipeline = layerForm(pipeline);
         }
+        if (pipeline != null && paintings != null) pipeline = paintingForm(pipeline);
         CgMaterialBindings drawn = proxy.bindings();
         // An element's array is the primitive's second texture; text's atlas, an array, is its first
         int slot = kind == CgInstanceKind.ELEMENT && texture != null && texture.isArray() ? CgUiElements.ARRAY_SLOT
                 : CgUiElements.IMAGE_SLOT;
         binding = texture != null ? drawn.with(slot, texture, sampler) : drawn;
+    }
+
+    /** {@code pipeline} tested against the scene's depth, which a canvas's own draws never are. */
+    private CgPipeline paintingForm(CgPipeline pipeline) {
+        CgPipeline form = paintingForms.get(pipeline);
+        if (form == null) {
+            form = pipeline.withState(pipeline.state().withDepth(CgDepthState.TEST_ONLY));
+            paintingForms.put(pipeline, form);
+        }
+        return form;
     }
 
     /** {@code pipeline} under its blend's layer form; a blend with none (a multiply) cannot land in a layer. */
@@ -349,14 +374,12 @@ public final class CgUiRecorder {
         openPass();
         if (chunkReadsBehind) copyBehind();
         chunkReadsBehind = false;
-        CgDrawChunk sealed = chunk.end();
-        pass.add(sealed);
-        keep(sealed);
+        landed(chunk.end());
     }
 
     /** Opens a pass on the target now, if none is open: what a paint chunk starts inside. */
     public void openPass() {
-        if (pass != null) return;
+        if (pass != null || paintings != null) return;
         pass = recording.raster("ui").color(target, load).camera(camera).order(CgOrder.LOOKBACK);
         if (traceOwner != null) pass.owner(traceOwner);
         if (sceneDepth != null) pass.depth(sceneDepth, CgLoad.load(), CgDepthAccess.READ);
@@ -367,6 +390,12 @@ public final class CgUiRecorder {
         load = CgLoad.load();
         passes++;
         CgTrace.add(CgChannels.GL, PASSES, 1);
+    }
+
+    private void landed(CgDrawChunk sealed) {
+        if (paintings != null) paintings.accept(sealed);
+        else pass.add(sealed);
+        keep(sealed);
     }
 
     private void keep(CgDrawChunk sealed) {

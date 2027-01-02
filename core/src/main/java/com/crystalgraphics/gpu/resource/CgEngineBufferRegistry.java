@@ -125,9 +125,10 @@ public final class CgEngineBufferRegistry {
         // The current pass's map from root space into its target, which the palette's nodes compose with; last, so the
         // tokens before it keep their bindings, and required by the palette in its place.
         register("palette_pass", CgPalette::passBuffer, CgPalette.PASS_MACRO_NAME, null);
+        register("palette_plane", CgPalette::planeBuffer, CgPalette.PLANE_MACRO_NAME, null);
         Provider palette = PROVIDERS.get("palette");
         PROVIDERS.replace("palette", new Provider(palette.token(), palette.buffer(), palette.macroName(),
-                palette.envPath(), List.of("palette_pass"), palette.generated(), palette.perDraw(), palette.properties()));
+                palette.envPath(), List.of("palette_pass", "palette_plane"), palette.generated(), palette.perDraw(), palette.properties()));
     }
 
     private CgEngineBufferRegistry() {}

@@ -25,8 +25,8 @@ import java.util.Arrays;
  */
 public final class CgPropertyValues {
 
-    /** Nodes a recording's tree may have: a record packs its spatial and effect nodes into one float. */
-    public static final int MAX_NODES = 4096;
+    /** Spatial nodes a recording's tree may have: a record packs one into 16 bits beside its effect node. */
+    public static final int MAX_NODES = 65536;
 
     private static final byte NONE = 0, TRANSLATE = 1, TRANSFORM = 2;
 

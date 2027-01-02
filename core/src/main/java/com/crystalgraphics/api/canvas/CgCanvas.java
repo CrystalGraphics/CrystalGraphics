@@ -1,5 +1,6 @@
 package com.crystalgraphics.api.canvas;
 
+import org.joml.Matrix4fc;
 import com.crystalgraphics.render.draw.CgPassConstants;
 import com.crystalgraphics.media.clock.CgMediaTimeline;
 import org.joml.Matrix3fc;
@@ -202,6 +203,7 @@ public final class CgCanvas {
     public CgCanvas begin(CgRecording recording, CgGraphTexture target, CgLoad load, CgCamera camera, float scale) {
         end();
         backdrop.beginTurn();
+        recorder.paintings(null);
         this.recording = Objects.requireNonNull(recording, "recording");
         this.target = Objects.requireNonNull(target, "target");
         this.load = Objects.requireNonNull(load, "load");
@@ -380,6 +382,68 @@ public final class CgCanvas {
     }
 
     // ── State ──────────────────────────────────────────────────────────
+
+    /**
+     * Records later items as paintings for a scene: nothing lands in a pass, each finished chunk is handed to
+     * {@code into}, to be placed among the scene's translucent draws ({@code CgDrawCommands.painted}). Draw on a
+     * {@link #plane} only. Ended by {@link #end}.
+     *
+     * <pre>{@code
+     * canvas.beginPaintings(frame.recording(), frame.target(), frame.camera(), chunk -> commands.painted(chunk, key));
+     * canvas.save();
+     * canvas.plane(toWorld);
+     * canvas.box(0, 0, 200, 100).fill(0xC0101418).radius(12).draw();
+     * canvas.restore();
+     * canvas.end();
+     * }</pre>
+     *
+     * <ul>
+     *   <li>Its draws are depth-tested against the scene and never write it.</li>
+     *   <li>Layers, backdrop filters and blend modes have no form here, and throw.</li>
+     * </ul>
+     */
+    public CgCanvas beginPaintings(CgRecording recording, CgGraphTexture target, CgCamera camera,
+                                   Consumer<CgDrawChunk> into) {
+        begin(recording, target, CgLoad.load(), camera, 1f);
+        recorder.paintings(Objects.requireNonNull(into, "into"));
+        return this;
+    }
+
+    /**
+     * Stands later items on a plane in the world until the matching {@link #restore}: {@code toWorld} carries the
+     * plane's own units, x right and y down, into the space the camera sees. Every 2D call keeps working in those
+     * units, under a transform and a clip stack of their own. Between {@link #save} and {@code restore}.
+     *
+     * <pre>{@code
+     * // 100 units a block, facing +z, its top-left at (x, y, z)
+     * canvas.save();
+     * canvas.plane(new Matrix4f().translation(x, y, z).scale(0.01f, -0.01f, 0.01f));
+     * canvas.box(0, 0, 200, 100).fill(0xC0101418).draw();
+     * canvas.restore();
+     * }</pre>
+     *
+     * <ul>
+     *   <li>Clips from before it do not reach it, and nothing on it snaps to pixels.</li>
+     * </ul>
+     */
+    public CgCanvas plane(Matrix4fc toWorld) {
+        if (recording == null) throw new IllegalStateException("a plane on a canvas that records nowhere");
+        int n = CgCanvasTables.of(recording).spatial().addPlane(toWorld);
+        a = d = 1f;
+        b = c = tx = ty = 0f;
+        base = n;
+        nodeStale = true;
+        clip = 0;
+        clipBase = 0;
+        clipIsRect = true;
+        clipNode = n;
+        clipX0 = clipY0 = -Float.MAX_VALUE;
+        clipX1 = clipY1 = Float.MAX_VALUE;
+        cullX0 = cullY0 = -Float.MAX_VALUE;
+        cullX1 = cullY1 = Float.MAX_VALUE;
+        snap = false;
+        return this;
+    }
 
     /** Pushes the transform, opacity, intensity, clip, pixel snapping and glyph shift; {@link #restore} pops them. */
     public CgCanvas save() {

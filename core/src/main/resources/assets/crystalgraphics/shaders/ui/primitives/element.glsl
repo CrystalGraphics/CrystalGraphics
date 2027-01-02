@@ -64,7 +64,7 @@ vec4 cg_element_unpack(uint argb) {
 }
 
 // The pad, in the element's units, its quad is grown by on each side: a window pixel under its node's scale.
-float cg_element_pad(float node) {
+float cg_element_pad(uint node) {
     return 1.0 / max(cg_spatial_scale(node), 1e-4);
 }
 

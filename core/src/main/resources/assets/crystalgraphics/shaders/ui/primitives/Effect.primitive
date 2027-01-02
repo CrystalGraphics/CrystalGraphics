@@ -25,7 +25,7 @@ RenderState {
 }
 
 // gammaSmall, gammaLarge: text_gamma_terms of the glyph's colour under each CgTextGamma level, constant across the quad
-struct v2f { vec2 _cg_in_uv; vec4 _cg_in_color; float _cg_in_layer; vec2 _cg_in_param; vec4 _cg_in_gammaSmall; vec4 _cg_in_gammaLarge; };
+struct v2f { vec2 _cg_in_uv; vec4 _cg_in_color; float _cg_in_layer; vec2 _cg_in_param; vec4 _cg_in_gammaSmall; vec4 _cg_in_gammaLarge; vec2 _cg_in_root; };
 
 // A retained world label's records are in its label's own space, its node the label's object record
 void vertex(out v2f o) {
@@ -34,8 +34,11 @@ void vertex(out v2f o) {
     vec3 local = QUAD_DATA(CG_INSTANCE_ID).origin + CG_VERTEX_CORNER.x * QUAD_DATA(CG_INSTANCE_ID).right
             + CG_VERTEX_CORNER.y * QUAD_DATA(CG_INSTANCE_ID).up;
     gl_Position = cg_ProjMatrix * (cg_Objects[label].modelMatrix * vec4(local, 1.0));
+    o._cg_in_root = vec2(0.0);
 #else
     gl_Position = cg_ProjMatrix * cg_ViewMatrix * vec4(CG_QUAD_WORLD_POS, 1.0);
+    o._cg_in_root = cg_spatial_root(CG_QUAD_NODE, (QUAD_DATA(CG_INSTANCE_ID).origin
+            + CG_VERTEX_CORNER.x * QUAD_DATA(CG_INSTANCE_ID).right + CG_VERTEX_CORNER.y * QUAD_DATA(CG_INSTANCE_ID).up).xy);
 #endif
     o._cg_in_uv = CG_QUAD_UV;
     o._cg_in_color = CG_QUAD_COLOR;
@@ -59,6 +62,9 @@ void fragment(in v2f i, out vec4 fragColor) {
     _cg_ui.custom1 = CG_QUAD_CUSTOM1;
     _cg_ui.radiiX = _cg_ui.radiiY = vec4(0.0);
     // Before the material and any discard: both take derivatives
+#ifndef WORLD_LABEL
+    cg_plane_fragment(CG_QUAD_NODE, i._cg_in_root);
+#endif
     float boxClip = CG_CLIP_QUAD_COVERAGE;
     float paintDistance;
     float coverage = cg_text_coverage(_MainTex, _cg_ui.uv, i._cg_in_layer, _cg_ui.param, i._cg_in_gammaSmall,

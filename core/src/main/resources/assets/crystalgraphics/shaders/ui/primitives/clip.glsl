@@ -25,6 +25,8 @@ float cg_clip_entry_coverage(int n) {
     vec2 local = vec2(dot(row0.xyz, frag), dot(row1.xyz, frag));
     float ramp = row1.w;
     if (space != 0 && cg_spatial_rotated(space)) ramp = CG_CLIP_ROTATED_RAMP;
+    // A plane has no pixel grid: a filter's width in its own units, as the screen sees them here
+    if (cg_PlanePoint.z > 0.5) ramp = max(length(fwidth(local)) * 0.70710678, 1e-4);
     vec4 outer = CLIP_DATA(n).outer;
     bool outside = local.x < outer.x || local.y < outer.y || local.x >= outer.z || local.y >= outer.w;
     // A ramp of 0 is a square clip at whole pixels (CgClipTable.addPixelRect): the centre test a scissor makes.
@@ -36,7 +38,7 @@ float cg_clip_entry_coverage(int n) {
         coverage *= sdf_coverage(cg_clip_distance(local, inner, CLIP_DATA(n).innerRx, CLIP_DATA(n).innerRy), ramp);
     }
     // On the pixel grid the mask quad this replaces was rasterised: a pixel whose centre is outside got nothing.
-    return ramp < 1.25 && outside ? 0.0 : coverage;
+    return ramp < 1.25 && outside && cg_PlanePoint.z < 0.5 ? 0.0 : coverage;
 }
 
 // Entry 0 is no clip. The entry is one value per draw, so the walk is uniform across a primitive and the

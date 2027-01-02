@@ -56,6 +56,9 @@ public final class CgDrawCommands {
     private CgBindingModel.Slot[] bufferAt = new CgBindingModel.Slot[32 * CgDrawChunk.BUFFERS];
     private long[] keys = new long[32];
     private int[] groups = new int[32];
+    /** A painted command's chunk and its draw of it; null for a mesh command. */
+    private CgDrawChunk[] painted = new CgDrawChunk[32];
+    private int[] paintedDraw = new int[32];
     private int[] ids = new int[64];
     private int idCount;
     /** The drawing order {@link #sort} leaves, and its merge's scratch. */
@@ -86,8 +89,53 @@ public final class CgDrawCommands {
         keys[c] = 0L;
         Arrays.fill(buffers, c * CgDrawChunk.BUFFERS, (c + 1) * CgDrawChunk.BUFFERS, null);
         Arrays.fill(bufferAt, c * CgDrawChunk.BUFFERS, (c + 1) * CgDrawChunk.BUFFERS, null);
+        painted[c] = null;
         order[c] = c;
         return this;
+    }
+
+    /**
+     * A command for each draw of {@code chunk}, all at {@code key}: a canvas painting on a plane among the scene's
+     * draws, in its own order where keys tie. The chunk is read when the recording is built, and must be of it.
+     *
+     * <pre>{@code
+     * commands.painted(chunk, CgSortKey.transparent(queue, layer, distance, false, 0, 0, distance));
+     * commands.sort();
+     * }</pre>
+     */
+    public CgDrawCommands painted(CgDrawChunk chunk, long key) {
+        for (int d = 0; d < chunk.draws(); d++) {
+            if (size == pipelines.length) grow();
+            int c = size++;
+            pipelines[c] = chunk.pipeline(d);
+            bindings[c] = chunk.binding(d);
+            meshes[c] = chunk.mesh(d);
+            ranges[c * 3] = chunk.rangeSubmesh(d);
+            ranges[c * 3 + 1] = chunk.rangeFirst(d);
+            ranges[c * 3 + 2] = chunk.rangeCount(d);
+            objectKinds[c] = NONE;
+            objectCount[c] = 0;
+            objectBuffers[c] = null;
+            counts[c] = null;
+            groups[c] = -1;
+            keys[c] = key;
+            painted[c] = chunk;
+            paintedDraw[c] = d;
+            Arrays.fill(buffers, c * CgDrawChunk.BUFFERS, (c + 1) * CgDrawChunk.BUFFERS, null);
+            Arrays.fill(bufferAt, c * CgDrawChunk.BUFFERS, (c + 1) * CgDrawChunk.BUFFERS, null);
+            order[c] = c;
+        }
+        return this;
+    }
+
+    /** Command {@code c}'s chunk where it is painted, else null. */
+    @Nullable
+    public CgDrawChunk paintedChunk(int c) {
+        return painted[c];
+    }
+
+    public int paintedDraw(int c) {
+        return paintedDraw[c];
     }
 
     /** Its range of the mesh: a submesh (-1 for all), its first index or vertex and how many (-1 to the end). */
@@ -238,6 +286,8 @@ public final class CgDrawCommands {
             System.arraycopy(other.bufferAt, k * CgDrawChunk.BUFFERS, bufferAt, c * CgDrawChunk.BUFFERS, CgDrawChunk.BUFFERS);
             keys[c] = other.keys[k];
             groups[c] = other.groups[k];
+            painted[c] = other.painted[k];
+            paintedDraw[c] = other.paintedDraw[k];
             order[c] = c;
         }
     }
@@ -247,6 +297,7 @@ public final class CgDrawCommands {
         Arrays.fill(bindings, 0, size, null);
         Arrays.fill(meshes, 0, size, null);
         Arrays.fill(objectBuffers, 0, size, null);
+        Arrays.fill(painted, 0, size, null);
         Arrays.fill(counts, 0, size, null);
         Arrays.fill(buffers, 0, size * CgDrawChunk.BUFFERS, null);
         Arrays.fill(bufferAt, 0, size * CgDrawChunk.BUFFERS, null);
@@ -358,6 +409,7 @@ public final class CgDrawCommands {
      * every field alike but their ids, both naming ids of one kind and neither counted on the GPU.
      */
     public boolean merges(int a, int b) {
+        if (painted[a] != null || painted[b] != null) return false;
         if (pipelines[a] != pipelines[b] || bindings[a] != bindings[b] || meshes[a] != meshes[b]) return false;
         byte k = objectKinds[a];
         if ((k != SCENE && k != FRAME) || objectKinds[b] != k || counts[a] != null || counts[b] != null) return false;
@@ -373,6 +425,8 @@ public final class CgDrawCommands {
     }
 
     private void grow() {
+        painted = Arrays.copyOf(painted, pipelines.length * 2);
+        paintedDraw = Arrays.copyOf(paintedDraw, pipelines.length * 2);
         int n = pipelines.length * 2;
         pipelines = Arrays.copyOf(pipelines, n);
         bindings = Arrays.copyOf(bindings, n);

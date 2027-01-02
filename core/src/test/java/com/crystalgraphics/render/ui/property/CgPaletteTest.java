@@ -5,6 +5,7 @@ import org.junit.Test;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 
 /** What a palette places under a pass's view: a node's values move it, and a layer's owner carries its content. */
 public class CgPaletteTest {
@@ -85,11 +86,12 @@ public class CgPaletteTest {
 
     @Test
     public void packKeepsBothNodesExactly() {
-        int[][] pairs = {{0, 0}, {1, 0}, {0, 1}, {4095, 4095}, {123, 4000}};
+        int[][] pairs = {{0, 0}, {1, 0}, {0, 1}, {65535, 16383}, {123, 4000}};
         for (int[] pair : pairs) {
-            int packed = (int) CgPalette.pack(pair[0], pair[1]);
-            assertEquals(pair[0], packed & 4095);
-            assertEquals(pair[1], packed >> 12);
+            float packed = CgPalette.pack(pair[0], pair[1]);
+            assertFalse(Float.isNaN(packed));
+            assertEquals(pair[0], CgPalette.spatialOf(packed));
+            assertEquals(pair[1], CgPalette.effectOf(packed));
         }
     }
 

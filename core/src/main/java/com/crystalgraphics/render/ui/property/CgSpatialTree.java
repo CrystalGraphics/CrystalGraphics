@@ -21,6 +21,9 @@ import java.util.Arrays;
  * chunks.begin(rotated, clip, effect);                        // draws in rotated's own space
  * }</pre>
  *
+ * <p>A node may stand on a <b>plane</b> in the world ({@link #addPlane}): its space is the plane's own 2D units, and
+ * every node under it is on the same plane.</p>
+ *
  * <ul>
  *   <li>A node is <b>movable</b> when its value may change after recording. Draws are reordered only among
  *       draws whose relative position cannot change, so a movable node starts a batching domain
@@ -31,13 +34,17 @@ import java.util.Arrays;
  */
 public final class CgSpatialTree {
 
-    /** Nodes a recording may have: a record packs its spatial and effect nodes into one float. */
+    /** Nodes a recording may have: a record packs one into 16 bits beside its effect node. */
     public static final int MAX_NODES = CgPropertyValues.MAX_NODES;
 
     private int count = 1;
     private int[] parents = new int[16];
     private float[] locals = new float[6 * 16];
     private boolean[] movable = new boolean[16];
+    /** The plane each node is on, 1-based into {@link #planes}; 0 for the target's own. */
+    private int[] planeOf = new int[16];
+    private float[] planes = new float[9 * 4];
+    private int planeCount;
 
     public CgSpatialTree() {
         locals[0] = 1f;
@@ -62,6 +69,7 @@ public final class CgSpatialTree {
         int n = count++;
         parents[n] = parent;
         this.movable[n] = movable;
+        planeOf[n] = planeOf[parent];
         int o = n * 6;
         locals[o] = a;
         locals[o + 1] = b;
@@ -70,6 +78,46 @@ public final class CgSpatialTree {
         locals[o + 4] = tx;
         locals[o + 5] = ty;
         return n;
+    }
+
+    /**
+     * A node on a plane of its own: a point {@code (x, y)} of it stands at {@code origin + x u + y v} in the space the
+     * pass's camera sees. Movable, so nothing batches across planes.
+     *
+     * <pre>{@code
+     * // 100 plane units a block, upright, facing +z
+     * int sign = tree.addPlane(new Matrix4f().translation(x, y, z).scale(0.01f, -0.01f, 0.01f));
+     * }</pre>
+     */
+    public int addPlane(Matrix4fc toWorld) {
+        int n = add(0, 1f, 0f, 0f, 1f, 0f, 0f, true);
+        if (planeCount * 9 == planes.length) planes = Arrays.copyOf(planes, planes.length * 2);
+        int o = planeCount * 9;
+        planes[o] = toWorld.m00();
+        planes[o + 1] = toWorld.m01();
+        planes[o + 2] = toWorld.m02();
+        planes[o + 3] = toWorld.m10();
+        planes[o + 4] = toWorld.m11();
+        planes[o + 5] = toWorld.m12();
+        planes[o + 6] = toWorld.m30();
+        planes[o + 7] = toWorld.m31();
+        planes[o + 8] = toWorld.m32();
+        planeOf[n] = ++planeCount;
+        return n;
+    }
+
+    /** The plane {@code node} is on, 1-based; 0 for the target's own. */
+    public int plane(int node) {
+        return planeOf[node];
+    }
+
+    public int planeCount() {
+        return planeCount;
+    }
+
+    /** Component {@code i} of plane {@code plane}'s {@code u}, {@code v} and origin, nine floats; planes are 1-based. */
+    public float planeValue(int plane, int i) {
+        return planes[(plane - 1) * 9 + i];
     }
 
     /** Sets {@code node}'s affine in its parent's space: a movable node's value this frame. */
@@ -159,7 +207,12 @@ public final class CgSpatialTree {
             parents = new int[other.parents.length];
             locals = new float[other.locals.length];
             movable = new boolean[other.movable.length];
+            planeOf = new int[other.planeOf.length];
         }
+        if (planes.length < other.planeCount * 9) planes = new float[other.planes.length];
+        System.arraycopy(other.planes, 0, planes, 0, other.planeCount * 9);
+        planeCount = other.planeCount;
+        System.arraycopy(other.planeOf, 0, planeOf, 0, other.count);
         System.arraycopy(other.parents, 0, parents, 0, other.count);
         System.arraycopy(other.locals, 0, locals, 0, other.count * 6);
         System.arraycopy(other.movable, 0, movable, 0, other.count);
@@ -169,6 +222,7 @@ public final class CgSpatialTree {
     /** Node 0 alone. */
     public void reset() {
         count = 1;
+        planeCount = 0;
     }
 
     private void grow() {
@@ -176,5 +230,6 @@ public final class CgSpatialTree {
         parents = Arrays.copyOf(parents, n);
         locals = Arrays.copyOf(locals, n * 6);
         movable = Arrays.copyOf(movable, n);
+        planeOf = Arrays.copyOf(planeOf, n);
     }
 }

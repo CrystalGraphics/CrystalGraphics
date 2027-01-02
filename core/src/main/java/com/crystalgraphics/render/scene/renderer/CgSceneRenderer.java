@@ -2,6 +2,7 @@ package com.crystalgraphics.render.scene.renderer;
 
 import java.util.List;
 import com.crystalgraphics.render.scene.component.CgLineBatchComponent;
+import com.crystalgraphics.render.scene.component.CgCanvasComponent;
 import com.crystalgraphics.api.canvas.CgCanvas;
 import com.crystalgraphics.api.material.CgMaterialInterface;
 import com.crystalgraphics.api.material.CgParameterCollection;
@@ -166,6 +167,7 @@ public final class CgSceneRenderer {
     private final CgDistortion distortion = new CgDistortion(this);
     private final CgOverdraw overdraw = new CgOverdraw();
     private final CgSceneTextRenderer texts = new CgSceneTextRenderer("scene.text");
+    private final CgScenePaintings paintings = new CgScenePaintings();
     /* Made by the first line: a dedicated server's scene paints nothing */
     @Nullable private CgCanvas lineCanvas;
     private long frame = Long.MIN_VALUE, textsFrame = Long.MIN_VALUE;
@@ -505,7 +507,7 @@ public final class CgSceneRenderer {
         if (post) CgPostRenderer.surfaces(firing);
         firing.run(CgRenderStage.SURFACES);
 
-        if (rows.size() > 0 && view.showFlags().translucency()) {
+        if ((rows.size() > 0 || !scene.primitives().canvases().isEmpty()) && view.showFlags().translucency()) {
             try (CgTrace.Zone zp = CgTrace.zone(CgChannels.WORLD, PASSES_ZONE)) {
                 translucentPasses(firing, passes, constants, linear);
             }
@@ -543,7 +545,9 @@ public final class CgSceneRenderer {
         CgDrawCommands main = passes.commands(CgEnginePasses.TRANSLUCENT, rec, translucent);
         if (distorting > 0) distortion.addApplies(main, passes, rec);
         if (volumes != null) half.addComposite(main, rec, volumes);
-        if (distorting > 0 || volumes != null) main.sort();
+        List<CgCanvasComponent> canvases = scene.primitives().canvases();
+        if (!canvases.isEmpty()) paintings.add(firing, view.camera(), main, canvases);
+        if (distorting > 0 || volumes != null || !canvases.isEmpty()) main.sort();
         CgRasterPass pass = scenePass(firing, "scene.translucent", constants, TRANSPARENT_STATE, true);
         if (layered && layers.outputSlot() >= 0) pass.colorIfTaken(layers.outputTarget(), CgLoad.load());
         pass.add(main);

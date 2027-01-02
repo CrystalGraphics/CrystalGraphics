@@ -132,6 +132,7 @@ public final class CgCanvasTables implements CgDrawData {
             if (clip || pass.reads(Index.PALETTE)) {
                 pass.bind(palette.prepare());
                 pass.bind(palette.preparePass());
+                pass.bind(palette.preparePlanes());
             }
         }
 

@@ -20,13 +20,16 @@ RenderState {
 
 // local: the pixel from the rect's top-left corner, in its node's units; index: the record, carried as a float since
 // a pulled draw's instance id is its draw's; scale: screen pixels per node unit.
-struct v2f { vec2 _cg_in_local; float _cg_in_index; float _cg_in_scale; };
+// root: the pixel in the node's root space, which a clip on a plane is measured from
+struct v2f { vec2 _cg_in_local; float _cg_in_index; float _cg_in_scale; vec2 _cg_in_root; };
 
 void vertex(out v2f o) {
     int n = CG_ELEMENT_INDEX;
     vec4 r = CG_ELEMENT(n).rect;
-    float node = CG_ELEMENT(n).node;
-    float pad = cg_element_pad(node);
+    uint node = CG_ELEMENT(n).node;
+    float pixels = cg_spatial_pixels(node, cg_spatial_root(node, (r.xy + r.zw) * 0.5), cg_ProjMatrix * cg_ViewMatrix,
+            cg_Resolution);
+    float pad = cg_element_pad(node) / pixels;
     uint kind = CG_ELEMENT(n).flags & 15u;
     // A shadow reaches three sigma past its box
     if (kind == uint(CG_ELEMENT_SHADOW)) pad += 3.0 * uintBitsToFloat(CG_ELEMENT(n).paint);
@@ -35,8 +38,9 @@ void vertex(out v2f o) {
     vec2 p = mix(r.xy - pad * (1.0 - hard.xy), r.zw + pad * (1.0 - hard.zw), cg_element_corner());
     o._cg_in_local = p - r.xy;
     o._cg_in_index = float(n);
-    o._cg_in_scale = cg_spatial_scale(node);
-    gl_Position = cg_ProjMatrix * cg_ViewMatrix * vec4(cg_spatial_point(node, vec3(p, 0.0)), 1.0);
+    o._cg_in_scale = cg_spatial_scale(node) * pixels;
+    o._cg_in_root = cg_spatial_root(node, p);
+    gl_Position = cg_ProjMatrix * cg_ViewMatrix * vec4(cg_spatial_lift(node, vec3(o._cg_in_root, 0.0)), 1.0);
 }
 
 void fragment(in v2f i, out vec4 fragColor) {
@@ -53,6 +57,7 @@ void fragment(in v2f i, out vec4 fragColor) {
     uint kind = flags & 15u;
     // Before any branch: these take derivatives
     float ramp = max(length(fwidth(i._cg_in_local)) * 0.70710678, 1e-4);
+    cg_plane_fragment(CG_ELEMENT(n).node, i._cg_in_root);
     float clip = cg_clip_coverage(float(CG_ELEMENT(n).clip));
     vec2 param = local / size;
     vec4 uvRect = CG_ELEMENT(n).uv;
@@ -199,7 +204,7 @@ void fragment(in v2f i, out vec4 fragColor) {
     s.premultiplied = true;
     CG_SURFACE(_cg_ui, s);
     vec2 fadeBoost = unpackHalf2x16(CG_ELEMENT(n).fadeBoost);
-    float node = CG_ELEMENT(n).node;
+    uint node = CG_ELEMENT(n).node;
     if (s.premultiplied) s.color.rgb *= 1.0 + fadeBoost.y;
     float _cg_k = s.coverage * soft * clip * shadowOpacity * (1.0 - fadeBoost.x) * cg_effect_opacity(node);
     fragColor = cg_UiWrite(s, _cg_k);
