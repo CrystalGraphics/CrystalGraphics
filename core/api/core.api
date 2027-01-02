@@ -2464,6 +2464,7 @@ com/crystalgraphics/api/canvas/CgCanvas
   method public begin (Lcom/crystalgraphics/render/graph/CgRecording;Lcom/crystalgraphics/render/graph/CgGraphTexture;Lcom/crystalgraphics/render/graph/CgLoad;Lcom/crystalgraphics/camera/CgCamera;F)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public beginChunk ()Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public beginNow (II)Lcom/crystalgraphics/api/canvas/CgCanvas;
+  method public beginPaintings (Lcom/crystalgraphics/render/graph/CgRecording;Lcom/crystalgraphics/render/graph/CgGraphTexture;Lcom/crystalgraphics/camera/CgCamera;Ljava/util/function/Consumer;)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public box (FFFF)Lcom/crystalgraphics/api/canvas/CgCanvasBox;
   method public chunking ()Z
   method public clip (FFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;
@@ -2471,8 +2472,11 @@ com/crystalgraphics/api/canvas/CgCanvas
   method public clip (Lcom/crystalgraphics/api/vector/CgVectorPath;)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public clipBounds ([F)[F
   method public concat (FFFFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;
+  method public constants (Lcom/crystalgraphics/render/draw/CgPassConstants;)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public currentOpacity ()F
   method public degradedDraws ()J
+  method public depth (Lcom/crystalgraphics/render/graph/CgGraphTexture;)Lcom/crystalgraphics/api/canvas/CgCanvas;
+  method public depth (Lcom/crystalgraphics/render/graph/CgGraphTexture;Lcom/crystalgraphics/render/draw/CgPassConstants;)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public deviceLength (F)I
   method public deviceScale ()F
   method public deviceSize (FF)I
@@ -2497,6 +2501,7 @@ com/crystalgraphics/api/canvas/CgCanvas
   method public kept (Lcom/crystalgraphics/api/canvas/CgKeptLayer;FFFFLorg/joml/Matrix3fc;J)Lcom/crystalgraphics/api/canvas/CgKeptLayer$Walk;
   method public layer ()Lcom/crystalgraphics/api/canvas/CgCanvasLayer;
   method public layer (FFFF)Lcom/crystalgraphics/api/canvas/CgCanvasLayer;
+  method public linearTarget ()Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public live ()Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public live (D)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public liveDraws ()J
@@ -2509,6 +2514,7 @@ com/crystalgraphics/api/canvas/CgCanvas
   method public nodeTransform (IFFFFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public opacity (F)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public outsideClip (FFFF)Z
+  method public paintingsOverAll (Z)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public photograph (ILcom/crystalgraphics/api/canvas/CgPhotograph$Sink;)Z
   method public picture (Lcom/crystalgraphics/api/canvas/CgKeptLayer;FFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public picture (Lcom/crystalgraphics/api/canvas/CgKeptLayer;FFFFFFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;
@@ -2521,6 +2527,8 @@ com/crystalgraphics/api/canvas/CgCanvas
   method public pieces (Lcom/crystalgraphics/api/paint/brush/CgBrush;FFFFLjava/util/function/Consumer;)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public pixelSnap ()Z
   method public pixelSnap (Z)Lcom/crystalgraphics/api/canvas/CgCanvas;
+  method public plane (Lorg/joml/Matrix4fc;)Lcom/crystalgraphics/api/canvas/CgCanvas;
+  method public plane (Lorg/joml/Matrix4fc;F)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public playbackDraws ()J
   method public projectedLayer (FFFFLorg/joml/Matrix3fc;)Lcom/crystalgraphics/api/canvas/CgCanvasLayer;
   method public recording ()Z
@@ -2549,6 +2557,7 @@ com/crystalgraphics/api/canvas/CgCanvas
   method public transform ([F)[F
   method public translate (FF)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public triangle (FFFFFF)Lcom/crystalgraphics/api/canvas/CgCanvasTriangle;
+  method public uncull ()Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public untimedLiveDraws ()J
   method public view (Lcom/crystalgraphics/render/view/CgView;FFFF)Lcom/crystalgraphics/api/canvas/CgCanvas;
   method public,static precache (Lcom/crystalgraphics/render/precache/CgPipelineList;)V
@@ -15156,6 +15165,9 @@ com/crystalgraphics/render/draw/CgDrawCommands
   method public objectCount (I)I
   method public objectFirst (I)I
   method public objectKind (I)B
+  method public painted (Lcom/crystalgraphics/render/draw/CgDrawChunk;J)Lcom/crystalgraphics/render/draw/CgDrawCommands;
+  method public paintedChunk (I)Lcom/crystalgraphics/render/draw/CgDrawChunk;
+  method public paintedDraw (I)I
   method public pipeline (I)I
   method public range (III)Lcom/crystalgraphics/render/draw/CgDrawCommands;
   method public rangeCount (I)I
@@ -16963,6 +16975,7 @@ com/crystalgraphics/render/scene/CgScene
   access public,final
   extends java/lang/Object
   method public <init> ()V
+  method public canvas (Lcom/crystalgraphics/render/scene/component/CgCanvasPainter;)Lcom/crystalgraphics/render/scene/component/CgCanvasComponent;
   method public capture ()Lcom/crystalgraphics/render/scene/component/CgSceneCaptureComponent;
   method public clear ()V
   method public clock ()Lcom/crystalgraphics/render/scene/CgSceneClock;
@@ -17156,6 +17169,37 @@ com/crystalgraphics/render/scene/component/CgBoneHide
   field public,static,final NONE Lcom/crystalgraphics/render/scene/component/CgBoneHide;
   method public,static valueOf (Ljava/lang/String;)Lcom/crystalgraphics/render/scene/component/CgBoneHide;
   method public,static values ()[Lcom/crystalgraphics/render/scene/component/CgBoneHide;
+com/crystalgraphics/render/scene/component/CgCanvasComponent
+  access public,final
+  extends com/crystalgraphics/render/scene/component/CgPrimitiveComponent
+  method public drawable ()Z
+  method public facing ()Lcom/crystalgraphics/render/scene/component/CgQuadComponent$Facing;
+  method public facing (Lcom/crystalgraphics/render/scene/component/CgQuadComponent$Facing;)Lcom/crystalgraphics/render/scene/component/CgCanvasComponent;
+  method public failed ()V
+  method public foreground ()Z
+  method public foreground (Z)Lcom/crystalgraphics/render/scene/component/CgCanvasComponent;
+  method public height ()F
+  method public kept (F)Lcom/crystalgraphics/api/canvas/CgPaintChunk;
+  method public once ()V
+  method public onceFrame ()J
+  method public painter ()Lcom/crystalgraphics/render/scene/component/CgCanvasPainter;
+  method public pixelsPerBlock ()F
+  method public pixelsPerBlock (F)Lcom/crystalgraphics/render/scene/component/CgCanvasComponent;
+  method public priority ()I
+  method public repaint ()Lcom/crystalgraphics/render/scene/component/CgCanvasComponent;
+  method public screenHeight ()F
+  method public screenSize (FF)Lcom/crystalgraphics/render/scene/component/CgCanvasComponent;
+  method public screenWidth ()F
+  method public size (FF)Lcom/crystalgraphics/render/scene/component/CgCanvasComponent;
+  method public solid ()Lcom/crystalgraphics/render/scene/component/CgCanvasComponent;
+  method public solid (F)Lcom/crystalgraphics/render/scene/component/CgCanvasComponent;
+  method public sortLayer ()Lcom/crystalgraphics/render/scene/sort/CgSortLayer;
+  method public toString ()Ljava/lang/String;
+  method public width ()F
+com/crystalgraphics/render/scene/component/CgCanvasPainter
+  access public,abstract,interface
+  extends java/lang/Object
+  method public,abstract paint (Lcom/crystalgraphics/api/canvas/CgCanvas;FF)V
 com/crystalgraphics/render/scene/component/CgColourRegion
   access public,final
   extends com/crystalgraphics/render/scene/component/CgPrimitiveComponent
@@ -17487,6 +17531,7 @@ com/crystalgraphics/render/scene/component/CgQuadComponent
   method public radii (F)Lcom/crystalgraphics/render/scene/component/CgQuadComponent;
   method public repaint ()Lcom/crystalgraphics/render/scene/component/CgQuadComponent;
   method public size (FF)Lcom/crystalgraphics/render/scene/component/CgQuadComponent;
+  method public solid ()Lcom/crystalgraphics/render/scene/component/CgQuadComponent;
   method public widget (Lcom/crystalgraphics/widget/CgUserWidget;FF)Lcom/crystalgraphics/render/scene/component/CgQuadComponent;
   method public worldBounds ()Lcom/crystalgraphics/shape/bounds/CgAABBc;
   method public,static precache (Lcom/crystalgraphics/render/precache/CgPipelineList;)V
@@ -17532,6 +17577,8 @@ com/crystalgraphics/render/scene/component/CgScenePrimitives
   method public <init> (Lcom/crystalgraphics/render/scene/gpu/CgGpuScene;Lcom/crystalgraphics/render/scene/component/CgScenePrimitives$Driver;)V
   method public all ()Ljava/util/List;
   method public blendPostVolumes (Lcom/crystalgraphics/camera/CgCamera;Lcom/crystalgraphics/render/post/settings/CgPostSettings;)V
+  method public canvas (Lcom/crystalgraphics/render/scene/component/CgCanvasPainter;)Lcom/crystalgraphics/render/scene/component/CgCanvasComponent;
+  method public canvases ()Ljava/util/List;
   method public capture (Lcom/crystalgraphics/render/scene/CgScene;)Lcom/crystalgraphics/render/scene/component/CgSceneCaptureComponent;
   method public clear ()V
   method public colourRegion ()Lcom/crystalgraphics/render/scene/component/CgColourRegion;
@@ -17547,9 +17594,11 @@ com/crystalgraphics/render/scene/component/CgScenePrimitives
   method public hostDrawn ()Ljava/util/List;
   method public injectHaze (Lcom/crystalgraphics/render/graph/CgComputePass;Lcom/crystalgraphics/render/scene/renderer/feature/media/CgSceneMedia;)Z
   method public instanced (Lcom/crystalgraphics/api/mesh/CgMesh;Lcom/crystalgraphics/api/material/CgMaterialInterface;)Lcom/crystalgraphics/render/scene/component/CgInstancedMeshComponent;
+  method public lineBatches ()Ljava/util/List;
   method public mesh (Lcom/crystalgraphics/api/mesh/CgMesh;Lcom/crystalgraphics/api/material/CgMaterialInterface;)Lcom/crystalgraphics/render/scene/component/CgMeshComponent;
   method public mesh (Lcom/crystalgraphics/api/mesh/CgMeshLods;Lcom/crystalgraphics/api/material/CgMaterialInterface;)Lcom/crystalgraphics/render/scene/component/CgMeshComponent;
   method public once ()Lcom/crystalgraphics/render/scene/component/CgMeshCollector;
+  method public onceCanvases ()Ljava/util/List;
   method public pick (DDDDDD)Lcom/crystalgraphics/render/scene/component/CgPrimitiveComponent;
   method public pointLight ()Lcom/crystalgraphics/render/scene/component/CgPointLight;
   method public postVolume (Lcom/crystalgraphics/render/post/settings/CgPostSettings;)Lcom/crystalgraphics/render/scene/component/CgPostVolume;
@@ -18551,9 +18600,12 @@ com/crystalgraphics/render/ui/CgUiRecorder
   method public layered (Z)V
   method public once ()V
   method public openPass ()V
+  method public overAll (Z)V
+  method public paintings (Ljava/util/function/Consumer;)V
   method public passes ()J
   method public recording ()Z
   method public recordingNow ()Lcom/crystalgraphics/render/graph/CgRecording;
+  method public scene (Lcom/crystalgraphics/render/graph/CgGraphTexture;Lcom/crystalgraphics/render/draw/CgPassConstants;)V
   method public separate ()V
   method public tape ()V
   method public taped (I)Lcom/crystalgraphics/render/draw/CgDrawChunk;
@@ -18967,6 +19019,7 @@ com/crystalgraphics/render/ui/property/CgClipTree
 com/crystalgraphics/render/ui/property/CgEffectTree
   access public,final
   extends java/lang/Object
+  field public,static,final MAX_NODES I
   method public <init> ()V
   method public add (IF)I
   method public copyFrom (Lcom/crystalgraphics/render/ui/property/CgEffectTree;)V
@@ -18981,6 +19034,8 @@ com/crystalgraphics/render/ui/property/CgPalette
   field public,static,final MACRO_NAME Ljava/lang/String;
   field public,static,final PASS_MACRO_NAME Ljava/lang/String;
   field public,static,final PASS_SLOT Lcom/crystalgraphics/render/shader/CgBindingModel$Slot;
+  field public,static,final PLANE_MACRO_NAME Ljava/lang/String;
+  field public,static,final PLANE_SLOT Lcom/crystalgraphics/render/shader/CgBindingModel$Slot;
   field public,static,final SLOT Lcom/crystalgraphics/render/shader/CgBindingModel$Slot;
   method public <init> ()V
   method public copyFrom (Lcom/crystalgraphics/render/ui/property/CgSpatialTree;Lcom/crystalgraphics/render/ui/property/CgEffectTree;Lcom/crystalgraphics/render/graph/CgPropertyValues;)V
@@ -18988,12 +19043,14 @@ com/crystalgraphics/render/ui/property/CgPalette
   method public pass (IFFF)V
   method public prepare ()Lcom/crystalgraphics/gpu/resource/CgShaderBuffer;
   method public preparePass ()Lcom/crystalgraphics/gpu/resource/CgShaderBuffer;
+  method public preparePlanes ()Lcom/crystalgraphics/gpu/resource/CgShaderBuffer;
   method public scissorOf (I[FI[I)V
   method public spatial ()Lcom/crystalgraphics/render/ui/property/CgSpatialTree;
   method public,static buffer ()Lcom/crystalgraphics/gpu/resource/CgShaderBuffer;
   method public,static effectOf (F)I
   method public,static pack (II)F
   method public,static passBuffer ()Lcom/crystalgraphics/gpu/resource/CgShaderBuffer;
+  method public,static planeBuffer ()Lcom/crystalgraphics/gpu/resource/CgShaderBuffer;
   method public,static spatialOf (F)I
 com/crystalgraphics/render/ui/property/CgSpatialTree
   access public,final
@@ -19003,6 +19060,7 @@ com/crystalgraphics/render/ui/property/CgSpatialTree
   method public add (IFFFFFFZ)I
   method public add (IFFZ)I
   method public add (ILorg/joml/Matrix4fc;Z)I
+  method public addPlane (Lorg/joml/Matrix4fc;)I
   method public boundsInDomain (IFFFF[F)V
   method public boundsInRoot (I[FLcom/crystalgraphics/render/graph/CgPropertyValues;)V
   method public copyFrom (Lcom/crystalgraphics/render/ui/property/CgSpatialTree;)V
@@ -19011,6 +19069,9 @@ com/crystalgraphics/render/ui/property/CgSpatialTree
   method public local (II)F
   method public movable (I)Z
   method public parent (I)I
+  method public plane (I)I
+  method public planeCount ()I
+  method public planeValue (II)F
   method public reset ()V
   method public set (IFFFFFF)V
 com/crystalgraphics/render/ui/svg/CgSvgColor
