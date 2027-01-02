@@ -74,6 +74,7 @@ public final class CgWidgetComponent {
     CgPlacement placement;
     int pixels = 1024;
     boolean backdrop, hidden;
+    float radius;
     private final CgCarried carried = new CgCarried();
     double reach;
     /* The level it stands in: gone with it */
@@ -182,11 +183,33 @@ public final class CgWidgetComponent {
         return placement;
     }
 
-    /** World space: its picture's width in pixels, 1024 unless set; its height follows the panel's shape. */
+    /** The width its picture was drawn at last, which a pointer's place on it counts in. */
+    int drawnWidth() {
+        return drawn.width > 0 ? drawn.width : pixels;
+    }
+
+    /**
+     * World space: its picture's width in pixels, 1024 unless set; its height follows the panel's shape. Up close it is
+     * drawn at two, four or more times this, up to 4096, so its content paints as many pixels as the screen shows.
+     */
     public CgWidgetComponent pixels(int width) {
         requireWorld();
         if (width < 1) throw new IllegalArgumentException("a picture has a width, not " + width);
         pixels = width;
+        return this;
+    }
+
+    /**
+     * World space: rounds its corners by {@code shareOfWidth} of its width, 0 (square) unless set, so what its picture
+     * holds past a rounded window, its backdrop included, is not shown.
+     *
+     * <pre>{@code
+     * panel.radius(12f / cssWidth);      // a 12px corner of a page laid out at cssWidth
+     * }</pre>
+     */
+    public CgWidgetComponent radius(float shareOfWidth) {
+        requireWorld();
+        radius = Math.max(0f, shareOfWidth);
         return this;
     }
 

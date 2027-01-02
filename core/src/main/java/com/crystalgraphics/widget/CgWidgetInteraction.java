@@ -101,7 +101,7 @@ final class CgWidgetInteraction implements CgInputListener {
         Vector3d from = at.point(-0.5, 0.5, new Vector3d());
         Vector3d across = at.point(0.5, 0.5, new Vector3d()).sub(from), down = at.point(-0.5, -0.5, new Vector3d()).sub(from);
         Vector3d on = new Vector3d(ox + dx * nearest, oy + dy * nearest, oz + dz * nearest).sub(from);
-        int wide = struck.pixels, tall = Math.max(1, Math.round(wide * at.height() / at.width()));
+        int wide = struck.drawnWidth(), tall = Math.max(1, Math.round(wide * at.height() / at.width()));
         x = (int) Math.round(on.dot(across) / across.lengthSquared() * wide);
         y = (int) Math.round(on.dot(down) / down.lengthSquared() * tall);
         send(struck, x, y, CgMouseCodes.NONE, false, 0);

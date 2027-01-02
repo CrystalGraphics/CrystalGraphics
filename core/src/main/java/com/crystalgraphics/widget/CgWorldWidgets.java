@@ -1,6 +1,7 @@
 package com.crystalgraphics.widget;
 
 import com.crystalgraphics.world.placement.client.CgEye;
+import com.crystalgraphics.api.canvas.CgCanvas;
 import com.crystalgraphics.api.material.CgMaterial;
 import com.crystalgraphics.api.material.CgMaterialInstance;
 import com.crystalgraphics.api.mesh.CgMesh;
@@ -18,6 +19,7 @@ import com.crystalgraphics.render.target.CgRenderTarget;
 import com.crystalgraphics.render.view.CgView;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
+import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 import com.crystalgraphics.platform.world.CgLevels;
@@ -35,6 +37,10 @@ final class CgWorldWidgets {
     private static final String PICTURE = "crystalgraphics:shaders/materials/surface/picture.shader";
     /* Before the backdrop is read, so it holds the opaque world and no widget */
     private static final int ORDER = 1000;
+    /* The widest a panel's picture is drawn */
+    private static final int MOST_PIXELS = 4096;
+    /* Paints each panel's picture onto its plane, one at a time */
+    private static final CgCanvas SHOW = new CgCanvas();
 
     private static final List<CgWidgetComponent> ALL = new ArrayList<>();
     private static final int MOST_LIVE = 8;
@@ -74,6 +80,10 @@ final class CgWorldWidgets {
         private CgTexture last;
         private long cost;
         private boolean seen, still;
+        /* How many times its panel's width the picture is drawn at: 1, 2, 4... while it stands close */
+        private int detail = 1;
+        /* The width it was drawn at last, 0 before: what a pointer's place on it counts in */
+        int width;
 
         void release() {
             if (behind != null) behind.release();
@@ -128,8 +138,6 @@ final class CgWorldWidgets {
 
     private static void draw(CgStageFrame frame, CgCamera eye, CgWidgetComponent widget) {
         Drawn drawn = widget.drawn;
-        int width = widget.pixels;
-        int height = Math.max(1, Math.round(width * widget.placement.height() / widget.placement.width()));
         Matrix4f model = new Matrix4f()
                 .translation((float) (widget.placement.x() - eye.x()), (float) (widget.placement.y() - eye.y()),
                         (float) (widget.placement.z() - eye.z()))
@@ -141,9 +149,13 @@ final class CgWorldWidgets {
         drawn.seen = !outside(clip);
         if (!drawn.seen) return;
         if (drawn.still) {
-            show(frame, eye, drawn, drawn.last, model);
+            show(frame, eye, widget, drawn.last, model);
             return;
         }
+        float across = across(clip, frame.width(), frame.height());
+        drawn.detail = detail(drawn.detail, widget.pixels, density(frame, eye, model, widget.placement.width()));
+        int width = drawn.width = widget.pixels * drawn.detail;
+        int height = Math.max(1, Math.round(width * widget.placement.height() / widget.placement.width()));
         long began = System.nanoTime();
         CgTexture backdrop = null;
         if (widget.backdrop) {
@@ -167,19 +179,44 @@ final class CgWorldWidgets {
         drawn.cost = (drawn.cost * 4 + System.nanoTime() - began) / 5;
         if (picture == null) return;
         // Drawn well under its picture's size, single pixels would be skipped and text would shimmer: from mips then
-        if (across(clip, frame.width(), frame.height()) < width * 0.75f) picture = mipped(frame, drawn, picture, width, height);
+        if (across < width * 0.75f) picture = mipped(frame, drawn, picture, width, height);
         drawn.last = picture;
-        show(frame, eye, drawn, picture, model);
+        show(frame, eye, widget, picture, model);
     }
 
-    private static void show(CgStageFrame frame, CgCamera eye, Drawn drawn, CgTexture picture, Matrix4f model) {
-        if (drawn.shown == null) drawn.shown = CgMaterial.load(PICTURE).instance();
-        drawn.shown.sampler("_Picture", 0, picture);
-        CgRasterPass pass = frame.recording().raster("widget.world").color(frame.target(), CgLoad.load())
-                .depth(frame.depth(), CgLoad.load(), CgDepthAccess.WRITE).camera(eye);
-        // A canvas target's rows run up where an image's run down, and the picture shader reads an image
-        pass.draw(CgMeshShapes.quad(), drawn.shown).transform(model.scale(1, -1, 1));
-        pass.end();
+    /*
+     * Screen pixels the panel's width would cover were all of it as near as its nearest point: what its picture has to
+     * hold there. Its corners cannot say, as one is behind the eye when standing close to a turned panel.
+     */
+    private static float density(CgStageFrame frame, CgCamera eye, Matrix4f model, float blocksWide) {
+        Vector3f near = model.invert(new Matrix4f()).transformPosition(new Vector3f());
+        near.set(Math.max(-0.5f, Math.min(0.5f, near.x)), Math.max(-0.5f, Math.min(0.5f, near.y)), 0f);
+        float distance = Math.max(0.05f, model.transformPosition(near).length());
+        return blocksWide * frame.height() * 0.5f * Math.abs(eye.projection().m11()) / distance;
+    }
+
+    /*
+     * Doubled as the panel nears, halved only once well under, so one at a boundary does not repaint at two sizes in
+     * turn.
+     */
+    static int detail(int now, int pixels, float across) {
+        while (across > pixels * now * 1.1f && pixels * now * 2 <= MOST_PIXELS) now *= 2;
+        while (now > 1 && across < pixels * now * 0.45f) now /= 2;
+        return now;
+    }
+
+    private static void show(CgStageFrame frame, CgCamera eye, CgWidgetComponent widget, CgTexture picture,
+                             Matrix4f model) {
+        int width = picture.getWidth(), height = picture.getHeight();
+        SHOW.begin(frame.recording(), frame.target(), CgLoad.load(), eye, 1f).depth(frame.depth());
+        SHOW.save();
+        // The unit quad's top-left corner and axes, in the picture's pixels
+        SHOW.plane(new Matrix4f(model).translate(-0.5f, 0.5f, 0f).scale(1f / width, -1f / height, 1f));
+        // A canvas target's rows run up where an image's run down
+        SHOW.box(0f, 0f, width, height).fill(picture).premultiplied().region(0f, 1f, 1f, 0f)
+                .radius(widget.radius * width).draw();
+        SHOW.restore();
+        SHOW.end();
     }
 
     /*
