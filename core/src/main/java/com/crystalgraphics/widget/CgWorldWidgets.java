@@ -96,6 +96,9 @@ final class CgWorldWidgets {
                 .rotate(widget.placement.rotation(new Quaternionf()))
                 .scale(widget.placement.width(), widget.placement.height(), 1);
         CgMesh quad = CgMeshShapes.quad();
+        Matrix4f clip = new Matrix4f(eye.projection()).mul(eye.view()).mul(model);
+        // Out of view, its content is neither asked nor painted: Unreal's redraw-when-recently-rendered
+        if (outside(clip)) return;
         CgTexture backdrop = null;
         if (widget.backdrop) {
             if (drawn.behind == null || drawn.behind.width() != width || drawn.behind.height() != height) {
@@ -103,7 +106,7 @@ final class CgWorldWidgets {
                 drawn.behind = CgRenderTarget.create("widget_backdrop", width, height, CgRenderTarget.Format.RGBA16F);
             }
             if (drawn.map == null) drawn.map = CgMaterial.load(BACKDROP).instance();
-            map(drawn.map, new Matrix4f(eye.projection()).mul(eye.view()).mul(model));
+            map(drawn.map, clip);
             CgCamera flat = new CgCamera().screenLens(width, height);
             CgRasterPass behind = frame.recording().raster("widget.backdrop")
                     .color(CgGraphTexture.imported("widget.backdrop", drawn.behind.beginDraw(false)), CgLoad.CLEAR)
@@ -123,6 +126,17 @@ final class CgWorldWidgets {
         // A canvas target's rows run up where an image's run down, and the picture shader reads an image
         pass.draw(quad, drawn.shown).transform(model.scale(1, -1, 1));
         pass.end();
+    }
+
+    /* Whether all four corners lie past the same side of what the camera sees, or behind it */
+    private static boolean outside(Matrix4f clip) {
+        int every = 0x1F;
+        for (int corner = 0; corner < 4; corner++) {
+            Vector4f p = clip.transform(new Vector4f((corner & 1) - 0.5f, (corner >> 1) - 0.5f, 0, 1));
+            every &= (p.x < -p.w ? 1 : 0) | (p.x > p.w ? 2 : 0) | (p.y < -p.w ? 4 : 0) | (p.y > p.w ? 8 : 0)
+                    | (p.w <= 0 ? 16 : 0);
+        }
+        return every != 0;
     }
 
     /* From the picture's (u, v), v from its top, to where the camera sees that point: linear before the divide */
