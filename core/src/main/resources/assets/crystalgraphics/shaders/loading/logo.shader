@@ -6,6 +6,8 @@
 //   1 a soft glow: a gaussian over the box, in the box's colour
 //   2 an image (the lockup, the box's own) with a light sweeping across it every few seconds, z its strength
 //   3 the load bar: Minecraft's white outline and fill, made smooth, z how full
+//
+// Live rather than a prerecorded video loop on purpose: CgLogoLoadingView's javadoc says why.
 // =============================================================================
 #domain ui
 #include "crystalgraphics:shaders/lib/noise.glsl"

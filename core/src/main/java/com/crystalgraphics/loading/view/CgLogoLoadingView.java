@@ -40,6 +40,15 @@ import com.crystalgraphics.gpu.resource.CgTextureSettings;
  *
  * A mod's lockup is laid out as the engine's: its icon 64 / 92 of the image's height, 14 / 486.8 of its width padding
  * each side (the plan repository's tools/logo/export_lockup.py makes one).
+ *
+ * <p><b>Why it is a live shader and not a prerecorded loop</b> (an {@code .avif} at 60 or 120 fps): a video would be no
+ * smoother. What stutters this screen is the render thread held by loading (a program's first status read alone can
+ * take over 100 ms), and a video frame needs that same thread to upload and present it, with the warm budget or
+ * without. It would also cost cores for the decode while they load, an upload of a full picture every frame, the
+ * decoder's native library before the first frame, its size in the jar and one fixed aspect, with the bar still drawn
+ * over it. A second presenting thread is no way out on OpenGL: NVIDIA's compile stalls every context in the process.
+ * Worth another look if this shader itself is ever measured as a load-time cost, or if presenting moves to a Vulkan
+ * queue that loading cannot hold.</p>
  */
 public final class CgLogoLoadingView implements CgLoadingView {
 
