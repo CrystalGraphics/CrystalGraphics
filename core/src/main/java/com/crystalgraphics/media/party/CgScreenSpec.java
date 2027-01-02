@@ -21,7 +21,7 @@ import java.util.List;
  *
  * @param x     the middle of the screen, from the anchor
  * @param yaw   degrees it is turned from facing south, toward east
- * @param pitch degrees its face is tipped down; 0 stands upright
+ * @param pitch degrees it is tipped back; 0 stands upright, 90 faces up
  * @param width in blocks; {@code height} keeps the video's shape only where you give the two in its ratio
  */
 public record CgScreenSpec(float x, float y, float z, float yaw, float pitch, float width, float height,
@@ -81,7 +81,7 @@ public record CgScreenSpec(float x, float y, float z, float yaw, float pitch, fl
         return new CgScreenSpec(x, y, z, degrees, pitch, width, height, worldLit, speakers);
     }
 
-    /** Its face tipped down by {@code degrees}: 90 lies on its back looking down, negative looks up. */
+    /** Tipped back by {@code degrees}: 90 lies on its back facing up, negative leans over and faces down. */
     public CgScreenSpec tilted(float degrees) {
         return new CgScreenSpec(x, y, z, yaw, degrees, width, height, worldLit, speakers);
     }

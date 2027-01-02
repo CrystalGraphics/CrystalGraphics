@@ -45,6 +45,8 @@ public final class CgWorldScreen implements CgPlaced {
 
     private static final List<CgWorldScreen> ALL = new CopyOnWriteArrayList<>();
     private static final double SHOWN_FOR = 3;
+    private static final double HELD_AHEAD = 0.7, HELD_RIGHT = 0.36, HELD_UP = -0.2;
+    private static final float HELD_WIDTH = 0.42f;
     private static boolean ticking;
 
     private final Supplier<CgMediaPlayer> playing;
@@ -63,6 +65,9 @@ public final class CgWorldScreen implements CgPlaced {
     @Nullable
     private CgFollow follower;
     private double lastFrame;
+    /* Where it stood before being picked up to hold, and where it goes back to */
+    @Nullable
+    private CgPlacement stood;
     @Nullable
     private final Object level = CgLevels.clientLevel();
 
@@ -107,6 +112,23 @@ public final class CgWorldScreen implements CgPlaced {
         return following;
     }
 
+    /** Held small at the lower right of the view, or put back where it stood. */
+    public void inHand(boolean held) {
+        if (held == (stood != null)) return;
+        if (held) {
+            following(false);
+            stood = at;
+        } else {
+            CgPlacement back = stood;
+            stood = null;
+            place(back);
+        }
+    }
+
+    public boolean inHand() {
+        return stood != null;
+    }
+
     public CgPlacement placement() {
         return at;
     }
@@ -136,6 +158,7 @@ public final class CgWorldScreen implements CgPlaced {
     public void move(CgPlacement to) {
         // Kept anew from where it is put
         follower = null;
+        stood = null;
         place(to);
     }
 
@@ -143,7 +166,7 @@ public final class CgWorldScreen implements CgPlaced {
         at = to;
         quad.size(to.width(), to.height());
         quad.at(to.x(), to.y(), to.z()).rotation(to.rotation(new Quaternionf()));
-        if (film != null) film.clearSpeakers().speaker(to.x(), to.y(), to.z());
+        if (film != null) film.speakerAt(to.x(), to.y(), to.z());
     }
 
     @Override
@@ -166,9 +189,22 @@ public final class CgWorldScreen implements CgPlaced {
                 continue;
             }
             screen.follow();
-            if (screen.following && stage.view() == CgView.main()) screen.trail(CgEye.of(stage.camera()));
+            if (stage.view() == CgView.main()) {
+                if (screen.stood != null) screen.carry(CgEye.of(stage.camera()));
+                else if (screen.following) screen.trail(CgEye.of(stage.camera()));
+            }
             if (screen.found != null && CgFrameClock.seconds() > screen.foundUntil) screen.unmark();
         }
+    }
+
+    /* Rigid with the view, as a thing in the hand is: no ease, so it never swims */
+    private void carry(CgEye eye) {
+        double yaw = Math.toRadians(eye.yaw()), pitch = Math.toRadians(eye.pitch());
+        double sy = Math.sin(yaw), cy = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch);
+        double x = eye.x() + sy * cp * HELD_AHEAD - cy * HELD_RIGHT + sy * sp * HELD_UP;
+        double y = eye.y() - sp * HELD_AHEAD + cp * HELD_UP;
+        double z = eye.z() + cy * cp * HELD_AHEAD + sy * HELD_RIGHT + cy * sp * HELD_UP;
+        place(new CgPlacement(x, y, z, eye.yaw() + 180, eye.pitch(), HELD_WIDTH, HELD_WIDTH * stood.height() / stood.width()));
     }
 
     private void trail(CgEye eye) {

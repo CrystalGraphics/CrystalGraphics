@@ -159,6 +159,19 @@ public final class CgMediaScreen implements AutoCloseable {
         return this;
     }
 
+    /** One speaker, here, without the sound ever being unplaced: for a screen moved every frame. */
+    public CgMediaScreen speakerAt(double x, double y, double z) {
+        if (speakers.size() != 1) {
+            speakers.clear();
+            return speaker(x, y, z);
+        }
+        double[] at = speakers.get(0);
+        at[0] = x;
+        at[1] = y;
+        at[2] = z;
+        return this;
+    }
+
     /** Moves the speakers: call before adding them again. Its sound is heard everywhere until then. */
     public CgMediaScreen clearSpeakers() {
         speakers.clear();

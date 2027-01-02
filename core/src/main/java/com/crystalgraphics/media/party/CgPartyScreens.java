@@ -86,7 +86,7 @@ final class CgPartyScreens {
                 if (face == null) continue;
                 // Just in front, or the two fight for the same depth
                 labels.add(scene.text("").font(face).height(spec.height() / 14).turned(true)
-                        .at(x + Math.sin(turn) * Math.cos(tip) * 0.02, y - Math.sin(tip) * 0.02,
+                        .at(x + Math.sin(turn) * Math.cos(tip) * 0.02, y + Math.sin(tip) * 0.02,
                                 z + Math.cos(turn) * Math.cos(tip) * 0.02)
                         .rotation(facing).spawn());
             }
