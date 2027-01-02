@@ -1,18 +1,21 @@
 package com.crystalgraphics.media;
 
 import com.crystalgraphics.platform.CgPlatform;
+import com.crystalgraphics.render.CgFrameClock;
 import com.crystalgraphics.render.scene.CgScene;
+import com.crystalgraphics.render.scene.component.CgLineBatchComponent;
 import com.crystalgraphics.render.scene.component.CgQuadComponent;
 import com.crystalgraphics.render.stage.CgRenderStage;
 import com.crystalgraphics.render.stage.CgStageFrame;
 import com.crystalgraphics.world.placement.CgPlacement;
 import com.crystalgraphics.world.placement.session.CgPlaced;
 import org.joml.Quaternionf;
+import org.joml.Vector3d;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Supplier;
 
 import javax.annotation.Nullable;
@@ -29,12 +32,13 @@ import javax.annotation.Nullable;
  *
  * <ul>
  *   <li>The player is the owner's to release: a screen never releases one.</li>
- *   <li>Render thread.</li>
+ *   <li>Render thread; {@link #all} may be read from any.</li>
  * </ul>
  */
 public final class CgWorldScreen implements CgPlaced {
 
-    private static final List<CgWorldScreen> ALL = new ArrayList<>();
+    private static final List<CgWorldScreen> ALL = new CopyOnWriteArrayList<>();
+    private static final double SHOWN_FOR = 3;
     private static boolean ticking;
 
     private final Supplier<CgMediaPlayer> playing;
@@ -46,6 +50,9 @@ public final class CgWorldScreen implements CgPlaced {
     private CgMediaScreen film;
     private CgPlacement at;
     private boolean gone;
+    @Nullable
+    private CgLineBatchComponent found;
+    private double foundUntil;
 
     private CgWorldScreen(Supplier<CgMediaPlayer> playing, CgPlacement at, Runnable removed) {
         this.playing = playing;
@@ -87,6 +94,22 @@ public final class CgWorldScreen implements CgPlaced {
         quad.visible(shown);
     }
 
+    /** Outlines it through walls for a few seconds, for finding it. */
+    public void highlight() {
+        if (gone) return;
+        if (found == null) {
+            found = CgLineBatchComponent.of(CgScene.client()).thickness(3).foreground(true).spawn();
+        }
+        found.clear();
+        Vector3d a = new Vector3d(), b = new Vector3d();
+        for (int side = 0; side < 4; side++) {
+            at.point(side == 1 || side == 2 ? 0.5 : -0.5, side < 2 ? -0.5 : 0.5, a);
+            at.point(side == 0 || side == 1 ? 0.5 : -0.5, side == 1 || side == 2 ? 0.5 : -0.5, b);
+            found.line(a.x, a.y, a.z, b.x, b.y, b.z, 0xFF4DA3FF);
+        }
+        foundUntil = CgFrameClock.seconds() + SHOWN_FOR;
+    }
+
     @Override
     public void move(CgPlacement to) {
         at = to;
@@ -102,12 +125,21 @@ public final class CgWorldScreen implements CgPlaced {
         ALL.remove(this);
         if (film != null) film.close();
         film = null;
+        unmark();
         quad.remove();
         removed.run();
     }
 
     private static void tick(CgStageFrame stage) {
-        for (CgWorldScreen screen : ALL) screen.follow();
+        for (CgWorldScreen screen : ALL) {
+            screen.follow();
+            if (screen.found != null && CgFrameClock.seconds() > screen.foundUntil) screen.unmark();
+        }
+    }
+
+    private void unmark() {
+        if (found != null) found.remove();
+        found = null;
     }
 
     private void follow() {
