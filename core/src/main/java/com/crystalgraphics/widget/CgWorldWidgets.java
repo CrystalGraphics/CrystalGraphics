@@ -63,12 +63,13 @@ final class CgWorldWidgets {
 
     /* One widget's targets and materials, kept while it stands */
     static final class Drawn {
-        private CgRenderTarget behind;
-        private CgMaterialInstance map, shown;
+        private CgRenderTarget behind, small;
+        private CgMaterialInstance map, shown, copy;
 
         void release() {
             if (behind != null) behind.release();
-            behind = null;
+            if (small != null) small.release();
+            behind = small = null;
         }
     }
 
@@ -124,6 +125,8 @@ final class CgWorldWidgets {
         }
         CgTexture picture = widget.content.draw(frame, width, height, backdrop);
         if (picture == null) return;
+        // Drawn well under its picture's size, single pixels would be skipped and text would shimmer: from mips then
+        if (across(clip, frame.width(), frame.height()) < width * 0.75f) picture = mipped(frame, drawn, picture, width, height);
         if (drawn.shown == null) drawn.shown = CgMaterial.load(PICTURE).instance();
         drawn.shown.sampler("_Picture", 0, picture);
         CgRasterPass pass = frame.recording().raster("widget.world").color(frame.target(), CgLoad.load())
@@ -131,6 +134,41 @@ final class CgWorldWidgets {
         // A canvas target's rows run up where an image's run down, and the picture shader reads an image
         pass.draw(quad, drawn.shown).transform(model.scale(1, -1, 1));
         pass.end();
+    }
+
+    /*
+     * The picture copied into a target that keeps a chain of halves. The chain is built here, before this frame's copy
+     * runs, so it is a frame behind the full size; the first frame has none and draws the picture itself.
+     */
+    private static CgTexture mipped(CgStageFrame frame, Drawn drawn, CgTexture picture, int width, int height) {
+        boolean built = drawn.small != null && drawn.small.width() == width && drawn.small.height() == height;
+        if (!built) {
+            if (drawn.small != null) drawn.small.release();
+            drawn.small = CgRenderTarget.withMips("widget_picture", width, height, CgRenderTarget.Format.RGBA8);
+        }
+        if (drawn.copy == null) drawn.copy = CgMaterial.load(PICTURE).instance();
+        drawn.copy.sampler("_Picture", 0, picture);
+        if (built) drawn.small.drawn();
+        CgRasterPass pass = frame.recording().raster("widget.mips")
+                .color(CgGraphTexture.imported("widget.mips", drawn.small.beginDrawKept(false)), CgLoad.CLEAR)
+                .camera(new CgCamera().screenLens(width, height));
+        pass.draw(CgMeshShapes.quad(), drawn.copy)
+                .transform(new Matrix4f().translation(width / 2f, height / 2f, 0).scale(width, height, 1));
+        pass.end();
+        return built ? drawn.small.texture() : picture;
+    }
+
+    /* How many screen pixels the panel's longer top or bottom edge spans; all of them once a corner is behind the eye */
+    private static float across(Matrix4f clip, int screenWidth, int screenHeight) {
+        float longest = 0;
+        for (int row = 0; row < 2; row++) {
+            Vector4f a = clip.transform(new Vector4f(-0.5f, row - 0.5f, 0, 1));
+            Vector4f b = clip.transform(new Vector4f(0.5f, row - 0.5f, 0, 1));
+            if (a.w <= 0 || b.w <= 0) return Float.MAX_VALUE;
+            float x = (b.x / b.w - a.x / a.w) * screenWidth / 2, y = (b.y / b.w - a.y / a.w) * screenHeight / 2;
+            longest = Math.max(longest, (float) Math.hypot(x, y));
+        }
+        return longest;
     }
 
     /* Whether all four corners lie past the same side of what the camera sees, or behind it */
