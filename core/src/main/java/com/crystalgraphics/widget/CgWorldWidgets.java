@@ -23,6 +23,7 @@ import com.crystalgraphics.render.target.CgRenderTarget;
 import com.crystalgraphics.render.view.CgView;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
+import org.joml.Vector2i;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 
@@ -151,13 +152,40 @@ final class CgWorldWidgets {
         }
     }
 
+    private static final Vector2i POINTED = new Vector2i();
+
     private static void draw(CgStageFrame frame, CgCamera eye, CgWidgetComponent widget) {
-        Drawn drawn = widget.drawn;
         Matrix4f model = new Matrix4f()
                 .translation((float) (widget.placement.x() - eye.x()), (float) (widget.placement.y() - eye.y()),
                         (float) (widget.placement.z() - eye.z()))
                 .rotate(widget.placement.rotation(new Quaternionf()))
                 .scale(widget.placement.width(), widget.placement.height(), 1);
+        panel(frame, eye, widget, model);
+        cursor(frame, eye, widget, model);
+    }
+
+    /* The pointer on it: a plain dot until the cursors are drawn, the same size on screen at any distance */
+    private static void cursor(CgStageFrame frame, CgCamera eye, CgWidgetComponent widget, Matrix4f model) {
+        Drawn drawn = widget.drawn;
+        if (!drawn.seen || drawn.width == 0 || !CgWidgetInteraction.pointer(widget, POINTED)) return;
+        int width = drawn.width;
+        int height = Math.max(1, Math.round(width * widget.placement.height() / widget.placement.width()));
+        if (POINTED.x < 0 || POINTED.y < 0 || POINTED.x > width || POINTED.y > height) return;
+        float pixel = width / Math.max(1f, across(new Matrix4f(eye.projection()).mul(eye.view()).mul(model),
+                frame.width(), frame.height()));
+        float ring = 7 * pixel, dot = 5 * pixel;
+        SHOW.begin(frame.recording(), frame.target(), CgLoad.load(), eye, 1f).depth(frame.depth(), frame.constants());
+        SHOW.save();
+        // Lifted off the panel, which has its depth written
+        SHOW.plane(new Matrix4f(model).translate(-0.5f, 0.5f, 0.005f).scale(1f / width, -1f / height, 1f));
+        SHOW.box(POINTED.x - ring, POINTED.y - ring, 2 * ring, 2 * ring).fill(0xC0101418).radius(ring).draw();
+        SHOW.box(POINTED.x - dot, POINTED.y - dot, 2 * dot, 2 * dot).fill(0xFFFFFFFF).radius(dot).draw();
+        SHOW.restore();
+        SHOW.end();
+    }
+
+    private static void panel(CgStageFrame frame, CgCamera eye, CgWidgetComponent widget, Matrix4f model) {
+        Drawn drawn = widget.drawn;
         CgMesh quad = CgMeshShapes.quad();
         Matrix4f clip = new Matrix4f(eye.projection()).mul(eye.view()).mul(model);
         // Out of view, its content is neither asked nor painted: Unreal's redraw-when-recently-rendered

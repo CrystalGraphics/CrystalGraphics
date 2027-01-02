@@ -16,6 +16,7 @@ import com.crystalgraphics.render.host.CgHostFrame;
 import com.crystalgraphics.render.host.CgStageHost;
 import com.crystalgraphics.render.stage.CgRenderStage;
 import org.joml.Matrix4f;
+import org.joml.Vector2i;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
@@ -33,6 +34,8 @@ final class CgWidgetInteraction implements CgInputListener {
 
     private static final CgWidgetInteraction POINTER = new CgWidgetInteraction();
     private static boolean listening;
+    /* Frees the mouse for the panel the crosshair is on; not yet a binding a player can change */
+    private static final int FREE_MOUSE = CgKeyCodes.KEY_G;
     private static final Focus FOCUS = new Focus();
 
     private final CgHit hit = new CgHit();
@@ -80,7 +83,12 @@ final class CgWidgetInteraction implements CgInputListener {
                        @Nullable CgWidgetComponent only) {
         CgWidgetComponent struck = null;
         double nearest = Double.MAX_VALUE;
-        for (CgWidgetComponent panel : CgWorldWidgets.all()) {
+        if (held != null && (only == null || only == held)) {
+            // A held button keeps its panel wherever the ray goes: a drag off its edge is a drag on its plane
+            struck = held;
+            nearest = plane(held.placement, ox, oy, oz, dx, dy, dz);
+            if (nearest < 0) return;
+        } else for (CgWidgetComponent panel : CgWorldWidgets.all()) {
             if (CgWorldWidgets.allHidden || panel.hidden || !(panel.reach > 0) || held != null && panel != held
                     || only != null && panel != only) continue;
             double far = CgPlacements.strikes(panel.placement, ox, oy, oz, dx, dy, dz);
@@ -107,6 +115,32 @@ final class CgWidgetInteraction implements CgInputListener {
         send(struck, x, y, CgMouseCodes.NONE, false, 0);
     }
 
+    /* How far along the ray its plane is; negative where the ray runs along it or away */
+    private static double plane(CgPlacement at, double ox, double oy, double oz, double dx, double dy, double dz) {
+        Vector3d from = at.point(-0.5, 0.5, new Vector3d());
+        Vector3d normal = at.point(0.5, 0.5, new Vector3d()).sub(from)
+                .cross(at.point(-0.5, -0.5, new Vector3d()).sub(from));
+        double facing = normal.dot(dx, dy, dz);
+        return Math.abs(facing) < 1e-9 ? -1 : normal.dot(from.x - ox, from.y - oy, from.z - oz) / facing;
+    }
+
+    /* The pointer's place on {@code panel} in its drawn pixels into {@code out}; false where it is not on it */
+    static boolean pointer(CgWidgetComponent panel, Vector2i out) {
+        if (POINTER.under != panel) return false;
+        out.set(POINTER.x, POINTER.y);
+        return true;
+    }
+
+    @Override
+    public boolean key(CgSystemInput.Keyboard.Event event) {
+        if (event.key() != FREE_MOUSE || !event.pressed() || under == null) return false;
+        FOCUS.panel = under;
+        FOCUS.pressed = 0;
+        FOCUS.see = false;
+        CgScreens.open(FOCUS);
+        return true;
+    }
+
     private boolean send(CgWidgetComponent panel, int px, int py, int button, boolean pressed, float wheel) {
         return panel.content.mouse(new CgSystemInput.Mouse.Event(px, py, 0, 0, button, pressed, wheel,
                 System.currentTimeMillis()));
@@ -118,13 +152,6 @@ final class CgWidgetInteraction implements CgInputListener {
         if (on == null || on.state() == CgWidgetComponent.State.RELEASED) {
             held = null;
             return false;
-        }
-        if (event.button() == CgMouseCodes.RIGHT_BUTTON && held == null && event.state()) {
-            FOCUS.panel = on;
-            FOCUS.pressed = 0;
-            FOCUS.see = false;
-            CgScreens.open(FOCUS);
-            return true;
         }
         held = event.state() ? on : null;
         send(on, x, y, event.button(), event.state(), 0);
@@ -229,9 +256,10 @@ final class CgWidgetInteraction implements CgInputListener {
         @Override
         public boolean key(CgSystemInput.Keyboard.Event event) {
             // Escape is the screen's: the host closes it
-            if (!wants() || event.key() == CgKeyCodes.KEY_ESCAPE) return false;
-            panel.content.key(event);
-            return true;
+            if (!wants()) return false;
+            boolean used = panel.content.key(event);
+            // Escape is the panel's while it uses it, to close a menu of its own; after that it leaves the panel
+            return used || event.key() != CgKeyCodes.KEY_ESCAPE;
         }
 
         @Override
