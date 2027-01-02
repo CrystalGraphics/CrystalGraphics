@@ -74,6 +74,7 @@ public final class CgWidgetComponent {
     CgPlacement placement;
     int pixels = 1024;
     boolean backdrop, hidden;
+    boolean pictureOnly;
     float radius;
     private final CgCarried carried = new CgCarried();
     double reach;
@@ -210,6 +211,22 @@ public final class CgWidgetComponent {
     public CgWidgetComponent radius(float shareOfWidth) {
         requireWorld();
         radius = Math.max(0f, shareOfWidth);
+        return this;
+    }
+
+    /**
+     * World space: shows it as a picture, never drawn straight onto its plane; {@code false} goes back. May change at any
+     * time. The two ways and what each is for: {@link CgWidgetContent}.
+     *
+     * <pre>{@code
+     * CgWidgetComponent.world(content, placement).pixels(1024).asPicture(true);
+     * }</pre>
+     *
+     * <p>{@code -Dcrystalgraphics.world.direct=false} does this to every panel.</p>
+     */
+    public CgWidgetComponent asPicture(boolean picture) {
+        requireWorld();
+        pictureOnly = picture;
         return this;
     }
 

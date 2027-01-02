@@ -30718,6 +30718,7 @@ com/crystalgraphics/widget/CgWidgetCodec
 com/crystalgraphics/widget/CgWidgetComponent
   access public,final
   extends java/lang/Object
+  method public asPicture (Z)Lcom/crystalgraphics/widget/CgWidgetComponent;
   method public at (Lcom/crystalgraphics/world/placement/CgPlacement;)Lcom/crystalgraphics/widget/CgWidgetComponent;
   method public backdrop (Z)Lcom/crystalgraphics/widget/CgWidgetComponent;
   method public drawSize (FF)Lcom/crystalgraphics/widget/CgWidgetComponent;

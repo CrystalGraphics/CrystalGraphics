@@ -46,7 +46,7 @@ final class CgWorldWidgets {
     /* Paints each panel's picture onto its plane, one at a time */
     private static final CgCanvas SHOW = new CgCanvas();
     private static final Logger LOG = LogManager.getLogger("CrystalGraphics");
-    private static final boolean DIRECT = Boolean.getBoolean("crystalgraphics.world.direct");
+    private static final boolean DIRECT = !"false".equals(System.getProperty("crystalgraphics.world.direct"));
 
     private static final List<CgWidgetComponent> ALL = new ArrayList<>();
     private static final int MOST_LIVE = 8;
@@ -174,7 +174,7 @@ final class CgWorldWidgets {
         int height = Math.max(1, Math.round(width * widget.placement.height() / widget.placement.width()));
         long began = System.nanoTime();
         // Near, straight onto its plane; far, a picture and its mips: direct text drawn under its layout's size shimmers
-        boolean direct = DIRECT && !drawn.pictured && across >= widget.pixels * 0.75f
+        boolean direct = DIRECT && !widget.pictureOnly && !drawn.pictured && across >= widget.pixels * 0.75f
                 && paint(frame, eye, widget, model, width, height);
         CgTexture backdrop = null;
         if (!direct && widget.backdrop) {
@@ -228,16 +228,25 @@ final class CgWorldWidgets {
     /* Its content drawn onto its plane; false where it is a picture this frame */
     private static boolean paint(CgStageFrame frame, CgCamera eye, CgWidgetComponent widget, Matrix4f model, int width,
                                  int height) {
-        SHOW.begin(frame.recording(), frame.target(), CgLoad.load(), eye, 1f)
-                .depth(frame.depth(), frame.constants()).writesDepth();
+        SHOW.begin(frame.recording(), frame.target(), CgLoad.load(), eye, 1f).depth(frame.depth(), frame.constants());
         boolean painted = false;
         try {
-            SHOW.save();
-            SHOW.plane(new Matrix4f(model).translate(-0.5f, 0.5f, 0f).scale(1f / width, -1f / height, 1f));
+            Matrix4f plane = new Matrix4f(model).translate(-0.5f, 0.5f, 0f).scale(1f / width, -1f / height, 1f);
             float radius = widget.radius * width;
-            SHOW.clip(0f, 0f, width, height, radius > 0f ? CgCornerRadii.of(radius) : null);
+            CgCornerRadii shape = radius > 0f ? CgCornerRadii.of(radius) : null;
+            SHOW.save();
+            SHOW.plane(plane);
+            SHOW.clip(0f, 0f, width, height, shape);
             painted = widget.content.paint(frame, SHOW, width, height);
             SHOW.restore();
+            if (painted) {
+                // Its depth once, after: drawn per item, coplanar items of a tilted panel cut holes in each other
+                SHOW.writesDepth();
+                SHOW.save();
+                SHOW.plane(plane);
+                SHOW.box(0f, 0f, width, height).fill(0x00000000).radius(radius).draw();
+                SHOW.restore();
+            }
             SHOW.end();
         } catch (CgNotOnPlane e) {
             widget.drawn.pictured = true;

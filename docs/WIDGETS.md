@@ -367,6 +367,29 @@ move or fade paints it once more, into a node of its own ([`UI.md`](UI.md) § 12
   own. It costs what painting costs, plus one attempt to keep it every 64th frame.
 - `repaints()` counts the paints that were not replays: a widget an animation only moves and fades adds none.
 
+### 6.5 A panel of your own content: straight onto the wall, or a picture
+
+A `CgWidgetContent` (a CrystalGUI document on a wall is one) is shown by `CgWidgetComponent.world(content, placement)`
+in one of two ways. Both are kept, for different jobs:
+
+| | Straight onto the wall (default while near) | A picture |
+|---|---|---|
+| The content implements | `paint(frame, canvas, width, height)` | `draw(frame, width, height, backdrop)` |
+| Text and shapes | exact at any distance | up to 4096 pixels wide, a little soft very close |
+| Translucency | blended in linear light, lighter than a screen | as on a screen |
+| Effects | layers and plain glass; anything else turns that panel into a picture | all |
+| Repainted | every frame | when it changes, if nothing reads behind it |
+
+Far away, both are a picture with mips. A still CrystalGUI window costs the same frame time either way.
+
+```java
+CgWidgetComponent sign = CgWidgetComponent.world(content, placement).pixels(1024);
+sign.asPicture(true);     // this panel as a picture, from now; false goes back
+```
+
+`-Dcrystalgraphics.world.direct=false` makes every panel a picture. A menus-and-options setting is `asPicture` on each
+panel.
+
 ---
 
 ## 7. Animating it
