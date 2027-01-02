@@ -45,8 +45,8 @@ public final class CgPlacementGhost {
     private static final double IN_THE_WAY = 1.05;
     /* How far in front of the preview the lines run, or they share its depth and vanish */
     private static final double PROUD = 0.015;
-    /* The frame's width in screen pixels */
-    private static final float BORDER = 3;
+    /* The frame's width in screen pixels, and of the faint ring each side: a pixel's blend alone steps on a shallow slope */
+    private static final float BORDER = 3, HALO = 1.5f, REACH = BORDER + HALO;
 
     private final CgCanvasComponent picture, frame;
     private final CgLineBatchComponent guides;
@@ -128,7 +128,7 @@ public final class CgPlacementGhost {
         CgView view = CgView.main();
         double screen = Math.abs(view.camera().projection().m11()) * Math.max(1, view.outputHeight()) * 0.5;
         float pixels = (float) Math.pow(2, Math.round(Math.log(screen / Math.max(0.5, away)) / Math.log(2) * 4) / 4.0);
-        float width = at.width() + 2 * BORDER / pixels, height = at.height() + 2 * BORDER / pixels;
+        float width = at.width() + 2 * REACH / pixels, height = at.height() + 2 * REACH / pixels;
         if (width != frameWidth || height != frameHeight || pixels != framePixels) {
             frame.pixelsPerBlock(framePixels = pixels).size(frameWidth = width, frameHeight = height);
         }
@@ -140,13 +140,16 @@ public final class CgPlacementGhost {
     }
 
     private void paintFrame(CgCanvas canvas, float width, float height) {
-        float inner = width - 2 * BORDER;
-        canvas.box(0, 0, width, height).fill(0).radius(corners > 0 ? corners * inner + BORDER : 0)
+        float inner = width - 2 * REACH;
+        float radius = corners > 0 ? corners * inner + BORDER : 0;
+        canvas.box(0, 0, width, height).fill(0).radius(radius > 0 ? radius + HALO : 0)
+                .border(BORDER + 2 * HALO, colour & 0x00FFFFFF | 0x50000000).draw();
+        canvas.box(HALO, HALO, width - 2 * HALO, height - 2 * HALO).fill(0).radius(radius)
                 .border(BORDER, colour).draw();
         if (colour != MAY_NOT) return;
-        canvas.spline().line(BORDER, BORDER, width - BORDER, height - BORDER)
+        canvas.spline().line(REACH, REACH, width - REACH, height - REACH)
                 .width(BORDER).color(colour).cap(CgStrokeCap.ROUND).draw();
-        canvas.spline().line(BORDER, height - BORDER, width - BORDER, BORDER)
+        canvas.spline().line(REACH, height - REACH, width - REACH, REACH)
                 .width(BORDER).color(colour).cap(CgStrokeCap.ROUND).draw();
     }
 
