@@ -127,6 +127,11 @@ public final class CgPlacementGhost {
         };
     }
 
+    /** Paints the preview again: for one that moves. */
+    public void repaint() {
+        picture.repaint();
+    }
+
     public void remove() {
         picture.remove();
         outline.remove();

@@ -125,6 +125,14 @@ public final class CgMediaScreen implements AutoCloseable {
         return this;
     }
 
+    /**
+     * The picture as a painter, for a quad that is not this screen's to repaint, such as a placement's ghost: it paints
+     * the frame shown when it is asked, so repaint it as often as it should move.
+     */
+    public CgQuadComponent.Painter painter() {
+        return this::paint;
+    }
+
     /** Shows the picture on {@code material}'s sampler {@code name}, unit 0. */
     public CgMediaScreen show(CgMaterialInstance material, String name) {
         materials.add(new Shown(material, name));

@@ -53,6 +53,7 @@ public final class CgPlacing {
     @Nullable
     private CgPlacementGhost ghost;
     private double last = Double.NaN;
+    private boolean live;
 
     private CgPlacing(CgPlacementSession session, CgQuadComponent.Painter preview) {
         this.session = session;
@@ -83,6 +84,12 @@ public final class CgPlacing {
         world = Objects.requireNonNull(traced, "traced");
     }
 
+    /** Repaints the ghost every frame: a preview that moves, such as a video. */
+    public CgPlacing live() {
+        live = true;
+        return this;
+    }
+
     public CgPlacementSession session() {
         return session;
     }
@@ -105,7 +112,9 @@ public final class CgPlacing {
         float yaw = (float) Math.toDegrees(Math.atan2(-behind.x, -behind.z));
         float pitch = (float) Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, behind.y))));
         session.update(dt, world.get(), x, y, z, yaw, pitch);
-        if (ghost != null) ghost.show(session, x, y, z);
+        if (ghost == null) return;
+        if (live) ghost.repaint();
+        ghost.show(session, x, y, z);
     }
 
     /* Takes the ghost down once the session is over, and lets go of the input once no button is held */
