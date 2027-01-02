@@ -25,8 +25,8 @@ float cg_clip_entry_coverage(int n) {
     vec2 local = vec2(dot(row0.xyz, frag), dot(row1.xyz, frag));
     float ramp = row1.w;
     if (space != 0 && cg_spatial_rotated(space)) ramp = CG_CLIP_ROTATED_RAMP;
-    // A plane has no pixel grid: a filter's width in its own units, as the screen sees them here
-    if (cg_PlanePoint.z > 0.5) ramp = max(length(fwidth(local)) * 0.70710678, 1e-4);
+    // A plane has no pixel grid: a filter's width as the screen sees it here
+    if (cg_PlanePoint.z > 0.5) ramp = sdf_ramp_px(local) * SDF_PLANE_RAMP_PX;
     vec4 outer = CLIP_DATA(n).outer;
     bool outside = local.x < outer.x || local.y < outer.y || local.x >= outer.z || local.y >= outer.w;
     // A ramp of 0 is a square clip at whole pixels (CgClipTable.addPixelRect): the centre test a scissor makes.

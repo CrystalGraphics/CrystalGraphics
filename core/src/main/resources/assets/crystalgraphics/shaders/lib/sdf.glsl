@@ -310,4 +310,11 @@ float sdf_coverage(float dist, float rampPx) {
     float aa = fwidth(dist) * 0.5 * rampPx;
     return 1.0 - smoothstep(-aa, aa, dist);
 }
+// The rampPx for a shape measured at `p`, whatever p's units are: one pixel where the shape is square to the screen,
+// 1.41 turned 45 degrees. Not length(fwidth(p)) alone, which is the units a pixel covers and so narrows up close.
+// An edge on a plane in the world has no pixel grid to sit on: one pixel still steps along a shallow slope.
+const float SDF_PLANE_RAMP_PX = 1.5;
+float sdf_ramp_px(vec2 p) {
+    return length(fwidth(p)) / max(length(vec2(length(dFdx(p)), length(dFdy(p)))), 1e-8);
+}
 #endif

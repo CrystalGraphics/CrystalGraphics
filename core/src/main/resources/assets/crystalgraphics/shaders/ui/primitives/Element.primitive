@@ -56,7 +56,9 @@ void fragment(in v2f i, out vec4 fragColor) {
     vec2 p = local - halfSize;
     uint kind = flags & 15u;
     // Before any branch: these take derivatives
+    // ramp: the units a pixel covers, for lengths in the box's units; edgePx: the edge's width in pixels, for coverage
     float ramp = max(length(fwidth(i._cg_in_local)) * 0.70710678, 1e-4);
+    float edgePx = sdf_ramp_px(i._cg_in_local) * (cg_node_plane(CG_ELEMENT(n).node) != 0 ? SDF_PLANE_RAMP_PX : 1.0);
     cg_plane_fragment(CG_ELEMENT(n).node, i._cg_in_root);
     float clip = cg_clip_coverage(float(CG_ELEMENT(n).clip));
     vec2 param = local / size;
@@ -101,7 +103,7 @@ void fragment(in v2f i, out vec4 fragColor) {
     vec4 hard = cg_element_hard(flags) * 4.0 * ramp;
     vec2 hardShift = (hard.zw - hard.xy) * 0.5;
     float coverage = covered || open ? 1.0
-            : sdf_coverage(sdf_rounded_box(p - hardShift, halfSize + (hard.xy + hard.zw) * 0.5, rx, ry), ramp);
+            : sdf_coverage(sdf_rounded_box(p - hardShift, halfSize + (hard.xy + hard.zw) * 0.5, rx, ry), edgePx);
 
     vec4 tint = cg_element_unpack(CG_ELEMENT(n).color);
     vec4 tintP = vec4(tint.rgb * tint.a, tint.a);
@@ -137,15 +139,15 @@ void fragment(in v2f i, out vec4 fragColor) {
         vec4 bx, by;
         cg_element_radii(CG_ELEMENT(n).borderColor, bx, by);
         vec2 boxHalf = max((uvRect.zw - uvRect.xy) * 0.5, vec2(0.0));
-        coverage = 1.0 - sdf_coverage(sdf_rounded_box(i._cg_in_local - (uvRect.xy + uvRect.zw) * 0.5, boxHalf, bx, by), ramp);
+        coverage = 1.0 - sdf_coverage(sdf_rounded_box(i._cg_in_local - (uvRect.xy + uvRect.zw) * 0.5, boxHalf, bx, by), edgePx);
         // Nothing shows under the box, often most of the quad, so no blur is worked out there
-        soft = coverage > 0.0 ? cg_element_shadow(p, halfSize, rx, ry, uintBitsToFloat(CG_ELEMENT(n).paint), rounded, ramp) : 0.0;
+        soft = coverage > 0.0 ? cg_element_shadow(p, halfSize, rx, ry, uintBitsToFloat(CG_ELEMENT(n).paint), rounded, edgePx) : 0.0;
     } else if (kind == uint(CG_ELEMENT_INSET_SHADOW)) {
         // uv is the hole, in the box's units from its corner, and radii its corners: shadow where the blurred hole does
         // not reach
         vec2 holeHalf = max((uvRect.zw - uvRect.xy) * 0.5, vec2(0.0));
         vec2 holeCentre = (uvRect.xy + uvRect.zw) * 0.5 - halfSize;
-        float lit = cg_element_shadow(p - holeCentre, holeHalf, rx, ry, uintBitsToFloat(CG_ELEMENT(n).paint), rounded, ramp);
+        float lit = cg_element_shadow(p - holeCentre, holeHalf, rx, ry, uintBitsToFloat(CG_ELEMENT(n).paint), rounded, edgePx);
         fill = vec4(tint.rgb, 1.0);
         shadowOpacity = tint.a;
         soft = 1.0 - lit;
@@ -156,7 +158,7 @@ void fragment(in v2f i, out vec4 fragColor) {
         vec4 px, py;
         cg_element_radii(CG_ELEMENT(n).borderColor, px, py);
         vec2 padHalf = max(halfSize - vec2(w.x + w.z, w.y + w.w) * 0.5, vec2(0.0));
-        coverage = sdf_coverage(sdf_rounded_box(p - vec2(w.x - w.z, w.y - w.w) * 0.5, padHalf, px, py), ramp);
+        coverage = sdf_coverage(sdf_rounded_box(p - vec2(w.x - w.z, w.y - w.w) * 0.5, padHalf, px, py), edgePx);
     } else {
         fill = tintP;
     }
@@ -176,7 +178,7 @@ void fragment(in v2f i, out vec4 fragColor) {
         vec4 none = vec4(lessThanEqual(w, vec4(0.0))) * vec4(lessThanEqual(r.xxyw + r.wyzz, vec4(0.0))) * 4.0 * ramp;
         innerHalf += (none.xy + none.zw) * 0.5;
         innerShift += (none.zw - none.xy) * 0.5;
-        float inner = sdf_coverage(sdf_rounded_box(p - innerShift, innerHalf, innerRx, innerRy), ramp);
+        float inner = sdf_coverage(sdf_rounded_box(p - innerShift, innerHalf, innerRx, innerRy), edgePx);
         float sideWidth;
         vec4 edge = cg_element_side(CG_ELEMENT(n).borderColor, w, p, halfSize, rx, ry, sideWidth);
         // A side with no width here paints nothing, its edge's antialiasing included
